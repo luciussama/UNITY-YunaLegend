@@ -197,6 +197,7 @@ def main(argv=None):
     commands.add_parser('init')
     status = commands.add_parser('status')
     status.add_argument('--all', action='store_true')
+    status.add_argument('--compact', action='store_true', help='Omitir historico verboso de handovers')
     history = commands.add_parser('history')
     history.add_argument('--id', type=int, required=True)
     acquire = commands.add_parser('claim')
@@ -226,7 +227,20 @@ def main(argv=None):
                 initialize(db)
                 result = {'initialized': True}
             elif args.command == 'status':
-                result = [j for j in jobs(db) if args.all or j['state'] != 'finalizado']
+                selected = [j for j in jobs(db) if args.all or j['state'] != 'finalizado']
+                if args.compact:
+                    result = [
+                        {
+                            'id': j['id'],
+                            'subject': j['subject'],
+                            'session': j['session'],
+                            'state': j['state'],
+                            'resources': j['resources'],
+                        }
+                        for j in selected
+                    ]
+                else:
+                    result = selected
             elif args.command == 'history':
                 events = [dict(r) for r in db.execute('SELECT * FROM agent_events WHERE job_id=? ORDER BY id', (args.id,))]
                 handovers = ([dict(r) for r in db.execute('SELECT * FROM agent_handovers WHERE job_id=? ORDER BY id', (args.id,))]

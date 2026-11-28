@@ -140,7 +140,10 @@ def main(argv=None):
     sub = parser.add_subparsers(dest='command', required=True)
     for command in ['status', 'check', 'claim', 'checkpoint', 'submit', 'accept', 'release', 'handover', 'reopen']:
         p = sub.add_parser(command)
-        if command in {'status', 'check'}:
+        if command == 'status':
+            p.add_argument('--summary', action='store_true', help='Exibir resumo enxuto em vez do JSON completo')
+            continue
+        if command == 'check':
             continue
         p.add_argument('task')
         p.add_argument('--session', required=True, type=nonempty)
@@ -178,7 +181,26 @@ def main(argv=None):
                 print('OK: esquema, dependencias, reservas e referencias estruturais.')
                 return 0
             if args.command == 'status':
-                print(json.dumps(state, ensure_ascii=False, indent=2))
+                if getattr(args, 'summary', False):
+                    counts = {s: 0 for s in ('accepted', 'review', 'active', 'pending')}
+                    for t in state['tasks']:
+                        counts[t['status']] = counts.get(t['status'], 0) + 1
+                    open_tasks = [
+                        {'id': t['id'], 'status': t['status'], 'owner': t.get('owner'), 'title': t.get('title', '')}
+                        for t in state['tasks'] if t['status'] in {'active', 'review'}
+                    ]
+                    ready_pending = [
+                        t['id'] for t in state['tasks']
+                        if t['status'] == 'pending' and all(by_id[d]['status'] == 'accepted' for d in t['depends_on'])
+                    ]
+                    summary = {
+                        'counts': counts,
+                        'open_tasks': open_tasks,
+                        'ready_pending': ready_pending[:8],
+                    }
+                    print(json.dumps(summary, ensure_ascii=False, indent=2))
+                else:
+                    print(json.dumps(state, ensure_ascii=False, indent=2))
                 return 0
             if args.task not in by_id:
                 raise ValueError('Tarefa desconhecida.')
