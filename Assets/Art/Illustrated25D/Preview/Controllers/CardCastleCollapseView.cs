@@ -11,6 +11,7 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
     ///   (sem recortes retangulares brutos nem fundo branco preso), fazendo-as deslizar, girar e pousar no chao.
     /// - Reseta de forma limpa no retry.
     /// </summary>
+    [DefaultExecutionOrder(300)]
     public sealed class CardCastleCollapseView : MonoBehaviour
     {
         private IllustratedPlatformView platformView;
@@ -38,9 +39,9 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
         private float collapseElapsed;
 
         public bool? MobilePresentationOverride { get; set; }
-        private bool IsMobilePresentation => MobilePresentationOverride ?? Application.isMobilePlatform;
-        private Material mobilePenumbraMaterial;
-        private readonly Dictionary<SpriteRenderer, Material> mobileOriginalMaterials = new Dictionary<SpriteRenderer, Material>();
+        private Material sceneryPenumbraMaterial;
+        private MaterialPropertyBlock sceneryProperties;
+        private readonly Dictionary<SpriteRenderer, Material> originalMaterials = new Dictionary<SpriteRenderer, Material>();
 
         private void LateUpdate()
         {
@@ -49,55 +50,62 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
 
         public void ApplyMobilePenumbra()
         {
-            if (!IsMobilePresentation)
-            {
-                RestoreMobileMaterials();
-                return;
-            }
-            if (mobilePenumbraMaterial == null)
+            // Both desktop and mobile use the same subdued background treatment.
+            if (sceneryPenumbraMaterial == null)
             {
                 var shader = Shader.Find("YunaLegend/RoomPenumbraT054");
                 if (shader == null)
                 {
                     return;
                 }
-                mobilePenumbraMaterial = new Material(shader) { name = "Mobile_CardScenery_Penumbra" };
-                mobilePenumbraMaterial.SetFloat("_Sprite", 1f);
-                mobilePenumbraMaterial.SetFloat("_SceneryPenumbra", 1f);
-                mobilePenumbraMaterial.SetFloat("_ZWrite", 0f);
+                sceneryPenumbraMaterial = new Material(shader) { name = "CardScenery_Penumbra" };
+                sceneryPenumbraMaterial.SetFloat("_Sprite", 1f);
+                sceneryPenumbraMaterial.SetFloat("_SceneryPenumbra", 1f);
+                sceneryPenumbraMaterial.SetFloat("_ZWrite", 0f);
             }
-            UseMobileMaterial(mainPainting);
+            UseSceneryMaterial(mainPainting);
             foreach (var renderer in tierRenderers)
             {
-                UseMobileMaterial(renderer);
+                UseSceneryMaterial(renderer);
             }
             foreach (var renderer in flutterRenderers)
             {
-                UseMobileMaterial(renderer);
+                UseSceneryMaterial(renderer);
             }
         }
 
-        private void UseMobileMaterial(SpriteRenderer renderer)
+        private void UseSceneryMaterial(SpriteRenderer renderer)
         {
-            if (renderer == null || renderer.sharedMaterial == mobilePenumbraMaterial)
+            if (renderer == null)
             {
                 return;
             }
-            // Lighting installation happens after platform installation; retain its latest material for desktop.
-            mobileOriginalMaterials[renderer] = renderer.sharedMaterial;
-            renderer.sharedMaterial = mobilePenumbraMaterial;
+            if (renderer.sharedMaterial != sceneryPenumbraMaterial)
+            {
+                // Lighting installation happens after platform installation; retain its latest material.
+                originalMaterials[renderer] = renderer.sharedMaterial;
+                renderer.sharedMaterial = sceneryPenumbraMaterial;
+            }
+            // Run after room lighting: falling background cards never pick up changing moon/fairy light.
+            if (sceneryProperties == null)
+            {
+                sceneryProperties = new MaterialPropertyBlock();
+            }
+            renderer.GetPropertyBlock(sceneryProperties);
+            sceneryProperties.SetFloat("_MoonBounceStrength", 0f);
+            renderer.SetPropertyBlock(sceneryProperties);
         }
 
-        private void RestoreMobileMaterials()
+        private void RestoreSceneryMaterials()
         {
-            foreach (var pair in mobileOriginalMaterials)
+            foreach (var pair in originalMaterials)
             {
-                if (pair.Key != null && pair.Key.sharedMaterial == mobilePenumbraMaterial)
+                if (pair.Key != null && pair.Key.sharedMaterial == sceneryPenumbraMaterial)
                 {
                     pair.Key.sharedMaterial = pair.Value;
                 }
             }
-            mobileOriginalMaterials.Clear();
+            originalMaterials.Clear();
         }
 
         public bool PlayerHasSteppedOnCastle => playerHasSteppedOnCastle;
@@ -123,11 +131,11 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
 
         private void OnDestroy()
         {
-            RestoreMobileMaterials();
-            if (mobilePenumbraMaterial != null)
+            RestoreSceneryMaterials();
+            if (sceneryPenumbraMaterial != null)
             {
-                if (Application.isPlaying) Destroy(mobilePenumbraMaterial);
-                else DestroyImmediate(mobilePenumbraMaterial);
+                if (Application.isPlaying) Destroy(sceneryPenumbraMaterial);
+                else DestroyImmediate(sceneryPenumbraMaterial);
             }
             for (int i = 0; i < CardCastleCollapseTimeline.IndividualCardCount; i++)
             {

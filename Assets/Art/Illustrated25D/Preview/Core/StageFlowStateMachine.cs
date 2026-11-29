@@ -171,7 +171,8 @@ namespace YunaLegend.Illustrated25D.Environment
             Stage3CheckpointReached = false;
             CastleCutsceneTriggered = false;
             FalseDoorTriggered = false;
-            SetPhase(FlowPhase.PreJumpCue);
+            // ResetPlayer resumes the runner immediately; presentation must resume with it.
+            SetPhase(FlowPhase.Stage1Gameplay);
         }
 
         public void RespawnAtStage2Checkpoint()

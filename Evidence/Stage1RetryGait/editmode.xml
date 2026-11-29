@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="15" result="Passed" total="15" passed="15" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-11-28 23:56:50Z" end-time="2026-11-28 23:56:50Z" duration="0,0468116">
+  <test-suite type="TestSuite" id="1000" name="Yuna Legend - O Quarto dos Brinquedos" fullname="Yuna Legend - O Quarto dos Brinquedos" runstate="Runnable" testcasecount="270" result="Passed" start-time="2026-11-28 23:56:50Z" end-time="2026-11-28 23:56:50Z" duration="0.046812" total="15" passed="15" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="EditMode" />
+    </properties>
+    <test-suite type="Assembly" id="1219" name="YunaLegend.Illustrated25D.Tests.dll" fullname="C:/Users/sergi/AppData/Local/Temp/YunaRetryFix-ya_bsapi/Project/Library/ScriptAssemblies/YunaLegend.Illustrated25D.Tests.dll" runstate="Runnable" testcasecount="46" result="Passed" start-time="2026-11-28 23:56:50Z" end-time="2026-11-28 23:56:50Z" duration="0.037155" total="15" passed="15" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="37916" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="EditMode" />
+        <property name="EditorOnly" value="True" />
+      </properties>
+      <test-suite type="TestSuite" id="1220" name="YunaLegend" fullname="YunaLegend" runstate="Runnable" testcasecount="46" result="Passed" start-time="2026-11-28 23:56:50Z" end-time="2026-11-28 23:56:50Z" duration="0.036538" total="15" passed="15" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="1221" name="Illustrated25D" fullname="YunaLegend.Illustrated25D" runstate="Runnable" testcasecount="46" result="Passed" start-time="2026-11-28 23:56:50Z" end-time="2026-11-28 23:56:50Z" duration="0.036057" total="15" passed="15" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestSuite" id="1225" name="Tests" fullname="YunaLegend.Illustrated25D.Tests" runstate="Runnable" testcasecount="40" result="Passed" start-time="2026-11-28 23:56:50Z" end-time="2026-11-28 23:56:50Z" duration="0.035448" total="15" passed="15" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-suite type="TestFixture" id="1199" name="DarkRoomYunaRigStateTests" fullname="YunaLegend.Illustrated25D.Tests.DarkRoomYunaRigStateTests" classname="YunaLegend.Illustrated25D.Tests.DarkRoomYunaRigStateTests" runstate="Runnable" testcasecount="6" result="Passed" start-time="2026-11-28 23:56:50Z" end-time="2026-11-28 23:56:50Z" duration="0.027935" total="6" passed="6" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1200" name="ClassifyMotion_IdleWhenShowIdleOrStopped" fullname="YunaLegend.Illustrated25D.Tests.DarkRoomYunaRigStateTests.ClassifyMotion_IdleWhenShowIdleOrStopped" methodname="ClassifyMotion_IdleWhenShowIdleOrStopped" classname="YunaLegend.Illustrated25D.Tests.DarkRoomYunaRigStateTests" runstate="Runnable" seed="1914833276" result="Passed" start-time="2026-11-28 23:56:50Z" end-time="2026-11-28 23:56:50Z" duration="0.011658" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1202" name="ClassifyMotion_JumpRiseApexAndFallConvertVerticalSign" fullname="YunaLegend.Illustrated25D.Tests.DarkRoomYunaRigStateTests.ClassifyMotion_JumpRiseApexAndFallConvertVerticalSign" methodname="ClassifyMotion_JumpRiseApexAndFallConvertVerticalSign" classname="YunaLegend.Illustrated25D.Tests.DarkRoomYunaRigStateTests" runstate="Runnable" seed="1315931431" result="Passed" start-time="2026-11-28 23:56:50Z" end-time="2026-11-28 23:56:50Z" duration="0.003043" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1201" name="ClassifyMotion_RunWhenGroundedAndAutoRunning" fullname="YunaLegend.Illustrated25D.Tests.DarkRoomYunaRigStateTests.ClassifyMotion_RunWhenGroundedAndAutoRunning" methodname="ClassifyMotion_RunWhenGroundedAndAutoRunning" classname="YunaLegend.Illustrated25D.Tests.DarkRoomYunaRigStateTests" runstate="Runnable" seed="1521636319" result="Passed" start-time="2026-11-28 23:56:50Z" end-time="2026-11-28 23:56:50Z" duration="0.000665" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1204" name="Evaluate_DeadAlwaysOverridesToPanicAndNoFreeze" fullname="YunaLegend.Illustrated25D.Tests.DarkRoomYunaRigStateTests.Evaluate_DeadAlwaysOverridesToPanicAndNoFreeze" methodname="Evaluate_DeadAlwaysOverridesToPanicAndNoFreeze" classname="YunaLegend.Illustrated25D.Tests.DarkRoomYunaRigStateTests" runstate="Runnable" seed="1094291162" result="Passed" start-time="2026-11-28 23:56:50Z" end-time="2026-11-28 23:56:50Z" duration="0.000159" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1203" name="Evaluate_StumblePreserves80msLocalFreezeThenScaredRecovery" fullname="YunaLegend.Illustrated25D.Tests.DarkRoomYunaRigStateTests.Evaluate_StumblePreserves80msLocalFreezeThenScaredRecovery" methodname="Evaluate_StumblePreserves80msLocalFreezeThenScaredRecovery" classname="YunaLegend.Illustrated25D.Tests.DarkRoomYunaRigStateTests" runstate="Runnable" seed="707009956" result="Passed" start-time="2026-11-28 23:56:50Z" end-time="2026-11-28 23:56:50Z" duration="0.000218" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1205" name="Evaluate_WrapsNegativeOrOverflowGaitPhase" fullname="YunaLegend.Illustrated25D.Tests.DarkRoomYunaRigStateTests.Evaluate_WrapsNegativeOrOverflowGaitPhase" methodname="Evaluate_WrapsNegativeOrOverflowGaitPhase" classname="YunaLegend.Illustrated25D.Tests.DarkRoomYunaRigStateTests" runstate="Runnable" seed="1603510051" result="Passed" start-time="2026-11-28 23:56:50Z" end-time="2026-11-28 23:56:50Z" duration="0.000165" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="1208" name="StageFlowStateMachineTests" fullname="YunaLegend.Illustrated25D.Tests.StageFlowStateMachineTests" classname="YunaLegend.Illustrated25D.Tests.StageFlowStateMachineTests" runstate="Runnable" testcasecount="9" result="Passed" start-time="2026-11-28 23:56:50Z" end-time="2026-11-28 23:56:50Z" duration="0.006039" total="9" passed="9" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1210" name="CastleCutscene_OnlyTriggersOnce_InStage1_AndSetsStage2Checkpoint" fullname="YunaLegend.Illustrated25D.Tests.StageFlowStateMachineTests.CastleCutscene_OnlyTriggersOnce_InStage1_AndSetsStage2Checkpoint" methodname="CastleCutscene_OnlyTriggersOnce_InStage1_AndSetsStage2Checkpoint" classname="YunaLegend.Illustrated25D.Tests.StageFlowStateMachineTests" runstate="Runnable" seed="831377606" result="Passed" start-time="2026-11-28 23:56:50Z" end-time="2026-11-28 23:56:50Z" duration="0.000485" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1212" name="FalseDoorPlotTwist_TransitionsToStage3_AndTruePortalVictory" fullname="YunaLegend.Illustrated25D.Tests.StageFlowStateMachineTests.FalseDoorPlotTwist_TransitionsToStage3_AndTruePortalVictory" methodname="FalseDoorPlotTwist_TransitionsToStage3_AndTruePortalVictory" classname="YunaLegend.Illustrated25D.Tests.StageFlowStateMachineTests" runstate="Runnable" seed="567081133" result="Passed" start-time="2026-11-28 23:56:50Z" end-time="2026-11-28 23:56:50Z" duration="0.000324" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1209" name="Opening_AutoAdvances_ThroughTimers_UntilPreJumpCue" fullname="YunaLegend.Illustrated25D.Tests.StageFlowStateMachineTests.Opening_AutoAdvances_ThroughTimers_UntilPreJumpCue" methodname="Opening_AutoAdvances_ThroughTimers_UntilPreJumpCue" classname="YunaLegend.Illustrated25D.Tests.StageFlowStateMachineTests" runstate="Runnable" seed="1319619064" result="Passed" start-time="2026-11-28 23:56:50Z" end-time="2026-11-28 23:56:50Z" duration="0.001161" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-suite type="ParameterizedMethod" id="1218" name="RepeatedStage1Respawn_KeepsMovingRigInRun" fullname="YunaLegend.Illustrated25D.Tests.StageFlowStateMachineTests.RepeatedStage1Respawn_KeepsMovingRigInRun" classname="YunaLegend.Illustrated25D.Tests.StageFlowStateMachineTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-11-28 23:56:50Z" end-time="2026-11-28 23:56:50Z" duration="0.002140" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+                <properties />
+                <test-case id="1215" name="RepeatedStage1Respawn_KeepsMovingRigInRun(30)" fullname="YunaLegend.Illustrated25D.Tests.StageFlowStateMachineTests.RepeatedStage1Respawn_KeepsMovingRigInRun(30)" methodname="RepeatedStage1Respawn_KeepsMovingRigInRun" classname="YunaLegend.Illustrated25D.Tests.StageFlowStateMachineTests" runstate="Runnable" seed="1547360903" result="Passed" start-time="2026-11-28 23:56:50Z" end-time="2026-11-28 23:56:50Z" duration="0.000454" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="1216" name="RepeatedStage1Respawn_KeepsMovingRigInRun(60)" fullname="YunaLegend.Illustrated25D.Tests.StageFlowStateMachineTests.RepeatedStage1Respawn_KeepsMovingRigInRun(60)" methodname="RepeatedStage1Respawn_KeepsMovingRigInRun" classname="YunaLegend.Illustrated25D.Tests.StageFlowStateMachineTests" runstate="Runnable" seed="1692084256" result="Passed" start-time="2026-11-28 23:56:50Z" end-time="2026-11-28 23:56:50Z" duration="0.000510" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+                <test-case id="1217" name="RepeatedStage1Respawn_KeepsMovingRigInRun(120)" fullname="YunaLegend.Illustrated25D.Tests.StageFlowStateMachineTests.RepeatedStage1Respawn_KeepsMovingRigInRun(120)" methodname="RepeatedStage1Respawn_KeepsMovingRigInRun" classname="YunaLegend.Illustrated25D.Tests.StageFlowStateMachineTests" runstate="Runnable" seed="1786564761" result="Passed" start-time="2026-11-28 23:56:50Z" end-time="2026-11-28 23:56:50Z" duration="0.000621" asserts="0">
+                  <properties>
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                </test-case>
+              </test-suite>
+              <test-case id="1214" name="Stage1CheckpointRespawn_ResumesGameplayWithoutAnotherStartCommand" fullname="YunaLegend.Illustrated25D.Tests.StageFlowStateMachineTests.Stage1CheckpointRespawn_ResumesGameplayWithoutAnotherStartCommand" methodname="Stage1CheckpointRespawn_ResumesGameplayWithoutAnotherStartCommand" classname="YunaLegend.Illustrated25D.Tests.StageFlowStateMachineTests" runstate="Runnable" seed="1094004872" result="Passed" start-time="2026-11-28 23:56:50Z" end-time="2026-11-28 23:56:50Z" duration="0.000193" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1211" name="Stage2CheckpointRespawn_AndCompletion_WorkDeterministically" fullname="YunaLegend.Illustrated25D.Tests.StageFlowStateMachineTests.Stage2CheckpointRespawn_AndCompletion_WorkDeterministically" methodname="Stage2CheckpointRespawn_AndCompletion_WorkDeterministically" classname="YunaLegend.Illustrated25D.Tests.StageFlowStateMachineTests" runstate="Runnable" seed="1818201500" result="Passed" start-time="2026-11-28 23:56:50Z" end-time="2026-11-28 23:56:50Z" duration="0.000252" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1213" name="Stage3CheckpointRespawn_WorksDeterministically" fullname="YunaLegend.Illustrated25D.Tests.StageFlowStateMachineTests.Stage3CheckpointRespawn_WorksDeterministically" methodname="Stage3CheckpointRespawn_WorksDeterministically" classname="YunaLegend.Illustrated25D.Tests.StageFlowStateMachineTests" runstate="Runnable" seed="2064139211" result="Passed" start-time="2026-11-28 23:56:50Z" end-time="2026-11-28 23:56:50Z" duration="0.000139" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Saving results to: C:/Users/sergi/AppData/LocalLow/DeepMindStudio/Yuna Legend - O Quarto dos Brinquedos\TestResults.xml
+]]></output>
+              </test-case>
+            </test-suite>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

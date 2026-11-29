@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -39,6 +40,80 @@ namespace YunaLegend.Tests
             InputSystem.settings.editorInputBehaviorInPlayMode = previousEditorBehavior;
 #endif
             if (keyboard != null) InputSystem.RemoveDevice(keyboard);
+        }
+
+        [UnityTest]
+        public IEnumerator Stage1_DeathAndRetryResumeLegMovementWithoutAnotherStartCommand()
+        {
+            float previousCapture = Time.captureDeltaTime;
+            try
+            {
+                foreach (int hz in new[] { 30, 60, 120 })
+                {
+                    Time.captureDeltaTime = 1f / hz;
+#if UNITY_EDITOR
+                    yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(
+                        Stage1ScenePath, new LoadSceneParameters(LoadSceneMode.Single));
+#else
+                    yield return SceneManager.LoadSceneAsync("Fase-Jogavel-Completa");
+#endif
+                    yield return null;
+                    yield return null;
+
+                    var player = Object.FindFirstObjectByType<Yuna25DPlayerController>();
+                    Assert.IsNotNull(player);
+                    var flow = Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None)
+                        .First(component => component.GetType().Name == "LegacyPlayableStageFlow");
+                    var advance = flow.GetType().GetMethod("AdvanceStepForAutomation");
+                    for (int beat = 0; beat < 4; beat++)
+                    {
+                        advance.Invoke(flow, null);
+                    }
+
+                    var rig = player.GetComponentsInChildren<MonoBehaviour>(true)
+                        .First(component => component.GetType().Name == "DarkRoomYunaRigAdapter");
+                    var frontLeg = player.GetComponentsInChildren<Transform>(true)
+                        .First(bone => bone.name == "Bone_LegFront");
+
+                    for (int retry = 0; retry < 2; retry++)
+                    {
+                        player.TriggerDeath("QA: death at the first checkpoint");
+                        yield return null;
+                        InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Enter));
+                        yield return null;
+                        InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                        yield return null;
+                        yield return null;
+
+                        Assert.IsFalse(player.IsDead, $"Retry failed at {hz} Hz");
+                        Assert.IsTrue(player.AutoRunActive);
+                        Assert.AreEqual("Stage1Gameplay", flow.GetType().GetProperty("Phase").GetValue(flow).ToString());
+                        Assert.IsFalse((bool)flow.GetType().GetProperty("ShowIdlePose").GetValue(flow));
+
+                        float startX = player.transform.position.x;
+                        float gait = player.GaitPhase;
+                        Quaternion legRotation = frontLeg.localRotation;
+                        float maxLegChange = 0f;
+                        float maxGaitChange = 0f;
+                        for (int frame = 0; frame < 8; frame++)
+                        {
+                            yield return null;
+                            maxLegChange = Mathf.Max(maxLegChange, Quaternion.Angle(legRotation, frontLeg.localRotation));
+                            maxGaitChange = Mathf.Max(maxGaitChange, Mathf.Abs(player.GaitPhase - gait));
+                        }
+
+                        Assert.Greater(player.transform.position.x, startX + 0.03f);
+                        Assert.Greater(maxGaitChange, 0.005f, "Gait clock froze after retry");
+                        Assert.Greater(maxLegChange, 0.1f, "Visible leg froze after retry");
+                        Assert.AreEqual("Run", rig.GetType().GetProperty("CurrentMotion").GetValue(rig).ToString());
+                        Debug.Log($"STAGE1_RETRY_GAIT_OK hz={hz} retry={retry} legDelta={maxLegChange:F2}");
+                    }
+                }
+            }
+            finally
+            {
+                Time.captureDeltaTime = previousCapture;
+            }
         }
 
         [UnityTest]

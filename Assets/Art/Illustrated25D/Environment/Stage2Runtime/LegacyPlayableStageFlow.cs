@@ -521,7 +521,6 @@ namespace YunaLegend.Illustrated25D.Environment
                 player.SetJumpHeight(DarkRoomStartLayout.JumpHeight);
                 player.ResetLastPlatformIndex();
                 player.AllowFloorLaunch(stage1Spawn.x);
-                openingCinematic?.PrepareRespawnAtPreJump();
                 stateMachine.RespawnAtStage1Checkpoint();
                 cam?.SnapToTargetX(stage1Spawn.x);
                 return;

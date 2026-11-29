@@ -381,7 +381,14 @@ namespace YunaLegend.Illustrated25D.Environment
             bg = go.GetComponent<Image>();
             var btn = go.AddComponent<Button>();
             btn.targetGraphic = bg;
-            btn.onClick.AddListener(() => onClick?.Invoke());
+            var nav = btn.navigation;
+            nav.mode = Navigation.Mode.None;
+            btn.navigation = nav;
+            btn.onClick.AddListener(() =>
+            {
+                if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+                onClick?.Invoke();
+            });
 
             HudTheme.Button(btn);
             txt = CreateText("Label", go.transform, label, 16, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
@@ -422,7 +429,14 @@ namespace YunaLegend.Illustrated25D.Environment
 
             var btn = go.AddComponent<Button>();
             btn.transition = Selectable.Transition.None;
-            btn.onClick.AddListener(() => OnAdvanceRequested?.Invoke());
+            var pNav = btn.navigation;
+            pNav.mode = Navigation.Mode.None;
+            btn.navigation = pNav;
+            btn.onClick.AddListener(() =>
+            {
+                if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+                OnAdvanceRequested?.Invoke();
+            });
         }
 
         private void BuildDialogueBox(Transform parent)
@@ -491,7 +505,14 @@ namespace YunaLegend.Illustrated25D.Environment
 
             var btn = go.AddComponent<Button>();
             btn.transition = Selectable.Transition.None;
-            btn.onClick.AddListener(() => OnAdvanceRequested?.Invoke());
+            var pNav = btn.navigation;
+            pNav.mode = Navigation.Mode.None;
+            btn.navigation = pNav;
+            btn.onClick.AddListener(() =>
+            {
+                if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+                OnAdvanceRequested?.Invoke();
+            });
         }
 
         private void BuildStageBanner(Transform parent)

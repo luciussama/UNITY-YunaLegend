@@ -27,6 +27,8 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
             Lighting.lightingShader = requiredShaders.Single(s => s != null && s.name == "YunaLegend/RoomPenumbraT054");
             Lighting.room = room;
             Lighting.nanda = nandaRenderer.transform;
+            Lighting.moonBounceStrength = .65f;
+            Lighting.nandaSoftReach = .18f;
             Lighting.floorContacts = platforms.Select(p =>
             {
                 var b = resolvePaintingBounds(p, StageSceneryController.Bounds(p));
@@ -53,6 +55,14 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
             Lighting.Bind(yunaResolver.run.painting, 2, true);
             Lighting.Bind(yunaResolver.jump.painting, 2, true);
             Lighting.Bind(yunaResolver.stumble.painting, 2, true, false, true);
+            if (yunaResolver.UsesSkeletalRig)
+            {
+                var rigRenderers = yunaResolver.skeletalRig.VisibleRenderers;
+                for (int i = 0; i < rigRenderers.Count; i++)
+                {
+                    Lighting.Bind(rigRenderers[i], 2, true);
+                }
+            }
             Lighting.Bind(nandaRenderer, 3);
         }
 

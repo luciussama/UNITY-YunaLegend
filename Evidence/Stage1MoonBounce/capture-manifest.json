@@ -1,0 +1,16 @@
+{
+  "method": "Unity6000.3.28f1 PlayMode in isolated clone, D3D11, Camera.Render 1280x720; same paused state and camera within each pair; no postprocessing of PNGs. Nanda renderer repositioned for controlled lighting comparison; teleport trail remains visible in the room. Not a traversal validation.",
+  "shader_change": "Clone only; source paintings and central shader/controller files unchanged",
+  "baseline_strength": 0,
+  "candidate_strength": 0.65,
+  "alternative_strength": 1,
+  "review": "Human OLED review pending",
+  "sha256": {
+    "01-atual.png": "8655e2d3524b468d5969d442aa16278a4ab6a5ba8e80147f1cea2f8bf4b9cbf2",
+    "02-luz-lunar-suave.png": "ff1f35bb319970256a5aedf1d07a076f8f9a9161efa1f693b1417ce98179a36a",
+    "03-luz-lunar-intermediaria.png": "1e13950faf8a31dc1413959bbcabbebc37fc86d149b9fa14863b27f8ad118108",
+    "04-movel-atual.png": "ea85ed328afcb70405af30edd74bb952210f8060fe0d8e2d91ba99e5b2566780",
+    "05-movel-luz-lunar-suave.png": "fae119923d5ddbc649dc5aef2c19ce4d01389c7f973f9b285cf090cdf61e72ec",
+    "06-movel-luz-lunar-intermediaria.png": "295c1c1470cbdb2cd784a53f9e917e09d8223ad0a0ab08770268bec5a4c084e3"
+  }
+}

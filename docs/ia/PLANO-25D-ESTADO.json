@@ -8,7 +8,7 @@
     "session": "2026-11-12-codex-execute-25d-d28a",
     "agent": "Codex (GPT-6)"
   },
-  "updated_at": "2026-11-24T15:23:09.476039+00:00",
+  "updated_at": "2026-11-29T00:32:06.762276+00:00",
   "tasks": [
     {
       "id": "T00",
@@ -329,13 +329,13 @@
       "status": "pending",
       "owner": null,
       "checkpoint": {
-        "done": "Auditoria sola concluida no piloto:1316amostras grounded,33capturas;movelIdle7.91cm,chao7.95cm,livrosLand6.86-7.78cm;urso varia comcurva;tropeco maioriaencosta comtransientepose1",
-        "next": "Corrigir camada visual por pe de apoio/estado e superficie mantendo fisica;analise pedida concluida em Evidence/25d/T06-contact/foot-audit/README.md;nao confundir verdefuncional comcontato correto",
-        "validation": "Build diagnosticoSucceeded0erros;retry60success0erros;sola vermelha alfa128 e malhaIdleinterpolada;skinWidth0.08;192arquivos Yuna/controlador iguaisT063;nenhum patch de animacao/fisica",
-        "pending": "Correcao sola e revisao humana;v4friso revisao pendente;T06/T07;limites30/120/aparelho/WebGL/audio/desempenho;curva exige envoltoria do pe;sem corrida prolongada nos livros",
-        "files": "Assets/Art/Illustrated25D/Preview/PreviewFootContactAudit.cs;Evidence/25d/T06-contact/foot-audit;docs/ia/ESTADO-ATUAL-25D.md;docs/ia/PROXIMO-ENTREGAVEL.md",
-        "processes": "Build diagnostico no clone e player de auditoria encerrados;Editor usuario e player normalv4 preservados;sem commit/push",
-        "updated_at": "2026-11-13T22:48:20.469547+00:00"
+        "done": "Estudo isolado de luz lunar rebatida aprovado como direcao;6PNGsUnity1280x720 atual/suave/intermediaria em2vistas produzidos, candidato apenas emclone.",
+        "next": "Usuario revisar imagem02 no celularOLED; apos resposta calibrar/aplicar perfil aprovado nos fontes centrais e validar.",
+        "validation": "UnityPlayMode capture1/1Passed, PNGsbrutos mesma camera/estado porpar, Nanda estabilizada; fontescentrais de luz intactos; nenhum processo proprioativo.",
+        "pending": "RevisaoOLED e aceite visual da candidata; aplicacao central/WebGL nao realizadas; pendencias globais antigas de contato/solaT06/T07 preservadas.",
+        "files": "Evidence/Stage1MoonBounce;docs/ia/diario.sqlite3",
+        "processes": "Unity46120 encerrado; Editor central do usuario preservado; sem servidor/processo proprio ativo.",
+        "updated_at": "2026-11-29T00:21:49.200724+00:00"
       },
       "evidence": [
         {
@@ -3283,6 +3283,46 @@
       "reason": "Retomada autorizada de A03.2 apos aceite de A03.1/A04 v1",
       "from_session": "codex-20261124-picnic-plan-execution",
       "at": "2026-11-24T15:23:09.476039+00:00"
+    },
+    {
+      "command": "claim",
+      "task": "T06",
+      "session": "codex-20261128-stage1-retry-gait",
+      "agent": "Codex",
+      "at": "2026-11-28T23:53:19.871886+00:00"
+    },
+    {
+      "command": "release",
+      "task": "T06",
+      "session": "codex-20261128-stage1-retry-gait",
+      "reason": "Microcorrecao retry inicio concluida: UnityEditMode15/15 PlayMode2/2 com6retries30/60/120Hz. Pendencias globais de contato/solaT06 eT07 anteriores preservadas; sem aceiteglobal. Evidencias Evidence/Stage1RetryGait.",
+      "at": "2026-11-28T23:58:31.793779+00:00"
+    },
+    {
+      "command": "claim",
+      "task": "T06",
+      "session": "codex-20261128-moon-bounce-study",
+      "agent": "Codex",
+      "at": "2026-11-29T00:17:34.951554+00:00"
+    },
+    {
+      "command": "checkpoint",
+      "task": "T06",
+      "session": "codex-20261128-moon-bounce-study",
+      "done": "Estudo isolado de luz lunar rebatida aprovado como direcao;6PNGsUnity1280x720 atual/suave/intermediaria em2vistas produzidos, candidato apenas emclone.",
+      "next": "Usuario revisar imagem02 no celularOLED; apos resposta calibrar/aplicar perfil aprovado nos fontes centrais e validar.",
+      "validation": "UnityPlayMode capture1/1Passed, PNGsbrutos mesma camera/estado porpar, Nanda estabilizada; fontescentrais de luz intactos; nenhum processo proprioativo.",
+      "pending": "RevisaoOLED e aceite visual da candidata; aplicacao central/WebGL nao realizadas; pendencias globais antigas de contato/solaT06/T07 preservadas.",
+      "files": "Evidence/Stage1MoonBounce;docs/ia/diario.sqlite3",
+      "processes": "Unity46120 encerrado; Editor central do usuario preservado; sem servidor/processo proprio ativo.",
+      "at": "2026-11-29T00:21:49.200724+00:00"
+    },
+    {
+      "command": "release",
+      "task": "T06",
+      "session": "codex-20261128-moon-bounce-study",
+      "reason": "Ajustes pontuaisde luz aprovadoscomodirecao e implementados, haloGPU2/2 e cartas1/1desktop/mobile; usuarioautorizourelease. PendenciasglobaisantigasT06/T07decontato preservadas; naoaceiteglobal. Evidencias Evidence/Stage1MoonBounce.",
+      "at": "2026-11-29T00:32:06.762276+00:00"
     }
   ]
 }

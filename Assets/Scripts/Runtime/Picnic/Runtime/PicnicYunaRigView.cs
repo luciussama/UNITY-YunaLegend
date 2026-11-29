@@ -51,9 +51,9 @@ namespace YunaLegend.Picnic.Runtime
         private float jumpAnticipationTimer;
         private float landingTimer;
 
-        private const float JumpAnticipationDuration = 0.070f;
-        private const float LandingCrouchDuration = 0.130f;
-        private const float LandingRecoveryDuration = 0.110f;
+        private const float JumpAnticipationDuration = 0.110f;
+        private const float LandingCrouchDuration = 0.145f;
+        private const float LandingRecoveryDuration = 0.125f;
 
         public bool IsBuilt => isBuilt;
 
@@ -191,10 +191,13 @@ namespace YunaLegend.Picnic.Runtime
             float anticipationAnchorY = 0f;
             if (!onGround && jumpAnticipationTimer > 0f)
             {
+                // Hold deep coiled crouch briefly (~45%) so the bent-knee anticipation reads clearly,
+                // then snap explosively into the upward JumpRise projection.
                 float ratio = jumpAnticipationTimer / JumpAnticipationDuration;
+                float holdWeight = ratio >= 0.55f ? 1f : Mathf.SmoothStep(0f, 1f, ratio / 0.55f);
                 var crouch = PicnicYunaRigState.EvaluateJumpAnticipation(targetPose.Expression);
-                effectiveTarget = LerpPose(targetPose, crouch, Mathf.SmoothStep(0f, 1f, ratio));
-                anticipationAnchorY = -0.045f * ratio;
+                effectiveTarget = LerpPose(targetPose, crouch, holdWeight);
+                anticipationAnchorY = -0.065f * holdWeight;
             }
             else if (onGround && landingTimer > 0f)
             {
@@ -240,8 +243,8 @@ namespace YunaLegend.Picnic.Runtime
             armBackBone.localRotation = Quaternion.Euler(0f, 0f, pose.BackArmDeg);
 
             // Real 2D mesh skinning for secondary joints (knees, ankles, elbows, flexible torso/skirt, pigtail tips)
-            legFrontMesh.DeformThreeBoneChain(kneeV: 0.46f, kneeDeg: pose.FrontKneeDeg, ankleV: 0.21f, ankleDeg: pose.FrontAnkleDeg);
-            legBackMesh.DeformThreeBoneChain(kneeV: 0.46f, kneeDeg: pose.BackKneeDeg, ankleV: 0.21f, ankleDeg: pose.BackAnkleDeg);
+            legFrontMesh.DeformThreeBoneChain(kneeV: 0.48f, kneeDeg: pose.FrontKneeDeg, ankleV: 0.21f, ankleDeg: pose.FrontAnkleDeg);
+            legBackMesh.DeformThreeBoneChain(kneeV: 0.48f, kneeDeg: pose.BackKneeDeg, ankleV: 0.21f, ankleDeg: pose.BackAnkleDeg);
             armFrontMesh.DeformTwoBoneChain(jointV: 0.48f, bendDeg: pose.FrontElbowDeg);
             armBackMesh.DeformTwoBoneChain(jointV: 0.48f, bendDeg: pose.BackElbowDeg);
             torsoMesh.DeformTorsoAndSkirt(pose.ChestBendDeg, pose.SkirtSwayDeg, pose.SkirtFlare);
@@ -570,7 +573,7 @@ namespace YunaLegend.Picnic.Runtime
                 for (int i = 0; i < baseVertices.Length; i++)
                 {
                     Vector3 p = baseVertices[i];
-                    float wKnee = SmoothStep(kneeV + 0.10f, kneeV - 0.10f, vertexV[i]);
+                    float wKnee = SmoothStep(kneeV + 0.075f, kneeV - 0.075f, vertexV[i]);
                     if (wKnee > 0.0001f)
                     {
                         p = RotateAround2D(p, 0f, kneeY, kneeRad * wKnee);

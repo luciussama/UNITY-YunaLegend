@@ -13,6 +13,8 @@ namespace YunaLegend.Illustrated25D.Environment
         public Shader lightingShader;
         [Range(0,1)] public float moonStrength = 1f;
         [Range(0,1)] public float nandaStrength = 1f;
+        [Range(0,1)] public float moonBounceStrength;
+        [Range(0,1)] public float nandaSoftReach;
         [Range(0,.1f)] public float phosphor = .035f;
         // World-locked footprints: x centre, y floor, z half-width, w enabled.
         // Empty in historical inspection scenes. Only the accompaniment opts in.
@@ -67,6 +69,9 @@ namespace YunaLegend.Illustrated25D.Environment
                 binding.block.SetVector("_NandaPosition", nanda != null ? nanda.position : Vector3.zero);
                 binding.block.SetFloat("_MoonStrength", moonStrength);
                 binding.block.SetFloat("_NandaStrength", nanda != null ? nandaStrength : 0f);
+                binding.block.SetFloat("_MoonBounceStrength", moonBounceStrength);
+                binding.block.SetFloat("_MoonBounceFloorY", room.FloorWorldY);
+                binding.block.SetFloat("_NandaSoftReach", nandaSoftReach);
                 binding.block.SetFloat("_Phosphor", phosphor);
                 for (int i = 0; i < 3; i++)
                     binding.block.SetVector("_FloorContact" + i,
