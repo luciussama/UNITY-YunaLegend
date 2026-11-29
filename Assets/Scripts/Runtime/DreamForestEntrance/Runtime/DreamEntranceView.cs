@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using YunaLegend.DreamForest.Core;
 using YunaLegend.DreamForestEntrance.Core;
+using YunaLegend.Presentation;
 
 namespace YunaLegend.DreamForestEntrance.Runtime
 {
@@ -53,8 +54,8 @@ namespace YunaLegend.DreamForestEntrance.Runtime
 
         public void Build()
         {
-            caveat = Resources.Load<Font>("DreamForestEntrance/Caveat600");
-            sans = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            caveat = HudTheme.DefaultFont;
+            sans = HudTheme.DefaultFont;
             actorMaterial = new Material(Resources.Load<Shader>("DreamForestEntrance/LegacyActor"))
             {
                 hideFlags=HideFlags.HideAndDontSave

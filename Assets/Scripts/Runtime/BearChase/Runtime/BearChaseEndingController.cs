@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using YunaLegend.BearChase.Core;
+using YunaLegend.Presentation;
 using YunaLegend.Qa.Runtime;
 
 namespace YunaLegend.BearChase.Runtime
@@ -352,7 +353,7 @@ namespace YunaLegend.BearChase.Runtime
 
         private void BuildDialogueCard(RectTransform parent)
         {
-            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Font font = HudTheme.DefaultFont;
 
             RectTransform outerRt = CreateRect(
                 "EndingDialogueCard",

@@ -94,6 +94,7 @@ namespace YunaLegend.Presentation
 
         private void ApplyDesktopCardPolish()
         {
+            Font standardFont = HudTheme.DefaultFont;
             float pulse = 0.58f + 0.18f * Mathf.Sin(Time.unscaledTime * 3.6f);
             Color cueTint = new Color(HudTheme.Plum.r, HudTheme.Plum.g, HudTheme.Plum.b, pulse);
 
@@ -103,6 +104,39 @@ namespace YunaLegend.Presentation
                 {
                     continue;
                 }
+
+                // Standardize font family & clean weight/size on ALL desktop dialogue/subtitle panels
+                // without ever enlarging any dialogue container.
+                foreach (Text text in panel.GetComponentsInChildren<Text>(true))
+                {
+                    if (text == null)
+                    {
+                        continue;
+                    }
+
+                    if (text.name.IndexOf("Portrait", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        continue;
+                    }
+
+                    if (standardFont != null && text.font != standardFont)
+                    {
+                        text.font = standardFont;
+                    }
+
+                    bool isSpeaker = Rank(text.name) == 0;
+                    if (isSpeaker)
+                    {
+                        text.fontStyle = FontStyle.Bold;
+                    }
+                    else if (text.fontStyle == FontStyle.Italic || text.fontStyle == FontStyle.BoldAndItalic)
+                    {
+                        text.fontStyle = FontStyle.Normal;
+                    }
+
+                    text.fontSize = DialogueTypographyPolicy.NormalizeDesktopFontSize(isSpeaker, text.fontSize);
+                }
+
                 if (panel.name != "IntroPoeticNarrationCard" && panel.name != "EndingDialogueCard")
                 {
                     continue;
@@ -236,11 +270,13 @@ namespace YunaLegend.Presentation
             float logicalWidth = overrideWidth > 0f ? overrideWidth : Screen.width / Mathf.Max(1f, Mathf.Min(Screen.width, Screen.height) / 390f);
             float logicalHeight = overrideHeight > 0f ? overrideHeight : Screen.height / Mathf.Max(1f, Mathf.Min(Screen.width, Screen.height) / 390f);
             float unit = canvasRect.rect.width / Mathf.Max(1f, logicalWidth);
-            float width = Mathf.Min(276f, logicalWidth - 20f) * unit;
+            float width = DialogueTypographyPolicy.ComputeMobileMaxBalloonWidth(logicalWidth) * unit;
+            float maxBalloonHeight = DialogueTypographyPolicy.ComputeMobileMaxBalloonHeight(logicalWidth, logicalHeight) * unit;
             float padding = 8f * unit;
             bool isTapAdvancePanel = Array.IndexOf(TapAdvancePanelNames, panel.name) >= 0;
             float tapIconSize = 18f * unit;
             float tapCornerClearance = isTapAdvancePanel ? (tapIconSize + 6f * unit) : 0f;
+            Font standardFont = HudTheme.DefaultFont;
 
             // Suppress ANY verbose "Clique / Toque / Adianta / Avançar / Continuar" label so the message fills the entire balloon
             var texts = new List<Text>();
@@ -261,22 +297,21 @@ namespace YunaLegend.Presentation
                 }
             }
             texts.Sort((a, b) => Rank(a.name).CompareTo(Rank(b.name)));
-            float height = padding;
-            for (int i = 0; i < texts.Count; i++)
+
+            // Pass 1: measure with standardized mobile typography; if balloon would exceed the non-occlusion
+            // height cap, step down font size cleanly instead of inflating the dialogue box over the scene.
+            float bodyLogicalPx = DialogueTypographyPolicy.MobileBodyLogicalPx;
+            float speakerLogicalPx = DialogueTypographyPolicy.MobileSpeakerLogicalPx;
+            float height = MeasureAndLayoutTexts(texts, standardFont, speakerLogicalPx, bodyLogicalPx, unit, width, padding, tapCornerClearance);
+            float projectedTotalHeight = height + padding - 3f * unit;
+            if (projectedTotalHeight > maxBalloonHeight && texts.Count > 0)
             {
-                Text text = texts[i];
-                bool isSpeaker = Rank(text.name) == 0;
-                bool isLast = i == texts.Count - 1;
-                text.fontSize = Mathf.Max(1, Mathf.RoundToInt((isSpeaker ? 13f : 14f) * unit));
-                text.resizeTextForBestFit = false;
-                text.lineSpacing = 1.04f;
-                text.horizontalOverflow = HorizontalWrapMode.Wrap;
-                text.verticalOverflow = VerticalWrapMode.Overflow;
-                text.alignment = TextAnchor.UpperLeft;
-                float textWidth = width - padding * 2f - (isLast ? tapCornerClearance : 0f);
-                float h = Mathf.Max(16f * unit, text.cachedTextGeneratorForLayout.GetPreferredHeight(text.text, text.GetGenerationSettings(new Vector2(Mathf.Max(40f * unit, textWidth), 0f))) / text.pixelsPerUnit);
-                SetRect(text.rectTransform, padding, -height, Mathf.Max(40f * unit, textWidth), h);
-                height += h + 3f * unit;
+                float fittedBodyPx = DialogueTypographyPolicy.ComputeFittedMobileLogicalSize(
+                    bodyLogicalPx,
+                    projectedTotalHeight / Mathf.Max(0.001f, unit),
+                    maxBalloonHeight / Mathf.Max(0.001f, unit));
+                float ratio = fittedBodyPx / bodyLogicalPx;
+                height = MeasureAndLayoutTexts(texts, standardFont, Mathf.Max(10.5f, speakerLogicalPx * ratio), fittedBodyPx, unit, width, padding, tapCornerClearance);
             }
             foreach (Button button in panel.GetComponentsInChildren<Button>(true))
             {
@@ -297,11 +332,18 @@ namespace YunaLegend.Presentation
                 SetRect((RectTransform)button.transform, width - 106f * unit, -height, 100f * unit, 36f * unit);
                 foreach (Text label in button.GetComponentsInChildren<Text>())
                 {
-                    label.fontSize = Mathf.Max(1, Mathf.RoundToInt(14f * unit));
+                    if (standardFont != null)
+                    {
+                        label.font = standardFont;
+                    }
+                    label.fontSize = Mathf.Max(1, Mathf.RoundToInt(DialogueTypographyPolicy.MobileButtonLogicalPx * unit));
                 }
                 height += 38f * unit;
             }
-            height = Mathf.Max(height + padding - 3f * unit, isTapAdvancePanel ? (tapIconSize + padding * 2f) : 0f);
+            height = Mathf.Clamp(
+                Mathf.Max(height + padding - 3f * unit, isTapAdvancePanel ? (tapIconSize + padding * 2f) : 0f),
+                isTapAdvancePanel ? (tapIconSize + padding * 2f) : 24f * unit,
+                maxBalloonHeight);
             if (isTapAdvancePanel)
             {
                 float pulse = 0.56f + 0.18f * Mathf.Sin(Time.unscaledTime * 3.6f);
@@ -456,6 +498,46 @@ namespace YunaLegend.Presentation
                 return 0;
             }
             return Array.IndexOf(BodyNames, name) >= 0 ? 1 : 2;
+        }
+
+        private static float MeasureAndLayoutTexts(
+            List<Text> texts,
+            Font standardFont,
+            float speakerLogicalPx,
+            float bodyLogicalPx,
+            float unit,
+            float width,
+            float padding,
+            float tapCornerClearance)
+        {
+            float height = padding;
+            for (int i = 0; i < texts.Count; i++)
+            {
+                Text text = texts[i];
+                bool isSpeaker = Rank(text.name) == 0;
+                bool isLast = i == texts.Count - 1;
+                if (standardFont != null)
+                {
+                    text.font = standardFont;
+                }
+                text.fontStyle = isSpeaker ? FontStyle.Bold : FontStyle.Normal;
+                text.fontSize = Mathf.Max(1, Mathf.RoundToInt((isSpeaker ? speakerLogicalPx : bodyLogicalPx) * unit));
+                text.resizeTextForBestFit = false;
+                text.lineSpacing = DialogueTypographyPolicy.MobileLineSpacing;
+                text.horizontalOverflow = HorizontalWrapMode.Wrap;
+                text.verticalOverflow = VerticalWrapMode.Overflow;
+                text.alignment = TextAnchor.UpperLeft;
+                float textWidth = width - padding * 2f - (isLast ? tapCornerClearance : 0f);
+                float h = Mathf.Max(
+                    15f * unit,
+                    text.cachedTextGeneratorForLayout.GetPreferredHeight(
+                        text.text,
+                        text.GetGenerationSettings(new Vector2(Mathf.Max(40f * unit, textWidth), 0f))) / text.pixelsPerUnit);
+                SetRect(text.rectTransform, padding, -height, Mathf.Max(40f * unit, textWidth), h);
+                height += h + 3f * unit;
+            }
+
+            return height;
         }
 
         private static void SetRect(RectTransform rect, float x, float y, float width, float height)

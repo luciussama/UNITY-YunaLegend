@@ -5,6 +5,7 @@
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
         "YunaLegend.Runtime",
+        "YunaLegend.Presentation",
         "Unity.InputSystem"
     ],
     "includePlatforms": [

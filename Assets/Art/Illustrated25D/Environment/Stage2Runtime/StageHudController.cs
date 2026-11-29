@@ -319,7 +319,7 @@ namespace YunaLegend.Illustrated25D.Environment
 
             built = true;
             EnsureEventSystem();
-            uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            uiFont = HudTheme.DefaultFont;
             circleFillSprite = CreateCircleSprite(128, 0f, 0.96f);
             circleRingSprite = CreateCircleSprite(128, 0.80f, 0.98f);
 

@@ -81,7 +81,7 @@ namespace YunaLegend.DreamForest.Runtime
 
             dialogueSpeaker = CreateText("Speaker", dialogueRoot.transform, "", 16, HudTheme.Sage, TextAnchor.UpperLeft, FontStyle.Bold);
             SetInset(dialogueSpeaker.rectTransform, 14f, 84f, 20f, 8f);
-            dialogueBody = CreateText("Body", dialogueRoot.transform, "", 18, HudTheme.Ink, TextAnchor.MiddleLeft, FontStyle.Italic);
+            dialogueBody = CreateText("Body", dialogueRoot.transform, "", 18, HudTheme.Ink, TextAnchor.MiddleLeft, FontStyle.Normal);
             SetInset(dialogueBody.rectTransform, 14f, 10f, 34f, 30f);
             HudTheme.EnsureCornerTapCue(dialogueRoot.transform, 20f, 10f, 8f, new Color(HudTheme.Plum.r, HudTheme.Plum.g, HudTheme.Plum.b, 0.78f));
             dialogueRoot.SetActive(false);
@@ -204,7 +204,7 @@ namespace YunaLegend.DreamForest.Runtime
             var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
             go.transform.SetParent(parent, false);
             var txt = go.GetComponent<Text>();
-            txt.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            txt.font = HudTheme.DefaultFont;
             txt.text = content;
             txt.fontSize = size;
             txt.color = color;

@@ -13,8 +13,29 @@ namespace YunaLegend.Presentation
         public static readonly Color Rose = new Color(0.68f, 0.23f, 0.34f, 1f);
         public static readonly Color Sage = new Color(0.27f, 0.39f, 0.33f, 1f);
 
+        private const string DefaultFontResourcePath = "Fonts/YunaUiSans";
+
+        private static Font defaultFont;
         private static Sprite roundedSprite;
         private static Sprite tapCueSprite;
+
+        /// <summary>
+        /// Standardized, high-legibility humanist sans-serif font (Lato Regular, SIL OFL) bundled in Resources
+        /// for consistent rendering across Desktop, Mobile, and WebGL builds.
+        /// </summary>
+        public static Font DefaultFont
+        {
+            get
+            {
+                if (defaultFont == null)
+                {
+                    defaultFont = Resources.Load<Font>(DefaultFontResourcePath)
+                        ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                }
+
+                return defaultFont;
+            }
+        }
 
         /// <summary>
         /// Discreet corner tap/click indicator sprite (soft ripple ring + downward chevron)
