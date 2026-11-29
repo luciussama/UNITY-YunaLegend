@@ -65,11 +65,15 @@ namespace YunaLegend.DarkRoom
         public event Action OnCinematicFallLanded;
 
         private float stumbleDelay,stumblePose,stumblePoseDuration;
+        private float landingStabilizeRemaining;
+        private bool hadAirborneJump;
+        private const float LandingStabilizeDuration = 0.145f;
         private Transform stumbleVisual;
         private YunaCharacterView characterView;
         private Vector3 visualRestPosition;
         private Quaternion visualRestRotation;
         public int CurrentSupportIndex => lastLandedPlatformIndex;
+        public bool IsLandingStabilizing => landingStabilizeRemaining > 0f;
         public bool IsStumbling => stumbleDelay>0f||stumblePose>0f;
         public float StumbleDelayRemaining => stumbleDelay;
         public float StumblePoseAmount => stumbleDelay > 0f || stumblePoseDuration <= 0f || stumblePose <= 0f
@@ -245,7 +249,7 @@ namespace YunaLegend.DarkRoom
         private void UpdateFootsteps(float deltaTime)
         {
             if (deltaTime <= 0f) return;
-            if (!autoRunActive || isDead || isCinematicFalling || !controller.isGrounded) return;
+            if (!autoRunActive || isDead || isCinematicFalling || !controller.isGrounded || landingStabilizeRemaining > 0f) return;
 
             footstepTimer -= deltaTime;
             if (footstepTimer <= 0f)
@@ -300,6 +304,10 @@ namespace YunaLegend.DarkRoom
             stumbleDelay=Mathf.Max(0f,stumbleDelay-delayed);
             float activeTime=deltaTime-delayed;
             stumblePose=Mathf.Max(0f,stumblePose-activeTime);
+            if (landingStabilizeRemaining > 0f)
+            {
+                landingStabilizeRemaining = Mathf.Max(0f, landingStabilizeRemaining - activeTime);
+            }
             UpdateTimers(activeTime);
             UpdateFootsteps(activeTime);
             ApplyForwardRun();
@@ -605,6 +613,16 @@ namespace YunaLegend.DarkRoom
                 airborneHorizontalSpeed = -1f;
             }
 
+            // Interrupt forward sliding during the brief landing crouch stabilization so Yuna stays planted
+            // until she rises and resumes stepping.
+            if (controller.isGrounded && landingStabilizeRemaining > 0f)
+            {
+                velocity.x = 0f;
+                float holdRotationY = runDirection >= 0 ? 90f : -90f;
+                transform.rotation = Quaternion.Euler(0f, holdRotationY, 0f);
+                return;
+            }
+
             // Corrida constante no chao/plataforma; no ar usa a velocidade horizontal calibrada para encaixar no proximo objeto
             float activeHorizontalSpeed = (!controller.isGrounded && airborneHorizontalSpeed > 0f) ? airborneHorizontalSpeed : runSpeed;
             velocity.x = runDirection * activeHorizontalSpeed;
@@ -699,6 +717,8 @@ namespace YunaLegend.DarkRoom
             // A press commits the whole arc; releasing never cuts its height.
             if (stumbleDelay <= 0f && jumpBufferCounter > 0f && coyoteCounter > 0f)
             {
+                landingStabilizeRemaining = 0f;
+                hadAirborneJump = true;
                 velocity.y = Mathf.Sqrt(2f * gravity * jumpHeight);
                 airborneHorizontalSpeed = ComputeJumpHorizontalSpeed();
                 velocity.x = runDirection * airborneHorizontalSpeed;
@@ -728,8 +748,18 @@ namespace YunaLegend.DarkRoom
 
         private void DetectLanding()
         {
+            if (!controller.isGrounded && velocity.y < -2.5f)
+            {
+                hadAirborneJump = true;
+            }
+
             if (!wasGrounded && controller.isGrounded)
             {
+                if (hadAirborneJump && autoRunActive && !isDead && !isCinematicFalling)
+                {
+                    landingStabilizeRemaining = LandingStabilizeDuration;
+                    hadAirborneJump = false;
+                }
                 footstepCount++;
                 footstepTimer = FootstepInterval * 0.65f;
                 PlaySurfaceStepAudio(lastLandedPlatformIndex, footstepCount, isLanding: true);
@@ -793,6 +823,8 @@ namespace YunaLegend.DarkRoom
         public void ResetPlayer(Vector3 startPosition, float dir = 1f)
         {
             EndStumble();
+            landingStabilizeRemaining = 0f;
+            hadAirborneJump = false;
             if (controller == null) controller = GetComponent<CharacterController>();
             bool wasEnabled = controller.enabled;
             controller.enabled = false;

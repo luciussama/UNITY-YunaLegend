@@ -113,5 +113,18 @@ namespace YunaLegend.Illustrated25D.Tests
             Assert.That(cmd.StridePhase, Is.EqualTo(0.75f).Within(1e-4f));
             Assert.That(DarkRoomYunaRigState.DarkRoomRigWorldScale, Is.EqualTo(1.28f).Within(1e-4f));
         }
+
+        [Test]
+        public void ComputeLookAtPlatformHeadTiltDeg_NeverLooksDownAndTracksElevatedPlatform()
+        {
+            float level = DarkRoomYunaRigState.ComputeLookAtPlatformHeadTiltDeg(3.0f, 0f);
+            float elevated = DarkRoomYunaRigState.ComputeLookAtPlatformHeadTiltDeg(2.5f, 1.5f);
+            float lower = DarkRoomYunaRigState.ComputeLookAtPlatformHeadTiltDeg(3.0f, -2.0f);
+
+            Assert.GreaterOrEqual(level, 0f, "Yuna must not stare down at the floor during run.");
+            Assert.Greater(elevated, level + 8f, "Yuna should lift her gaze toward an elevated next platform.");
+            Assert.LessOrEqual(elevated, 22f);
+            Assert.GreaterOrEqual(lower, 0f, "Even when next platform is lower, gaze stays level ahead rather than staring at feet.");
+        }
     }
 }

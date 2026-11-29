@@ -25,6 +25,11 @@ namespace YunaLegend.YunaIllustration
         private bool showIdle;
         private float clock;
         private float worldScale = DarkRoomYunaRigState.DarkRoomRigWorldScale;
+        private bool hasLastPlayerX;
+        private float lastPlayerX;
+        private float accumulatedStrideWorld;
+        private float smoothedLookPitchDeg;
+        private DarkRoomPlatformMarker[] cachedPlatforms;
 
         private bool cinematicOverride;
         private float overrideLean;
@@ -166,19 +171,50 @@ namespace YunaLegend.YunaIllustration
             transform.localRotation = Quaternion.AngleAxis(-player.transform.eulerAngles.y, Vector3.up);
             transform.localPosition = Vector3.zero;
 
+            // Tie stride phase strictly to actual grounded horizontal displacement so feet never slide
+            // and legs only step while the character is genuinely advancing on the ground.
+            float currentX = player.transform.position.x;
+            if (!hasLastPlayerX || player.IsDead)
+            {
+                lastPlayerX = currentX;
+                hasLastPlayerX = true;
+                if (player.IsDead)
+                {
+                    accumulatedStrideWorld = 0f;
+                }
+            }
+            else
+            {
+                float stepDx = Mathf.Abs(currentX - lastPlayerX);
+                lastPlayerX = currentX;
+                if (stepDx > 1.5f)
+                {
+                    // Reset cleanly on respawn/retry teleport
+                    accumulatedStrideWorld = 0f;
+                }
+                else if (player.IsGrounded && !player.IsLandingStabilizing && !player.IsStumbling && stepDx > 0.0005f)
+                {
+                    accumulatedStrideWorld += stepDx;
+                }
+            }
+
+            float lockedStridePhase = Mathf.Repeat(
+                accumulatedStrideWorld / DarkRoomYunaRigState.StrideWorldUnitsPerCycle,
+                1f);
+
             var input = new DarkRoomYunaRigInput(
                 isGrounded: player.IsGrounded,
-                autoRunActive: player.AutoRunActive,
+                autoRunActive: player.AutoRunActive && !player.IsLandingStabilizing,
                 showIdle: showIdle,
                 isDead: player.IsDead,
                 isStumbling: player.IsStumbling,
                 stumbleDelayRemaining: player.StumbleDelayRemaining,
                 stumblePoseAmount: player.StumblePoseAmount,
                 isCinematicFalling: player.IsCinematicFalling,
-                velocityX: player.Velocity.x,
+                velocityX: player.IsLandingStabilizing ? 0f : player.Velocity.x,
                 velocityY: player.Velocity.y,
                 runDirection: player.RunDirection,
-                gaitPhase: player.GaitPhase);
+                gaitPhase: lockedStridePhase);
 
             DarkRoomYunaRigCommand cmd = DarkRoomYunaRigState.Evaluate(input);
             CurrentMotion = cmd.Motion;
@@ -190,6 +226,22 @@ namespace YunaLegend.YunaIllustration
             }
 
             PicnicYunaRigPose pose = BuildPicnicPose(cmd);
+            if (cmd.Motion == DarkRoomYunaMotionKind.Run)
+            {
+                float targetPitch = ResolveNextPlatformLookPitchDeg();
+                if (deltaTime > 0f && deltaTime < 0.25f)
+                {
+                    float blend = 1f - Mathf.Exp(-12f * deltaTime);
+                    smoothedLookPitchDeg = Mathf.Lerp(smoothedLookPitchDeg, targetPitch, blend);
+                }
+                else
+                {
+                    smoothedLookPitchDeg = targetPitch;
+                }
+
+                pose = ApplyRunLookAtPitch(pose, smoothedLookPitchDeg);
+            }
+
             if (cinematicOverride)
             {
                 pose = ApplyCinematicOverride(pose);
@@ -276,6 +328,75 @@ namespace YunaLegend.YunaIllustration
                         isPanic: false,
                         hurtRemaining: 0f);
             }
+        }
+
+        private float ResolveNextPlatformLookPitchDeg()
+        {
+            if (player == null)
+            {
+                return 2f;
+            }
+
+            if (cachedPlatforms == null || cachedPlatforms.Length == 0)
+            {
+                cachedPlatforms = FindObjectsByType<DarkRoomPlatformMarker>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            }
+
+            float dir = player.RunDirection >= 0f ? 1f : -1f;
+            int nextIndex = player.CurrentSupportIndex < 0
+                ? (dir > 0f ? 0 : 22)
+                : player.CurrentSupportIndex + 1;
+
+            if (cachedPlatforms != null)
+            {
+                for (int i = 0; i < cachedPlatforms.Length; i++)
+                {
+                    DarkRoomPlatformMarker marker = cachedPlatforms[i];
+                    if (marker == null || !marker.gameObject.activeInHierarchy || marker.spec.index != nextIndex)
+                    {
+                        continue;
+                    }
+
+                    Vector3 target = marker.GetLandingPoint(dir, 0.12f);
+                    float forwardDist = (target.x - player.transform.position.x) * dir;
+                    float eyeY = player.transform.position.y + 0.95f;
+                    float verticalDelta = target.y - eyeY;
+                    return DarkRoomYunaRigState.ComputeLookAtPlatformHeadTiltDeg(forwardDist, verticalDelta);
+                }
+            }
+
+            return 2f;
+        }
+
+        private static PicnicYunaRigPose ApplyRunLookAtPitch(PicnicYunaRigPose basePose, float lookPitchDeg)
+        {
+            // Counter torso lean + chest bend so the head faces directly at the next platform ahead.
+            float compensatedHeadTilt = -basePose.TorsoLeanDeg - (basePose.ChestBendDeg * 0.72f) + lookPitchDeg;
+            return new PicnicYunaRigPose(
+                basePose.Motion,
+                basePose.HipsBobY,
+                basePose.TorsoLeanDeg,
+                basePose.ChestBendDeg,
+                basePose.SkirtSwayDeg,
+                basePose.SkirtFlare,
+                compensatedHeadTilt,
+                basePose.FrontPigtailDeg,
+                basePose.FrontPigtailTipDeg,
+                basePose.BackPigtailDeg,
+                basePose.BackPigtailTipDeg,
+                basePose.FrontLegDeg,
+                basePose.FrontKneeDeg,
+                basePose.FrontAnkleDeg,
+                basePose.BackLegDeg,
+                basePose.BackKneeDeg,
+                basePose.BackAnkleDeg,
+                basePose.FrontArmDeg,
+                basePose.FrontElbowDeg,
+                basePose.BackArmDeg,
+                basePose.BackElbowDeg,
+                basePose.ScaleX,
+                basePose.ScaleY,
+                basePose.Expression);
         }
 
         private PicnicYunaRigPose ApplyCinematicOverride(PicnicYunaRigPose basePose)

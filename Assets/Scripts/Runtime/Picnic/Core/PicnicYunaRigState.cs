@@ -431,7 +431,7 @@ namespace YunaLegend.Picnic.Core
                 chestBendDeg: (float)Math.Sin(doubleRad - 0.55f) * 4.0f,
                 skirtSwayDeg: (float)Math.Sin(phase * TwoPi - 0.55f) * 10f,
                 skirtFlare: Math.Max(0f, -bobY * 3.2f) + 0.02f,
-                headTiltDeg: 3.0f + (float)Math.Sin(doubleRad - 1.05f) * 3.5f,
+                headTiltDeg: 10.5f + (float)Math.Sin(doubleRad - 1.05f) * 1.8f,
                 frontPigtailDeg: 10f + hairRootWave * 12f,
                 frontPigtailTipDeg: 14f + hairTipWave * 20f,
                 backPigtailDeg: 14f + hairRootWave * 15f,
