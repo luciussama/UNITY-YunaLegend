@@ -12,6 +12,9 @@ Shader "YunaLegend/RoomPenumbraT054"
         _SuppressHaze ("Use approved stumble alpha", Float) = 0
         _SceneryPenumbra ("Keep scenery outside projected lights", Float) = 0
         _HasMoonWindow ("Panel contains moon window", Float) = 1
+        _MoonBounceStrength ("Diffuse reflected moonlight", Range(0,1)) = 0
+        _MoonBounceFloorY ("Reflected moonlight floor", Float) = -9.1
+        _NandaSoftReach ("Soft outer fairy halo", Range(0,1)) = 0
     }
     SubShader
     {
@@ -32,6 +35,15 @@ Shader "YunaLegend/RoomPenumbraT054"
             float4 _Color, _MoonPosition, _NandaPosition;
             float _Sprite, _Role, _MoonStrength, _NandaStrength, _Phosphor, _HasMoonWindow;
             float4 _FloorContact0, _FloorContact1, _FloorContact2;
+            float _MoonBounceStrength, _MoonBounceFloorY, _NandaSoftReach;
+            float3 MoonBounce(float worldY)
+            {
+                // Multiply the painting rather than adding haze, preserving its deepest creases.
+                float height = (worldY - _MoonBounceFloorY - 1.2) / 4.5;
+                float falloff = .28 + .72 * exp(-height * height);
+                return float3(.036, .044, .066) * saturate(_MoonBounceStrength)
+                    * saturate(_MoonStrength) * falloff;
+            }
             float FloorContact(float2 world, float4 contact)
             {
                 float2 delta = (world - float2(contact.x, contact.y - .23))
@@ -70,7 +82,7 @@ Shader "YunaLegend/RoomPenumbraT054"
                 if (_SceneryPenumbra > .5)
                 {
                     // Mobile card scenery stays in penumbra regardless of the fairy/moon crossing it.
-                    return half4(c.rgb * float3(.018,.022,.035),c.a);
+                    return half4(c.rgb * (float3(.018,.022,.035) + MoonBounce(v.world.y)),c.a);
                 }
                 if (_Role > 2.5) return half4(c.rgb * float3(.88,1.02,1.18),c.a);
                 // These are projected illustration lights, in the existing 3D world.
@@ -81,9 +93,14 @@ Shader "YunaLegend/RoomPenumbraT054"
                 float moon = exp(-dx*dx/(width*width)) * smoothstep(-.45,.35,below);
                 moon *= .55 / (1 + max(0,below) * .12);
                 float2 fairyDelta = (v.world.xy - _NandaPosition.xy) / 3.0;
-                float fairy = exp(-dot(fairyDelta,fairyDelta)*2.2) * 1.05 * _NandaStrength;
+                float fairyDistanceSq = dot(fairyDelta, fairyDelta);
+                float fairyCore = exp(-fairyDistanceSq * 2.2);
+                float fairyOuter = exp(-fairyDistanceSq * (2.2 / (1.6 * 1.6)));
+                // Both lobes peak at one: extend the soft fringe without increasing the source peak.
+                float fairy = lerp(fairyCore, fairyOuter, saturate(_NandaSoftReach)) * 1.05 * _NandaStrength;
                 // Very low reflected moonlight, extinguished with the moon source.
                 float3 light = float3(.018,.022,.035) * _MoonStrength;
+                if (_Role < 1.5) light += MoonBounce(v.world.y);
                 light += moon * float3(.68,.79,1) * _MoonStrength;
                 light += fairy * float3(.42,.65,1);
                 float3 emission = 0;

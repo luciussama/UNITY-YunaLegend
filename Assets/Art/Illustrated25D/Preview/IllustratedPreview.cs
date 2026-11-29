@@ -345,10 +345,7 @@ namespace YunaLegend.Illustrated25D.Preview
         private void HideLegacySceneRenderers(Transform bearPainting, Transform booksPainting)
         {
             legacy = FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None)
-                .Where(r => r != resolver.idleRenderer
-                    && r != resolver.run.painting
-                    && r != resolver.jump.painting
-                    && r != resolver.stumble.painting
+                .Where(r => !resolver.OwnsRenderer(r)
                     && !r.transform.IsChildOf(bearPainting)
                     && !r.transform.IsChildOf(booksPainting))
                 .ToArray();

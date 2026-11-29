@@ -130,21 +130,45 @@ namespace YunaLegend.Illustrated25D.Tests
         }
 
         [Test]
-        public void Stage1CheckpointRespawn_SkipsBedWakeOpeningAndStartsAtPreJumpCue()
+        public void Stage1CheckpointRespawn_ResumesGameplayWithoutAnotherStartCommand()
         {
             var sm = new StageFlowStateMachine();
             sm.RespawnAtStage1Checkpoint();
 
-            Assert.AreEqual(StageFlowStateMachine.FlowPhase.PreJumpCue, sm.Phase);
+            Assert.AreEqual(StageFlowStateMachine.FlowPhase.Stage1Gameplay, sm.Phase);
             Assert.IsFalse(sm.Stage2CheckpointReached);
             Assert.IsFalse(sm.Stage3CheckpointReached);
             Assert.IsFalse(sm.CastleCutsceneTriggered);
             Assert.IsFalse(sm.FalseDoorTriggered);
-            Assert.IsTrue(sm.ShowIdlePose);
+            Assert.IsFalse(sm.ShowIdlePose);
 
-            sm.Tick(0.016f, confirmPressed: false, jumpOrStartPressed: true);
+            sm.Tick(0.5f, confirmPressed: false, jumpOrStartPressed: false);
             Assert.AreEqual(StageFlowStateMachine.FlowPhase.Stage1Gameplay, sm.Phase);
             Assert.IsFalse(sm.ShowIdlePose);
+        }
+
+        [TestCase(30)]
+        [TestCase(60)]
+        [TestCase(120)]
+        public void RepeatedStage1Respawn_KeepsMovingRigInRun(int hz)
+        {
+            var sm = new StageFlowStateMachine();
+            for (int retry = 0; retry < 3; retry++)
+            {
+                sm.RespawnAtStage1Checkpoint();
+                for (int frame = 0; frame < hz; frame++)
+                {
+                    sm.Tick(1f / hz, confirmPressed: false, jumpOrStartPressed: false);
+                    var input = new DarkRoomYunaRigInput(
+                        isGrounded: true, autoRunActive: true, showIdle: sm.ShowIdlePose,
+                        isDead: false, isStumbling: false, stumbleDelayRemaining: 0f,
+                        stumblePoseAmount: 0f, isCinematicFalling: false,
+                        velocityX: 5.2f, velocityY: -2f, runDirection: 1f,
+                        gaitPhase: frame / (float)hz);
+
+                    Assert.AreEqual(DarkRoomYunaMotionKind.Run, DarkRoomYunaRigState.Evaluate(input).Motion);
+                }
+            }
         }
     }
 }

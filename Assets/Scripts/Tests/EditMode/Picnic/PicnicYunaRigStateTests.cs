@@ -158,9 +158,31 @@ namespace YunaLegend.Picnic.Tests
             Assert.Greater(anticipation.BackArmDeg, 30f, "Anticipation brings back arm forward to prepare impulse.");
 
             Assert.AreEqual(PicnicYunaMotionKind.JumpLand, landing.Motion);
-            Assert.Less(landing.HipsBobY, -0.05f, "Landing must crouch to absorb impact.");
-            Assert.Less(landing.FrontKneeDeg, -50f, "Landing knees flex to cushion impact.");
+            Assert.Less(landing.HipsBobY, -0.09f, "Landing must crouch deeply to absorb impact.");
+            Assert.Less(landing.FrontKneeDeg, -80f, "Landing knees must articulate deeply to cushion impact.");
+            Assert.Less(landing.BackKneeDeg, -75f, "Both landing knees must articulate deeply.");
             Assert.Less(landing.ScaleY, 0.90f, "Landing applies crisp squash.");
+        }
+
+        [Test]
+        public void FallAndLanding_HunchTorsoForwardWithBothHandsForwardAndBentKnees()
+        {
+            var fall = PicnicYunaRigState.Evaluate(
+                onGround: false, vx: 180f, vy: 240f, terrain: PicnicTerrain.Wood,
+                discomfort: 0f, time: 0.4f, hasBalancePose: false, isPanic: false, hurtRemaining: 0f);
+            var land = PicnicYunaRigState.EvaluateJumpLanding(PicnicYunaExpression.Happy);
+
+            Assert.AreEqual(PicnicYunaMotionKind.Fall, fall.Motion);
+            Assert.Less(fall.TorsoLeanDeg, -12f, "Fall must hunch torso forward.");
+            Assert.Less(fall.ChestBendDeg, -10f, "Fall must curve upper back forward.");
+            Assert.Greater(fall.FrontArmDeg, 60f, "Fall must reach front hand forward to brace impact.");
+            Assert.Greater(fall.BackArmDeg, 45f, "Fall must reach back hand forward to brace impact.");
+            Assert.Less(fall.FrontKneeDeg, -60f, "Fall must pre-bend front knee.");
+
+            Assert.Less(land.TorsoLeanDeg, -18f, "Landing must hunch torso forward to absorb impact.");
+            Assert.Less(land.ChestBendDeg, -14f, "Landing must curve chest forward.");
+            Assert.Greater(land.FrontArmDeg, 55f, "Landing must hold front hand forward for impact.");
+            Assert.Greater(land.BackArmDeg, 45f, "Landing must hold back hand forward for impact.");
         }
     }
 }

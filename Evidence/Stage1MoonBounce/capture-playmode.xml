@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="1" result="Passed" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-11-29 00:20:42Z" end-time="2026-11-29 00:20:44Z" duration="1,8060794">
+  <test-suite type="TestSuite" id="1064" name="Yuna Legend - O Quarto dos Brinquedos" fullname="Yuna Legend - O Quarto dos Brinquedos" runstate="Runnable" testcasecount="42" result="Passed" start-time="2026-11-29 00:20:42Z" end-time="2026-11-29 00:20:44Z" duration="1.806079" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="PlayMode" />
+    </properties>
+    <test-suite type="Assembly" id="1059" name="YunaLegend.RoutePhysics.Tests.dll" fullname="C:/Users/sergi/AppData/Local/Temp/YunaRetryFix-ya_bsapi/Project/Library/ScriptAssemblies/YunaLegend.RoutePhysics.Tests.dll" runstate="Runnable" testcasecount="42" result="Passed" start-time="2026-11-29 00:20:42Z" end-time="2026-11-29 00:20:44Z" duration="1.799420" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="46120" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="PlayMode" />
+        <property name="EditorOnly" value="False" />
+      </properties>
+      <test-suite type="TestSuite" id="1060" name="YunaLegend" fullname="YunaLegend" runstate="Runnable" testcasecount="42" result="Passed" start-time="2026-11-29 00:20:42Z" end-time="2026-11-29 00:20:44Z" duration="1.798627" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="1061" name="Tests" fullname="YunaLegend.Tests" runstate="Runnable" testcasecount="22" result="Passed" start-time="2026-11-29 00:20:42Z" end-time="2026-11-29 00:20:44Z" duration="1.797975" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestFixture" id="1025" name="MoonBounceCaptureTests" fullname="YunaLegend.Tests.MoonBounceCaptureTests" classname="YunaLegend.Tests.MoonBounceCaptureTests" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-11-29 00:20:42Z" end-time="2026-11-29 00:20:44Z" duration="1.796715" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1026" name="RenderControlledBeforeAndAfter" fullname="YunaLegend.Tests.MoonBounceCaptureTests.RenderControlledBeforeAndAfter" methodname="RenderControlledBeforeAndAfter" classname="YunaLegend.Tests.MoonBounceCaptureTests" runstate="Runnable" seed="1948822562" result="Passed" start-time="2026-11-29 00:20:42Z" end-time="2026-11-29 00:20:44Z" duration="1.788000" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[YUNA_ILLUSTRATION_INSTALLED root=Yuna_Player rig2d=True
+ILLUSTRATED_PREVIEW_READY legacyVisible=0
+MOON_BOUNCE_CAPTURES_OK C:\Users\sergi\AppData\Local\Temp\YunaRetryFix-ya_bsapi\MoonBounceCaptures
+Saving results to: C:/Users/sergi/AppData/LocalLow/DeepMindStudio/Yuna Legend - O Quarto dos Brinquedos\TestResults.xml
+]]></output>
+            </test-case>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

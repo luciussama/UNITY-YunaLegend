@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="7" result="Passed" total="7" passed="7" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-11-29 00:35:08Z" end-time="2026-11-29 00:35:29Z" duration="21,1577828">
+  <test-suite type="TestSuite" id="1063" name="Yuna Legend - O Quarto dos Brinquedos" fullname="Yuna Legend - O Quarto dos Brinquedos" runstate="Runnable" testcasecount="42" result="Passed" start-time="2026-11-29 00:35:08Z" end-time="2026-11-29 00:35:29Z" duration="21.157783" total="7" passed="7" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="PlayMode" />
+    </properties>
+    <test-suite type="Assembly" id="1058" name="YunaLegend.RoutePhysics.Tests.dll" fullname="C:/Users/sergi/AppData/Local/Temp/YunaRetryFix-ya_bsapi/Project/Library/ScriptAssemblies/YunaLegend.RoutePhysics.Tests.dll" runstate="Runnable" testcasecount="42" result="Passed" start-time="2026-11-29 00:35:08Z" end-time="2026-11-29 00:35:29Z" duration="21.150848" total="7" passed="7" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="40232" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="PlayMode" />
+        <property name="EditorOnly" value="False" />
+      </properties>
+      <test-suite type="TestSuite" id="1059" name="YunaLegend" fullname="YunaLegend" runstate="Runnable" testcasecount="42" result="Passed" start-time="2026-11-29 00:35:08Z" end-time="2026-11-29 00:35:29Z" duration="21.150146" total="7" passed="7" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="1061" name="RoutePhysics" fullname="YunaLegend.RoutePhysics" runstate="Runnable" testcasecount="21" result="Passed" start-time="2026-11-29 00:35:08Z" end-time="2026-11-29 00:35:20Z" duration="11.721544" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestSuite" id="1062" name="Tests" fullname="YunaLegend.RoutePhysics.Tests" runstate="Runnable" testcasecount="21" result="Passed" start-time="2026-11-29 00:35:08Z" end-time="2026-11-29 00:35:20Z" duration="11.720825" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-suite type="TestFixture" id="1030" name="DarkRoomCameraFramingTests" fullname="YunaLegend.RoutePhysics.Tests.DarkRoomCameraFramingTests" classname="YunaLegend.RoutePhysics.Tests.DarkRoomCameraFramingTests" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-11-29 00:35:08Z" end-time="2026-11-29 00:35:10Z" duration="1.359529" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1031" name="CardCollapseKeepsSceneryLightingAndCameraAnchorOnDesktopAndMobile" fullname="YunaLegend.RoutePhysics.Tests.DarkRoomCameraFramingTests.CardCollapseKeepsSceneryLightingAndCameraAnchorOnDesktopAndMobile" methodname="CardCollapseKeepsSceneryLightingAndCameraAnchorOnDesktopAndMobile" classname="YunaLegend.RoutePhysics.Tests.DarkRoomCameraFramingTests" runstate="Runnable" seed="730877868" result="Passed" start-time="2026-11-29 00:35:08Z" end-time="2026-11-29 00:35:10Z" duration="1.349732" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[YUNA_ILLUSTRATION_INSTALLED root=Yuna_Player rig2d=True
+ILLUSTRATED_PREVIEW_READY legacyVisible=0
+CARD_COLLAPSE_BACKGROUND_OK mobile=False cameraDelta=0 lighting=fixed
+CARD_COLLAPSE_BACKGROUND_OK mobile=True cameraDelta=0 lighting=fixed
+]]></output>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="1050" name="ToyRoomPlayModeTests" fullname="YunaLegend.RoutePhysics.Tests.ToyRoomPlayModeTests" classname="YunaLegend.RoutePhysics.Tests.ToyRoomPlayModeTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-11-29 00:35:10Z" end-time="2026-11-29 00:35:20Z" duration="10.358955" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1052" name="FullMysterySequenceRevealsAndCollectsToySword" fullname="YunaLegend.RoutePhysics.Tests.ToyRoomPlayModeTests.FullMysterySequenceRevealsAndCollectsToySword" methodname="FullMysterySequenceRevealsAndCollectsToySword" classname="YunaLegend.RoutePhysics.Tests.ToyRoomPlayModeTests" runstate="Runnable" seed="402209713" result="Passed" start-time="2026-11-29 00:35:10Z" end-time="2026-11-29 00:35:17Z" duration="7.451192" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1051" name="PlayerPicksUpStoresAndTriggersSixthToyRecurrenceInScene" fullname="YunaLegend.RoutePhysics.Tests.ToyRoomPlayModeTests.PlayerPicksUpStoresAndTriggersSixthToyRecurrenceInScene" methodname="PlayerPicksUpStoresAndTriggersSixthToyRecurrenceInScene" classname="YunaLegend.RoutePhysics.Tests.ToyRoomPlayModeTests" runstate="Runnable" seed="1571593040" result="Passed" start-time="2026-11-29 00:35:17Z" end-time="2026-11-29 00:35:19Z" duration="2.192650" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1053" name="TitleScreenFlagSelectorLoadsToyRoom" fullname="YunaLegend.RoutePhysics.Tests.ToyRoomPlayModeTests.TitleScreenFlagSelectorLoadsToyRoom" methodname="TitleScreenFlagSelectorLoadsToyRoom" classname="YunaLegend.RoutePhysics.Tests.ToyRoomPlayModeTests" runstate="Runnable" seed="929242581" result="Passed" start-time="2026-11-29 00:35:19Z" end-time="2026-11-29 00:35:20Z" duration="0.713720" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[[TitlePhaseSelector] Fase selecionada: ToyRoom_Gameplay
+]]></output>
+              </test-case>
+            </test-suite>
+          </test-suite>
+        </test-suite>
+        <test-suite type="TestSuite" id="1060" name="Tests" fullname="YunaLegend.Tests" runstate="Runnable" testcasecount="21" result="Passed" start-time="2026-11-29 00:35:20Z" end-time="2026-11-29 00:35:29Z" duration="9.427479" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestFixture" id="1025" name="Stage1PlayableJumpRegressionTests" fullname="YunaLegend.Tests.Stage1PlayableJumpRegressionTests" classname="YunaLegend.Tests.Stage1PlayableJumpRegressionTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-11-29 00:35:20Z" end-time="2026-11-29 00:35:23Z" duration="3.110983" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1026" name="Stage1_DeathAndRetryResumeLegMovementWithoutAnotherStartCommand" fullname="YunaLegend.Tests.Stage1PlayableJumpRegressionTests.Stage1_DeathAndRetryResumeLegMovementWithoutAnotherStartCommand" methodname="Stage1_DeathAndRetryResumeLegMovementWithoutAnotherStartCommand" classname="YunaLegend.Tests.Stage1PlayableJumpRegressionTests" runstate="Runnable" seed="1813193639" result="Passed" start-time="2026-11-29 00:35:20Z" end-time="2026-11-29 00:35:22Z" duration="2.521999" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[YUNA_ILLUSTRATION_INSTALLED root=Yuna_Player rig2d=True
+ILLUSTRATED_PREVIEW_READY legacyVisible=0
+[GameOver]: QA: death at the first checkpoint
+STAGE1_RETRY_GAIT_OK hz=30 retry=0 legDelta=13,77
+[GameOver]: QA: death at the first checkpoint
+STAGE1_RETRY_GAIT_OK hz=30 retry=1 legDelta=26,78
+YUNA_ILLUSTRATION_INSTALLED root=Yuna_Player rig2d=True
+ILLUSTRATED_PREVIEW_READY legacyVisible=0
+[GameOver]: QA: death at the first checkpoint
+STAGE1_RETRY_GAIT_OK hz=60 retry=0 legDelta=16,13
+[GameOver]: QA: death at the first checkpoint
+STAGE1_RETRY_GAIT_OK hz=60 retry=1 legDelta=48,59
+YUNA_ILLUSTRATION_INSTALLED root=Yuna_Player rig2d=True
+ILLUSTRATED_PREVIEW_READY legacyVisible=0
+[GameOver]: QA: death at the first checkpoint
+STAGE1_RETRY_GAIT_OK hz=120 retry=0 legDelta=15,38
+[GameOver]: QA: death at the first checkpoint
+STAGE1_RETRY_GAIT_OK hz=120 retry=1 legDelta=2,69
+]]></output>
+            </test-case>
+            <test-case id="1027" name="Stage1_SpaceKeyTriggersJumpInFaseJogavelCompleta" fullname="YunaLegend.Tests.Stage1PlayableJumpRegressionTests.Stage1_SpaceKeyTriggersJumpInFaseJogavelCompleta" methodname="Stage1_SpaceKeyTriggersJumpInFaseJogavelCompleta" classname="YunaLegend.Tests.Stage1PlayableJumpRegressionTests" runstate="Runnable" seed="1659537084" result="Passed" start-time="2026-11-29 00:35:22Z" end-time="2026-11-29 00:35:23Z" duration="0.587456" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[YUNA_ILLUSTRATION_INSTALLED root=Yuna_Player rig2d=True
+ILLUSTRATED_PREVIEW_READY legacyVisible=0
+STAGE1_JUMP_REGRESSION_CHECK peakVy=9,91 yBefore=-9,02 peakY=-6,87
+]]></output>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1028" name="StageLoadSmokePlayModeTests" fullname="YunaLegend.Tests.StageLoadSmokePlayModeTests" classname="YunaLegend.Tests.StageLoadSmokePlayModeTests" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-11-29 00:35:23Z" end-time="2026-11-29 00:35:29Z" duration="6.312775" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1029" name="AllSixStagesAndTitleScreen_LoadCleanlyInPlayModeWithZeroMissingScripts" fullname="YunaLegend.Tests.StageLoadSmokePlayModeTests.AllSixStagesAndTitleScreen_LoadCleanlyInPlayModeWithZeroMissingScripts" methodname="AllSixStagesAndTitleScreen_LoadCleanlyInPlayModeWithZeroMissingScripts" classname="YunaLegend.Tests.StageLoadSmokePlayModeTests" runstate="Runnable" seed="540464884" result="Passed" start-time="2026-11-29 00:35:23Z" end-time="2026-11-29 00:35:29Z" duration="6.311186" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[[QA_SMOKE_OK] Assets/Scenes/TitleScreen.unity (objects=52, missing=0)
+YUNA_ILLUSTRATION_INSTALLED root=Yuna_Player rig2d=True
+ILLUSTRATED_PREVIEW_READY legacyVisible=0
+[QA_SMOKE_OK] Assets/Art/Illustrated25D/Environment/Stage2Runtime/Fase-Jogavel-Completa.unity (objects=845, missing=0)
+[QA_SMOKE_OK] Assets/Scenes/ToyRoom_Gameplay.unity (objects=551, missing=0)
+[QA_SMOKE_OK] Assets/Scenes/Arena_Gameplay.unity (objects=221, missing=0)
+[QA_SMOKE_OK] Assets/Scenes/BearChase_Gameplay.unity (objects=632, missing=0)
+[QA_SMOKE_OK] Assets/Scenes/Picnic_Gameplay.unity (objects=907, missing=0)
+[QA_SMOKE_OK] Assets/Scenes/DreamForest_Gameplay.unity (objects=685, missing=0)
+Saving results to: C:/Users/sergi/AppData/LocalLow/DeepMindStudio/Yuna Legend - O Quarto dos Brinquedos\TestResults.xml
+]]></output>
+            </test-case>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

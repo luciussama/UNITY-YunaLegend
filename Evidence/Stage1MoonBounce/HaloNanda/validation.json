@@ -1,0 +1,20 @@
+{
+  "unity": "6000.3.28f1 D3D11",
+  "tests": "2/2 PlayMode passed",
+  "moonBounceStrength": 0.65,
+  "nandaSoftReach": 0.18,
+  "wideRadiusMultiplier": 1.6,
+  "checks": [
+    "central peak unchanged",
+    "fairy sprite unchanged",
+    "source off yields no halo",
+    "outer falloff monotonic",
+    "outer fringe extends"
+  ],
+  "captures": "1280x720 raw PNG, controlled stationary PlayMode scene, same state per pair; trail cleared after fixture teleport",
+  "source_sha256": {
+    "Assets/Art/Illustrated25D/Environment/Room/PenumbraT054.shader": "dedc7987cb9fa0fdc985e9b04d94d5289160868d81f110cf2923a3a50059194c",
+    "Assets/Art/Illustrated25D/Environment/Room/PenumbraLightingT054.cs": "6d8e734bbb7429c9a2bc7bf5f1a523fd37039a1fc39f4830f2f10c84981a08b5",
+    "Assets/Art/Illustrated25D/Preview/Controllers/StageLightingController.cs": "ddc3b27b2e75679ed65f0399b0dcd00923dbd1fc29511cb065bcb98a6d5bad13"
+  }
+}

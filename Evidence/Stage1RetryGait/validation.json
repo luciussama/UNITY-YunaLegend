@@ -1,0 +1,22 @@
+{
+  "session": "codex-20261128-stage1-retry-gait",
+  "base_commit": "e122f226bdffda78f8e365f26eca58684c5518c8",
+  "unity": "6000.3.28f1",
+  "editmode": "15/15",
+  "playmode": "2/2",
+  "pure_nunit": "15/15",
+  "before_fix_regression": "4 failures out of 15 as expected",
+  "playmode_retry_hz": [
+    30,
+    60,
+    120
+  ],
+  "retries_per_hz": 2,
+  "method": "Isolated Unity batchmode -nographics; real scene, real Enter input, displacement, gait and leg transform assertions; no visual capture or WebGL build",
+  "source_sha256": {
+    "Assets/Art/Illustrated25D/Preview/Core/StageFlowStateMachine.cs": "eb3dc9f83ef8241cf771f6bbc7812d8e53d8a38dcd7d995afe31fe3cb3613314",
+    "Assets/Art/Illustrated25D/Preview/Tests/EditMode/StageFlowStateMachineTests.cs": "fc7502b069bdf6b326172becb1310a69f0a4fcf9b2457312b2a10a2a108d0413",
+    "Assets/Art/Illustrated25D/Environment/Stage2Runtime/LegacyPlayableStageFlow.cs": "87ec70c43013dd8a8f6b41bdeaa721fdf7120a73f1b5cc5c924e538fccfa679d",
+    "Assets/Scripts/Tests/PlayMode/Stage1PlayableJumpRegressionTests.cs": "045ea4ddbb5a8318b20ae7ea1a0dbd7a2424025537a3e1982b05151a7e1a30b6"
+  }
+}

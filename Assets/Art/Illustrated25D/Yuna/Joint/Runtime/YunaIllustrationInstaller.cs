@@ -21,6 +21,8 @@ namespace YunaLegend.YunaIllustration
         public Sprite[] jumpFrames;
         public Sprite[] stumbleFrames;
         public bool hide3D = true;
+        [Tooltip("Usa o Rig 2D esqueletal unificado (Unity 2D Animation) no lugar dos spritesheets manuais.")]
+        public bool useSkeletalRig2D = true;
 
         void Awake()
         {
@@ -65,14 +67,30 @@ namespace YunaLegend.YunaIllustration
             stumble.frames = stumbleFrames;
             stumbleGo.SetActive(true);
 
+            DarkRoomYunaRigAdapter skeletalRig = null;
+            if (useSkeletalRig2D)
+            {
+                var rigGo = new GameObject("Ilustrado_Rig2D");
+                var adapter = rigGo.AddComponent<DarkRoomYunaRigAdapter>();
+                if (adapter.TryInstall(player, 60, DarkRoomYunaRigState.DarkRoomRigWorldScale))
+                {
+                    skeletalRig = adapter;
+                }
+                else
+                {
+                    Destroy(rigGo);
+                }
+            }
+
             var resolver = player.gameObject.AddComponent<YunaIllustrationVisibilityResolver>();
             resolver.idle = idle;
             resolver.idleRenderer = idle.GetComponent<MeshRenderer>();
             resolver.run = run;
             resolver.jump = jump;
             resolver.stumble = stumble;
+            resolver.skeletalRig = skeletalRig;
             resolver.showIdle = false;
-            Debug.Log("YUNA_ILLUSTRATION_INSTALLED root=" + player.name);
+            Debug.Log("YUNA_ILLUSTRATION_INSTALLED root=" + player.name + " rig2d=" + (skeletalRig != null));
         }
 
         YunaIdleIllustration InstallIdle(Yuna25DPlayerController player)

@@ -15,6 +15,7 @@ namespace YunaLegend.Illustrated25D.Preview
     {
         private Yuna25DPlayerController player;
         private YunaIdleIllustration yunaIdle;
+        private DarkRoomYunaRigAdapter yunaRig;
         private YunaIllustrationVisibilityResolver visibilityResolver;
         private FalseDoorFallActor fallActor;
         private SideScroll25DCamera cam;
@@ -31,6 +32,7 @@ namespace YunaLegend.Illustrated25D.Preview
         {
             player = yunaPlayer;
             yunaIdle = yunaPlayer != null ? yunaPlayer.GetComponentInChildren<YunaIdleIllustration>(true) : null;
+            yunaRig = yunaPlayer != null ? yunaPlayer.GetComponentInChildren<DarkRoomYunaRigAdapter>(true) : null;
             visibilityResolver = yunaPlayer != null ? yunaPlayer.GetComponentInChildren<YunaIllustrationVisibilityResolver>(true) : null;
             cam = cameraDriver;
             lighting = penumbraLighting;
@@ -116,6 +118,20 @@ namespace YunaLegend.Illustrated25D.Preview
                     yunaIdle.Evaluate(sample.QuantizedTime);
                 }
             }
+
+            if (yunaRig != null)
+            {
+                yunaRig.SetCinematicOverride(
+                    sample.OverrideYunaPose,
+                    sample.YunaLean,
+                    sample.YunaHeadTilt,
+                    sample.YunaSquashX * sample.SmoothTurnScaleX,
+                    sample.YunaSquashY);
+                if (sample.OverrideYunaPose)
+                {
+                    yunaRig.EvaluateAt(sample.QuantizedTime);
+                }
+            }
         }
 
         private void ClearOverrides()
@@ -143,6 +159,11 @@ namespace YunaLegend.Illustrated25D.Preview
             if (yunaIdle != null)
             {
                 yunaIdle.SetCinematicOverride(false, 0f, 0f, 0f, 0f, 1f, 1f);
+            }
+
+            if (yunaRig != null)
+            {
+                yunaRig.SetCinematicOverride(false);
             }
         }
     }

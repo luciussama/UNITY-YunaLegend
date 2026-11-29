@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="2" result="Passed" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-11-28 23:57:34Z" end-time="2026-11-28 23:57:37Z" duration="3,1331302">
+  <test-suite type="TestSuite" id="1062" name="Yuna Legend - O Quarto dos Brinquedos" fullname="Yuna Legend - O Quarto dos Brinquedos" runstate="Runnable" testcasecount="41" result="Passed" start-time="2026-11-28 23:57:34Z" end-time="2026-11-28 23:57:37Z" duration="3.133130" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="PlayMode" />
+    </properties>
+    <test-suite type="Assembly" id="1057" name="YunaLegend.RoutePhysics.Tests.dll" fullname="C:/Users/sergi/AppData/Local/Temp/YunaRetryFix-ya_bsapi/Project/Library/ScriptAssemblies/YunaLegend.RoutePhysics.Tests.dll" runstate="Runnable" testcasecount="41" result="Passed" start-time="2026-11-28 23:57:34Z" end-time="2026-11-28 23:57:37Z" duration="3.126646" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="15148" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="PlayMode" />
+        <property name="EditorOnly" value="False" />
+      </properties>
+      <test-suite type="TestSuite" id="1058" name="YunaLegend" fullname="YunaLegend" runstate="Runnable" testcasecount="41" result="Passed" start-time="2026-11-28 23:57:34Z" end-time="2026-11-28 23:57:37Z" duration="3.125914" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="1059" name="Tests" fullname="YunaLegend.Tests" runstate="Runnable" testcasecount="21" result="Passed" start-time="2026-11-28 23:57:34Z" end-time="2026-11-28 23:57:37Z" duration="3.125317" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestFixture" id="1025" name="Stage1PlayableJumpRegressionTests" fullname="YunaLegend.Tests.Stage1PlayableJumpRegressionTests" classname="YunaLegend.Tests.Stage1PlayableJumpRegressionTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-11-28 23:57:34Z" end-time="2026-11-28 23:57:37Z" duration="3.124100" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1026" name="Stage1_DeathAndRetryResumeLegMovementWithoutAnotherStartCommand" fullname="YunaLegend.Tests.Stage1PlayableJumpRegressionTests.Stage1_DeathAndRetryResumeLegMovementWithoutAnotherStartCommand" methodname="Stage1_DeathAndRetryResumeLegMovementWithoutAnotherStartCommand" classname="YunaLegend.Tests.Stage1PlayableJumpRegressionTests" runstate="Runnable" seed="2009362449" result="Passed" start-time="2026-11-28 23:57:34Z" end-time="2026-11-28 23:57:36Z" duration="2.569136" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[YUNA_ILLUSTRATION_INSTALLED root=Yuna_Player rig2d=True
+ILLUSTRATED_PREVIEW_READY legacyVisible=0
+[GameOver]: QA: death at the first checkpoint
+STAGE1_RETRY_GAIT_OK hz=30 retry=0 legDelta=13,77
+[GameOver]: QA: death at the first checkpoint
+STAGE1_RETRY_GAIT_OK hz=30 retry=1 legDelta=26,78
+YUNA_ILLUSTRATION_INSTALLED root=Yuna_Player rig2d=True
+ILLUSTRATED_PREVIEW_READY legacyVisible=0
+[GameOver]: QA: death at the first checkpoint
+STAGE1_RETRY_GAIT_OK hz=60 retry=0 legDelta=16,13
+[GameOver]: QA: death at the first checkpoint
+STAGE1_RETRY_GAIT_OK hz=60 retry=1 legDelta=48,59
+YUNA_ILLUSTRATION_INSTALLED root=Yuna_Player rig2d=True
+ILLUSTRATED_PREVIEW_READY legacyVisible=0
+[GameOver]: QA: death at the first checkpoint
+STAGE1_RETRY_GAIT_OK hz=120 retry=0 legDelta=15,38
+[GameOver]: QA: death at the first checkpoint
+STAGE1_RETRY_GAIT_OK hz=120 retry=1 legDelta=2,69
+]]></output>
+            </test-case>
+            <test-case id="1027" name="Stage1_SpaceKeyTriggersJumpInFaseJogavelCompleta" fullname="YunaLegend.Tests.Stage1PlayableJumpRegressionTests.Stage1_SpaceKeyTriggersJumpInFaseJogavelCompleta" methodname="Stage1_SpaceKeyTriggersJumpInFaseJogavelCompleta" classname="YunaLegend.Tests.Stage1PlayableJumpRegressionTests" runstate="Runnable" seed="167325562" result="Passed" start-time="2026-11-28 23:57:36Z" end-time="2026-11-28 23:57:37Z" duration="0.545660" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[YUNA_ILLUSTRATION_INSTALLED root=Yuna_Player rig2d=True
+ILLUSTRATED_PREVIEW_READY legacyVisible=0
+STAGE1_JUMP_REGRESSION_CHECK peakVy=9,91 yBefore=-9,02 peakY=-6,87
+Saving results to: C:/Users/sergi/AppData/LocalLow/DeepMindStudio/Yuna Legend - O Quarto dos Brinquedos\TestResults.xml
+]]></output>
+            </test-case>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

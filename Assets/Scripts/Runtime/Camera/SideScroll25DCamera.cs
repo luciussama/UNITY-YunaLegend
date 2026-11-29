@@ -100,30 +100,25 @@ namespace YunaLegend.Camera25D
 
         // Test/capture override is explicit; narrow desktop windows and touch laptops keep desktop behavior.
         public bool? MobilePresentationOverride { get; set; }
-        private bool IsMobilePresentation => MobilePresentationOverride ?? Application.isMobilePlatform;
-        private Vector3 mobileCardSupport;
-        private bool hasMobileCardSupport;
+        private Vector3 cardTakeoffSupport;
+        private bool hasCardTakeoffSupport;
 
-        private void CacheMobileCardSupport()
+        private void CacheCardTakeoffSupport()
         {
-            if (!IsMobilePresentation)
-            {
-                return;
-            }
             var card = FindPlatform(30);
             if (card == null || card.Support.IsEmpty)
             {
                 return;
             }
             bool onCard = playerTarget != null && playerTarget.CurrentSupportIndex == 30;
-            if (onCard && !playerTarget.IsGrounded && hasMobileCardSupport)
+            if (onCard && !playerTarget.IsGrounded && hasCardTakeoffSupport)
             {
                 return;
             }
             // Capture the actual takeoff point, not a surface point sliding under the airborne girl.
             float x = onCard ? playerTarget.transform.position.x : card.transform.position.x + card.spec.contact.offsetX;
-            mobileCardSupport = card.Support.PointNear(x);
-            hasMobileCardSupport = true;
+            cardTakeoffSupport = card.Support.PointNear(x);
+            hasCardTakeoffSupport = true;
         }
 
         private Camera targetCamera;
@@ -144,7 +139,7 @@ namespace YunaLegend.Camera25D
         private void LateUpdate()
         {
             if (targetCamera == null) targetCamera = GetComponent<Camera>();
-            CacheMobileCardSupport();
+            CacheCardTakeoffSupport();
             if (Mathf.Abs(framedAspect - Aspect) > .005f)
             {
                 framedAspect = Aspect;
@@ -204,12 +199,12 @@ namespace YunaLegend.Camera25D
             var support = index == 0 || index == 22 ? null : FindPlatform(index - 1);
             float anchorX = support != null ? (support.spec.index==YieldingWoodFurniture.PlatformIndex?support.GetTakeoffPoint(scrollDirection,.35f).x:support.GetTopCenterWorld().x) : playerTarget.transform.position.x;
             float anchorY = support != null ? support.GetTopCenterWorld().y : playerTarget.transform.position.y;
-            CacheMobileCardSupport();
-            if (IsMobilePresentation && support != null && support.spec.index == 30
-                && support.Support.IsEmpty && hasMobileCardSupport)
+            CacheCardTakeoffSupport();
+            if (support != null && support.spec.index == 30
+                && support.Support.IsEmpty && hasCardTakeoffSupport)
             {
-                anchorX = mobileCardSupport.x;
-                anchorY = mobileCardSupport.y;
+                anchorX = cardTakeoffSupport.x;
+                anchorY = cardTakeoffSupport.y;
             }
             float reach = target != null ? (target.spec.index==YieldingWoodFurniture.PlatformIndex
                 ? Mathf.Abs(target.GetLandingPoint(scrollDirection).x-anchorX)+1.9f
@@ -263,17 +258,17 @@ namespace YunaLegend.Camera25D
             float direction = Mathf.Sign(playerTarget.RunDirection);
             float width = effectiveSpan * Aspect;
             var current = FindPlatform(playerTarget.CurrentSupportIndex);
-            CacheMobileCardSupport();
+            CacheCardTakeoffSupport();
             float groundY = DarkRoomPlatformGeometry.FloorSurfaceY;
-            bool mobileCardFlight = IsMobilePresentation && current != null && current.spec.index == 30
-                && hasMobileCardSupport;
-            if (mobileCardFlight)
+            bool cardFlight = current != null && current.spec.index == 30
+                && hasCardTakeoffSupport;
+            if (cardFlight)
             {
                 // The last landing remains the jump's camera anchor after its physical collider disappears.
                 // Collapsing scenery must never drag the camera toward the room floor.
-                groundY = mobileCardSupport.y;
+                groundY = cardTakeoffSupport.y;
             }
-            if (!mobileCardFlight && current != null && !current.Support.IsEmpty)
+            if (!cardFlight && current != null && !current.Support.IsEmpty)
             {
                 groundY = current.Support.PointNear(playerTarget.transform.position.x).y;
             }
@@ -412,7 +407,7 @@ namespace YunaLegend.Camera25D
                 framedTarget = -1;
                 platforms = null;
                 guide = null;
-                hasMobileCardSupport = false;
+                hasCardTakeoffSupport = false;
             }
         }
 
