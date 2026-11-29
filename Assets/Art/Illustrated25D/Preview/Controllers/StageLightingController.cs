@@ -42,13 +42,15 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
 
             foreach (var p in platforms)
             {
+                bool isCardCastle = p.GetComponent<CardCastleCollapseView>() != null;
                 // Include inactive Stage 3 platforms (22..37) so they are bound to penumbra & Nanda's light
-                // when activated on the return leg; disabled legacy 3D / flutter renderers stay skipped via r.enabled.
+                // when activated on the return leg. For Platform 30 (CardCastle), also bind disabled falling
+                // cards (flutterRenderers) so they stay illuminated by Nanda's fairy light as they collapse.
                 foreach (var r in p.GetComponentsInChildren<Renderer>(true))
                 {
-                    if (r.enabled)
+                    if (r.enabled || (isCardCastle && r is SpriteRenderer))
                     {
-                        Lighting.Bind(r, 1);
+                        Lighting.Bind(r, 1, includeDisabled: isCardCastle);
                     }
                 }
             }

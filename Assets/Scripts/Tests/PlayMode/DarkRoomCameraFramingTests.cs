@@ -98,16 +98,10 @@ namespace YunaLegend.RoutePhysics.Tests
                         $"Falling cards moved the camera (mobile={mobile}, time={time})");
                     foreach (var renderer in card.GetComponentsInChildren<SpriteRenderer>(true))
                     {
-                        if (renderer.sharedMaterial != null && renderer.sharedMaterial.name == "CardScenery_Penumbra")
+                        if (renderer.sharedMaterial != null && renderer.sharedMaterial.shader.name == "YunaLegend/RoomPenumbraT054")
                         {
-                            Assert.AreEqual(1f, renderer.sharedMaterial.GetFloat("_SceneryPenumbra"));
-                            renderer.GetPropertyBlock(properties);
-                            Assert.AreEqual(0f, properties.GetFloat("_MoonBounceStrength"), "Falling scenery picked up moving moon bounce");
-                        }
-                        else if (renderer.sharedMaterial != null && renderer.sharedMaterial.shader.name == "YunaLegend/RoomPenumbraT054")
-                        {
-                            Assert.AreEqual(1f, renderer.sharedMaterial.GetFloat("_Role"), "Walkable Platform 30 must receive role-1 room/fairy lighting");
-                            Assert.AreEqual(0f, renderer.sharedMaterial.GetFloat("_SceneryPenumbra"), "Walkable Platform 30 must not be locked in pitch-black scenery penumbra");
+                            Assert.AreEqual(1f, renderer.sharedMaterial.GetFloat("_Role"), "Platform 30 and collapsing cards must receive role-1 Nanda/room lighting");
+                            Assert.AreEqual(0f, renderer.sharedMaterial.GetFloat("_SceneryPenumbra"), "Collapsing cards must be illuminated by Nanda's fairy light");
                         }
                     }
                 }

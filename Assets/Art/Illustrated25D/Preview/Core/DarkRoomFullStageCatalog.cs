@@ -36,6 +36,7 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
             public float VisualHeightMetres;
             public float Depth;
             public bool AnchorToFloor;
+            public float SlopeDegrees;
         }
 
         private static readonly RawArtMetrics[] Stage2Metrics =
@@ -53,7 +54,7 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
             {
                 Index = 11, FileName = "Stage2/11-wall-shelf-v1.png",
                 SurfaceName = "Topo_Real_Prateleira_11", PaintingName = "Prateleira_11_Pintura",
-                LandingPixelY = 540f, FeetPixelY = 912f, CentrePixelX = 448f,
+                LandingPixelY = 582f, FeetPixelY = 912f, CentrePixelX = 448f,
                 LipLeftPixelX = 108f, LipRightPixelX = 790f, ContentPixelWidth = 844f,
                 VisualHeightMetres = 2.40f, Depth = 1.8f, AnchorToFloor = false
             },
@@ -61,7 +62,7 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
             {
                 Index = 12, FileName = "Stage2/12-mushroom-lamp-v1.png",
                 SurfaceName = "Topo_Real_Abajur_12", PaintingName = "Abajur_12_Pintura",
-                LandingPixelY = 540f, FeetPixelY = 1116f, CentrePixelX = 448f,
+                LandingPixelY = 638f, FeetPixelY = 1116f, CentrePixelX = 448f,
                 LipLeftPixelX = 165f, LipRightPixelX = 730f, ContentPixelWidth = 783f,
                 VisualHeightMetres = 3.60f, Depth = 1.8f, AnchorToFloor = false
             },
@@ -77,7 +78,7 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
             {
                 Index = 14, FileName = "Stage2/14-spinning-globe-v1.png",
                 SurfaceName = "Topo_Real_Globo_14", PaintingName = "Globo_14_Pintura",
-                LandingPixelY = 822f, FeetPixelY = 1145f, CentrePixelX = 448f,
+                LandingPixelY = 865f, FeetPixelY = 1145f, CentrePixelX = 448f,
                 LipLeftPixelX = 97f, LipRightPixelX = 801f, ContentPixelWidth = 856f,
                 VisualHeightMetres = 2.10f, Depth = 1.8f, AnchorToFloor = false
             },
@@ -87,7 +88,8 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
                 SurfaceName = "Topo_Real_Pipa_15", PaintingName = "Pipa_15_Pintura",
                 LandingPixelY = 385f, FeetPixelY = 1145f, CentrePixelX = 448f,
                 LipLeftPixelX = 148f, LipRightPixelX = 720f, ContentPixelWidth = 718f,
-                VisualHeightMetres = 4.60f, Depth = 1.8f, AnchorToFloor = false
+                VisualHeightMetres = 4.60f, Depth = 1.8f, AnchorToFloor = false,
+                SlopeDegrees = 7.5f
             },
             new RawArtMetrics
             {
@@ -117,7 +119,7 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
             {
                 Index = 19, FileName = "Stage2/19-cuckoo-clock-v1.png",
                 SurfaceName = "Topo_Real_Cuco_19", PaintingName = "Cuco_19_Pintura",
-                LandingPixelY = 611f, FeetPixelY = 1154f, CentrePixelX = 448f,
+                LandingPixelY = 635f, FeetPixelY = 1154f, CentrePixelX = 448f,
                 LipLeftPixelX = 86f, LipRightPixelX = 816f, ContentPixelWidth = 832f,
                 VisualHeightMetres = 3.10f, Depth = 1.8f, AnchorToFloor = false
             },
@@ -161,9 +163,10 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
             {
                 Index = 24, FileName = "Stage3/24-crayon-box-v1.png",
                 SurfaceName = "Topo_Real_Giz_Cera_24", PaintingName = "Giz_Cera_24_Pintura",
-                LandingPixelY = 480f, FeetPixelY = 889f, CentrePixelX = 448f,
+                LandingPixelY = 445f, FeetPixelY = 889f, CentrePixelX = 448f,
                 LipLeftPixelX = 80f, LipRightPixelX = 650f, ContentPixelWidth = 821f,
-                VisualHeightMetres = 2.35f, Depth = 1.8f, AnchorToFloor = false
+                VisualHeightMetres = 2.35f, Depth = 1.8f, AnchorToFloor = false,
+                SlopeDegrees = -12.5f
             },
             new RawArtMetrics
             {
@@ -177,7 +180,7 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
             {
                 Index = 26, FileName = "Stage3/26-dented-drum-v1.png",
                 SurfaceName = "Topo_Real_Tambor_Amassado_26", PaintingName = "Tambor_Amassado_26_Pintura",
-                LandingPixelY = 315f, FeetPixelY = 1030f, CentrePixelX = 448f,
+                LandingPixelY = 328f, FeetPixelY = 1030f, CentrePixelX = 448f,
                 LipLeftPixelX = 160f, LipRightPixelX = 735f, ContentPixelWidth = 731f,
                 VisualHeightMetres = 3.80f, Depth = 1.8f, AnchorToFloor = false
             },
@@ -201,9 +204,10 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
             {
                 Index = 29, FileName = "Stage3/29-derailed-locomotive-v1.png",
                 SurfaceName = "Topo_Real_Locomotiva_29", PaintingName = "Locomotiva_29_Pintura",
-                LandingPixelY = 405f, FeetPixelY = 966f, CentrePixelX = 448f,
+                LandingPixelY = 385f, FeetPixelY = 966f, CentrePixelX = 448f,
                 LipLeftPixelX = 176f, LipRightPixelX = 747f, ContentPixelWidth = 740f,
-                VisualHeightMetres = 2.95f, Depth = 1.8f, AnchorToFloor = false
+                VisualHeightMetres = 2.95f, Depth = 1.8f, AnchorToFloor = false,
+                SlopeDegrees = -6.0f
             },
             new RawArtMetrics
             {
@@ -217,9 +221,10 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
             {
                 Index = 31, FileName = "Stage3/31-leaning-music-box-v1.png",
                 SurfaceName = "Topo_Real_Caixa_Desregulada_31", PaintingName = "Caixa_Desregulada_31_Pintura",
-                LandingPixelY = 501f, FeetPixelY = 969f, CentrePixelX = 448f,
+                LandingPixelY = 460f, FeetPixelY = 969f, CentrePixelX = 448f,
                 LipLeftPixelX = 63f, LipRightPixelX = 818f, ContentPixelWidth = 778f,
-                VisualHeightMetres = 2.15f, Depth = 1.8f, AnchorToFloor = false
+                VisualHeightMetres = 2.15f, Depth = 1.8f, AnchorToFloor = false,
+                SlopeDegrees = -11.5f
             },
             new RawArtMetrics
             {
@@ -393,7 +398,8 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
                 contentPixelWidth = m.ContentPixelWidth,
                 targetX = targetX,
                 targetHeight = m.VisualHeightMetres,
-                depth = m.Depth
+                depth = m.Depth,
+                slopeDegrees = m.SlopeDegrees
             };
         }
 

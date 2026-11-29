@@ -50,25 +50,10 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
 
         public void ApplyMobilePenumbra()
         {
-            // Both desktop and mobile use the same subdued background treatment.
-            if (sceneryPenumbraMaterial == null)
-            {
-                var shader = Shader.Find("YunaLegend/RoomPenumbraT054");
-                if (shader == null)
-                {
-                    return;
-                }
-                sceneryPenumbraMaterial = new Material(shader) { name = "CardScenery_Penumbra" };
-                sceneryPenumbraMaterial.SetFloat("_Sprite", 1f);
-                sceneryPenumbraMaterial.SetFloat("_SceneryPenumbra", 1f);
-                sceneryPenumbraMaterial.SetFloat("_ZWrite", 0f);
-            }
-            // Keep the walkable Platform 30 (mainPainting) and its wobbling tiers on PenumbraLightingT054 role 1
-            // so Nanda's fairy light and moonlight illuminate the platform; only background falling cards stay darkened.
-            foreach (var renderer in flutterRenderers)
-            {
-                UseSceneryMaterial(renderer);
-            }
+            // Keep Platform 30's walkable castle (mainPainting), wobbling tiers (tierRenderers),
+            // and falling cards (flutterRenderers) on PenumbraLightingT054 role 1 so Nanda's fairy light
+            // and moonlight illuminate the entire collapse sequence.
+            RestoreSceneryMaterials();
         }
 
         private void UseSceneryMaterial(SpriteRenderer renderer)

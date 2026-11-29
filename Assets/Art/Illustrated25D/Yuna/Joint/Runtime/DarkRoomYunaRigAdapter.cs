@@ -30,6 +30,7 @@ namespace YunaLegend.YunaIllustration
         private float accumulatedStrideWorld;
         private float smoothedLookPitchDeg;
         private float smoothedGroundedDropY;
+        private float smoothedGroundSlopeDeg;
         private CharacterController playerCharacterController;
         private DarkRoomPlatformMarker[] cachedPlatforms;
 
@@ -173,16 +174,19 @@ namespace YunaLegend.YunaIllustration
             transform.localRotation = Quaternion.AngleAxis(-player.transform.eulerAngles.y, Vector3.up);
 
             // Compensate CharacterController.skinWidth (0.08m) + 4px PNG sole padding (~0.006m) when grounded
-            // so Yuna's shoes sit flush on every platform surface (0..37 + floor) instead of floating.
-            float targetDropY = ResolveGroundedSoleDropY();
+            // so Yuna's shoes sit flush on every platform surface (0..37 + floor) and align with diagonal slopes.
+            float targetDropY = ResolveGroundedSoleDropY(out float targetSlopeDeg);
             if (deltaTime > 0f && deltaTime < 0.25f)
             {
                 float dropBlend = 1f - Mathf.Exp(-24f * deltaTime);
                 smoothedGroundedDropY = Mathf.Lerp(smoothedGroundedDropY, targetDropY, dropBlend);
+                float slopeBlend = 1f - Mathf.Exp(-14f * deltaTime);
+                smoothedGroundSlopeDeg = Mathf.Lerp(smoothedGroundSlopeDeg, targetSlopeDeg, slopeBlend);
             }
             else
             {
                 smoothedGroundedDropY = targetDropY;
+                smoothedGroundSlopeDeg = targetSlopeDeg;
             }
             transform.localPosition = new Vector3(0f, smoothedGroundedDropY, 0f);
 
@@ -267,7 +271,7 @@ namespace YunaLegend.YunaIllustration
                 facing: cmd.Facing,
                 alpha: 1f,
                 deltaTime: deltaTime,
-                extraTiltDeg: cmd.ExtraTiltDeg,
+                extraTiltDeg: cmd.ExtraTiltDeg + smoothedGroundSlopeDeg * 0.55f,
                 extraBounceY: cmd.ExtraBounceY,
                 onGround: cmd.OnGround);
         }
@@ -345,8 +349,9 @@ namespace YunaLegend.YunaIllustration
             }
         }
 
-        private float ResolveGroundedSoleDropY()
+        private float ResolveGroundedSoleDropY(out float slopeDegrees)
         {
+            slopeDegrees = 0f;
             if (player == null || !player.IsGrounded)
             {
                 return 0f;
@@ -356,6 +361,11 @@ namespace YunaLegend.YunaIllustration
             var ray = new Ray(player.transform.position + Vector3.up * 0.40f, Vector3.down);
             if (Physics.Raycast(ray, out RaycastHit hit, 0.85f, ~0, QueryTriggerInteraction.Ignore))
             {
+                if (hit.normal.y > 0.5f)
+                {
+                    slopeDegrees = Mathf.Clamp(Mathf.Atan2(-hit.normal.x, hit.normal.y) * Mathf.Rad2Deg, -16f, 16f);
+                }
+
                 float gap = player.transform.position.y - hit.point.y;
                 if (gap >= 0f && gap <= 0.14f)
                 {
