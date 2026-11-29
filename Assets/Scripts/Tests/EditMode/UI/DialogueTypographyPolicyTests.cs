@@ -11,14 +11,14 @@ namespace YunaLegend.Tests.UI
             // Mobile portrait 390x844
             float portraitW = DialogueTypographyPolicy.ComputeMobileMaxBalloonWidth(390f);
             float portraitH = DialogueTypographyPolicy.ComputeMobileMaxBalloonHeight(390f, 844f);
-            Assert.LessOrEqual(portraitW, 272f);
-            Assert.LessOrEqual(portraitH, 844f * 0.24f + 0.01f);
+            Assert.LessOrEqual(portraitW, 276f);
+            Assert.LessOrEqual(portraitH, 844f * 0.26f + 0.01f);
 
             // Mobile landscape 844x390
             float landscapeW = DialogueTypographyPolicy.ComputeMobileMaxBalloonWidth(844f);
             float landscapeH = DialogueTypographyPolicy.ComputeMobileMaxBalloonHeight(844f, 390f);
-            Assert.LessOrEqual(landscapeW, 272f);
-            Assert.LessOrEqual(landscapeH, 390f * 0.30f + 0.01f);
+            Assert.LessOrEqual(landscapeW, 276f);
+            Assert.LessOrEqual(landscapeH, 390f * 0.32f + 0.01f);
         }
 
         [Test]
@@ -54,6 +54,21 @@ namespace YunaLegend.Tests.UI
             Assert.Greater(speaker, 11f);
             Assert.Greater(body, speaker);
             Assert.LessOrEqual(body, 14f);
+        }
+
+        [Test]
+        public void SafeTextHeightAndWrapping_GuaranteeNoSpeakerBodyOverlap()
+        {
+            float speakerH = DialogueTypographyPolicy.ComputeMinimumTextHeight(1, 12f, 1.08f);
+            Assert.Greater(speakerH, 16f, "Single-line speaker height must accommodate Lato ascenders/descenders.");
+
+            int lines = DialogueTypographyPolicy.EstimateWrappedLineCount(
+                "Acorda, dorminhoca! Precisamos atravessar o quarto antes que a escuridão nos alcance.",
+                13f,
+                240f);
+            Assert.GreaterOrEqual(lines, 2, "Long dialogue must wrap into multiple lines.");
+            float bodyH = DialogueTypographyPolicy.ComputeMinimumTextHeight(lines, 13f, 1.08f);
+            Assert.Greater(bodyH, speakerH);
         }
     }
 }

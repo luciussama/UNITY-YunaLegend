@@ -79,10 +79,10 @@ namespace YunaLegend.DreamForest.Runtime
             dlgBtn.transition = Selectable.Transition.None;
             dlgBtn.onClick.AddListener(() => AdvanceRequested?.Invoke());
 
-            dialogueSpeaker = CreateText("Speaker", dialogueRoot.transform, "", 16, HudTheme.Sage, TextAnchor.UpperLeft, FontStyle.Bold);
-            SetInset(dialogueSpeaker.rectTransform, 14f, 84f, 20f, 8f);
-            dialogueBody = CreateText("Body", dialogueRoot.transform, "", 18, HudTheme.Ink, TextAnchor.MiddleLeft, FontStyle.Normal);
-            SetInset(dialogueBody.rectTransform, 14f, 10f, 34f, 30f);
+            dialogueSpeaker = CreateText("Speaker", dialogueRoot.transform, "", 15, HudTheme.Sage, TextAnchor.UpperLeft, FontStyle.Bold);
+            SetInset(dialogueSpeaker.rectTransform, 14f, 80f, 20f, 8f);
+            dialogueBody = CreateText("Body", dialogueRoot.transform, "", 16, HudTheme.Ink, TextAnchor.UpperLeft, FontStyle.Normal);
+            SetInset(dialogueBody.rectTransform, 14f, 10f, 34f, 34f);
             HudTheme.EnsureCornerTapCue(dialogueRoot.transform, 20f, 10f, 8f, new Color(HudTheme.Plum.r, HudTheme.Plum.g, HudTheme.Plum.b, 0.78f));
             dialogueRoot.SetActive(false);
 

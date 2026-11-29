@@ -9,20 +9,62 @@ namespace YunaLegend.Presentation
     /// </summary>
     public static class DialogueTypographyPolicy
     {
-        public const float MobileSpeakerLogicalPx = 12.5f;
-        public const float MobileBodyLogicalPx = 13.5f;
-        public const float MobileButtonLogicalPx = 13.0f;
-        public const float MobileMinBodyLogicalPx = 10.5f;
-        public const float MobileLineSpacing = 1.06f;
+        public const float MobileSpeakerLogicalPx = 12.0f;
+        public const float MobileBodyLogicalPx = 13.0f;
+        public const float MobileButtonLogicalPx = 12.5f;
+        public const float MobileMinBodyLogicalPx = 10.0f;
+        public const float MobileLineSpacing = 1.08f;
+        public const float SafeLineHeightMultiplier = 1.38f;
+        public const float MobileSpeakerBodyGapLogicalPx = 6.0f;
 
-        public const float MobileMaxBalloonWidthLogicalPx = 272f;
-        public const float MobilePortraitMaxHeightFraction = 0.24f;
-        public const float MobileLandscapeMaxHeightFraction = 0.30f;
+        public const float MobileMaxBalloonWidthLogicalPx = 276f;
+        public const float MobilePortraitMaxHeightFraction = 0.26f;
+        public const float MobileLandscapeMaxHeightFraction = 0.32f;
 
-        public const int DesktopSpeakerMinPx = 15;
-        public const int DesktopSpeakerMaxPx = 18;
-        public const int DesktopBodyMinPx = 16;
-        public const int DesktopBodyMaxPx = 20;
+        public const int DesktopSpeakerMinPx = 14;
+        public const int DesktopSpeakerMaxPx = 17;
+        public const int DesktopBodyMinPx = 14;
+        public const int DesktopBodyMaxPx = 18;
+
+        /// <summary>
+        /// Estimates wrapped line count conservatively (counting explicit newlines and average Lato glyph width)
+        /// so text height is never underestimated even if Unity's layout TextGenerator hasn't refreshed yet.
+        /// </summary>
+        public static int EstimateWrappedLineCount(string text, float fontSizeUnits, float maxWidthUnits)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return 0;
+            }
+
+            float avgCharWidth = Math.Max(1f, fontSizeUnits * 0.56f);
+            int charsPerLine = Math.Max(8, (int)Math.Floor(Math.Max(avgCharWidth, maxWidthUnits) / avgCharWidth));
+            int totalLines = 0;
+            string[] paragraphs = text.Split('\n');
+            for (int p = 0; p < paragraphs.Length; p++)
+            {
+                int len = paragraphs[p].TrimEnd('\r').Length;
+                totalLines += Math.Max(1, (int)Math.Ceiling(len / (double)charsPerLine));
+            }
+
+            return Math.Max(1, totalLines);
+        }
+
+        /// <summary>
+        /// Guaranteed minimum vertical height for <paramref name="lineCount"/> lines of Lato text
+        /// so adjacent text blocks (Speaker above Body) never overlap.
+        /// </summary>
+        public static float ComputeMinimumTextHeight(int lineCount, float fontSizeUnits, float lineSpacing)
+        {
+            if (lineCount <= 0)
+            {
+                return 0f;
+            }
+
+            float singleLine = fontSizeUnits * SafeLineHeightMultiplier;
+            float spacing = Math.Max(1f, lineSpacing);
+            return singleLine + Math.Max(0, lineCount - 1) * (singleLine * spacing);
+        }
 
         public static float ComputeMobileMaxBalloonWidth(float logicalWidth)
         {

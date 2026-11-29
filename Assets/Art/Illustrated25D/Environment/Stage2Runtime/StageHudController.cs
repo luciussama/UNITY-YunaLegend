@@ -498,7 +498,7 @@ namespace YunaLegend.Illustrated25D.Environment
             Stretch(portraitInitialText.rectTransform);
 
             dialogueSpeakerText = CreateText("Speaker", go.transform, "NANDA", 14, new Color(0.22f, 0.74f, 0.97f, 1f), TextAnchor.UpperLeft, FontStyle.Bold);
-            dialogueBodyText = CreateText("Body", go.transform, string.Empty, 17, HudTheme.Ink, TextAnchor.MiddleLeft, FontStyle.Italic);
+            dialogueBodyText = CreateText("Body", go.transform, string.Empty, 16, HudTheme.Ink, TextAnchor.UpperLeft, FontStyle.Normal);
             dialogueFooterText = CreateText("Footer", go.transform, string.Empty, 16, HudTheme.Plum, TextAnchor.LowerRight, FontStyle.Normal);
             dialogueFooterText.gameObject.SetActive(false);
             HudTheme.EnsureCornerTapCue(go.transform, 18f, 8f, 6f, new Color(HudTheme.Plum.r, HudTheme.Plum.g, HudTheme.Plum.b, 0.72f));
@@ -656,9 +656,9 @@ namespace YunaLegend.Illustrated25D.Environment
 
             float textLeft = portraitX + portraitSize * 0.5f + 12f * px;
             dialogueSpeakerText.fontSize = f14;
-            SetInsetRect(dialogueSpeakerText.rectTransform, textLeft, dlgH - 24f * px, 14f * px, 8f * px);
+            SetInsetRect(dialogueSpeakerText.rectTransform, textLeft, dlgH - 28f * px, 14f * px, 8f * px);
             dialogueBodyText.fontSize = f15;
-            SetInsetRect(dialogueBodyText.rectTransform, textLeft, 10f * px, 28f * px, 26f * px);
+            SetInsetRect(dialogueBodyText.rectTransform, textLeft, 8f * px, 28f * px, 32f * px);
             dialogueFooterText.gameObject.SetActive(false);
             HudTheme.EnsureCornerTapCue(dialogueRoot, 18f * px, 8f * px, 6f * px, new Color(HudTheme.Plum.r, HudTheme.Plum.g, HudTheme.Plum.b, 0.72f));
 
