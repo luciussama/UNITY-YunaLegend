@@ -42,6 +42,8 @@ namespace YunaLegend.YunaIllustration
             return renderer != null && rigRendererSet.Contains(renderer);
         }
 
+        public const string DarkRoomResourceRoot = "DarkRoom/YunaRig2D/";
+
         public bool TryInstall(
             Yuna25DPlayerController targetPlayer,
             int baseSortingOrder = 60,
@@ -64,7 +66,7 @@ namespace YunaLegend.YunaIllustration
             transform.localScale = Vector3.one * worldScale;
 
             rigView = gameObject.AddComponent<PicnicYunaRigView>();
-            if (!rigView.TryBuild(baseSortingOrder))
+            if (!rigView.TryBuild(baseSortingOrder, DarkRoomResourceRoot, singlePonytail: true))
             {
                 Destroy(rigView);
                 rigView = null;
