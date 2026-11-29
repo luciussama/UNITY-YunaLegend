@@ -29,6 +29,8 @@ namespace YunaLegend.YunaIllustration
         private float lastPlayerX;
         private float accumulatedStrideWorld;
         private float smoothedLookPitchDeg;
+        private float smoothedGroundedDropY;
+        private CharacterController playerCharacterController;
         private DarkRoomPlatformMarker[] cachedPlatforms;
 
         private bool cinematicOverride;
@@ -169,7 +171,20 @@ namespace YunaLegend.YunaIllustration
 
             // Counter-rotate against the 3D CharacterController's +/-90 deg yaw so the 2D rig faces the camera.
             transform.localRotation = Quaternion.AngleAxis(-player.transform.eulerAngles.y, Vector3.up);
-            transform.localPosition = Vector3.zero;
+
+            // Compensate CharacterController.skinWidth (0.08m) + 4px PNG sole padding (~0.006m) when grounded
+            // so Yuna's shoes sit flush on every platform surface (0..37 + floor) instead of floating.
+            float targetDropY = ResolveGroundedSoleDropY();
+            if (deltaTime > 0f && deltaTime < 0.25f)
+            {
+                float dropBlend = 1f - Mathf.Exp(-24f * deltaTime);
+                smoothedGroundedDropY = Mathf.Lerp(smoothedGroundedDropY, targetDropY, dropBlend);
+            }
+            else
+            {
+                smoothedGroundedDropY = targetDropY;
+            }
+            transform.localPosition = new Vector3(0f, smoothedGroundedDropY, 0f);
 
             // Tie stride phase strictly to actual grounded horizontal displacement so feet never slide
             // and legs only step while the character is genuinely advancing on the ground.
@@ -328,6 +343,33 @@ namespace YunaLegend.YunaIllustration
                         isPanic: false,
                         hurtRemaining: 0f);
             }
+        }
+
+        private float ResolveGroundedSoleDropY()
+        {
+            if (player == null || !player.IsGrounded)
+            {
+                return 0f;
+            }
+
+            const float solePngPaddingWorld = 0.006f;
+            var ray = new Ray(player.transform.position + Vector3.up * 0.40f, Vector3.down);
+            if (Physics.Raycast(ray, out RaycastHit hit, 0.85f, ~0, QueryTriggerInteraction.Ignore))
+            {
+                float gap = player.transform.position.y - hit.point.y;
+                if (gap >= 0f && gap <= 0.14f)
+                {
+                    return -(gap + solePngPaddingWorld);
+                }
+            }
+
+            if (playerCharacterController == null)
+            {
+                playerCharacterController = player.GetComponent<CharacterController>();
+            }
+
+            float skin = playerCharacterController != null ? playerCharacterController.skinWidth : 0.08f;
+            return -(skin + solePngPaddingWorld);
         }
 
         private float ResolveNextPlatformLookPitchDeg()

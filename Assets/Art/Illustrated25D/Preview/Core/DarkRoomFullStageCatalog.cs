@@ -54,7 +54,7 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
                 Index = 11, FileName = "Stage2/11-wall-shelf-v1.png",
                 SurfaceName = "Topo_Real_Prateleira_11", PaintingName = "Prateleira_11_Pintura",
                 LandingPixelY = 540f, FeetPixelY = 912f, CentrePixelX = 448f,
-                LipLeftPixelX = 90f, LipRightPixelX = 808f, ContentPixelWidth = 844f,
+                LipLeftPixelX = 108f, LipRightPixelX = 790f, ContentPixelWidth = 844f,
                 VisualHeightMetres = 2.40f, Depth = 1.8f, AnchorToFloor = false
             },
             new RawArtMetrics
@@ -226,7 +226,7 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
                 Index = 32, FileName = "Stage3/32-loose-robot-v1.png",
                 SurfaceName = "Topo_Real_Robo_32", PaintingName = "Robo_32_Pintura",
                 LandingPixelY = 420f, FeetPixelY = 1050f, CentrePixelX = 448f,
-                LipLeftPixelX = 90f, LipRightPixelX = 806f, ContentPixelWidth = 716f,
+                LipLeftPixelX = 96f, LipRightPixelX = 780f, ContentPixelWidth = 716f,
                 VisualHeightMetres = 2.85f, Depth = 1.8f, AnchorToFloor = false
             },
             new RawArtMetrics
@@ -234,7 +234,7 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
                 Index = 33, FileName = "Stage3/33-spinning-top-v1.png",
                 SurfaceName = "Topo_Real_Piao_33", PaintingName = "Piao_33_Pintura",
                 LandingPixelY = 340f, FeetPixelY = 1040f, CentrePixelX = 448f,
-                LipLeftPixelX = 100f, LipRightPixelX = 796f, ContentPixelWidth = 696f,
+                LipLeftPixelX = 116f, LipRightPixelX = 776f, ContentPixelWidth = 696f,
                 VisualHeightMetres = 3.15f, Depth = 1.8f, AnchorToFloor = false
             },
             new RawArtMetrics
@@ -250,7 +250,7 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
                 Index = 35, FileName = "Stage3/35-unbalanced-mobile-v1.png",
                 SurfaceName = "Topo_Real_Mobile_35", PaintingName = "Mobile_35_Pintura",
                 LandingPixelY = 360f, FeetPixelY = 980f, CentrePixelX = 448f,
-                LipLeftPixelX = 70f, LipRightPixelX = 826f, ContentPixelWidth = 796f,
+                LipLeftPixelX = 86f, LipRightPixelX = 800f, ContentPixelWidth = 796f,
                 VisualHeightMetres = 2.75f, Depth = 1.8f, AnchorToFloor = false
             },
             new RawArtMetrics
@@ -258,7 +258,7 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
                 Index = 36, FileName = "Stage3/36-spell-book-v1.png",
                 SurfaceName = "Topo_Real_Grimorio_36", PaintingName = "Grimorio_36_Pintura",
                 LandingPixelY = 380f, FeetPixelY = 820f, CentrePixelX = 448f,
-                LipLeftPixelX = 60f, LipRightPixelX = 836f, ContentPixelWidth = 816f,
+                LipLeftPixelX = 76f, LipRightPixelX = 810f, ContentPixelWidth = 816f,
                 VisualHeightMetres = 1.95f, Depth = 1.8f, AnchorToFloor = false
             },
             new RawArtMetrics

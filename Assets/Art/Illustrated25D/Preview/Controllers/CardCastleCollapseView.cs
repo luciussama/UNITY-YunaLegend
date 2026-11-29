@@ -63,11 +63,8 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
                 sceneryPenumbraMaterial.SetFloat("_SceneryPenumbra", 1f);
                 sceneryPenumbraMaterial.SetFloat("_ZWrite", 0f);
             }
-            UseSceneryMaterial(mainPainting);
-            foreach (var renderer in tierRenderers)
-            {
-                UseSceneryMaterial(renderer);
-            }
+            // Keep the walkable Platform 30 (mainPainting) and its wobbling tiers on PenumbraLightingT054 role 1
+            // so Nanda's fairy light and moonlight illuminate the platform; only background falling cards stay darkened.
             foreach (var renderer in flutterRenderers)
             {
                 UseSceneryMaterial(renderer);

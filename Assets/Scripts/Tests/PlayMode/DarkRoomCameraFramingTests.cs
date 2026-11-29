@@ -87,8 +87,6 @@ namespace YunaLegend.RoutePhysics.Tests
                 side.SnapToTargetX(player.transform.position.x);
                 Vector3 cameraBefore = side.transform.position;
                 applyPenumbra.Invoke(collapse, null);
-                var sourceMaterial = card.GetComponentsInChildren<SpriteRenderer>(true)
-                    .First(renderer => renderer.enabled).sharedMaterial;
 
                 collapseType.GetMethod("TriggerCollapseNow").Invoke(collapse, null);
                 foreach (float time in new[] { 0f, .2f, .7f, 1.2f })
@@ -100,10 +98,17 @@ namespace YunaLegend.RoutePhysics.Tests
                         $"Falling cards moved the camera (mobile={mobile}, time={time})");
                     foreach (var renderer in card.GetComponentsInChildren<SpriteRenderer>(true))
                     {
-                        Assert.AreSame(sourceMaterial, renderer.sharedMaterial);
-                        Assert.AreEqual(1f, renderer.sharedMaterial.GetFloat("_SceneryPenumbra"));
-                        renderer.GetPropertyBlock(properties);
-                        Assert.AreEqual(0f, properties.GetFloat("_MoonBounceStrength"), "Scenery picked up moving moon bounce");
+                        if (renderer.sharedMaterial != null && renderer.sharedMaterial.name == "CardScenery_Penumbra")
+                        {
+                            Assert.AreEqual(1f, renderer.sharedMaterial.GetFloat("_SceneryPenumbra"));
+                            renderer.GetPropertyBlock(properties);
+                            Assert.AreEqual(0f, properties.GetFloat("_MoonBounceStrength"), "Falling scenery picked up moving moon bounce");
+                        }
+                        else if (renderer.sharedMaterial != null && renderer.sharedMaterial.shader.name == "YunaLegend/RoomPenumbraT054")
+                        {
+                            Assert.AreEqual(1f, renderer.sharedMaterial.GetFloat("_Role"), "Walkable Platform 30 must receive role-1 room/fairy lighting");
+                            Assert.AreEqual(0f, renderer.sharedMaterial.GetFloat("_SceneryPenumbra"), "Walkable Platform 30 must not be locked in pitch-black scenery penumbra");
+                        }
                     }
                 }
 

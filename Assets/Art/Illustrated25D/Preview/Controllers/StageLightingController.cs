@@ -42,7 +42,9 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
 
             foreach (var p in platforms)
             {
-                foreach (var r in p.GetComponentsInChildren<Renderer>())
+                // Include inactive Stage 3 platforms (22..37) so they are bound to penumbra & Nanda's light
+                // when activated on the return leg; disabled legacy 3D / flutter renderers stay skipped via r.enabled.
+                foreach (var r in p.GetComponentsInChildren<Renderer>(true))
                 {
                     if (r.enabled)
                     {
