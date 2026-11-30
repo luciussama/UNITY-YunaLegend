@@ -155,7 +155,7 @@ namespace YunaLegend.DreamWorld.Runtime
                 float hover = Mathf.Sin((t * 3.8f) + (b.BeetleIndex * 1.4f)) * 0.05f;
                 Vector3 world = DreamWorldCoordinates.ToWorldPoint(pos.X, pos.Y, 0f);
                 // Align beetle dorsal shell right beneath Yuna's feet
-                b.Root.position = new Vector3(world.x, world.y - 1.05f + hover, 0f);
+                b.Root.position = new Vector3(world.x, world.y - 1.38f + hover, 0f);
 
                 float flap = Mathf.Sin((t * 28f) + (b.BeetleIndex * 1.7f)) * 22f;
                 if (b.WingLeft != null)
@@ -190,7 +190,7 @@ namespace YunaLegend.DreamWorld.Runtime
                 Vector3 world = DreamWorldCoordinates.ToWorldPoint(spec.X, beeY, 0f);
                 float buzz = Mathf.Sin((t * 14f) + b.BeeIndex) * 0.025f;
                 // Align bee fuzzy back right beneath Yuna's feet
-                b.Root.position = new Vector3(world.x, world.y - 0.96f + buzz, 0f);
+                b.Root.position = new Vector3(world.x, world.y - 1.24f + buzz, 0f);
 
                 float flap = Mathf.Sin((t * 34f) + (b.BeeIndex * 2.1f)) * 28f;
                 if (b.WingLeft != null)

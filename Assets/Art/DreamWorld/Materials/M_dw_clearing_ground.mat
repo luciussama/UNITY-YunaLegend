@@ -122,7 +122,7 @@ Material:
     - _XRMotionVectorsPass: 1
     - _ZWrite: 1
     m_Colors:
-    - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
+    - _BaseColor: {r: 0.56, g: 0.66, b: 0.72, a: 1}
     - _Color: {r: 1, g: 1, b: 1, a: 1}
     - _EmissionColor: {r: 0.0224, g: 0.0616, b: 0.0896, a: 0.28}
     - _OutlineColor: {r: 0.06, g: 0.1, b: 0.22, a: 1}

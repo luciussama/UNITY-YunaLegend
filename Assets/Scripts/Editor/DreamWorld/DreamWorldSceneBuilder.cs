@@ -282,6 +282,8 @@ namespace YunaLegend.Editor.DreamWorld
                 TexturesDir + "/T_DreamSpore_Soft.png",
                 TexturesDir + "/T_DreamContactShadow.png",
                 TexturesDir + "/T_DreamWing_Translucent.png",
+                TexturesDir + "/T_DreamBeetle_Wings_HQ.png",
+                TexturesDir + "/T_DreamBee_Wings_HQ.png",
                 TexturesDir + "/T_DreamWindRibbon.png",
                 TexturesDir + "/T_DreamDandelion_Card.png",
                 SpritesDir + "/Nanda_Sleeping_HumanScale.png"
@@ -401,23 +403,19 @@ namespace YunaLegend.Editor.DreamWorld
 
         private static Transform CreateStarrySkyBackdrop(Dictionary<string, Material> matCache)
         {
-            var root = new GameObject("DreamWorld_SkyBackdrop").transform;
-            Material skyMat = CreateUnlitQuadMaterial(matCache, "M_DreamSkyBackdrop", "T_DreamSky_Gradient.png", Color.white, false, false);
-            GameObject quad = CreateNoShadowQuad("SkyQuad", root, Vector3.zero, new Vector3(110f, 58f, 1f), skyMat);
-            quad.transform.localPosition = Vector3.zero;
+            // Colossal nocturnal macro forest backdrop (canonical forest-blue-v1.png)
+            var root = new GameObject("DreamWorld_MacroForestBackdrop").transform;
+            Material forestMat = CreateUnlitQuadMaterial(matCache, "M_DreamForestBackdrop", "T_DreamForest_Backdrop.png", new Color(0.92f, 0.96f, 1f, 1f), false, false);
+            CreateNoShadowQuad("ForestBackdropQuad", root, Vector3.zero, new Vector3(112f, 48f, 1f), forestMat);
             return root;
         }
 
         private static Transform CreatePaintedMoonAndHalo(Dictionary<string, Material> matCache)
         {
-            var root = new GameObject("DreamWorld_PaintedMoon").transform;
-
-            Material haloMat = CreateUnlitQuadMaterial(matCache, "M_DreamMoonHalo_Soft", "T_DreamMoonHalo.png", new Color(0.75f, 0.90f, 1f, 0.85f), true, true);
-            CreateNoShadowQuad("MoonHalo_Additive", root, new Vector3(0f, 0f, 0.8f), new Vector3(26f, 26f, 1f), haloMat);
-
-            Material moonMat = CreateUnlitQuadMaterial(matCache, "M_DreamMoon_Painted", "T_DreamMoon_Painted.png", new Color(0.96f, 0.98f, 1f, 1f), true, false);
-            CreateNoShadowQuad("MoonDisc_Painted", root, Vector3.zero, new Vector3(11.5f, 11.5f, 1f), moonMat);
-
+            // Subtle moonlit mist halo complementing the moon already painted in the colossal forest backdrop
+            var root = new GameObject("DreamWorld_MoonHaloAccent").transform;
+            Material haloMat = CreateUnlitQuadMaterial(matCache, "M_DreamMoonHalo_Soft", "T_DreamMoonHalo.png", new Color(0.65f, 0.85f, 1f, 0.35f), true, true);
+            CreateNoShadowQuad("MoonHalo_Additive", root, new Vector3(4.2f, 1.8f, 0.8f), new Vector3(18f, 18f, 1f), haloMat);
             return root;
         }
 
@@ -522,32 +520,27 @@ namespace YunaLegend.Editor.DreamWorld
 
                 string assetName = p.Kind == DreamWorldPlatformKind.Ground
                     ? "dw_clearing_ground"
-                    : (p.Kind == DreamWorldPlatformKind.TakeoffBranch ? "dw_thorn_branch" : "dw_rest_leaf");
+                    : (p.Kind == DreamWorldPlatformKind.TakeoffBranch ? "dw_thorn_branch_hq" : "dw_rest_leaf_hq");
 
                 GameObject go = InstantiateHunyuanAsset(assetName, p.Id, group, meshCache, matCache);
                 if (p.Kind == DreamWorldPlatformKind.Ground)
                 {
+                    // Damp dark nocturnal forest clearing floor
                     go.transform.position = new Vector3(centerX, topY - 1.55f, 0f);
-                    go.transform.localScale = new Vector3(widthM * 1.15f, 2.25f, 5.2f);
+                    go.transform.localScale = new Vector3(widthM * 1.35f, 2.25f, 6.2f);
                 }
                 else if (p.Kind == DreamWorldPlatformKind.TakeoffBranch)
                 {
                     go.transform.position = new Vector3(centerX, topY - 0.85f, 0f);
-                    go.transform.localRotation = Quaternion.identity;
-                    go.transform.localScale = new Vector3(widthM * 1.15f, 2.2f, 2.2f);
+                    go.transform.localRotation = Quaternion.Euler(0f, 0f, -90f);
+                    go.transform.localScale = new Vector3(2.4f, widthM * 1.15f, 2.4f);
                 }
                 else
                 {
-                    // Tilt rest leaf 14 degrees toward camera so painted surface reads clearly
-                    go.transform.position = new Vector3(centerX, topY - 0.68f, 0f);
-                    go.transform.localRotation = Quaternion.Euler(14f, 0f, 0f);
-                    go.transform.localScale = new Vector3(widthM * 1.08f, 1.45f, 2.8f);
-
-                    // Supporting stem descending into the abyss fog
-                    GameObject stem = InstantiateHunyuanAsset("dw_grass_stalk", p.Id + "_Stem", group, meshCache, matCache);
-                    stem.transform.position = new Vector3(centerX - (widthM * 0.35f), topY - 8.2f, 0.45f);
-                    stem.transform.localScale = new Vector3(5.2f, 8.2f, 5.2f);
-                    stem.transform.localRotation = Quaternion.Euler(0f, 45f, -6f);
+                    // Giant hand-painted veined botanical leaf platform (dw_rest_leaf_hq includes its curved stem!)
+                    go.transform.position = new Vector3(centerX, topY - 2.35f, 0f);
+                    go.transform.localRotation = Quaternion.Euler(6f, 0f, 0f);
+                    go.transform.localScale = new Vector3(widthM * 1.15f, 2.55f, 2.6f);
                 }
 
                 if (p.CheckpointIndex >= 0)
@@ -669,20 +662,20 @@ namespace YunaLegend.Editor.DreamWorld
         {
             var group = new GameObject("Transport_Beetles").transform;
             group.SetParent(parent, false);
-            Material wingMat = CreateUnlitQuadMaterial(matCache, "M_DreamWing_Translucent", "T_DreamWing_Translucent.png", new Color(0.84f, 0.96f, 1f, 0.78f), true, false);
+            Material wingMat = CreateUnlitQuadMaterial(matCache, "M_DreamBeetle_Wings_HQ", "T_DreamBeetle_Wings_HQ.png", new Color(0.95f, 0.98f, 1f, 0.92f), true, false);
 
             for (int i = 0; i < layout.Beetles.Count; i++)
             {
                 DreamWorldBeetleSpec b = layout.Beetles[i];
-                GameObject go = InstantiateHunyuanAsset("dw_beetle", b.Id, group, meshCache, matCache);
+                GameObject go = InstantiateHunyuanAsset("dw_beetle_hq", b.Id, group, meshCache, matCache);
                 go.transform.position = DreamWorldCoordinates.ToWorldPoint(b.StartX, b.StartY, 0f);
-                // Scaled up to match the 196x84 platform spec comfortably
-                go.transform.localScale = new Vector3(3.05f, 2.35f, 2.65f);
-                go.transform.localRotation = Quaternion.Euler(0f, 82f, 0f);
+                // Hero scale matching original storybook beetle (196x84 platform) facing right in 3/4 view
+                go.transform.localScale = new Vector3(2.85f, 2.55f, 2.65f);
+                go.transform.localRotation = Quaternion.Euler(0f, 188f, 0f);
 
-                // Attach 2 pairs of iridescent translucent wings
-                Transform wingL = CreateWingPivot("Wing_L", go.transform, new Vector3(-0.18f, 0.36f, -0.05f), new Vector3(0.46f, 0.24f, 1f), wingMat);
-                Transform wingR = CreateWingPivot("Wing_R", go.transform, new Vector3(0.18f, 0.36f, -0.05f), new Vector3(0.46f, 0.24f, 1f), wingMat);
+                // Original hand-painted iridescent veined beetle wings
+                Transform wingL = CreateWingPivot("Wing_L", go.transform, new Vector3(-0.08f, 0.48f, 0.14f), new Vector3(0.68f, 0.42f, 1f), wingMat);
+                Transform wingR = CreateWingPivot("Wing_R", go.transform, new Vector3(-0.04f, 0.48f, -0.14f), new Vector3(0.68f, 0.42f, 1f), wingMat);
 
                 bindings.Add(new DreamWorldWorldPresenter.BeetleBinding
                 {
@@ -703,44 +696,20 @@ namespace YunaLegend.Editor.DreamWorld
         {
             var group = new GameObject("Friendly_Bees").transform;
             group.SetParent(parent, false);
-            Material wingMat = CreateUnlitQuadMaterial(matCache, "M_DreamWing_Translucent", "T_DreamWing_Translucent.png", new Color(0.92f, 0.98f, 1f, 0.82f), true, false);
-            Material swabStickMat = GetOrCreateEmissiveMaterial(matCache, "M_DreamSwabStick", new Color(0.74f, 0.90f, 1f, 1f), new Color(0.32f, 0.56f, 0.78f, 1f) * 0.45f);
-            Material swabCottonMat = GetOrCreateEmissiveMaterial(matCache, "M_DreamSwabCotton", new Color(0.98f, 0.99f, 1f, 1f), new Color(0.86f, 0.94f, 1f, 1f) * 0.85f);
+            Material wingMat = CreateUnlitQuadMaterial(matCache, "M_DreamBee_Wings_HQ", "T_DreamBee_Wings_HQ.png", new Color(0.96f, 0.98f, 1f, 0.92f), true, false);
 
             for (int i = 0; i < layout.Bees.Count; i++)
             {
                 DreamWorldBeeSpec b = layout.Bees[i];
-                GameObject go = InstantiateHunyuanAsset("dw_bee", b.Id, group, meshCache, matCache);
+                GameObject go = InstantiateHunyuanAsset("dw_bee_hq", b.Id, group, meshCache, matCache);
                 go.transform.position = DreamWorldCoordinates.ToWorldPoint(b.X, b.BaseY, 0f);
-                go.transform.localScale = new Vector3(2.35f, 2.20f, 2.20f);
-                // 3/4 view toward camera so the bee's friendly smiling face & cotton swab both read clearly
-                go.transform.localRotation = Quaternion.Euler(0f, 68f, 0f);
+                // Hero scale for canonical friendly bee facing right (cotton swab at rear left, smiling face at right!)
+                go.transform.localScale = new Vector3(2.65f, 2.45f, 2.45f);
+                go.transform.localRotation = Quaternion.Euler(0f, 188f, 0f);
 
-                // Clean, unmistakable cotton swab in place of the stinger (Doc 06 §2.2 critical visual detail!)
-                var swabRoot = new GameObject("CottonSwab_Stinger").transform;
-                swabRoot.SetParent(go.transform, false);
-                swabRoot.localPosition = new Vector3(0f, 0.20f, -0.44f);
-                swabRoot.localRotation = Quaternion.Euler(-78f, 0f, 0f);
-
-                var stick = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                stick.name = "SwabStick";
-                stick.transform.SetParent(swabRoot, false);
-                stick.transform.localPosition = new Vector3(0f, 0.14f, 0f);
-                stick.transform.localScale = new Vector3(0.036f, 0.16f, 0.036f);
-                Object.DestroyImmediate(stick.GetComponent<Collider>());
-                stick.GetComponent<Renderer>().sharedMaterial = swabStickMat;
-
-                var cottonTip = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                cottonTip.name = "SwabCottonTip";
-                cottonTip.transform.SetParent(swabRoot, false);
-                cottonTip.transform.localPosition = new Vector3(0f, 0.30f, 0f);
-                cottonTip.transform.localScale = new Vector3(0.115f, 0.155f, 0.115f);
-                Object.DestroyImmediate(cottonTip.GetComponent<Collider>());
-                cottonTip.GetComponent<Renderer>().sharedMaterial = swabCottonMat;
-
-                // Translucent animated bee wings
-                Transform wingL = CreateWingPivot("BeeWing_L", go.transform, new Vector3(-0.14f, 0.44f, 0.04f), new Vector3(0.42f, 0.24f, 1f), wingMat);
-                Transform wingR = CreateWingPivot("BeeWing_R", go.transform, new Vector3(0.14f, 0.44f, 0.04f), new Vector3(0.42f, 0.24f, 1f), wingMat);
+                // Original hand-painted iridescent bee wings
+                Transform wingL = CreateWingPivot("BeeWing_L", go.transform, new Vector3(-0.04f, 0.56f, 0.12f), new Vector3(0.64f, 0.46f, 1f), wingMat);
+                Transform wingR = CreateWingPivot("BeeWing_R", go.transform, new Vector3(0.02f, 0.56f, -0.12f), new Vector3(0.64f, 0.46f, 1f), wingMat);
 
                 bindings.Add(new DreamWorldWorldPresenter.BeeBinding
                 {
@@ -770,29 +739,16 @@ namespace YunaLegend.Editor.DreamWorld
         {
             var group = new GameObject("Web_Spiders").transform;
             group.SetParent(parent, false);
-            Material eyeMat = GetOrCreateEmissiveMaterial(matCache, "M_DreamSpiderEyes", new Color(0.55f, 0.98f, 1f, 1f), new Color(0.38f, 0.95f, 1f, 1f) * 3.4f);
 
             for (int i = 0; i < layout.Spiders.Count; i++)
             {
                 DreamWorldSpiderSpec s = layout.Spiders[i];
                 DreamWorldClimberSpec web = layout.Climbers[s.ClimberIndex];
-                GameObject go = InstantiateHunyuanAsset("dw_spider", s.Id, group, meshCache, matCache);
+                GameObject go = InstantiateHunyuanAsset("dw_spider_hq", s.Id, group, meshCache, matCache);
                 go.transform.position = DreamWorldCoordinates.ToWorldPoint(web.BaseX, 320f, -0.12f);
-                go.transform.localScale = new Vector3(1.48f, 1.48f, 1.48f);
-                // 3/4 facing the camera so silhouette and glowing cyan eyes read immediately
-                go.transform.localRotation = Quaternion.Euler(12f, 165f, 0f);
-
-                // Two glowing cyan eyes (Doc 06 §2.2)
-                for (int e = -1; e <= 1; e += 2)
-                {
-                    var eye = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                    eye.name = "GlowingEye_" + (e < 0 ? "L" : "R");
-                    eye.transform.SetParent(go.transform, false);
-                    eye.transform.localPosition = new Vector3(e * 0.085f, 0.30f, 0.34f);
-                    eye.transform.localScale = Vector3.one * 0.075f;
-                    Object.DestroyImmediate(eye.GetComponent<Collider>());
-                    eye.GetComponent<Renderer>().sharedMaterial = eyeMat;
-                }
+                go.transform.localScale = new Vector3(1.85f, 1.85f, 1.85f);
+                // Canonical spider-v1.png faces straight toward camera with huge luminous purple-blue eyes!
+                go.transform.localRotation = Quaternion.Euler(8f, 180f, 0f);
 
                 bindings.Add(new DreamWorldWorldPresenter.SpiderBinding
                 {
@@ -818,17 +774,16 @@ namespace YunaLegend.Editor.DreamWorld
                 float upperBottomY = DreamWorldCoordinates.ToWorldY(t.CenterY - (t.Gap * 0.5f));
                 float lowerTopY = DreamWorldCoordinates.ToWorldY(t.CenterY + (t.Gap * 0.5f));
 
-                // Extended continuous upper branch reaching well past top camera edge
-                GameObject upper = InstantiateHunyuanAsset("dw_thorn_branch", t.Id + "_Upper", group, meshCache, matCache);
-                upper.transform.position = new Vector3(worldX, upperBottomY + 5.6f, 0f);
-                upper.transform.localRotation = Quaternion.Euler(0f, (i % 2 == 0) ? 12f : 192f, -90f);
-                upper.transform.localScale = new Vector3(11.4f, 3.3f, 3.0f);
+                // Canonical gnarled dark indigo thorny branch (dw_thorn_branch_hq is naturally vertical!)
+                GameObject upper = InstantiateHunyuanAsset("dw_thorn_branch_hq", t.Id + "_Upper", group, meshCache, matCache);
+                upper.transform.position = new Vector3(worldX, upperBottomY, 0f);
+                upper.transform.localRotation = Quaternion.Euler(0f, (i % 2 == 0) ? 10f : 190f, 0f);
+                upper.transform.localScale = new Vector3(4.5f, 9.8f, 3.8f);
 
-                // Extended continuous lower branch reaching well into lower abyss fog
-                GameObject lower = InstantiateHunyuanAsset("dw_thorn_branch", t.Id + "_Lower", group, meshCache, matCache);
-                lower.transform.position = new Vector3(worldX, lowerTopY - 5.6f, 0f);
-                lower.transform.localRotation = Quaternion.Euler(0f, (i % 2 == 0) ? 168f : -12f, 90f);
-                lower.transform.localScale = new Vector3(11.4f, 3.3f, 3.0f);
+                GameObject lower = InstantiateHunyuanAsset("dw_thorn_branch_hq", t.Id + "_Lower", group, meshCache, matCache);
+                lower.transform.position = new Vector3(worldX, lowerTopY, 0f);
+                lower.transform.localRotation = Quaternion.Euler(0f, (i % 2 == 0) ? 170f : -10f, 180f);
+                lower.transform.localScale = new Vector3(4.5f, 9.8f, 3.8f);
             }
         }
 
@@ -837,37 +792,40 @@ namespace YunaLegend.Editor.DreamWorld
             Dictionary<string, Mesh> meshCache,
             Dictionary<string, Material> matCache)
         {
-            var bgGroup = new GameObject("Background_Dream_Forest").transform;
+            var bgGroup = new GameObject("Background_Macro_Forest").transform;
             bgGroup.SetParent(parent, false);
-            Material dandCardMat = CreateUnlitQuadMaterial(matCache, "M_DreamDandelion_Card", "T_DreamDandelion_Card.png", new Color(0.86f, 0.94f, 1f, 0.92f), true, false);
+            Material dandCardMat = CreateUnlitQuadMaterial(matCache, "M_DreamDandelion_Card", "T_DreamDandelion_Card.png", new Color(0.72f, 0.86f, 0.96f, 0.72f), true, false);
             Material fgDarkMat = CreateForegroundSilhouetteMaterial(matCache);
 
-            // Clearing framing: grounded glowing mushrooms + 2.5D illustrated dandelion card
-            PlaceBackgroundMesh(bgGroup, "dw_mushroom", "BG_Clearing_Mushroom_L", new Vector3(-2.6f, -0.55f, 3.4f), new Vector3(4.0f, 4.3f, 4.0f), 25f, meshCache, matCache);
-            PlaceBackgroundMesh(bgGroup, "dw_mushroom", "BG_Clearing_Mushroom_R", new Vector3(3.3f, -0.45f, 2.9f), new Vector3(2.3f, 2.5f, 2.3f), -40f, meshCache, matCache);
-            CreateNoShadowQuad("BG_Clearing_Dandelion_25D", bgGroup, new Vector3(5.8f, 3.2f, 8.5f), new Vector3(6.8f, 11.2f, 1f), dandCardMat);
+            // Macro forest clearing framing: colossal grass blades & misty distant dandelion (no cartoon glowing mushrooms!)
+            CreateNoShadowQuad("BG_Clearing_Dandelion_25D", bgGroup, new Vector3(6.8f, 2.2f, 10.5f), new Vector3(6.2f, 11.5f, 1f), dandCardMat);
 
-            // Repeating deep background silhouettes grounded into the abyss fog (receiveShadows = false!)
-            for (int x = 18; x <= 396; x += 18)
+            // Colossal distant grass & giant fern/dandelion silhouettes along the macro nocturnal forest
+            for (int x = 12; x <= 396; x += 16)
             {
-                int kind = (x / 18) % 3;
-                float z = 11f + ((x * 7) % 12);
-                if (kind == 0)
+                float z = 8.5f + ((x * 5) % 10);
+                if ((x / 16) % 3 == 0)
                 {
-                    CreateNoShadowQuad($"BG_Dandelion25D_{x}", bgGroup, new Vector3(x, -0.4f, z), new Vector3(7.6f, 14.5f, 1f), dandCardMat);
-                }
-                else if (kind == 1)
-                {
-                    // Tall stem rooted well below the abyss fog line (-8.2m) so it never floats cut off in midair
-                    PlaceBackgroundMesh(bgGroup, "dw_mushroom", $"BG_Mushroom_{x}", new Vector3(x, -8.2f, z), new Vector3(6.8f, 10.2f, 6.8f), (x * 29) % 360, meshCache, matCache);
+                    CreateNoShadowQuad($"BG_Dandelion25D_{x}", bgGroup, new Vector3(x, -0.6f, z + 4f), new Vector3(7.2f, 14.0f, 1f), dandCardMat);
                 }
                 else
                 {
-                    PlaceBackgroundMesh(bgGroup, "dw_floating_island", $"BG_Island_{x}", new Vector3(x, 3.4f + ((x * 3) % 4), z + 4f), new Vector3(8.0f, 7.2f, 6.5f), (x * 19) % 360, meshCache, matCache);
+                    // Colossal nocturnal background grass stalks receding into mist
+                    GameObject bgStalk = InstantiateHunyuanAsset("dw_grass_stalk", $"BG_MacroGrass_{x}", bgGroup, meshCache, matCache);
+                    bgStalk.transform.position = new Vector3(x, -7.8f, z);
+                    bgStalk.transform.localScale = new Vector3(9.5f, 14.5f, 9.5f);
+                    bgStalk.transform.localRotation = Quaternion.Euler(0f, (x * 41) % 360, ((x % 2 == 0) ? 4f : -4f));
+                    Renderer r = bgStalk.GetComponent<Renderer>();
+                    if (r != null)
+                    {
+                        r.sharedMaterial = fgDarkMat;
+                        r.receiveShadows = false;
+                        r.shadowCastingMode = ShadowCastingMode.Off;
+                    }
                 }
             }
 
-            // Dark desaturated foreground silhouettes (Z = -3.4) for true 3-plane 2.5D depth
+            // Dark foreground colossal grass silhouettes (Z = -3.4) for macro depth
             for (int x = 4; x <= 390; x += 22)
             {
                 GameObject fg = InstantiateHunyuanAsset("dw_grass_stalk", $"FG_Silhouette_{x}", bgGroup, meshCache, matCache);
@@ -1063,7 +1021,17 @@ namespace YunaLegend.Editor.DreamWorld
             if (albedo != null)
             {
                 mat.SetTexture("_BaseMap", albedo);
-                mat.SetColor("_BaseColor", Color.white);
+                Color baseTint = Color.white;
+                if (assetName == "dw_clearing_ground")
+                {
+                    baseTint = new Color(0.56f, 0.66f, 0.72f, 1f);
+                }
+                else if (assetName == "dw_grass_stalk")
+                {
+                    baseTint = new Color(0.68f, 0.82f, 0.78f, 1f);
+                }
+
+                mat.SetColor("_BaseColor", baseTint);
             }
 
             // Nocturnal storybook painterly calibration: indigo shadows + silver-blue moon rim light
