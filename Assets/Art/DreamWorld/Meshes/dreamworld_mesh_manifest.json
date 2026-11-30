@@ -10,16 +10,17 @@
       "steps": 5,
       "seed": 1234,
       "octree_resolution": 256,
-      "target_faces": 6000,
+      "target_faces": 1800,
       "mesh_info": {
-        "vertices": 22635,
-        "faces": 40000,
+        "vertices": 2447,
+        "faces": 3538,
         "has_texture": true,
         "normalized_size": [
-          0.187,
+          0.1845,
           1.0,
-          0.162
-        ]
+          0.1591
+        ],
+        "optimized_for_webgl": true
       },
       "stats": {
         "model": {
@@ -57,16 +58,17 @@
       "steps": 5,
       "seed": 1234,
       "octree_resolution": 256,
-      "target_faces": 6000,
+      "target_faces": 2000,
       "mesh_info": {
-        "vertices": 23680,
-        "faces": 40000,
+        "vertices": 2353,
+        "faces": 2666,
         "has_texture": true,
         "normalized_size": [
-          0.983,
-          0.5827,
-          1.0
-        ]
+          0.9665,
+          0.574,
+          0.9935
+        ],
+        "optimized_for_webgl": true
       },
       "stats": {
         "model": {
@@ -104,16 +106,17 @@
       "steps": 5,
       "seed": 1234,
       "octree_resolution": 256,
-      "target_faces": 6000,
+      "target_faces": 3600,
       "mesh_info": {
-        "vertices": 23926,
-        "faces": 40000,
+        "vertices": 3193,
+        "faces": 4266,
         "has_texture": true,
         "normalized_size": [
-          1.0,
-          0.5185,
-          0.7549
-        ]
+          0.9964,
+          0.511,
+          0.7425
+        ],
+        "optimized_for_webgl": true
       },
       "stats": {
         "model": {
@@ -151,16 +154,17 @@
       "steps": 5,
       "seed": 1234,
       "octree_resolution": 256,
-      "target_faces": 6000,
+      "target_faces": 3600,
       "mesh_info": {
-        "vertices": 29519,
-        "faces": 40000,
+        "vertices": 5303,
+        "faces": 4063,
         "has_texture": true,
         "normalized_size": [
-          0.7953,
-          0.5137,
-          1.0
-        ]
+          0.7948,
+          0.5074,
+          0.9997
+        ],
+        "optimized_for_webgl": true
       },
       "stats": {
         "model": {
@@ -198,16 +202,17 @@
       "steps": 5,
       "seed": 1234,
       "octree_resolution": 256,
-      "target_faces": 6000,
+      "target_faces": 3200,
       "mesh_info": {
-        "vertices": 32426,
-        "faces": 40000,
+        "vertices": 8035,
+        "faces": 6707,
         "has_texture": true,
         "normalized_size": [
-          0.8726,
-          0.6087,
+          0.8626,
+          0.5988,
           1.0
-        ]
+        ],
+        "optimized_for_webgl": true
       },
       "stats": {
         "model": {
@@ -245,16 +250,17 @@
       "steps": 5,
       "seed": 1234,
       "octree_resolution": 256,
-      "target_faces": 6000,
+      "target_faces": 2400,
       "mesh_info": {
-        "vertices": 22192,
-        "faces": 40000,
+        "vertices": 2585,
+        "faces": 3994,
         "has_texture": true,
         "normalized_size": [
-          1.0,
-          0.8419,
-          0.9698
-        ]
+          0.977,
+          0.8299,
+          0.9538
+        ],
+        "optimized_for_webgl": true
       },
       "stats": {
         "model": {
@@ -292,16 +298,17 @@
       "steps": 5,
       "seed": 1234,
       "octree_resolution": 256,
-      "target_faces": 6000,
+      "target_faces": 2000,
       "mesh_info": {
-        "vertices": 24582,
-        "faces": 40000,
+        "vertices": 2601,
+        "faces": 2796,
         "has_texture": true,
         "normalized_size": [
-          1.0,
-          0.377,
-          0.3396
-        ]
+          0.9984,
+          0.3495,
+          0.3225
+        ],
+        "optimized_for_webgl": true
       },
       "stats": {
         "model": {
@@ -339,16 +346,17 @@
       "steps": 5,
       "seed": 1234,
       "octree_resolution": 256,
-      "target_faces": 6000,
+      "target_faces": 3200,
       "mesh_info": {
-        "vertices": 30922,
-        "faces": 40000,
+        "vertices": 5804,
+        "faces": 4473,
         "has_texture": true,
         "normalized_size": [
-          0.9998,
-          0.819,
-          1.0
-        ]
+          0.9906,
+          0.8019,
+          0.9919
+        ],
+        "optimized_for_webgl": true
       },
       "stats": {
         "model": {
@@ -389,13 +397,14 @@
       "target_faces": 6000,
       "mesh_info": {
         "vertices": 52650,
-        "faces": 40000,
+        "faces": 2,
         "has_texture": true,
         "normalized_size": [
           0.5016,
           1.0,
           0.4971
-        ]
+        ],
+        "optimized_for_webgl": true
       },
       "stats": {
         "model": {
@@ -422,7 +431,8 @@
           "total": 66.88196921348572
         }
       },
-      "generated_at": "2026-11-30T10:19:24"
+      "generated_at": "2026-11-30T10:19:24",
+      "replaced_by_25d_card": "Assets/Art/DreamWorld/Textures/T_DreamDandelion_Card.png"
     },
     "dw_mushroom": {
       "obj": "Assets/Art/DreamWorld/Meshes/dw_mushroom.obj",
@@ -433,16 +443,17 @@
       "steps": 5,
       "seed": 1234,
       "octree_resolution": 256,
-      "target_faces": 6000,
+      "target_faces": 2200,
       "mesh_info": {
-        "vertices": 28197,
-        "faces": 40000,
+        "vertices": 3760,
+        "faces": 3482,
         "has_texture": true,
         "normalized_size": [
-          0.9449,
-          1.0,
-          0.9678
-        ]
+          0.942,
+          0.9993,
+          0.9669
+        ],
+        "optimized_for_webgl": true
       },
       "stats": {
         "model": {
@@ -480,16 +491,17 @@
       "steps": 5,
       "seed": 1234,
       "octree_resolution": 256,
-      "target_faces": 6000,
+      "target_faces": 2400,
       "mesh_info": {
-        "vertices": 32753,
-        "faces": 40000,
+        "vertices": 6554,
+        "faces": 3974,
         "has_texture": true,
         "normalized_size": [
-          0.8199,
-          1.0,
-          0.8435
-        ]
+          0.8011,
+          0.976,
+          0.8307
+        ],
+        "optimized_for_webgl": true
       },
       "stats": {
         "model": {

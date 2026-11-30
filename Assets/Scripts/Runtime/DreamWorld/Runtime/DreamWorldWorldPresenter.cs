@@ -5,9 +5,10 @@ using YunaLegend.DreamWorld.Core;
 namespace YunaLegend.DreamWorld.Runtime
 {
     /// <summary>
-    /// Atualiza todos os objetos 3D gerados no Hunyuan3D em tempo real a partir da simulacao pura:
-    /// hastes de grama com balanco senoidal, besouros voadores, abelhas amigas com cotonete,
-    /// aranhazinhas patrulhando teias, brilho de checkpoints e paralaxe da lua cheia.
+    /// Atualiza todos os objetos 3D otimizados do Hunyuan3D em tempo real a partir da simulacao pura:
+    /// hastes de grama com balanco senoidal, besouros voadores com asas batendo, abelhas amigas com cotonete
+    /// e asas animadas, aranhazinhas com olhos brilhantes, checkpoints, paralaxe da lua/nuvens/ceu/nevoa
+    /// e particulas de esporos/vento acompanhando a camera ao longo dos 400m.
     /// </summary>
     public sealed class DreamWorldWorldPresenter : MonoBehaviour
     {
@@ -25,6 +26,8 @@ namespace YunaLegend.DreamWorld.Runtime
         {
             public int BeetleIndex;
             public Transform Root;
+            public Transform WingLeft;
+            public Transform WingRight;
         }
 
         [Serializable]
@@ -32,6 +35,8 @@ namespace YunaLegend.DreamWorld.Runtime
         {
             public int BeeIndex;
             public Transform Root;
+            public Transform WingLeft;
+            public Transform WingRight;
         }
 
         [Serializable]
@@ -53,8 +58,12 @@ namespace YunaLegend.DreamWorld.Runtime
         [SerializeField] private BeeBinding[] bees;
         [SerializeField] private SpiderBinding[] spiders;
         [SerializeField] private CheckpointGlowBinding[] checkpointGlows;
+        [SerializeField] private Transform skyBackdropRoot;
         [SerializeField] private Transform moonParallaxRoot;
+        [SerializeField] private Transform cloudLayerRoot;
+        [SerializeField] private Transform abyssFogRoot;
         [SerializeField] private Transform cameraTransform;
+        [SerializeField] private ParticleSystem windRibbons;
 
         public void Configure(
             ClimberBinding[] climberBindings,
@@ -62,16 +71,24 @@ namespace YunaLegend.DreamWorld.Runtime
             BeeBinding[] beeBindings,
             SpiderBinding[] spiderBindings,
             CheckpointGlowBinding[] glowBindings,
+            Transform skyRoot,
             Transform moonRoot,
-            Transform camTransform)
+            Transform cloudRoot,
+            Transform fogRoot,
+            Transform camTransform,
+            ParticleSystem windParticles)
         {
             climbers = climberBindings;
             beetles = beetleBindings;
             bees = beeBindings;
             spiders = spiderBindings;
             checkpointGlows = glowBindings;
+            skyBackdropRoot = skyRoot;
             moonParallaxRoot = moonRoot;
+            cloudLayerRoot = cloudRoot;
+            abyssFogRoot = fogRoot;
             cameraTransform = camTransform;
+            windRibbons = windParticles;
         }
 
         public void UpdateWorld(DreamWorldSimulation sim)
@@ -87,7 +104,13 @@ namespace YunaLegend.DreamWorld.Runtime
             UpdateBees(sim, t);
             UpdateSpiders(sim, t);
             UpdateCheckpoints(sim, t);
-            UpdateMoonParallax();
+            UpdateBackdropAndParallax(t);
+            UpdateWindVfx(sim);
+        }
+
+        public void SyncBackdropToCamera(float t = 0f)
+        {
+            UpdateBackdropAndParallax(t);
         }
 
         private void UpdateClimbers(DreamWorldSimulation sim, float t)
@@ -129,9 +152,21 @@ namespace YunaLegend.DreamWorld.Runtime
                 }
 
                 DreamWorldPoint pos = sim.BeetlePosition(b.BeetleIndex);
-                float hover = Mathf.Sin((t * 3.8f) + (b.BeetleIndex * 1.4f)) * 0.06f;
+                float hover = Mathf.Sin((t * 3.8f) + (b.BeetleIndex * 1.4f)) * 0.05f;
                 Vector3 world = DreamWorldCoordinates.ToWorldPoint(pos.X, pos.Y, 0f);
-                b.Root.position = new Vector3(world.x, world.y - 0.38f + hover, 0f);
+                // Align beetle dorsal shell right beneath Yuna's feet
+                b.Root.position = new Vector3(world.x, world.y - 1.05f + hover, 0f);
+
+                float flap = Mathf.Sin((t * 28f) + (b.BeetleIndex * 1.7f)) * 22f;
+                if (b.WingLeft != null)
+                {
+                    b.WingLeft.localRotation = Quaternion.Euler(18f + flap, -22f, 18f);
+                }
+
+                if (b.WingRight != null)
+                {
+                    b.WingRight.localRotation = Quaternion.Euler(18f - flap, 22f, -18f);
+                }
             }
         }
 
@@ -154,7 +189,19 @@ namespace YunaLegend.DreamWorld.Runtime
                 float beeY = spec.TopAt(t);
                 Vector3 world = DreamWorldCoordinates.ToWorldPoint(spec.X, beeY, 0f);
                 float buzz = Mathf.Sin((t * 14f) + b.BeeIndex) * 0.025f;
-                b.Root.position = new Vector3(world.x, world.y - 0.35f + buzz, 0f);
+                // Align bee fuzzy back right beneath Yuna's feet
+                b.Root.position = new Vector3(world.x, world.y - 0.96f + buzz, 0f);
+
+                float flap = Mathf.Sin((t * 34f) + (b.BeeIndex * 2.1f)) * 28f;
+                if (b.WingLeft != null)
+                {
+                    b.WingLeft.localRotation = Quaternion.Euler(24f + flap, -18f, 24f);
+                }
+
+                if (b.WingRight != null)
+                {
+                    b.WingRight.localRotation = Quaternion.Euler(24f - flap, 18f, -24f);
+                }
             }
         }
 
@@ -177,7 +224,7 @@ namespace YunaLegend.DreamWorld.Runtime
                 DreamWorldClimberSpec web = sim.Layout.Climbers[spider.ClimberIndex];
                 float sy = spider.YAt(t);
                 float sx = web.XAt(sy, t);
-                Vector3 world = DreamWorldCoordinates.ToWorldPoint(sx, sy, -0.15f);
+                Vector3 world = DreamWorldCoordinates.ToWorldPoint(sx, sy, -0.12f);
                 b.Root.position = world;
             }
         }
@@ -199,19 +246,51 @@ namespace YunaLegend.DreamWorld.Runtime
 
                 bool active = sim.CheckpointIndex >= b.CheckpointIndex;
                 float pulse = 0.5f + (0.5f * Mathf.Sin(t * 3.2f));
-                b.GlowLight.intensity = active ? (2.2f + (pulse * 1.4f)) : 0.45f;
+                b.GlowLight.intensity = active ? (2.4f + (pulse * 1.4f)) : 0.75f;
             }
         }
 
-        private void UpdateMoonParallax()
+        private void UpdateBackdropAndParallax(float t)
         {
-            if (moonParallaxRoot == null || cameraTransform == null)
+            if (cameraTransform == null)
             {
                 return;
             }
 
             Vector3 camPos = cameraTransform.position;
-            moonParallaxRoot.position = new Vector3(camPos.x * 0.96f + 6.5f, camPos.y * 0.85f + 7.2f, 36f);
+
+            if (skyBackdropRoot != null)
+            {
+                skyBackdropRoot.position = new Vector3(camPos.x + 2.5f, camPos.y + 1.0f, 52f);
+            }
+
+            if (moonParallaxRoot != null)
+            {
+                moonParallaxRoot.position = new Vector3(camPos.x + 5.8f, camPos.y + 4.8f, 40f);
+            }
+
+            if (cloudLayerRoot != null)
+            {
+                float drift = Mathf.Repeat(t * 0.22f, 22f) - 11f;
+                cloudLayerRoot.position = new Vector3(camPos.x + drift, camPos.y + 2.8f, 34f);
+            }
+
+            if (abyssFogRoot != null)
+            {
+                abyssFogRoot.position = new Vector3(camPos.x + 2.0f, camPos.y - 3.2f, 7.5f);
+            }
+        }
+
+        private void UpdateWindVfx(DreamWorldSimulation sim)
+        {
+            if (windRibbons == null)
+            {
+                return;
+            }
+
+            bool gliding = sim.Phase == DreamWorldPhase.Gliding || sim.Phase == DreamWorldPhase.GlideGust;
+            ParticleSystem.EmissionModule emission = windRibbons.emission;
+            emission.enabled = gliding;
         }
     }
 }

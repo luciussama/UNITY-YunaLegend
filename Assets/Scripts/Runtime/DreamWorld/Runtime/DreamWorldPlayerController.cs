@@ -4,18 +4,19 @@ using YunaLegend.DreamWorld.Core;
 namespace YunaLegend.DreamWorld.Runtime
 {
     /// <summary>
-    /// Controlador visual da personagem 2D Yuna animada pela Unity no espaço 3D do Jardim dos Sonhos,
-    /// utilizando os atlases ilustrados oficiais (Idle/Blink/Run/Jump/Stumble), inclinacao fisica
-    /// no balanco/escalada/planeio e a folha 3D Hunyuan acima da cabeca durante o voo planado.
-    /// Tambem anima Nanda 2D em tamanho humano adormecida na clareira inicial.
+    /// Controlador visual da personagem 2D Yuna animada pela Unity no espaco 3D do Jardim dos Sonhos,
+    /// com shader lunar (Rim Light azul-prateada), sombra de contato, poses dedicadas de escalada e voo
+    /// na folha 3D Hunyuan, e Nanda 2D em tamanho humano adormecida com asas dobradas na clareira.
     /// </summary>
     public sealed class DreamWorldPlayerController : MonoBehaviour
     {
-        private const float YunaTargetHeightMeters = 1.45f;
+        private const float YunaTargetHeightMeters = 1.48f;
+        private const float NandaSleepingWidthMeters = 1.52f;
         private const float HandDrawnFps = 12f;
 
         [SerializeField] private SpriteRenderer yunaRenderer;
         [SerializeField] private Transform yunaVisualPivot;
+        [SerializeField] private Transform contactShadowTransform;
         [SerializeField] private Transform gliderLeafTransform;
         [SerializeField] private SpriteRenderer nandaSleepingRenderer;
         [SerializeField] private Transform nandaSleepingRoot;
@@ -25,13 +26,18 @@ namespace YunaLegend.DreamWorld.Runtime
         [SerializeField] private Texture2D runAtlasTexture;
         [SerializeField] private Texture2D jumpAtlasTexture;
         [SerializeField] private Texture2D stumbleAtlasTexture;
-        [SerializeField] private Texture2D nandaAtlasTexture;
+        [SerializeField] private Texture2D climbPoseTexture;
+        [SerializeField] private Texture2D glidePoseTexture;
+        [SerializeField] private Texture2D nandaSleepingTexture;
+        [SerializeField] private Texture2D nandaFallbackAtlasTexture;
 
         private Sprite idleSprite;
         private Sprite blinkSprite;
         private Sprite[] runFrames;
         private Sprite[] jumpFrames;
         private Sprite[] stumbleFrames;
+        private Sprite climbSprite;
+        private Sprite glideSprite;
         private Sprite nandaSprite;
 
         private bool spritesReady;
@@ -41,6 +47,7 @@ namespace YunaLegend.DreamWorld.Runtime
         public void Configure(
             SpriteRenderer yunaSpriteRenderer,
             Transform visualPivot,
+            Transform contactShadow,
             Transform gliderLeaf,
             SpriteRenderer nandaRenderer,
             Transform nandaRoot,
@@ -49,10 +56,14 @@ namespace YunaLegend.DreamWorld.Runtime
             Texture2D runTex,
             Texture2D jumpTex,
             Texture2D stumbleTex,
-            Texture2D nandaTex)
+            Texture2D climbTex,
+            Texture2D glideTex,
+            Texture2D nandaSleepTex,
+            Texture2D nandaFallbackTex)
         {
             yunaRenderer = yunaSpriteRenderer;
             yunaVisualPivot = visualPivot;
+            contactShadowTransform = contactShadow;
             gliderLeafTransform = gliderLeaf;
             nandaSleepingRenderer = nandaRenderer;
             nandaSleepingRoot = nandaRoot;
@@ -61,7 +72,11 @@ namespace YunaLegend.DreamWorld.Runtime
             runAtlasTexture = runTex;
             jumpAtlasTexture = jumpTex;
             stumbleAtlasTexture = stumbleTex;
-            nandaAtlasTexture = nandaTex;
+            climbPoseTexture = climbTex;
+            glidePoseTexture = glideTex;
+            nandaSleepingTexture = nandaSleepTex;
+            nandaFallbackAtlasTexture = nandaFallbackTex;
+            spritesReady = false;
             EnsureSprites();
         }
 
@@ -79,12 +94,12 @@ namespace YunaLegend.DreamWorld.Runtime
 
             if (profileTexture != null)
             {
-                idleSprite = CreateFullSprite(profileTexture, YunaTargetHeightMeters);
+                idleSprite = CreateFullSprite(profileTexture, YunaTargetHeightMeters, 0.04f);
             }
 
             if (blinkTexture != null)
             {
-                blinkSprite = CreateFullSprite(blinkTexture, YunaTargetHeightMeters);
+                blinkSprite = CreateFullSprite(blinkTexture, YunaTargetHeightMeters, 0.04f);
             }
 
             if (runAtlasTexture != null)
@@ -102,9 +117,30 @@ namespace YunaLegend.DreamWorld.Runtime
                 stumbleFrames = SliceGrid(stumbleAtlasTexture, 4, 2, YunaTargetHeightMeters);
             }
 
-            if (nandaAtlasTexture != null)
+            if (climbPoseTexture != null)
             {
-                Sprite[] nandaFrames = SliceGrid(nandaAtlasTexture, 4, 2, YunaTargetHeightMeters);
+                climbSprite = CreateFullSprite(climbPoseTexture, YunaTargetHeightMeters, 0.05f);
+            }
+
+            if (glidePoseTexture != null)
+            {
+                glideSprite = CreateFullSprite(glidePoseTexture, YunaTargetHeightMeters * 1.12f, 0.05f);
+            }
+
+            if (nandaSleepingTexture != null)
+            {
+                float ppu = nandaSleepingTexture.width / Mathf.Max(0.1f, NandaSleepingWidthMeters);
+                nandaSprite = Sprite.Create(
+                    nandaSleepingTexture,
+                    new Rect(0f, 0f, nandaSleepingTexture.width, nandaSleepingTexture.height),
+                    new Vector2(0.5f, 0.06f),
+                    ppu,
+                    0,
+                    SpriteMeshType.FullRect);
+            }
+            else if (nandaFallbackAtlasTexture != null)
+            {
+                Sprite[] nandaFrames = SliceGrid(nandaFallbackAtlasTexture, 4, 2, YunaTargetHeightMeters);
                 if (nandaFrames.Length > 0)
                 {
                     nandaSprite = nandaFrames[0];
@@ -114,17 +150,57 @@ namespace YunaLegend.DreamWorld.Runtime
             if (yunaRenderer != null && idleSprite != null)
             {
                 yunaRenderer.sprite = idleSprite;
-                // Subtle silver-blue moonlit rim tint so 2D Yuna integrates into the nocturnal 3D forest
-                yunaRenderer.color = new Color(0.84f, 0.91f, 1.0f, 1f);
+                yunaRenderer.color = new Color(0.90f, 0.94f, 1.0f, 1f);
             }
 
             if (nandaSleepingRenderer != null && nandaSprite != null)
             {
                 nandaSleepingRenderer.sprite = nandaSprite;
-                nandaSleepingRenderer.color = new Color(0.80f, 0.88f, 1.0f, 0.96f);
+                nandaSleepingRenderer.color = new Color(0.84f, 0.91f, 1.0f, 0.98f);
             }
 
             spritesReady = true;
+        }
+
+        public void SetPreviewPose(DreamWorldPhase posePhase)
+        {
+            EnsureSprites();
+            if (yunaRenderer == null || yunaVisualPivot == null)
+            {
+                return;
+            }
+
+            if (posePhase == DreamWorldPhase.Climbing)
+            {
+                Sprite s = climbSprite != null ? climbSprite : (jumpFrames != null && jumpFrames.Length > 2 ? jumpFrames[2] : idleSprite);
+                if (s != null)
+                {
+                    yunaRenderer.sprite = s;
+                }
+
+                yunaVisualPivot.localRotation = Quaternion.Euler(0f, 0f, -10f);
+            }
+            else if (posePhase == DreamWorldPhase.Gliding)
+            {
+                Sprite s = glideSprite != null ? glideSprite : (jumpFrames != null && jumpFrames.Length > 1 ? jumpFrames[1] : idleSprite);
+                if (s != null)
+                {
+                    yunaRenderer.sprite = s;
+                }
+
+                yunaVisualPivot.localRotation = Quaternion.Euler(0f, 0f, -8f);
+            }
+            else if (idleSprite != null)
+            {
+                yunaRenderer.sprite = idleSprite;
+                yunaVisualPivot.localRotation = Quaternion.identity;
+            }
+
+            if (contactShadowTransform != null)
+            {
+                bool showShadow = posePhase == DreamWorldPhase.Grounded || posePhase == DreamWorldPhase.Opening;
+                contactShadowTransform.gameObject.SetActive(showShadow);
+            }
         }
 
         public void UpdatePlayer(DreamWorldSimulation sim, float dt)
@@ -138,12 +214,15 @@ namespace YunaLegend.DreamWorld.Runtime
             animClock += Mathf.Max(0f, dt);
             blinkTimer += Mathf.Max(0f, dt);
 
-            Vector3 worldPos = DreamWorldCoordinates.ToWorldPoint(sim.X, sim.Y, 0f);
+            // Keep Yuna slightly in front of stalks/webs during climbing to prevent Z-clipping
+            float worldZ = sim.Phase == DreamWorldPhase.Climbing ? -0.45f : -0.18f;
+            Vector3 worldPos = DreamWorldCoordinates.ToWorldPoint(sim.X, sim.Y, worldZ);
             transform.position = worldPos;
 
             UpdateYunaVisual(sim);
+            UpdateContactShadow(sim);
             UpdateGliderLeaf(sim);
-            UpdateSleepingNanda(sim);
+            UpdateSleepingNanda();
         }
 
         private void UpdateYunaVisual(DreamWorldSimulation sim)
@@ -197,37 +276,26 @@ namespace YunaLegend.DreamWorld.Runtime
                     break;
 
                 case DreamWorldPhase.Climbing:
-                    if (runFrames != null && runFrames.Length > 0)
-                    {
-                        int frame = Mathf.FloorToInt(animClock * 7.5f) % runFrames.Length;
-                        chosen = runFrames[frame];
-                    }
-
-                    float swayTilt = Mathf.Clamp(-sim.VelocityX * 0.08f, -16f, 16f);
-                    tiltZ = swayTilt + (Mathf.Sin(animClock * 5f) * 3f);
-                    squash = new Vector3(0.96f, 1.03f, 1f);
+                    chosen = climbSprite != null
+                        ? climbSprite
+                        : (runFrames != null && runFrames.Length > 0 ? runFrames[Mathf.FloorToInt(animClock * 7.5f) % runFrames.Length] : idleSprite);
+                    float swayTilt = Mathf.Clamp(-sim.VelocityX * 0.08f, -15f, 15f);
+                    tiltZ = swayTilt + (Mathf.Sin(animClock * 5f) * 3.5f);
+                    bobY = Mathf.Sin(animClock * 6.5f) * 0.035f;
+                    squash = new Vector3(0.97f, 1.03f, 1f);
                     break;
 
                 case DreamWorldPhase.GlideApproach:
                 case DreamWorldPhase.GlideGust:
-                    if (jumpFrames != null && jumpFrames.Length > 0)
-                    {
-                        chosen = jumpFrames[2];
-                    }
-
-                    tiltZ = 6f;
+                    chosen = glideSprite != null ? glideSprite : (jumpFrames != null && jumpFrames.Length > 2 ? jumpFrames[2] : idleSprite);
+                    tiltZ = 5f;
                     break;
 
                 case DreamWorldPhase.Gliding:
                 case DreamWorldPhase.GlideLanding:
-                    if (jumpFrames != null && jumpFrames.Length > 0)
-                    {
-                        int frame = 1 + (Mathf.FloorToInt(animClock * 6f) % 2);
-                        chosen = jumpFrames[Mathf.Clamp(frame, 0, jumpFrames.Length - 1)];
-                    }
-
+                    chosen = glideSprite != null ? glideSprite : (jumpFrames != null && jumpFrames.Length > 1 ? jumpFrames[1] : idleSprite);
                     tiltZ = -sim.GlidePitch * Mathf.Rad2Deg * 1.4f;
-                    bobY = Mathf.Sin(animClock * 4.5f) * 0.04f;
+                    bobY = Mathf.Sin(animClock * 4.5f) * 0.045f;
                     break;
 
                 case DreamWorldPhase.GlideFalling:
@@ -252,6 +320,19 @@ namespace YunaLegend.DreamWorld.Runtime
             yunaVisualPivot.localScale = squash;
         }
 
+        private void UpdateContactShadow(DreamWorldSimulation sim)
+        {
+            if (contactShadowTransform == null)
+            {
+                return;
+            }
+
+            bool grounded = sim.Phase == DreamWorldPhase.Grounded
+                || sim.Phase == DreamWorldPhase.Opening
+                || sim.Phase == DreamWorldPhase.GlideApproach;
+            contactShadowTransform.gameObject.SetActive(grounded);
+        }
+
         private Sprite ChooseOpeningSprite(DreamWorldSimulation sim, out float tiltZ, out float bobY)
         {
             tiltZ = 0f;
@@ -270,7 +351,7 @@ namespace YunaLegend.DreamWorld.Runtime
             if (beat.Shot == "shake" || beat.Shot == "plead")
             {
                 tiltZ = 10f + (Mathf.Sin(animClock * 7f) * 3.5f);
-                bobY = -0.14f;
+                bobY = -0.10f;
                 return stumbleFrames != null && stumbleFrames.Length > 1 ? stumbleFrames[1] : idleSprite;
             }
 
@@ -300,31 +381,30 @@ namespace YunaLegend.DreamWorld.Runtime
                 return;
             }
 
-            float pitchDeg = -sim.GlidePitch * Mathf.Rad2Deg * 1.5f;
-            float flutter = Mathf.Sin(animClock * 8f) * 3.2f;
-            gliderLeafTransform.localPosition = new Vector3(0.08f, 1.55f, 0f);
-            gliderLeafTransform.localRotation = Quaternion.Euler(flutter, 90f, pitchDeg);
+            float pitchDeg = -sim.GlidePitch * Mathf.Rad2Deg * 1.4f;
+            float flutter = Mathf.Sin(animClock * 8f) * 2.8f;
+            gliderLeafTransform.localPosition = new Vector3(0.06f, 1.48f, 0.08f);
+            gliderLeafTransform.localRotation = Quaternion.Euler(14f + flutter, 90f, pitchDeg);
         }
 
-        private void UpdateSleepingNanda(DreamWorldSimulation sim)
+        private void UpdateSleepingNanda()
         {
             if (nandaSleepingRoot == null)
             {
                 return;
             }
 
-            // Gentle sleeping breathing motion while Nanda lies on the clearing ground at human scale
-            float breath = 1f + (Mathf.Sin(animClock * 1.6f) * 0.025f);
+            float breath = 1f + (Mathf.Sin(animClock * 1.6f) * 0.024f);
             nandaSleepingRoot.localScale = new Vector3(1f, breath, 1f);
         }
 
-        private static Sprite CreateFullSprite(Texture2D tex, float targetHeightMeters)
+        private static Sprite CreateFullSprite(Texture2D tex, float targetHeightMeters, float pivotY)
         {
             float ppu = tex.height / Mathf.Max(0.1f, targetHeightMeters);
             return Sprite.Create(
                 tex,
                 new Rect(0f, 0f, tex.width, tex.height),
-                new Vector2(0.5f, 0.04f),
+                new Vector2(0.5f, pivotY),
                 ppu,
                 0,
                 SpriteMeshType.FullRect);
