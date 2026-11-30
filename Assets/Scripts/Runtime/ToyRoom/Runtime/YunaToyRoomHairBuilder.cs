@@ -18,8 +18,8 @@ namespace YunaLegend.ToyRoom.Runtime
 
         private const float Pi = Mathf.PI;
 
-        private static readonly Vector3 LeftPonytailLocalPos = new(-0.185f, 0.265f, -0.085f);
-        private static readonly Vector3 RightPonytailLocalPos = new(0.185f, 0.265f, -0.085f);
+        private static readonly Vector3 LeftPonytailLocalPos = new(-0.170f, 0.185f, -0.105f);
+        private static readonly Vector3 RightPonytailLocalPos = new(0.170f, 0.185f, -0.105f);
 
         private static Texture2D cachedHairTexture;
         private static Texture2D cachedScrunchieTexture;
@@ -406,29 +406,29 @@ namespace YunaLegend.ToyRoom.Runtime
             pivot.localRotation = Quaternion.identity;
             pivot.localScale = Vector3.one;
 
-            // 1. Xuxinha coral-rosa franzida na base de cada maria-chiquinha
+            // 1. Xuxinha coral-rosa franzida na base de cada maria-chiquinha (discreta e mais baixa)
             Mesh scrunchieMesh = CreateParametricMesh($"Yuna_Scrunchie_{tag}", 32, 14, (u, v) =>
             {
                 float a = u * 2f * Pi;
                 float b = v * 2f * Pi;
-                float folds = 1f + 0.28f * Mathf.Sin(a * 12f + Mathf.Sin(b * 2f));
-                const float majorR = 0.066f;
-                float minorR = 0.032f * folds;
+                float folds = 1f + 0.24f * Mathf.Sin(a * 12f + Mathf.Sin(b * 2f));
+                const float majorR = 0.048f;
+                float minorR = 0.022f * folds;
                 float r = majorR + minorR * Mathf.Cos(b);
                 return new Vector3(
                     r * Mathf.Cos(a),
-                    minorR * 1.12f * Mathf.Sin(b) + 0.008f * Mathf.Cos(a * 12f),
+                    minorR * 1.08f * Mathf.Sin(b) + 0.005f * Mathf.Cos(a * 12f),
                     r * Mathf.Sin(a) * 0.92f);
             });
             GameObject scrunchieGo = AttachMesh($"Scrunchie_{tag}", pivot, scrunchieMesh, scrunchieMat);
-            scrunchieGo.transform.localPosition = new Vector3(side * 0.015f, 0.010f, -0.012f);
-            scrunchieGo.transform.localRotation = Quaternion.Euler(28f, side * -32f, side * -54f);
+            scrunchieGo.transform.localPosition = new Vector3(side * 0.010f, 0.002f, -0.010f);
+            scrunchieGo.transform.localRotation = Quaternion.Euler(18f, side * -28f, side * -72f);
 
-            // 2. Massa cheia e cacheada do rabo de cavalo (arco alegre para cima/fora e queda em cachos)
+            // 2. Massa cacheada do rabo de cavalo com caimento suave para baixo (sem arco armado de "chifre")
             Vector3 p0 = Vector3.zero;
-            Vector3 p1 = new(side * 0.125f, 0.075f, -0.085f);
-            Vector3 p2 = new(side * 0.215f, -0.055f, -0.145f);
-            Vector3 p3 = new(side * 0.175f, -0.255f, -0.115f);
+            Vector3 p1 = new(side * 0.065f, 0.005f, -0.048f);
+            Vector3 p2 = new(side * 0.105f, -0.095f, -0.078f);
+            Vector3 p3 = new(side * 0.078f, -0.215f, -0.052f);
 
             Mesh massMesh = CreateParametricMesh($"Yuna_PonytailMass_{tag}", 36, 26, (u, v) =>
             {
@@ -447,45 +447,45 @@ namespace YunaLegend.ToyRoom.Runtime
                 Vector3 bx = Vector3.Cross(tangent, refUp).normalized;
                 Vector3 by = Vector3.Cross(bx, tangent).normalized;
 
-                float env = Mathf.Sin(Pi * Mathf.Pow(t, 0.66f));
-                float rx = 0.046f + 0.105f * env;
-                float ry = 0.046f + 0.112f * env;
+                float env = Mathf.Sin(Pi * Mathf.Pow(t, 0.68f));
+                float rx = 0.032f + 0.064f * env;
+                float ry = 0.032f + 0.068f * env;
 
                 float curlLobes = 1f
-                    + 0.14f * Mathf.Sin(a * 6f + t * 7.5f * side) * env
-                    + 0.08f * Mathf.Cos(a * 10f - t * 9.0f * side) * env;
+                    + 0.11f * Mathf.Sin(a * 6f + t * 7.0f * side) * env
+                    + 0.06f * Mathf.Cos(a * 10f - t * 8.5f * side) * env;
 
                 return spine + bx * (rx * curlLobes * Mathf.Cos(a)) + by * (ry * curlLobes * Mathf.Sin(a));
             });
             AttachMesh($"PonytailMass_{tag}", pivot, massMesh, hairMat);
 
-            // 3. Cachos em espiral brotando ao redor da silhueta do ponytail (fiel a girl-acting-v1.png)
+            // 3. Cachos delicados acompanhando o caimento natural do ponytail (fiel a girl-acting-v1.png)
             for (int i = 0; i < 6; i++)
             {
-                float ringT = 0.30f + 0.56f * (i / 5f);
+                float ringT = 0.34f + 0.54f * (i / 5f);
                 float angle = (i * 2f * Pi / 6f) + (side < 0 ? 0.35f : 0.95f);
                 Vector3 anchor = Bezier(p0, p1, p2, p3, ringT);
-                float env = Mathf.Sin(Pi * Mathf.Pow(ringT, 0.66f));
+                float env = Mathf.Sin(Pi * Mathf.Pow(ringT, 0.68f));
 
                 Vector3 outDir = new(
-                    Mathf.Cos(angle) * 0.095f * env + side * 0.025f,
-                    Mathf.Sin(angle) * 0.085f * env - 0.018f,
-                    -0.045f * env);
+                    Mathf.Cos(angle) * 0.050f * env + side * 0.012f,
+                    Mathf.Sin(angle) * 0.042f * env - 0.026f,
+                    -0.024f * env);
                 Vector3 tipOffset = new(
-                    outDir.x * 1.45f + side * 0.020f,
-                    outDir.y * 1.25f - 0.065f,
-                    outDir.z - 0.035f);
+                    outDir.x * 1.25f + side * 0.010f,
+                    outDir.y * 1.15f - 0.052f,
+                    outDir.z - 0.020f);
                 float hookSign = (i % 2 == 0) ? side : -side;
 
                 Mesh curlMesh = CreateHairRibbonLockMesh(
                     $"Yuna_PonytailCurl_{tag}_{i}",
-                    anchor + outDir * 0.35f,
-                    anchor + outDir * 0.95f + Vector3.up * 0.025f,
+                    anchor + outDir * 0.30f,
+                    anchor + outDir * 0.78f - Vector3.up * 0.008f,
                     anchor + tipOffset,
-                    anchor + tipOffset + new Vector3(hookSign * 0.040f, 0.022f, 0.028f),
-                    width: 0.062f,
-                    thickness: 0.036f,
-                    tipHookOffset: hookSign * 0.022f,
+                    anchor + tipOffset + new Vector3(hookSign * 0.024f, 0.010f, 0.016f),
+                    width: 0.040f,
+                    thickness: 0.024f,
+                    tipHookOffset: hookSign * 0.014f,
                     sides: 10,
                     segments: 12);
                 AttachMesh($"PonytailCurl_{tag}_{i}", pivot, curlMesh, strandMat);
