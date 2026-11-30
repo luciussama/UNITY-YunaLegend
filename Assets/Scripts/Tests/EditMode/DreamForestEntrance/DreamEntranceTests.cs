@@ -7,6 +7,41 @@ namespace YunaLegend.DreamForestEntrance.Tests
 {
     public sealed class DreamEntranceTests
     {
+        [TestCase(360, 640, true)]
+        [TestCase(390, 844, true)]
+        [TestCase(640, 360, true)]
+        [TestCase(844, 390, true)]
+        [TestCase(1280, 720, false)]
+        [TestCase(1920, 1080, false)]
+        [TestCase(2560, 1440, false)]
+        public void DialogueLayout_PreservesLogicalFloorAndFitsViewport(int width, int height, bool mobile)
+        {
+            var layout = new EntranceDialogueLayout(width, height, mobile);
+            Assert.That(layout.BodySize / layout.Scale, Is.GreaterThanOrEqualTo(14f));
+            Assert.That(layout.SpeakerSize / layout.Scale, Is.GreaterThanOrEqualTo(14f));
+            Assert.That(layout.Width, Is.LessThan(width));
+            Assert.That(layout.ContentWidth, Is.GreaterThan(200f * layout.Scale));
+            Assert.That(layout.Top, Is.GreaterThan(56f));
+        }
+
+        [Test]
+        public void DialogueLayout_FollowsMeasuredTextWithoutRetainingPreviousHeight()
+        {
+            var layout = new EntranceDialogueLayout(390, 844, true);
+            float shortHeight = layout.Height(18f, 18f);
+            float longHeight = layout.Height(18f, 90f);
+            Assert.That(longHeight - shortHeight, Is.EqualTo(72f));
+            Assert.That(layout.Height(18f, 18f), Is.EqualTo(shortHeight));
+            Assert.That(layout.Gap, Is.EqualTo(2f));
+        }
+
+        [TestCase(0, 390)]
+        [TestCase(390, 0)]
+        public void DialogueLayout_RejectsInvalidViewport(int width, int height)
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => new EntranceDialogueLayout(width, height, true));
+        }
+
         [TestCase(1043,840,671,540)]
         [TestCase(390,844,540,1169)]
         [TestCase(844,390,1169,540)]

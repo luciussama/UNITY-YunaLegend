@@ -31,9 +31,7 @@ namespace YunaLegend.DreamForestEntrance.Runtime
         private RawImage fade;
         private GameObject card;
         private Text heading;
-        private readonly List<Text> lines = new List<Text>();
-        private Text autoHint;
-        private Text inputHint;
+        private Text body;
         private RawImage pauseIcon;
         private RawImage muteIcon;
         private RawImage pausedShade;
@@ -47,10 +45,8 @@ namespace YunaLegend.DreamForestEntrance.Runtime
         private double dialogueBottom;
         private int previousWidth;
         private int previousHeight;
-        private float cardWidth;
-        private float inset;
-        private float textSize;
-        private float lineHeight;
+        private Rect previousSafeArea;
+        private EntranceDialogueLayout dialogueLayout;
 
         public void Build()
         {
@@ -111,15 +107,8 @@ namespace YunaLegend.DreamForestEntrance.Runtime
             var paper = card.GetComponent<EntrancePaperGraphic>();
             paper.raycastTarget = true;
             heading = Label("EntranceSpeaker",card.transform,caveat,21,new Color(132/255f,100/255f,103/255f));
-            for (int i=0; i<8; i++)
-            {
-                lines.Add(Label("EntranceLine"+i,card.transform,caveat,25,new Color(81/255f,62/255f,56/255f)));
-            }
-            autoHint = Label("LegacyAutoReading",card.transform,sans,11,new Color(132/255f,100/255f,103/255f));
-            autoHint.fontStyle = FontStyle.Bold;
-            autoHint.text = "Avança sozinho";
-            inputHint = Label("LegacyAdvanceReading",card.transform,sans,11,new Color(132/255f,100/255f,103/255f));
-            inputHint.text = "Clique/toque ou Enter adianta";
+            heading.fontStyle = FontStyle.Bold;
+            body = Label("EntranceBody", card.transform, sans, 18, HudTheme.Ink);
             fade = Image("DepartureFade",canvasGo.transform,null);
             pausedShade = Image("EntrancePauseVeil",canvasGo.transform,null);
             pausedShade.color = new Color(2/255f,5/255f,14/255f,.5f);
@@ -135,6 +124,10 @@ namespace YunaLegend.DreamForestEntrance.Runtime
             outputCanvas.sortingOrder=81;
             paintingOutput=Image("Authored540Canvas",outputCanvasGo.transform,null);
             Stretch(paintingOutput.rectTransform);
+
+            // Keep lettering sharp at the final output resolution instead of resampling the painting raster.
+            card.transform.SetParent(outputCanvasGo.transform, false);
+            HudTheme.EnsureCornerTapCue(card.transform, 18f, 20f, 12f, HudTheme.Plum);
 
             var advance = Image("EntranceAdvanceSurface",outputCanvasGo.transform,null);
             advance.color = Color.clear;
@@ -180,7 +173,7 @@ namespace YunaLegend.DreamForestEntrance.Runtime
             }
             if (width <= 0) width = Screen.width;
             if (height <= 0) height = Screen.height;
-            if (width != previousWidth || height != previousHeight)
+            if (width != previousWidth || height != previousHeight || previousSafeArea != SafeViewport(width, height))
             {
                 SetRasterTarget(width,height);
                 MeasureLayout(width,height);
@@ -198,6 +191,7 @@ namespace YunaLegend.DreamForestEntrance.Runtime
             fade.color = new Color(5/255f,13/255f,30/255f,(float)composition.Fade);
             Stretch(fade.rectTransform);
             ApplyDialogue(sim,width,height);
+            LayoutPhaseMenu(width, height);
             pauseIcon.texture = textures[paused ? "PlayIcon" : "PauseIcon"];
             muteIcon.texture = textures[muted ? "MuteIcon" : "SoundIcon"];
             pausedShade.gameObject.SetActive(paused);
@@ -245,21 +239,69 @@ namespace YunaLegend.DreamForestEntrance.Runtime
         {
             previousWidth = width;
             previousHeight = height;
-            inset = 68;
-            bool low = width>height && height<480;
-            float scale = low ? .8f : 1;
-            cardWidth = Mathf.Min(680*scale,width-32*scale);
-            textSize = Mathf.Min(25*scale,width*.061f);
-            lineHeight = textSize*1.22f;
+            bool mobile = Application.isMobilePlatform || Math.Min(width, height) < 480;
+            Rect safe = SafeViewport(width, height);
+            previousSafeArea = safe;
+            dialogueLayout = new EntranceDialogueLayout(safe.width, safe.height, mobile);
+            heading.fontSize = dialogueLayout.SpeakerSize;
+            body.fontSize = dialogueLayout.BodySize;
+            float maximumHeight = 0f;
+            foreach (var beat in DreamForestLevelData.OpeningBeats)
+            {
+                if (string.IsNullOrEmpty(beat.Text))
+                {
+                    continue;
+                }
+                maximumHeight = Mathf.Max(maximumHeight, dialogueLayout.Height(
+                    Measure(heading, beat.Speaker, dialogueLayout.ContentWidth),
+                    Measure(body, beat.Text, dialogueLayout.ContentWidth)));
+            }
+            // Reserve one stable band for the entire conversation so actors do not jump between lines.
+            dialogueBottom = Math.Max(height - safe.yMax + dialogueLayout.Top + maximumHeight,
+                MeasureAuthoredCompositionBand(width, height));
+        }
+
+        private float MeasureAuthoredCompositionBand(int width, int height)
+        {
+            // Preserve the established actor framing when the new, tighter lettering frees screen space.
+            float scale = width > height && height < 480 ? .8f : 1f;
+            float fontSize = Mathf.Min(25f * scale, width * .061f);
+            float availableWidth = Mathf.Min(680f * scale, width - 32f * scale) - 56f * scale;
+            TextGenerationSettings settings = body.GetGenerationSettings(Vector2.zero);
+            settings.fontSize = Mathf.RoundToInt(fontSize);
+            settings.scaleFactor = paintingCanvas.scaleFactor;
+            settings.horizontalOverflow = HorizontalWrapMode.Overflow;
             int maxLines = 0;
             foreach (var beat in DreamForestLevelData.OpeningBeats)
             {
-                if (!string.IsNullOrEmpty(beat.Text))
+                if (string.IsNullOrEmpty(beat.Text))
                 {
-                    maxLines = Mathf.Max(maxLines,Wrap(beat.Text,cardWidth-56*scale).Count);
+                    continue;
                 }
+                int count = 0;
+                foreach (string paragraph in beat.Text.Split('\n'))
+                {
+                    string line = string.Empty;
+                    foreach (string word in paragraph.Split(' '))
+                    {
+                        string next = line.Length == 0 ? word : line + " " + word;
+                        float measured = body.cachedTextGeneratorForLayout.GetPreferredWidth(next, settings)
+                            / Mathf.Max(.01f, settings.scaleFactor);
+                        if (line.Length > 0 && measured > availableWidth)
+                        {
+                            count++;
+                            line = word;
+                        }
+                        else
+                        {
+                            line = next;
+                        }
+                    }
+                    count++;
+                }
+                maxLines = Math.Max(maxLines, count);
             }
-            dialogueBottom = inset+16*scale+maxLines*lineHeight+68*scale+48;
+            return 68f + 16f * scale + maxLines * fontSize * 1.22f + 68f * scale + 48f;
         }
 
         private void ApplyDialogue(DreamForestSimulation sim, int width, int height)
@@ -267,49 +309,69 @@ namespace YunaLegend.DreamForestEntrance.Runtime
             var beat = DreamForestLevelData.OpeningBeats[sim.Opening.Index];
             bool visible = !string.IsNullOrEmpty(beat.Text) && !sim.Opening.Dismissed;
             card.SetActive(visible);
-            if (!visible) return;
-            float scale = width>height && height<480 ? .8f : 1;
-            var wrapped = Wrap(beat.Text,cardWidth-56*scale);
-            float cardHeight = wrapped.Count*lineHeight+68*scale+30;
-            float top = inset+16*scale;
-            SetRect(card.GetComponent<RectTransform>(),new Vector2(.5f,1),new Vector2(.5f,1),0,-top,cardWidth,cardHeight);
-            heading.text = beat.Speaker;
-            heading.fontSize = Mathf.RoundToInt(Mathf.Min(21*scale,textSize));
-            SetLine(heading,25*scale,cardWidth,40);
-            for (int i=0; i<lines.Count; i++)
+            if (!visible)
             {
-                lines[i].gameObject.SetActive(i<wrapped.Count);
-                if (i>=wrapped.Count) continue;
-                lines[i].fontSize = Mathf.RoundToInt(textSize);
-                lines[i].text = wrapped[i];
-                SetLine(lines[i],49*scale+lineHeight*(i+.5f),cardWidth-40*scale,lineHeight+12);
+                return;
             }
-            SetLine(autoHint,cardHeight-27,cardWidth-36,18);
-            SetLine(inputHint,cardHeight-14,cardWidth-36,18);
+
+            Rect safe = SafeViewport(width, height);
+            heading.text = beat.Speaker;
+            body.text = beat.Text;
+            float speakerHeight = Measure(heading, heading.text, dialogueLayout.ContentWidth);
+            float bodyHeight = Measure(body, body.text, dialogueLayout.ContentWidth);
+            float cardHeight = dialogueLayout.Height(speakerHeight, bodyHeight);
+            float x = safe.center.x - width * 0.5f;
+            float top = height - safe.yMax + dialogueLayout.Top;
+            SetRect(card.GetComponent<RectTransform>(), new Vector2(.5f, 1f), new Vector2(.5f, 1f),
+                x, -top, dialogueLayout.Width, cardHeight);
+            PlaceText(heading, dialogueLayout.Padding, dialogueLayout.ContentWidth, speakerHeight);
+            PlaceText(body, dialogueLayout.Padding + speakerHeight + dialogueLayout.Gap,
+                dialogueLayout.ContentWidth, bodyHeight);
+            HudTheme.EnsureCornerTapCue(card.transform, 18f * dialogueLayout.Scale,
+                dialogueLayout.Padding, 12f * dialogueLayout.Scale, HudTheme.Plum);
         }
 
-        private List<string> Wrap(string text, float maxWidth)
+        private static Rect SafeViewport(int width, int height)
         {
-            var result = new List<string>();
-            var measure = lines[0];
-            measure.fontSize = Mathf.RoundToInt(textSize);
-            foreach (string paragraph in text.Split('\n'))
+            return width == Screen.width && height == Screen.height
+                ? Screen.safeArea
+                : new Rect(0f, 0f, width, height);
+        }
+
+        private void LayoutPhaseMenu(int width, int height)
+        {
+            float minimumTop = 0f;
+            if (phaseMenu.IsOpen && card.activeSelf)
             {
-                string line = "";
-                foreach (string word in paragraph.Split(' '))
+                Rect safe = SafeViewport(width, height);
+                var cardRect = (RectTransform)card.transform;
+                float menuWidth = 280f * dialogueLayout.Scale;
+                float gap = 12f * dialogueLayout.Scale;
+                if (safe.width >= dialogueLayout.Width + menuWidth + gap * 3f)
                 {
-                    string next = string.IsNullOrEmpty(line) ? word : line+" "+word;
-                    measure.text = next;
-                    if (line.Length>0 && measure.preferredWidth>maxWidth)
-                    {
-                        result.Add(line);
-                        line = word;
-                    }
-                    else line = next;
+                    cardRect.anchoredPosition = new Vector2(
+                        safe.xMax - width * 0.5f - menuWidth - gap * 2f - dialogueLayout.Width * 0.5f,
+                        cardRect.anchoredPosition.y);
                 }
-                result.Add(line);
+                else
+                {
+                    minimumTop = -cardRect.anchoredPosition.y + cardRect.rect.height + gap;
+                }
             }
-            return result;
+            phaseMenu.ApplyViewport(width, height, minimumTop);
+        }
+
+        private static float Measure(Text label, string content, float width)
+        {
+            var settings = label.GetGenerationSettings(new Vector2(width, 0f));
+            return Mathf.Ceil(label.cachedTextGeneratorForLayout.GetPreferredHeight(content, settings)
+                / Mathf.Max(0.01f, label.pixelsPerUnit));
+        }
+
+        private void PlaceText(Text label, float top, float width, float height)
+        {
+            SetRect(label.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                dialogueLayout.Padding, -top, width, height);
         }
 
         private void ApplyActor(RawImage image, EntranceActorPose pose, DreamEntranceComposition composition, int width, int height)
@@ -354,9 +416,11 @@ namespace YunaLegend.DreamForestEntrance.Runtime
             text.font = font;
             text.fontSize = size;
             text.color = color;
-            text.alignment = TextAnchor.MiddleCenter;
-            text.horizontalOverflow = HorizontalWrapMode.Overflow;
-            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.alignment = TextAnchor.UpperLeft;
+            text.lineSpacing = 1f;
+            text.resizeTextForBestFit = false;
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            text.verticalOverflow = VerticalWrapMode.Truncate;
             text.raycastTarget = false;
             return text;
         }
@@ -375,11 +439,6 @@ namespace YunaLegend.DreamForestEntrance.Runtime
             if (iconTexture == null) icon.color = Color.clear;
             SetRect(icon.rectTransform,new Vector2(.5f,.5f),new Vector2(.5f,.5f),0,0,20,20);
             return icon;
-        }
-
-        private static void SetLine(Text line, float centerY, float width, float height)
-        {
-            SetRect(line.rectTransform,new Vector2(.5f,1),new Vector2(.5f,.5f),0,-centerY,width,height);
         }
 
         private static void SetRect(RectTransform rt, Vector2 anchor, Vector2 pivot, float x, float y, float w, float h)
