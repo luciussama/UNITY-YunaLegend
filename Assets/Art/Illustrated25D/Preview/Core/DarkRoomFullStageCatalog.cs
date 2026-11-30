@@ -270,8 +270,8 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
             {
                 Index = 37, FileName = "Stage3/37-true-dream-portal-v1.png",
                 SurfaceName = "Topo_Real_Portal_Verdadeiro_37", PaintingName = "Portal_Verdadeiro_37_Pintura",
-                LandingPixelY = 680f, FeetPixelY = 1060f, CentrePixelX = 448f,
-                LipLeftPixelX = 40f, LipRightPixelX = 856f, ContentPixelWidth = 816f,
+                LandingPixelY = 705f, FeetPixelY = 1060f, CentrePixelX = 448f,
+                LipLeftPixelX = 62f, LipRightPixelX = 834f, ContentPixelWidth = 816f,
                 VisualHeightMetres = 2.40f, Depth = 2.2f, AnchorToFloor = false
             }
         };
