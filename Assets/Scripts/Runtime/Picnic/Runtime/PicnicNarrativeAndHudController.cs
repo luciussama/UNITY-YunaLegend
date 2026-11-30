@@ -58,7 +58,7 @@ namespace YunaLegend.Picnic.Runtime
 
         public void Build()
         {
-            uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            uiFont = HudTheme.DefaultFont;
             EnsureEventSystem();
             BuildStoryUi();
             BuildHudUi();

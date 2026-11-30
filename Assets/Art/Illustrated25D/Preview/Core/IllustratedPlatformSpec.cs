@@ -22,6 +22,7 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
         public float targetX;
         public float targetHeight;
         public float depth;
+        public float slopeDegrees;
 
         public float PixelsPerMetre => (feetPixelY - landingPixelY) / targetHeight;
         public float TopY => floorY + targetHeight;

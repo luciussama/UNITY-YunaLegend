@@ -6,15 +6,36 @@ namespace YunaLegend.Presentation
     /// <summary>Shared presentation only: sliced paper cards and accessible button states.</summary>
     public static class HudTheme
     {
-        public static readonly Color Paper = new Color(0.99f, 0.96f, 0.88f, 0.98f);
+        public static readonly Color Paper = new Color(0.99f, 0.96f, 0.88f, 1f);
         public static readonly Color Ink = new Color(0.20f, 0.17f, 0.27f, 1f);
-        public static readonly Color Plum = new Color(0.30f, 0.24f, 0.39f, 0.98f);
+        public static readonly Color Plum = new Color(0.30f, 0.24f, 0.39f, 1f);
         public static readonly Color Gold = new Color(0.83f, 0.66f, 0.38f, 1f);
         public static readonly Color Rose = new Color(0.68f, 0.23f, 0.34f, 1f);
         public static readonly Color Sage = new Color(0.27f, 0.39f, 0.33f, 1f);
 
+        private const string DefaultFontResourcePath = "Fonts/YunaUiSans";
+
+        private static Font defaultFont;
         private static Sprite roundedSprite;
         private static Sprite tapCueSprite;
+
+        /// <summary>
+        /// Standardized, high-legibility humanist sans-serif font (Lato Regular, SIL OFL) bundled in Resources
+        /// for consistent rendering across Desktop, Mobile, and WebGL builds.
+        /// </summary>
+        public static Font DefaultFont
+        {
+            get
+            {
+                if (defaultFont == null)
+                {
+                    defaultFont = Resources.Load<Font>(DefaultFontResourcePath)
+                        ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                }
+
+                return defaultFont;
+            }
+        }
 
         /// <summary>
         /// Discreet corner tap/click indicator sprite (soft ripple ring + downward chevron)
@@ -67,7 +88,7 @@ namespace YunaLegend.Presentation
                 }
 
                 texture.SetPixels32(pixels);
-                texture.Apply(false, true);
+                texture.Apply(false, false);
                 tapCueSprite = Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
                 tapCueSprite.name = "HudTapCueIcon";
                 tapCueSprite.hideFlags = HideFlags.HideAndDontSave;
@@ -199,7 +220,7 @@ namespace YunaLegend.Presentation
                 }
 
                 texture.SetPixels32(pixels);
-                texture.Apply(false, true);
+                texture.Apply(false, false);
                 roundedSprite = Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f),
                     100f, 0, SpriteMeshType.FullRect, new Vector4(25f, 25f, 25f, 25f));
                 roundedSprite.name = "HudRoundedPaper";

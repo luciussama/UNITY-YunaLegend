@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.UI;
+using YunaLegend.Presentation;
 using YunaLegend.ToyRoom.Core;
 
 namespace YunaLegend.ToyRoom.Runtime
@@ -479,13 +480,8 @@ namespace YunaLegend.ToyRoom.Runtime
             built = true;
             LoadOfficialSprites();
 
-            Font uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            if (poeticFont == null)
-            {
-                poeticFont = Resources.Load<Font>("dark-room/caveat");
-            }
-
-            Font caveat = poeticFont != null ? poeticFont : uiFont;
+            Font uiFont = HudTheme.DefaultFont;
+            Font caveat = uiFont;
 
             var canvasGo = new GameObject(
                 "ToyRoom_IntroStopMotion_Canvas",

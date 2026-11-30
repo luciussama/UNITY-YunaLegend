@@ -29,6 +29,11 @@ namespace YunaLegend.Illustrated25D.Environment
             RaycastHit hit;
             if (!surface.Raycast(new Ray(player.transform.position + Vector3.up*.4f, Vector3.down), out hit, .8f)) return;
             var r = player.GetComponent<YunaIllustrationVisibilityResolver>();
+            if (r == null || r.UsesSkeletalRig)
+            {
+                // DarkRoomYunaRigAdapter handles uniform grounded sole alignment across all 38 platforms.
+                return;
+            }
             // The baseline remains the root in run-flight poses: do not pin the lifted shoe to the top.
             shifted = r.VisibleSource == "Idle" ? r.idle.transform : r.VisibleSource == "Jump" ? r.jump.transform
                 : r.VisibleSource == "Stumble" ? r.stumble.transform : r.run.transform;

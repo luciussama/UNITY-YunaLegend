@@ -109,8 +109,8 @@ namespace YunaLegend.Arena.Runtime
 
         private void Awake()
         {
-            // Usa fonte de interface nitida e legivel em 14-16px no celular (evita fonte cursiva fina)
-            uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            // Usa fonte padronizada (Lato / YunaUiSans) nitida e legivel em desktop e celular
+            uiFont = HudTheme.DefaultFont;
             BuildHud();
         }
 

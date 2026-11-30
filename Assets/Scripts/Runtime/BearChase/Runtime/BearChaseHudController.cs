@@ -385,12 +385,8 @@ namespace YunaLegend.BearChase.Runtime
 
         private void BuildUi()
         {
-            if (uiFont == null)
-            {
-                uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            }
-
-            functionalFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            uiFont = HudTheme.DefaultFont;
+            functionalFont = HudTheme.DefaultFont;
 
             var canvasGo = new GameObject("BearChase_HudCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             canvasGo.transform.SetParent(transform, false);

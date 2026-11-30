@@ -42,11 +42,23 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
 
             foreach (var p in platforms)
             {
-                foreach (var r in p.GetComponentsInChildren<Renderer>())
+                bool isCardCastle = p.GetComponent<CardCastleCollapseView>() != null;
+                var trueExitDoor = p.GetComponent<TrueExitDoorView>();
+                // Include inactive Stage 3 platforms (22..37) so they are bound to penumbra & Nanda's light
+                // when activated on the return leg. For Platform 30 (CardCastle), also bind disabled falling
+                // cards (flutterRenderers) so they stay illuminated by Nanda's fairy light as they collapse.
+                // For Platform 37 (TrueExitDoor), keep self-lit warm Toy Room glow layers unbound so the
+                // golden doorway spill shines invitingly through the Dark Room penumbra.
+                foreach (var r in p.GetComponentsInChildren<Renderer>(true))
                 {
-                    if (r.enabled)
+                    if (trueExitDoor != null && trueExitDoor.IsSelfLitGlowRenderer(r))
                     {
-                        Lighting.Bind(r, 1);
+                        continue;
+                    }
+
+                    if (r.enabled || (isCardCastle && r is SpriteRenderer))
+                    {
+                        Lighting.Bind(r, 1, includeDisabled: isCardCastle);
                     }
                 }
             }

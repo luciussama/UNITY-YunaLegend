@@ -112,6 +112,27 @@ namespace YunaLegend.Illustrated25D
         /// </summary>
         public const float DarkRoomRigWorldScale = 1.28f;
 
+        /// <summary>
+        /// Horizontal world distance (in Unity units) covered by one complete 2-step stride cycle
+        /// so leg alternation stays locked to actual ground displacement with zero sliding.
+        /// </summary>
+        public const float StrideWorldUnitsPerCycle = 1.85f;
+
+        /// <summary>
+        /// Computes the upward head pitch (in degrees) needed during running so Yuna looks directly
+        /// toward the next platform ahead rather than down at the floor.
+        /// </summary>
+        public static float ComputeLookAtPlatformHeadTiltDeg(float forwardDistance, float verticalDelta)
+        {
+            if (forwardDistance <= 0.15f)
+            {
+                return 2f;
+            }
+
+            double angleDeg = Math.Atan2(verticalDelta, forwardDistance) * (180.0 / Math.PI);
+            return Clamp((float)angleDeg * 0.72f + 2f, 0f, 22f);
+        }
+
         public static DarkRoomYunaMotionKind ClassifyMotion(DarkRoomYunaRigInput input)
         {
             if (input.IsDead)

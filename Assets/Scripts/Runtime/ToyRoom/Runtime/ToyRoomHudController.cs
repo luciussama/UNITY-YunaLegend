@@ -277,8 +277,8 @@ namespace YunaLegend.ToyRoom.Runtime
 
             initialized = true;
             EnsureEventSystem();
-            var uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            var narrativeFont = poeticFont != null ? poeticFont : uiFont;
+            var uiFont = HudTheme.DefaultFont;
+            var narrativeFont = uiFont;
 
             var canvasGo = new GameObject("ToyRoom_HUD_Canvas");
             canvasGo.transform.SetParent(transform, false);

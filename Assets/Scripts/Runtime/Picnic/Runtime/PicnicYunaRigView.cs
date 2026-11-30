@@ -57,24 +57,28 @@ namespace YunaLegend.Picnic.Runtime
 
         public bool IsBuilt => isBuilt;
 
-        public bool TryBuild(int baseSortingOrder = 12)
+        public bool TryBuild(
+            int baseSortingOrder = 12,
+            string resourceRoot = ResourceRoot,
+            bool singlePonytail = false)
         {
             if (isBuilt)
             {
                 return true;
             }
 
-            headHappySprite = LoadPartSprite("yuna_head_happy", new Vector2(0.50f, 0.04f));
-            headStrainSprite = LoadPartSprite("yuna_head_strain", new Vector2(0.50f, 0.04f));
-            headScaredSprite = LoadPartSprite("yuna_head_scared", new Vector2(0.50f, 0.04f));
-            headPanicSprite = LoadPartSprite("yuna_head_panic", new Vector2(0.50f, 0.04f));
-            Texture2D pigtailBackTex = LoadPartTexture("yuna_pigtail_back");
-            Texture2D pigtailFarTex = LoadPartTexture("yuna_pigtail_far");
-            Texture2D torsoTex = LoadPartTexture("yuna_torso_dress");
-            Texture2D armFrontTex = LoadPartTexture("yuna_arm_front");
-            Texture2D armBackTex = LoadPartTexture("yuna_arm_back");
-            Texture2D legFrontTex = LoadPartTexture("yuna_leg_front");
-            Texture2D legBackTex = LoadPartTexture("yuna_leg_back");
+            string root = string.IsNullOrEmpty(resourceRoot) ? ResourceRoot : resourceRoot;
+            headHappySprite = LoadPartSprite(root, "yuna_head_happy", new Vector2(0.50f, 0.04f));
+            headStrainSprite = LoadPartSprite(root, "yuna_head_strain", new Vector2(0.50f, 0.04f));
+            headScaredSprite = LoadPartSprite(root, "yuna_head_scared", new Vector2(0.50f, 0.04f));
+            headPanicSprite = LoadPartSprite(root, "yuna_head_panic", new Vector2(0.50f, 0.04f));
+            Texture2D pigtailBackTex = LoadPartTexture(root, "yuna_pigtail_back");
+            Texture2D pigtailFarTex = singlePonytail ? null : LoadPartTexture(root, "yuna_pigtail_far");
+            Texture2D torsoTex = LoadPartTexture(root, "yuna_torso_dress");
+            Texture2D armFrontTex = LoadPartTexture(root, "yuna_arm_front");
+            Texture2D armBackTex = LoadPartTexture(root, "yuna_arm_back");
+            Texture2D legFrontTex = LoadPartTexture(root, "yuna_leg_front");
+            Texture2D legBackTex = LoadPartTexture(root, "yuna_leg_back");
 
             if (headHappySprite == null || torsoTex == null || legFrontTex == null || armFrontTex == null)
             {
@@ -113,22 +117,37 @@ namespace YunaLegend.Picnic.Runtime
             // so shoulders, arms, head and pigtails arch naturally together from the waist on jump impulse.
             chestBone = CreateBone("Bone_Chest", torsoBone, new Vector3(0f, 0.155f, 0f));
 
-            armBackBone = CreateBone("Bone_ArmBack", chestBone, new Vector3(0.115f, 0.120f, 0f));
+            armBackBone = CreateBone("Bone_ArmBack", chestBone, singlePonytail
+                ? new Vector3(0.065f, 0.118f, 0f)
+                : new Vector3(0.115f, 0.120f, 0f));
             armBackMesh = CreateDeformablePart("Part_ArmBack", armBackBone, armBackTex ?? armFrontTex,
                 new Vector2(0.50f, 0.84f), 0.30f, 3, 4, 14);
 
             // Natural neck clearance seated cleanly on the blouse collar (0.155 + 0.149 = 0.304)
             headBone = CreateBone("Bone_Head", chestBone, new Vector3(0.012f, 0.149f, 0f));
 
-            pigtailFarBone = CreateBone("Bone_PigtailFar", headBone, new Vector3(0.155f, 0.285f, 0f));
-            pigtailFarMesh = CreateDeformablePart("Part_PigtailFar", pigtailFarBone, pigtailFarTex ?? pigtailBackTex,
-                new Vector2(0.24f, 0.84f), 0.31f, 0, 4, 12);
+            if (!singlePonytail)
+            {
+                pigtailFarBone = CreateBone("Bone_PigtailFar", headBone, new Vector3(0.155f, 0.285f, 0f));
+                pigtailFarMesh = CreateDeformablePart("Part_PigtailFar", pigtailFarBone, pigtailFarTex ?? pigtailBackTex,
+                    new Vector2(0.24f, 0.84f), 0.31f, 0, 4, 12);
+            }
 
             headRenderer = AttachStaticSprite("Part_Head", headBone, headHappySprite, 0.42f, 6);
 
-            pigtailBackBone = CreateBone("Bone_PigtailBack", headBone, new Vector3(-0.115f, 0.285f, 0f));
-            pigtailBackMesh = CreateDeformablePart("Part_PigtailBack", pigtailBackBone, pigtailBackTex,
-                new Vector2(0.76f, 0.84f), 0.36f, 7, 4, 12);
+            if (singlePonytail)
+            {
+                // Stage 1 Yuna has a single large curly ponytail tied at the upper-back crown with a rose scrunchie.
+                pigtailBackBone = CreateBone("Bone_PigtailBack", headBone, new Vector3(-0.135f, 0.305f, 0f));
+                pigtailBackMesh = CreateDeformablePart("Part_PigtailBack", pigtailBackBone, pigtailBackTex,
+                    new Vector2(0.82f, 0.78f), 0.39f, 5, 4, 12);
+            }
+            else
+            {
+                pigtailBackBone = CreateBone("Bone_PigtailBack", headBone, new Vector3(-0.115f, 0.285f, 0f));
+                pigtailBackMesh = CreateDeformablePart("Part_PigtailBack", pigtailBackBone, pigtailBackTex,
+                    new Vector2(0.76f, 0.84f), 0.36f, 7, 4, 12);
+            }
 
             armFrontBone = CreateBone("Bone_ArmFront", chestBone, new Vector3(-0.085f, 0.120f, 0f));
             armFrontMesh = CreateDeformablePart("Part_ArmFront", armFrontBone, armFrontTex,
@@ -236,7 +255,10 @@ namespace YunaLegend.Picnic.Runtime
             chestBone.localRotation = Quaternion.Euler(0f, 0f, pose.ChestBendDeg * 0.72f);
             headBone.localRotation = Quaternion.Euler(0f, 0f, pose.HeadTiltDeg);
             pigtailBackBone.localRotation = Quaternion.Euler(0f, 0f, pose.BackPigtailDeg);
-            pigtailFarBone.localRotation = Quaternion.Euler(0f, 0f, -pose.FrontPigtailDeg * 0.85f);
+            if (pigtailFarBone != null)
+            {
+                pigtailFarBone.localRotation = Quaternion.Euler(0f, 0f, -pose.FrontPigtailDeg * 0.85f);
+            }
             legFrontBone.localRotation = Quaternion.Euler(0f, 0f, pose.FrontLegDeg);
             legBackBone.localRotation = Quaternion.Euler(0f, 0f, pose.BackLegDeg);
             armFrontBone.localRotation = Quaternion.Euler(0f, 0f, pose.FrontArmDeg);
@@ -248,12 +270,21 @@ namespace YunaLegend.Picnic.Runtime
             armFrontMesh.DeformTwoBoneChain(jointV: 0.48f, bendDeg: pose.FrontElbowDeg);
             armBackMesh.DeformTwoBoneChain(jointV: 0.48f, bendDeg: pose.BackElbowDeg);
             torsoMesh.DeformTorsoAndSkirt(pose.ChestBendDeg, pose.SkirtSwayDeg, pose.SkirtFlare);
-            pigtailBackMesh.DeformTwoBoneChain(jointV: 0.46f, bendDeg: pose.BackPigtailTipDeg - pose.BackPigtailDeg);
-            pigtailFarMesh.DeformTwoBoneChain(jointV: 0.46f, bendDeg: -(pose.FrontPigtailTipDeg - pose.FrontPigtailDeg) * 0.85f);
+            pigtailBackMesh?.DeformTwoBoneChain(jointV: 0.46f, bendDeg: pose.BackPigtailTipDeg - pose.BackPigtailDeg);
+            pigtailFarMesh?.DeformTwoBoneChain(jointV: 0.46f, bendDeg: -(pose.FrontPigtailTipDeg - pose.FrontPigtailDeg) * 0.85f);
 
             if (headRenderer != null)
             {
-                headRenderer.sprite = ResolveHeadSprite(pose.Expression);
+                Sprite nextHead = ResolveHeadSprite(pose.Expression);
+                if (headRenderer.sprite != nextHead)
+                {
+                    headRenderer.sprite = nextHead;
+                    if (nextHead != null && nextHead.bounds.size.y > 0.0001f)
+                    {
+                        float s = 0.42f / nextHead.bounds.size.y;
+                        headRenderer.transform.localScale = new Vector3(s, s, 1f);
+                    }
+                }
                 headRenderer.color = new Color(1f, 1f, 1f, alpha);
             }
 
@@ -367,9 +398,9 @@ namespace YunaLegend.Picnic.Runtime
             return new DeformablePartMesh(go, tex, pivot, targetHeightUnits, sortingOrder, cols, rows);
         }
 
-        private static Texture2D LoadPartTexture(string partName)
+        private static Texture2D LoadPartTexture(string root, string partName)
         {
-            Texture2D tex = Resources.Load<Texture2D>(ResourceRoot + partName);
+            Texture2D tex = Resources.Load<Texture2D>(root + partName);
             if (tex != null)
             {
                 tex.filterMode = FilterMode.Bilinear;
@@ -378,9 +409,9 @@ namespace YunaLegend.Picnic.Runtime
             return tex;
         }
 
-        private static Sprite LoadPartSprite(string partName, Vector2 pivot)
+        private static Sprite LoadPartSprite(string root, string partName, Vector2 pivot)
         {
-            Texture2D tex = LoadPartTexture(partName);
+            Texture2D tex = LoadPartTexture(root, partName);
             if (tex == null)
             {
                 return null;

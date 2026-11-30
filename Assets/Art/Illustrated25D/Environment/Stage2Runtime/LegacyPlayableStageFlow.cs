@@ -210,7 +210,10 @@ namespace YunaLegend.Illustrated25D.Environment
 
             if (currentPhase == StageFlowStateMachine.FlowPhase.TruePortalVictory)
             {
-                if (!transitionedToToyRoom
+                portalVictoryElapsed += Time.deltaTime;
+                var doorSample = Preview.Controllers.TrueExitDoorTimeline.EvaluateDoorEntry(portalVictoryElapsed);
+                if (doorSample.ReadyToTransition
+                    && !transitionedToToyRoom
                     && UnityEngine.Application.CanStreamedLevelBeLoaded("ToyRoom_Gameplay"))
                 {
                     transitionedToToyRoom = true;
@@ -292,7 +295,13 @@ namespace YunaLegend.Illustrated25D.Environment
                     Preview.Controllers.DarkRoomFullStageCatalog.Stage3MaxJumpHeight,
                     progress));
 
-                if (support >= 37 && player.CurrentSupportIndex == 37 && player.IsGrounded && !player.IsStumbling)
+                float doorPlatformX = ResolveTrueExitDoorPlatformX();
+                if (Preview.Controllers.TrueExitDoorTimeline.HasReachedDoorway(
+                    player.CurrentSupportIndex,
+                    player.IsGrounded,
+                    player.IsStumbling,
+                    player.transform.position.x,
+                    doorPlatformX))
                 {
                     stateMachine.TryCompleteTruePortal();
                 }
@@ -350,6 +359,10 @@ namespace YunaLegend.Illustrated25D.Environment
                     transitionedToToyRoom = false;
                     player.AutoRunActive = false;
                     if (cam != null) cam.AutoScrollActive = false;
+                    if (next == StageFlowStateMachine.FlowPhase.TruePortalVictory)
+                    {
+                        preview?.PlatformController?.TrueExitDoor?.BeginDoorEntry();
+                    }
                     break;
 
                 case StageFlowStateMachine.FlowPhase.FalseDoorFalling:
@@ -499,10 +512,27 @@ namespace YunaLegend.Illustrated25D.Environment
             return portal21 != null ? portal21.transform.position.x - 1.2f : player.transform.position.x - 1.2f;
         }
 
+        private float ResolveTrueExitDoorPlatformX()
+        {
+            var exitDoor = preview != null && preview.PlatformController != null
+                ? preview.PlatformController.TrueExitDoor
+                : null;
+            if (exitDoor != null)
+            {
+                return exitDoor.PlatformCenterWorldX;
+            }
+
+            var portal37 = preview != null && preview.PlatformController != null
+                ? preview.PlatformController.GetGenericView(Preview.Controllers.TrueExitDoorTimeline.PlatformIndex)
+                : null;
+            return portal37 != null ? portal37.transform.position.x : player.transform.position.x;
+        }
+
         private void RetryFromCheckpoint()
         {
             if (stateMachine.Stage3CheckpointReached)
             {
+                preview?.PlatformController?.TrueExitDoor?.ResetDoorState();
                 Vector3 stage3Spawn = new Vector3(ResolveStage3ReturnStartX(), DarkRoomReturnLayout.StartY, 0f);
                 player.ResetPlayer(stage3Spawn, -1f);
                 player.ResetLastPlatformIndex();

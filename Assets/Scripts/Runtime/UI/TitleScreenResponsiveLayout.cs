@@ -291,20 +291,20 @@ namespace YunaLegend.UI
                 titleText.lineSpacing = 0.95f;
             }
 
-            SetMenuButtonLayout(newGameRect, 140f, -486f, 560f, 58f, 38, topLeft: true);
-            SetMenuButtonLayout(loadGameRect, 140f, -556f, 560f, 58f, 38, topLeft: true);
-            SetMenuButtonLayout(easyModeRect, 140f, -626f, 360f, 58f, 38, topLeft: true);
+            SetMenuButtonLayout(newGameRect, 140f, -486f, 520f, 58f, 38, topLeft: true);
+            SetMenuButtonLayout(loadGameRect, 140f, -556f, 520f, 58f, 38, topLeft: true);
+            SetMenuButtonLayout(easyModeRect, 140f, -626f, 320f, 58f, 38, topLeft: true);
 
             if (easyTagRect != null)
             {
-                SetTopLeft(easyTagRect, 408f, -626f, 220f, 56f);
+                SetTopLeft(easyTagRect, 476f, -626f, 184f, 58f);
                 SetTextSize(easyTagRect, 22);
             }
 
             if (footerRect != null)
             {
-                SetTopLeft(footerRect, 140f, -712f, 900f, 40f);
-                SetTextSize(footerRect, 22);
+                SetTopLeft(footerRect, 140f, -708f, 520f, 44f);
+                SetTextSize(footerRect, 20);
             }
 
             if (focusMarker != null)
@@ -662,6 +662,24 @@ namespace YunaLegend.UI
 
         private void ApplyVisualTheme()
         {
+            var canvas = GetComponent<Canvas>();
+            if (canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay)
+            {
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            }
+
+            Font uiFont = HudTheme.DefaultFont;
+            if (uiFont != null)
+            {
+                foreach (Text text in GetComponentsInChildren<Text>(true))
+                {
+                    if (text != null && text.font != uiFont)
+                    {
+                        text.font = uiFont;
+                    }
+                }
+            }
+
             StyleMenuButton(newGameRect);
             StyleMenuButton(loadGameRect);
             StyleMenuButton(easyModeRect);
