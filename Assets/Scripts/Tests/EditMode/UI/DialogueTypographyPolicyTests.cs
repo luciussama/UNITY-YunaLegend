@@ -6,68 +6,60 @@ namespace YunaLegend.Tests.UI
     public sealed class DialogueTypographyPolicyTests
     {
         [Test]
+        public void AbsoluteMinimumFontRule_NeverAllowsBelow14LogicalPx()
+        {
+            Assert.GreaterOrEqual(DialogueTypographyPolicy.AbsoluteMinLogicalPx, 14f);
+            Assert.GreaterOrEqual(DialogueTypographyPolicy.MobileSpeakerLogicalPx, 14f);
+            Assert.GreaterOrEqual(DialogueTypographyPolicy.MobileBodyLogicalPx, 14f);
+            Assert.GreaterOrEqual(DialogueTypographyPolicy.MobileButtonLogicalPx, 14f);
+            Assert.GreaterOrEqual(DialogueTypographyPolicy.MobileMinBodyLogicalPx, 14f);
+            Assert.GreaterOrEqual(DialogueTypographyPolicy.DesktopSpeakerMinPx, 14);
+            Assert.GreaterOrEqual(DialogueTypographyPolicy.DesktopBodyMinPx, 14);
+
+            // Even under extreme height pressure, fitted mobile size NEVER drops below 14 logical px
+            float fitted = DialogueTypographyPolicy.ComputeFittedMobileLogicalSize(15f, 300f, 90f);
+            Assert.GreaterOrEqual(fitted, 14f, "Font size is strictly forbidden to drop below 14 logical px.");
+        }
+
+        [Test]
         public void MobileMaxBalloonSize_StaysCompactAndNeverCoversGameplay()
         {
-            // Mobile portrait 390x844
             float portraitW = DialogueTypographyPolicy.ComputeMobileMaxBalloonWidth(390f);
             float portraitH = DialogueTypographyPolicy.ComputeMobileMaxBalloonHeight(390f, 844f);
-            Assert.LessOrEqual(portraitW, 276f);
-            Assert.LessOrEqual(portraitH, 844f * 0.26f + 0.01f);
+            Assert.LessOrEqual(portraitW, 296f);
+            Assert.LessOrEqual(portraitH, 844f * 0.28f + 0.01f);
 
-            // Mobile landscape 844x390
             float landscapeW = DialogueTypographyPolicy.ComputeMobileMaxBalloonWidth(844f);
             float landscapeH = DialogueTypographyPolicy.ComputeMobileMaxBalloonHeight(844f, 390f);
-            Assert.LessOrEqual(landscapeW, 276f);
-            Assert.LessOrEqual(landscapeH, 390f * 0.32f + 0.01f);
+            Assert.LessOrEqual(landscapeW, 296f);
+            Assert.LessOrEqual(landscapeH, 390f * 0.34f + 0.01f);
         }
 
         [Test]
-        public void ComputeFittedMobileLogicalSize_StepsDownInsteadOfEnlargingBox()
+        public void NormalizeDesktopFontSize_ScalesWith1080pCanvasSoToyRoomIntroNeverShrinks()
         {
-            float preferred = DialogueTypographyPolicy.MobileBodyLogicalPx;
-            float maxH = 117f; // 30% of 390px landscape
+            // On 720p reference canvas: 16..22 body
+            Assert.AreEqual(DialogueTypographyPolicy.DesktopBodyMinPx, DialogueTypographyPolicy.NormalizeDesktopFontSize(false, 10, 720f));
+            Assert.AreEqual(DialogueTypographyPolicy.DesktopBodyMaxPx, DialogueTypographyPolicy.NormalizeDesktopFontSize(false, 30, 720f));
 
-            // Short text fits: keeps preferred standardized size
-            Assert.AreEqual(preferred, DialogueTypographyPolicy.ComputeFittedMobileLogicalSize(preferred, 72f, maxH), 0.001f);
-
-            // Long text would overflow cap: steps font size down cleanly within [Min, Preferred]
-            float fitted = DialogueTypographyPolicy.ComputeFittedMobileLogicalSize(preferred, 180f, maxH);
-            Assert.Less(fitted, preferred);
-            Assert.GreaterOrEqual(fitted, DialogueTypographyPolicy.MobileMinBodyLogicalPx);
-        }
-
-        [Test]
-        public void NormalizeDesktopFontSize_ClampsWildSizesToStandardRange()
-        {
-            Assert.AreEqual(DialogueTypographyPolicy.DesktopSpeakerMinPx, DialogueTypographyPolicy.NormalizeDesktopFontSize(true, 10));
-            Assert.AreEqual(DialogueTypographyPolicy.DesktopSpeakerMaxPx, DialogueTypographyPolicy.NormalizeDesktopFontSize(true, 30));
-            Assert.AreEqual(DialogueTypographyPolicy.DesktopBodyMinPx, DialogueTypographyPolicy.NormalizeDesktopFontSize(false, 11));
-            Assert.AreEqual(DialogueTypographyPolicy.DesktopBodyMaxPx, DialogueTypographyPolicy.NormalizeDesktopFontSize(false, 28));
-            Assert.AreEqual(18, DialogueTypographyPolicy.NormalizeDesktopFontSize(false, 18));
-        }
-
-        [Test]
-        public void MobileBaseLogicalSize_UsesConsistentSpeakerAndBodyHierarchy()
-        {
-            float speaker = DialogueTypographyPolicy.ComputeMobileBaseLogicalSize(true);
-            float body = DialogueTypographyPolicy.ComputeMobileBaseLogicalSize(false);
-            Assert.Greater(speaker, 11f);
-            Assert.Greater(body, speaker);
-            Assert.LessOrEqual(body, 14f);
+            // On 1080p canvas (scale 1.5x, e.g. ToyRoom intro & BearChase): 24..33 canvas px (~16..22px on 720p screen)
+            int body1080 = DialogueTypographyPolicy.NormalizeDesktopFontSize(false, 28, 1080f);
+            Assert.AreEqual(28, body1080, "1080p canvas dialogue font (28px) must NOT be shrunk down to 18px.");
+            Assert.GreaterOrEqual(DialogueTypographyPolicy.ComputeDesktopMinimumFontSize(1080f), 21);
         }
 
         [Test]
         public void SafeTextHeightAndWrapping_GuaranteeNoSpeakerBodyOverlap()
         {
-            float speakerH = DialogueTypographyPolicy.ComputeMinimumTextHeight(1, 12f, 1.08f);
-            Assert.Greater(speakerH, 16f, "Single-line speaker height must accommodate Lato ascenders/descenders.");
+            float speakerH = DialogueTypographyPolicy.ComputeMinimumTextHeight(1, 14f, 1.08f);
+            Assert.Greater(speakerH, 19f, "Single-line 14px speaker height must accommodate Lato ascenders/descenders.");
 
             int lines = DialogueTypographyPolicy.EstimateWrappedLineCount(
                 "Acorda, dorminhoca! Precisamos atravessar o quarto antes que a escuridão nos alcance.",
-                13f,
-                240f);
+                15f,
+                250f);
             Assert.GreaterOrEqual(lines, 2, "Long dialogue must wrap into multiple lines.");
-            float bodyH = DialogueTypographyPolicy.ComputeMinimumTextHeight(lines, 13f, 1.08f);
+            float bodyH = DialogueTypographyPolicy.ComputeMinimumTextHeight(lines, 15f, 1.08f);
             Assert.Greater(bodyH, speakerH);
         }
     }

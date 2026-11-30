@@ -106,7 +106,12 @@ namespace YunaLegend.Presentation
                 }
 
                 // Standardize font family, alignment, and non-overlapping vertical separation on ALL desktop dialogue panels
-                // without ever enlarging any dialogue container.
+                // scaled to each Canvas's reference height (so 1920x1080 canvases like ToyRoom intro never shrink)
+                // and strictly enforcing >= 14 logical px everywhere.
+                Canvas panelCanvas = panel.GetComponentInParent<Canvas>();
+                float canvasHeight = panelCanvas != null
+                    ? ((RectTransform)panelCanvas.rootCanvas.transform).rect.height
+                    : DialogueTypographyPolicy.DesktopReferenceHeight;
                 Text speakerText = null;
                 Text bodyText = null;
                 foreach (Text text in panel.GetComponentsInChildren<Text>(true))
@@ -147,10 +152,10 @@ namespace YunaLegend.Presentation
                         }
                     }
 
-                    text.fontSize = DialogueTypographyPolicy.NormalizeDesktopFontSize(isSpeaker, text.fontSize);
+                    text.fontSize = DialogueTypographyPolicy.NormalizeDesktopFontSize(isSpeaker, text.fontSize, canvasHeight);
                 }
 
-                EnforceDesktopSpeakerBodySeparation(panel, speakerText, bodyText);
+                EnforceDesktopSpeakerBodySeparation(panel, speakerText, bodyText, canvasHeight);
 
                 if (panel.name != "IntroPoeticNarrationCard" && panel.name != "EndingDialogueCard")
                 {
@@ -523,7 +528,7 @@ namespace YunaLegend.Presentation
             return Array.IndexOf(BodyNames, name) >= 0 ? 1 : 2;
         }
 
-        private static void EnforceDesktopSpeakerBodySeparation(RectTransform panel, Text speaker, Text body)
+        private static void EnforceDesktopSpeakerBodySeparation(RectTransform panel, Text speaker, Text body, float canvasHeight)
         {
             if (panel == null || speaker == null || body == null
                 || !speaker.gameObject.activeInHierarchy || !body.gameObject.activeInHierarchy
@@ -544,11 +549,12 @@ namespace YunaLegend.Presentation
                 return;
             }
 
+            float scale = DialogueTypographyPolicy.ComputeDesktopCanvasScale(canvasHeight);
             float speakerMinH = DialogueTypographyPolicy.ComputeMinimumTextHeight(1, speaker.fontSize, 1.0f);
             float speakerTopDist = parentRect.yMax - (speaker.rectTransform.localPosition.y + speaker.rectTransform.rect.yMax);
             float speakerBottomDist = speakerTopDist + speakerMinH;
             float bodyTopDist = parentRect.yMax - (body.rectTransform.localPosition.y + body.rectTransform.rect.yMax);
-            float requiredBodyTopDist = speakerBottomDist + 5f;
+            float requiredBodyTopDist = speakerBottomDist + 5f * scale;
 
             if (bodyTopDist < requiredBodyTopDist)
             {
@@ -561,18 +567,19 @@ namespace YunaLegend.Presentation
                 else
                 {
                     brt.anchoredPosition = new Vector2(brt.anchoredPosition.x, brt.anchoredPosition.y - pushDown);
-                    brt.sizeDelta = new Vector2(brt.sizeDelta.x, Mathf.Max(20f, brt.sizeDelta.y - pushDown));
+                    brt.sizeDelta = new Vector2(brt.sizeDelta.x, Mathf.Max(20f * scale, brt.sizeDelta.y - pushDown));
                 }
             }
 
-            // Step body font size down gently if it still wouldn't fit inside its remaining height without overflowing
-            float availBodyH = Mathf.Max(18f, body.rectTransform.rect.height);
-            float availBodyW = Mathf.Max(80f, body.rectTransform.rect.width);
-            while (body.fontSize > 12)
+            // Step body font size down gently if needed, NEVER below the absolute 14 logical px floor.
+            int absoluteMinPx = DialogueTypographyPolicy.ComputeDesktopMinimumFontSize(canvasHeight);
+            float availBodyH = Mathf.Max(18f * scale, body.rectTransform.rect.height);
+            float availBodyW = Mathf.Max(80f * scale, body.rectTransform.rect.width);
+            while (body.fontSize > absoluteMinPx)
             {
                 int lines = DialogueTypographyPolicy.EstimateWrappedLineCount(body.text, body.fontSize, availBodyW);
                 float neededH = DialogueTypographyPolicy.ComputeMinimumTextHeight(lines, body.fontSize, body.lineSpacing);
-                if (neededH <= availBodyH + 2f)
+                if (neededH <= availBodyH + 2f * scale)
                 {
                     break;
                 }
@@ -616,7 +623,8 @@ namespace YunaLegend.Presentation
                     text.font = standardFont;
                 }
                 text.fontStyle = isSpeaker ? FontStyle.Bold : FontStyle.Normal;
-                text.fontSize = Mathf.Max(1, Mathf.RoundToInt((isSpeaker ? speakerLogicalPx : bodyLogicalPx) * unit));
+                float clampedLogicalPx = Mathf.Max(DialogueTypographyPolicy.AbsoluteMinLogicalPx, isSpeaker ? speakerLogicalPx : bodyLogicalPx);
+                text.fontSize = Mathf.Max(14, Mathf.CeilToInt(clampedLogicalPx * unit));
                 text.resizeTextForBestFit = false;
                 text.lineSpacing = DialogueTypographyPolicy.MobileLineSpacing;
                 text.horizontalOverflow = HorizontalWrapMode.Wrap;

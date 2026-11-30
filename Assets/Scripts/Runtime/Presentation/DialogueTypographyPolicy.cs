@@ -9,22 +9,28 @@ namespace YunaLegend.Presentation
     /// </summary>
     public static class DialogueTypographyPolicy
     {
-        public const float MobileSpeakerLogicalPx = 12.0f;
-        public const float MobileBodyLogicalPx = 13.0f;
-        public const float MobileButtonLogicalPx = 12.5f;
-        public const float MobileMinBodyLogicalPx = 10.0f;
+        /// <summary>
+        /// Absolute project-wide floor: NO dialogue, subtitle, or UI text may ever render smaller than 14 logical px.
+        /// </summary>
+        public const float AbsoluteMinLogicalPx = 14.0f;
+
+        public const float MobileSpeakerLogicalPx = 14.0f;
+        public const float MobileBodyLogicalPx = 15.0f;
+        public const float MobileButtonLogicalPx = 14.0f;
+        public const float MobileMinBodyLogicalPx = AbsoluteMinLogicalPx;
         public const float MobileLineSpacing = 1.08f;
         public const float SafeLineHeightMultiplier = 1.38f;
         public const float MobileSpeakerBodyGapLogicalPx = 6.0f;
 
-        public const float MobileMaxBalloonWidthLogicalPx = 276f;
-        public const float MobilePortraitMaxHeightFraction = 0.26f;
-        public const float MobileLandscapeMaxHeightFraction = 0.32f;
+        public const float MobileMaxBalloonWidthLogicalPx = 296f;
+        public const float MobilePortraitMaxHeightFraction = 0.28f;
+        public const float MobileLandscapeMaxHeightFraction = 0.34f;
 
-        public const int DesktopSpeakerMinPx = 14;
-        public const int DesktopSpeakerMaxPx = 17;
-        public const int DesktopBodyMinPx = 14;
-        public const int DesktopBodyMaxPx = 18;
+        public const int DesktopSpeakerMinPx = 15;
+        public const int DesktopSpeakerMaxPx = 20;
+        public const int DesktopBodyMinPx = 16;
+        public const int DesktopBodyMaxPx = 22;
+        public const float DesktopReferenceHeight = 720f;
 
         /// <summary>
         /// Estimates wrapped line count conservatively (counting explicit newlines and average Lato glyph width)
@@ -111,19 +117,43 @@ namespace YunaLegend.Presentation
             return fitted > preferredLogicalPx ? preferredLogicalPx : fitted;
         }
 
-        public static int NormalizeDesktopFontSize(bool isSpeaker, int currentSize)
+        public static float ComputeDesktopCanvasScale(float canvasHeight)
         {
-            if (isSpeaker)
+            if (canvasHeight <= 1f)
             {
-                if (currentSize <= 0) return 16;
-                if (currentSize < DesktopSpeakerMinPx) return DesktopSpeakerMinPx;
-                if (currentSize > DesktopSpeakerMaxPx) return DesktopSpeakerMaxPx;
-                return currentSize;
+                return 1f;
             }
 
-            if (currentSize <= 0) return 18;
-            if (currentSize < DesktopBodyMinPx) return DesktopBodyMinPx;
-            if (currentSize > DesktopBodyMaxPx) return DesktopBodyMaxPx;
+            float ratio = canvasHeight / DesktopReferenceHeight;
+            if (ratio < 1f) return 1f;
+            if (ratio > 2.5f) return 2.5f;
+            return ratio;
+        }
+
+        public static int ComputeDesktopMinimumFontSize(float canvasHeight)
+        {
+            float scale = ComputeDesktopCanvasScale(canvasHeight);
+            return (int)Math.Ceiling(AbsoluteMinLogicalPx * scale);
+        }
+
+        public static int NormalizeDesktopFontSize(bool isSpeaker, int currentSize, float canvasHeight = DesktopReferenceHeight)
+        {
+            float scale = ComputeDesktopCanvasScale(canvasHeight);
+            int minPx = (int)Math.Ceiling((isSpeaker ? DesktopSpeakerMinPx : DesktopBodyMinPx) * scale);
+            int maxPx = (int)Math.Ceiling((isSpeaker ? DesktopSpeakerMaxPx : DesktopBodyMaxPx) * scale);
+            int absoluteMin = ComputeDesktopMinimumFontSize(canvasHeight);
+            if (minPx < absoluteMin)
+            {
+                minPx = absoluteMin;
+            }
+
+            if (currentSize <= 0)
+            {
+                return (int)Math.Round((isSpeaker ? 16f : 18f) * scale);
+            }
+
+            if (currentSize < minPx) return minPx;
+            if (currentSize > maxPx) return maxPx;
             return currentSize;
         }
     }
