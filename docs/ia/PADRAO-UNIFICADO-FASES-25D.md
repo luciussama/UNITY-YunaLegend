@@ -67,6 +67,7 @@ Para evitar quebra de *game feel* entre fases:
    - textos originais e ações de avanço 100% preservados.
 2. **Ergonomia de HUD mobile:** indicadores de vida/progresso e botão de pausa não podem sobrepor Yuna, o próximo apoio ou os botões de toque inferiores.
 3. **Integridade do Menu:** `TitleScreen.unity`, `TitleScreenController.cs`, `TitlePhaseSelector.cs` e `EditorBuildSettings.asset` são arquivos protegidos em entregas de ajuste visual/mobile; qualquer nova fase cadastrada segue obrigatoriamente a Regra 8 do `AGENTS.md` (pré-selecionada em **Novo jogo** e no seletor de fases).
+4. **Contrato permanente dos diálogos:** seguir integralmente a [seção 11 do AGENTS.md](../../AGENTS.md#11-contrato-permanente-de-apresentação-dos-diálogos-30112026). Em todas as fases, não exibir instruções textuais de avanço; usar somente o ícone discreto, remover o espaço dos antigos rodapés e dimensionar nome/fala pelo conteúdo real, preservando interação, narrativa e fontes de pelo menos 14 px lógicos.
 
 ---
 

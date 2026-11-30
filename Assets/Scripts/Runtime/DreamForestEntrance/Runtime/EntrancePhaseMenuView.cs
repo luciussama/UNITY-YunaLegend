@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using YunaLegend.Presentation;
 
 namespace YunaLegend.DreamForestEntrance.Runtime
 {
@@ -40,18 +41,18 @@ namespace YunaLegend.DreamForestEntrance.Runtime
             rt.anchorMin = rt.anchorMax = new Vector2(1,1);
             rt.pivot = new Vector2(1,1);
             rt.anchoredPosition = new Vector2(-118,-64);
-            rt.sizeDelta = new Vector2(220,84);
+            rt.sizeDelta = new Vector2(280,104);
 
             var titleGo = new GameObject("PhaseMenuHeading",typeof(RectTransform),typeof(Text));
             titleGo.transform.SetParent(panel.transform,false);
             var title = titleGo.GetComponent<Text>();
             title.font = font;
-            title.fontSize = 11;
+            title.fontSize = Mathf.CeilToInt(DialogueTypographyPolicy.AbsoluteMinLogicalPx);
             title.color = new Color(211/255f,202/255f,218/255f);
             title.text = "Revisar fase desde a cena inicial";
             title.alignment = TextAnchor.MiddleLeft;
             title.raycastTarget = false;
-            TopRect(title.rectTransform,12,12,196,14);
+            TopRect(title.rectTransform,12,12,256,36);
 
             var dropdownGo = DefaultControls.CreateDropdown(new DefaultControls.Resources
             {
@@ -60,7 +61,7 @@ namespace YunaLegend.DreamForestEntrance.Runtime
             });
             dropdownGo.name = "EntrancePhaseSelect";
             dropdownGo.transform.SetParent(panel.transform,false);
-            TopRect(dropdownGo.GetComponent<RectTransform>(),12,30,196,42);
+            TopRect(dropdownGo.GetComponent<RectTransform>(),12,50,256,42);
             dropdown = dropdownGo.GetComponent<Dropdown>();
             dropdown.ClearOptions();
             var options = new List<string> { "Iniciar fase…" };
@@ -72,7 +73,7 @@ namespace YunaLegend.DreamForestEntrance.Runtime
             foreach (var text in dropdownGo.GetComponentsInChildren<Text>(true))
             {
                 text.font = font;
-                text.fontSize = 13;
+                text.fontSize = Mathf.CeilToInt(DialogueTypographyPolicy.AbsoluteMinLogicalPx);
                 text.fontStyle = FontStyle.Normal;
                 text.color = new Color(245/255f,232/255f,200/255f);
             }
@@ -88,6 +89,18 @@ namespace YunaLegend.DreamForestEntrance.Runtime
             ar.offsetMin = ar.offsetMax = Vector2.zero;
             dropdown.onValueChanged.AddListener(OnSelection);
             panel.SetActive(false);
+        }
+
+        public void ApplyViewport(int width, int height, float minimumTop = 0f)
+        {
+            bool mobile = Application.isMobilePlatform || Mathf.Min(width, height) < 480;
+            float scale = mobile ? Mathf.Max(1f, Mathf.Min(width, height) / 390f) : Mathf.Max(1f, height / 720f);
+            Rect safe = width == Screen.width && height == Screen.height
+                ? Screen.safeArea : new Rect(0f, 0f, width, height);
+            var rt = (RectTransform)panel.transform;
+            rt.localScale = Vector3.one * scale;
+            rt.anchoredPosition = new Vector2(safe.xMax - width - 12f * scale,
+                -Mathf.Max(height - safe.yMax + 64f * scale, minimumTop));
         }
 
         public void Toggle()

@@ -37,6 +37,7 @@ namespace YunaLegend.Presentation
 
         private readonly List<RectTransform> panels = new List<RectTransform>();
         private readonly Dictionary<int, DesktopPanelBaseline> desktopBaselines = new Dictionary<int, DesktopPanelBaseline>();
+        private readonly Dictionary<int, Vector2> dialogueInsets = new Dictionary<int, Vector2>();
         private Renderer[] actors = Array.Empty<Renderer>();
         private float nextScan;
         private float overrideWidth;
@@ -124,9 +125,14 @@ namespace YunaLegend.Presentation
                     : DialogueTypographyPolicy.DesktopReferenceHeight;
                 Text speakerText = null;
                 Text bodyText = null;
+                bool isDialogue = Array.IndexOf(TapAdvancePanelNames, panel.name) >= 0;
+                if (isDialogue)
+                {
+                    SuppressAdvanceInstructions(panel);
+                }
                 foreach (Text text in panel.GetComponentsInChildren<Text>(true))
                 {
-                    if (text == null)
+                    if (text == null || !text.gameObject.activeInHierarchy)
                     {
                         continue;
                     }
@@ -165,7 +171,10 @@ namespace YunaLegend.Presentation
                     text.fontSize = DialogueTypographyPolicy.NormalizeDesktopFontSize(isSpeaker, text.fontSize, canvasHeight);
                 }
 
-                EnforceDesktopSpeakerBodySeparation(panel, speakerText, bodyText, canvasHeight);
+                if (!isDialogue)
+                {
+                    EnforceDesktopSpeakerBodySeparation(panel, speakerText, bodyText, canvasHeight);
+                }
 
                 bool isSpecialCard = panel.name == "IntroPoeticNarrationCard" || panel.name == "EndingDialogueCard";
                 if (isSpecialCard)
@@ -215,8 +224,103 @@ namespace YunaLegend.Presentation
                     HudTheme.EnsureCornerTapCue(panel, 20f, 10f, 8f, cueTint);
                 }
 
-                FitDesktopPanelToExactText(panel, speakerText, bodyText, canvasHeight);
+                if (isDialogue)
+                {
+                    LayoutDesktopDialogue(panel, speakerText, bodyText, canvasHeight);
+                    HudTheme.EnsureCornerTapCue(panel, 18f * DialogueTypographyPolicy.ComputeDesktopCanvasScale(canvasHeight),
+                        10f, 8f, cueTint);
+                }
+                else
+                {
+                    FitDesktopPanelToExactText(panel, speakerText, bodyText, canvasHeight);
+                }
             }
+        }
+
+        private static void SuppressAdvanceInstructions(RectTransform panel)
+        {
+            foreach (Text text in panel.GetComponentsInChildren<Text>(true))
+            {
+                if (Array.IndexOf(SuppressedHintNames, text.name) >= 0
+                    || (Rank(text.name) == 2 && IsAdvancePromptText(text.text)))
+                {
+                    text.gameObject.SetActive(false);
+                }
+            }
+            foreach (Button button in panel.GetComponentsInChildren<Button>(true))
+            {
+                if (button.transform != panel && button.name == "Continue" && panel.GetComponent<Button>() != null)
+                {
+                    button.gameObject.SetActive(false);
+                }
+            }
+        }
+
+        private void LayoutDesktopDialogue(RectTransform panel, Text speaker, Text body, float canvasHeight)
+        {
+            Text primary = body != null ? body : speaker;
+            if (primary == null || panel.rect.width <= 1f)
+            {
+                return;
+            }
+            float scale = DialogueTypographyPolicy.ComputeDesktopCanvasScale(canvasHeight);
+            int id = panel.GetInstanceID();
+            if (!dialogueInsets.TryGetValue(id, out Vector2 insets))
+            {
+                var corners = new Vector3[4];
+                primary.rectTransform.GetWorldCorners(corners);
+                float left = panel.InverseTransformPoint(corners[0]).x - panel.rect.xMin;
+                float right = panel.rect.xMax - panel.InverseTransformPoint(corners[2]).x;
+                insets = new Vector2(Mathf.Max(0f, left) / panel.rect.width, Mathf.Max(0f, right) / panel.rect.width);
+                dialogueInsets[id] = insets;
+            }
+            float leftInset = Mathf.Max(16f * scale, insets.x * panel.rect.width);
+            float rightInset = Mathf.Max(34f * scale, insets.y * panel.rect.width);
+            float textWidth = Mathf.Max(40f * scale, panel.rect.width - leftInset - rightInset);
+            float top = (panel.name == "IntroPoeticNarrationCard" ? 20f : 12f) * scale;
+            float speakerHeight = PrepareDesktopText(speaker, textWidth);
+            float bodyHeight = body == speaker ? 0f : PrepareDesktopText(body, textWidth);
+            float gap = speakerHeight > 0f && bodyHeight > 0f ? 5f * scale : 0f;
+            float height = top + speakerHeight + gap + bodyHeight + 12f * scale;
+
+            // A top anchor makes the required height independent of proportional text anchors and old footers.
+            Vector3[] panelCorners = new Vector3[4];
+            panel.GetWorldCorners(panelCorners);
+            Vector3 topLeft = panelCorners[1];
+            panel.anchorMin = new Vector2(panel.anchorMin.x, panel.anchorMax.y);
+            panel.pivot = new Vector2(panel.pivot.x, 1f);
+            panel.sizeDelta = new Vector2(panel.sizeDelta.x, height);
+            panel.position += topLeft - panel.TransformPoint(new Vector3(panel.rect.xMin, panel.rect.yMax, 0f));
+            PlaceDesktopText(panel, speaker, leftInset, top, textWidth, speakerHeight);
+            if (body != speaker)
+            {
+                PlaceDesktopText(panel, body, leftInset, top + speakerHeight + gap, textWidth, bodyHeight);
+            }
+        }
+
+        private static float PrepareDesktopText(Text text, float width)
+        {
+            if (text == null || !text.gameObject.activeInHierarchy || string.IsNullOrEmpty(text.text))
+            {
+                return 0f;
+            }
+            text.resizeTextForBestFit = false;
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            return MeasureExactTextHeight(text, width);
+        }
+
+        private static void PlaceDesktopText(RectTransform panel, Text text, float left, float top, float width, float height)
+        {
+            if (text == null || !text.gameObject.activeInHierarchy)
+            {
+                return;
+            }
+            RectTransform rt = text.rectTransform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.sizeDelta = new Vector2(width, height);
+            rt.position = panel.TransformPoint(new Vector3(panel.rect.xMin + left, panel.rect.yMax - top, 0f));
         }
 
         private void StackSimultaneousPanels()
@@ -305,6 +409,10 @@ namespace YunaLegend.Presentation
             float maxBalloonHeight = DialogueTypographyPolicy.ComputeMobileMaxBalloonHeight(logicalWidth, logicalHeight) * unit;
             float padding = 8f * unit;
             bool isTapAdvancePanel = Array.IndexOf(TapAdvancePanelNames, panel.name) >= 0;
+            if (isTapAdvancePanel)
+            {
+                SuppressAdvanceInstructions(panel);
+            }
             float tapIconSize = 18f * unit;
             float tapCornerClearance = isTapAdvancePanel ? (tapIconSize + 6f * unit) : 0f;
             Font standardFont = HudTheme.DefaultFont;
