@@ -1,0 +1,154 @@
+namespace YunaLegend.DreamWorld.Core
+{
+    /// <summary>
+    /// Fabrica unica (data-driven) do layout do Jardim dos Sonhos a partir das medidas do Documento 06.
+    /// Coordenadas no espaco do roteiro: X para a direita, Y para baixo.
+    /// </summary>
+    public static class DreamWorldLayout
+    {
+        public const int BeeSectionSupportCount = 10;
+        public const float BeeSectionSpacing = 250f;
+
+        private static readonly float[] ThornCenters =
+        {
+            420f, 385f, 350f,
+            180f, -100f, -380f, -650f,
+            -420f, -120f, 180f, 480f, 790f,
+            520f, 210f, -100f, -400f, -700f,
+            -350f, 0f, 340f, 670f
+        };
+
+        public static DreamWorldLayoutSpec Build(bool easyMode = false)
+        {
+            var layout = new DreamWorldLayoutSpec();
+            AddSections(layout);
+            AddPlatforms(layout);
+            AddGrassRow(layout, 1, "grass-0", 430f, 270f, 24, 180f, 270f, 44f, 8.5f);
+            AddGrassRow(layout, 2, "grass-1", 7250f, 266f, 25, 150f, 270f, 75f, 6.2f);
+            AddBeetles(layout);
+            AddBeeSection(layout);
+            AddWebs(layout);
+            AddThorns(layout, easyMode);
+            return layout;
+        }
+
+        public static int ThornCount => ThornCenters.Length;
+
+        private static void AddSections(DreamWorldLayoutSpec layout)
+        {
+            layout.Sections.Add(new DreamWorldSectionSpec("clearing", "A clareira fria", DreamWorldSectionKind.Clearing, 0f, 400f));
+            layout.Sections.Add(new DreamWorldSectionSpec("section-1", "Onde a grama toca a lua", DreamWorldSectionKind.Grass, 430f, 6910f));
+            layout.Sections.Add(new DreamWorldSectionSpec("section-2", "O sopro entre as folhas", DreamWorldSectionKind.Wind, 7250f, 13754f));
+            layout.Sections.Add(new DreamWorldSectionSpec("section-3", "Carapacas a deriva", DreamWorldSectionKind.Beetle, 14094f, 23114f));
+            layout.Sections.Add(new DreamWorldSectionSpec("section-4", "Asas sobre o abismo", DreamWorldSectionKind.Bee, 23494f, 26050f));
+            layout.Sections.Add(new DreamWorldSectionSpec("section-5", "Fios entre as nuvens", DreamWorldSectionKind.Web, 26390f, 28228f));
+            layout.Sections.Add(new DreamWorldSectionSpec("section-6", "Os galhos que o vento embala", DreamWorldSectionKind.Branch, 28228f, 28688f));
+            layout.Sections.Add(new DreamWorldSectionSpec("glide", "Voo na folha", DreamWorldSectionKind.Glide, 28228f, DreamWorldConfig.GlideFinishX));
+        }
+
+        private static void AddPlatforms(DreamWorldLayoutSpec layout)
+        {
+            layout.Platforms.Add(new DreamWorldPlatformSpec("clearing", DreamWorldPlatformKind.Ground, -260f, 660f, 600f, -1));
+            layout.Platforms.Add(new DreamWorldPlatformSpec("rest-0", DreamWorldPlatformKind.RestLeaf, 6820f, 380f, 580f, 0));
+            layout.Platforms.Add(new DreamWorldPlatformSpec("rest-1", DreamWorldPlatformKind.RestLeaf, 13664f, 380f, 560f, 1));
+            layout.Platforms.Add(new DreamWorldPlatformSpec("rest-2", DreamWorldPlatformKind.RestLeaf, 23064f, 380f, 530f, 2));
+            layout.Platforms.Add(new DreamWorldPlatformSpec("rest-3", DreamWorldPlatformKind.RestLeaf, 25960f, 380f, 510f, 3));
+            layout.Platforms.Add(new DreamWorldPlatformSpec("rest-4", DreamWorldPlatformKind.RestLeaf, 27850f, 380f, 510f, 4));
+            layout.Platforms.Add(new DreamWorldPlatformSpec("rest-5", DreamWorldPlatformKind.TakeoffBranch, 28228f, 460f, 510f, 5));
+            layout.Platforms.Add(new DreamWorldPlatformSpec("dream-finish", DreamWorldPlatformKind.Finish, DreamWorldConfig.GlideFinishX - 120f, 360f, 510f, -1));
+        }
+
+        private static void AddGrassRow(
+            DreamWorldLayoutSpec layout,
+            int sectionIndex,
+            string prefix,
+            float startX,
+            float spacing,
+            int count,
+            float minTop,
+            float maxTop,
+            float amplitude,
+            float period)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                float rhythm = 0.5f + (0.5f * (float)System.Math.Sin(i * 1.3f));
+                float top = minTop + ((maxTop - minTop) * rhythm);
+                layout.Climbers.Add(new DreamWorldClimberSpec(
+                    prefix + "-" + i,
+                    DreamWorldClimberKind.Grass,
+                    sectionIndex,
+                    startX + (i * spacing),
+                    top,
+                    980f,
+                    amplitude,
+                    period,
+                    -0.45f * i));
+            }
+        }
+
+        private static void AddBeetles(DreamWorldLayoutSpec layout)
+        {
+            layout.Beetles.Add(new DreamWorldBeetleSpec("beetle-0", 14094f, 590f, 16214f, 450f, 12f, -170f, 65f));
+            layout.Beetles.Add(new DreamWorldBeetleSpec("beetle-1", 16324f, 470f, 18564f, 580f, 14f, 140f, -70f));
+            layout.Beetles.Add(new DreamWorldBeetleSpec("beetle-2", 18674f, 590f, 20894f, 430f, 13f, -190f, 75f));
+            layout.Beetles.Add(new DreamWorldBeetleSpec("beetle-3", 21004f, 450f, 23034f, 520f, 14f, 100f, -65f));
+        }
+
+        private static void AddBeeSection(DreamWorldLayoutSpec layout)
+        {
+            for (int i = 0; i < BeeSectionSupportCount; i++)
+            {
+                float x = 23494f + (i * BeeSectionSpacing);
+                if (i % 3 == 0)
+                {
+                    layout.Bees.Add(new DreamWorldBeeSpec("bee-" + i, x, DreamWorldConfig.BeeBaseY, 0.9f * i));
+                    continue;
+                }
+
+                layout.Climbers.Add(new DreamWorldClimberSpec(
+                    "bee-grass-" + i,
+                    DreamWorldClimberKind.Grass,
+                    4,
+                    x,
+                    260f + (40f * (i % 2)),
+                    980f,
+                    44f,
+                    8.5f,
+                    -0.45f * i));
+            }
+        }
+
+        private static void AddWebs(DreamWorldLayoutSpec layout)
+        {
+            for (int i = 0; i < 6; i++)
+            {
+                layout.Climbers.Add(new DreamWorldClimberSpec(
+                    "web-" + i,
+                    DreamWorldClimberKind.Web,
+                    5,
+                    26390f + (i * 310f),
+                    -420f,
+                    980f,
+                    10f,
+                    9f,
+                    -0.3f * i));
+                layout.Spiders.Add(new DreamWorldSpiderSpec("spider-" + i, layout.Climbers.Count - 1, DreamWorldConfig.SpiderPhaseStep * i));
+            }
+        }
+
+        private static void AddThorns(DreamWorldLayoutSpec layout, bool easyMode)
+        {
+            for (int i = 0; i < ThornCenters.Length; i++)
+            {
+                float gap = i < 8 ? 300f : 340f;
+                if (easyMode)
+                {
+                    gap += DreamWorldConfig.EasyThornGapBonus;
+                }
+
+                layout.Thorns.Add(new DreamWorldThornPairSpec("thorn-" + i, 29228f + (i * 480f), ThornCenters[i], gap));
+            }
+        }
+    }
+}

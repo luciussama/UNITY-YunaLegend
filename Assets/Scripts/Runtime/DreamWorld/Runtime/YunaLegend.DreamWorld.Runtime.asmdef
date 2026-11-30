@@ -1,0 +1,22 @@
+{
+    "name": "YunaLegend.DreamWorld.Runtime",
+    "rootNamespace": "YunaLegend.DreamWorld.Runtime",
+    "references": [
+        "YunaLegend.DreamWorld.Core",
+        "YunaLegend.Qa.Core",
+        "YunaLegend.Qa.Runtime",
+        "Unity.InputSystem",
+        "UnityEngine.UI",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipelines.Core.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
