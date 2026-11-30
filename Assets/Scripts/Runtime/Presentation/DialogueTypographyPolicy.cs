@@ -156,5 +156,26 @@ namespace YunaLegend.Presentation
             if (currentSize > maxPx) return maxPx;
             return currentSize;
         }
+
+        /// <summary>
+        /// Computes the exact panel height required to contain all rendered text without overflow
+        /// and without inflating above what is strictly needed.
+        /// </summary>
+        public static float ComputeExactPanelHeight(
+            float basePanelHeight,
+            float contentBottomOffsetFromTop,
+            float bottomPadding,
+            float maxPanelHeight)
+        {
+            float safeBase = Math.Max(0f, basePanelHeight);
+            float required = Math.Max(0f, contentBottomOffsetFromTop) + Math.Max(0f, bottomPadding);
+            float target = Math.Max(safeBase, required);
+            if (maxPanelHeight > 0f && target > maxPanelHeight)
+            {
+                return maxPanelHeight;
+            }
+
+            return target;
+        }
     }
 }

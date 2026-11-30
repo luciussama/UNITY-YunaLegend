@@ -26,7 +26,17 @@ namespace YunaLegend.Presentation
         {
             "DialogueBox", "PoeticCard", "PoeticOverlay", "PoeticNarration", "IntroPoeticNarrationCard", "EndingDialogueCard"
         };
+        private struct DesktopPanelBaseline
+        {
+            public float BaseHeight;
+            public float BaseOffsetMinY;
+            public float BaseOffsetMaxY;
+            public float BaseSizeDeltaY;
+            public bool IsStretchedY;
+        }
+
         private readonly List<RectTransform> panels = new List<RectTransform>();
+        private readonly Dictionary<int, DesktopPanelBaseline> desktopBaselines = new Dictionary<int, DesktopPanelBaseline>();
         private Renderer[] actors = Array.Empty<Renderer>();
         private float nextScan;
         private float overrideWidth;
@@ -157,54 +167,55 @@ namespace YunaLegend.Presentation
 
                 EnforceDesktopSpeakerBodySeparation(panel, speakerText, bodyText, canvasHeight);
 
-                if (panel.name != "IntroPoeticNarrationCard" && panel.name != "EndingDialogueCard")
+                bool isSpecialCard = panel.name == "IntroPoeticNarrationCard" || panel.name == "EndingDialogueCard";
+                if (isSpecialCard)
                 {
-                    continue;
-                }
-
-                // Suppress ANY verbose "Avança sozinho / Clique/toque no quadro adianta / Toque na tela para adiantar" label on desktop too
-                foreach (Text text in panel.GetComponentsInChildren<Text>(true))
-                {
-                    if (Array.IndexOf(SuppressedHintNames, text.name) >= 0 || IsAdvancePromptText(text.text))
+                    // Suppress ANY verbose "Avança sozinho / Clique/toque no quadro adianta / Toque na tela para adiantar" label on desktop too
+                    foreach (Text text in panel.GetComponentsInChildren<Text>(true))
                     {
-                        text.enabled = false;
+                        if (Array.IndexOf(SuppressedHintNames, text.name) >= 0 || IsAdvancePromptText(text.text))
+                        {
+                            text.enabled = false;
+                        }
                     }
-                }
 
-                if (panel.name == "EndingDialogueCard")
-                {
-                    // Reposition BearChase ending card to top-center ceiling band so it never covers Yuna/Nanda
-                    panel.anchorMin = new Vector2(0.5f, 0.96f);
-                    panel.anchorMax = new Vector2(0.5f, 0.96f);
-                    panel.pivot = new Vector2(0.5f, 1f);
-                    panel.anchoredPosition = Vector2.zero;
-                    panel.sizeDelta = new Vector2(860f, 156f);
-
-                    Transform body = panel.Find("InnerCreamCard/DialogueBody");
-                    if (body != null)
+                    if (panel.name == "EndingDialogueCard")
                     {
-                        var bodyRt = (RectTransform)body;
-                        bodyRt.anchorMin = new Vector2(0.05f, 0.08f);
-                        bodyRt.anchorMax = new Vector2(0.92f, 0.74f);
-                        bodyRt.offsetMin = Vector2.zero;
-                        bodyRt.offsetMax = Vector2.zero;
+                        // Reposition BearChase ending card to top-center ceiling band so it never covers Yuna/Nanda
+                        panel.anchorMin = new Vector2(0.5f, 0.96f);
+                        panel.anchorMax = new Vector2(0.5f, 0.96f);
+                        panel.pivot = new Vector2(0.5f, 1f);
+                        panel.anchoredPosition = Vector2.zero;
+                        panel.sizeDelta = new Vector2(860f, 156f);
+
+                        Transform body = panel.Find("InnerCreamCard/DialogueBody");
+                        if (body != null)
+                        {
+                            var bodyRt = (RectTransform)body;
+                            bodyRt.anchorMin = new Vector2(0.05f, 0.08f);
+                            bodyRt.anchorMax = new Vector2(0.92f, 0.74f);
+                            bodyRt.offsetMin = Vector2.zero;
+                            bodyRt.offsetMax = Vector2.zero;
+                        }
                     }
-                }
-                else if (panel.name == "IntroPoeticNarrationCard")
-                {
-                    // Expand BodyText to fill the entire narration card cleanly
-                    Transform body = panel.Find("BodyText");
-                    if (body != null)
+                    else if (panel.name == "IntroPoeticNarrationCard")
                     {
-                        var bodyRt = (RectTransform)body;
-                        float topOffset = bodyRt.anchoredPosition.y;
-                        float cardW = panel.sizeDelta.x;
-                        float cardH = panel.sizeDelta.y;
-                        bodyRt.sizeDelta = new Vector2(Mathf.Max(120f, cardW - 56f), Mathf.Max(36f, cardH + topOffset - 12f));
+                        // Expand BodyText to fill the entire narration card cleanly
+                        Transform body = panel.Find("BodyText");
+                        if (body != null)
+                        {
+                            var bodyRt = (RectTransform)body;
+                            float topOffset = bodyRt.anchoredPosition.y;
+                            float cardW = panel.sizeDelta.x;
+                            float cardH = panel.sizeDelta.y;
+                            bodyRt.sizeDelta = new Vector2(Mathf.Max(120f, cardW - 56f), Mathf.Max(36f, cardH + topOffset - 12f));
+                        }
                     }
+
+                    HudTheme.EnsureCornerTapCue(panel, 20f, 10f, 8f, cueTint);
                 }
 
-                HudTheme.EnsureCornerTapCue(panel, 20f, 10f, 8f, cueTint);
+                FitDesktopPanelToExactText(panel, speakerText, bodyText, canvasHeight);
             }
         }
 
@@ -368,10 +379,11 @@ namespace YunaLegend.Presentation
                 }
                 height += 38f * unit;
             }
+            float safeMaxHeight = Mathf.Max(maxBalloonHeight, (logicalHeight * 0.46f) * unit);
             height = Mathf.Clamp(
-                Mathf.Max(height + padding - 3f * unit, isTapAdvancePanel ? (tapIconSize + padding * 2f) : 0f),
+                Mathf.Max(height + padding - 2f * unit, isTapAdvancePanel ? (tapIconSize + padding * 2f) : 0f),
                 isTapAdvancePanel ? (tapIconSize + padding * 2f) : 24f * unit,
-                maxBalloonHeight);
+                safeMaxHeight);
             if (isTapAdvancePanel)
             {
                 float pulse = 0.56f + 0.18f * Mathf.Sin(Time.unscaledTime * 3.6f);
@@ -577,14 +589,120 @@ namespace YunaLegend.Presentation
             float availBodyW = Mathf.Max(80f * scale, body.rectTransform.rect.width);
             while (body.fontSize > absoluteMinPx)
             {
-                int lines = DialogueTypographyPolicy.EstimateWrappedLineCount(body.text, body.fontSize, availBodyW);
-                float neededH = DialogueTypographyPolicy.ComputeMinimumTextHeight(lines, body.fontSize, body.lineSpacing);
-                if (neededH <= availBodyH + 2f * scale)
+                float measuredH = MeasureExactTextHeight(body, availBodyW);
+                if (measuredH <= availBodyH + 2f * scale)
                 {
                     break;
                 }
                 body.fontSize--;
             }
+        }
+
+        private void FitDesktopPanelToExactText(RectTransform panel, Text speaker, Text body, float canvasHeight)
+        {
+            if (panel == null || !panel.gameObject.activeInHierarchy)
+            {
+                return;
+            }
+
+            Text primaryText = (body != null && body.gameObject.activeInHierarchy && !string.IsNullOrEmpty(body.text))
+                ? body
+                : (speaker != null && speaker.gameObject.activeInHierarchy && !string.IsNullOrEmpty(speaker.text) ? speaker : null);
+            if (primaryText == null)
+            {
+                return;
+            }
+
+            int id = panel.GetInstanceID();
+            if (!desktopBaselines.TryGetValue(id, out DesktopPanelBaseline baseline))
+            {
+                if (panel.rect.height <= 10f)
+                {
+                    return;
+                }
+
+                baseline = new DesktopPanelBaseline
+                {
+                    BaseHeight = panel.rect.height,
+                    BaseOffsetMinY = panel.offsetMin.y,
+                    BaseOffsetMaxY = panel.offsetMax.y,
+                    BaseSizeDeltaY = panel.sizeDelta.y,
+                    IsStretchedY = !Mathf.Approximately(panel.anchorMin.y, panel.anchorMax.y),
+                };
+                desktopBaselines[id] = baseline;
+            }
+
+            float scale = DialogueTypographyPolicy.ComputeDesktopCanvasScale(canvasHeight);
+            RectTransform textRt = primaryText.rectTransform;
+            float textWidth = Mathf.Max(80f * scale, textRt.rect.width);
+            float exactTextHeight = MeasureExactTextHeight(primaryText, textWidth);
+
+            float textTopFromPanelTop;
+            if (textRt.parent == panel && textRt.anchorMax.y > 0.01f && textRt.anchorMax.y < 0.99f)
+            {
+                textTopFromPanelTop = Mathf.Max(0f, (1f - textRt.anchorMax.y) * baseline.BaseHeight - textRt.offsetMax.y);
+            }
+            else
+            {
+                var corners = new Vector3[4];
+                textRt.GetWorldCorners(corners);
+                float textTopLocalY = panel.InverseTransformPoint(corners[1]).y;
+                textTopFromPanelTop = Mathf.Max(0f, panel.rect.yMax - textTopLocalY);
+            }
+
+            float bottomPadding = 12f * scale;
+            float maxPanelHeight = Mathf.Max(baseline.BaseHeight, canvasHeight * 0.45f);
+            float targetHeight = DialogueTypographyPolicy.ComputeExactPanelHeight(
+                baseline.BaseHeight,
+                textTopFromPanelTop + exactTextHeight,
+                bottomPadding,
+                maxPanelHeight);
+
+            if (baseline.IsStretchedY)
+            {
+                float delta = targetHeight - baseline.BaseHeight;
+                if (panel.anchorMin.y < 0.5f)
+                {
+                    panel.offsetMin = new Vector2(panel.offsetMin.x, baseline.BaseOffsetMinY);
+                    panel.offsetMax = new Vector2(panel.offsetMax.x, baseline.BaseOffsetMaxY + delta);
+                }
+                else
+                {
+                    panel.offsetMax = new Vector2(panel.offsetMax.x, baseline.BaseOffsetMaxY);
+                    panel.offsetMin = new Vector2(panel.offsetMin.x, baseline.BaseOffsetMinY - delta);
+                }
+            }
+            else
+            {
+                panel.sizeDelta = new Vector2(panel.sizeDelta.x, targetHeight);
+            }
+
+            // Ensure non-stretched body rect is tall enough to hold exactTextHeight without truncation.
+            if (Mathf.Approximately(textRt.anchorMin.y, textRt.anchorMax.y) && textRt.sizeDelta.y < exactTextHeight)
+            {
+                textRt.sizeDelta = new Vector2(textRt.sizeDelta.x, exactTextHeight);
+            }
+        }
+
+        private static float MeasureExactTextHeight(Text text, float maxWidth)
+        {
+            if (text == null || string.IsNullOrEmpty(text.text))
+            {
+                return 0f;
+            }
+
+            float measuredH = text.cachedTextGeneratorForLayout.GetPreferredHeight(
+                text.text,
+                text.GetGenerationSettings(new Vector2(maxWidth, 0f))) / Mathf.Max(0.01f, text.pixelsPerUnit);
+
+            float singleLineFloor = text.fontSize * 1.24f;
+            if (measuredH > 0.01f)
+            {
+                return Mathf.Max(measuredH, singleLineFloor);
+            }
+
+            int estLines = DialogueTypographyPolicy.EstimateWrappedLineCount(text.text, text.fontSize, maxWidth);
+            return DialogueTypographyPolicy.ComputeMinimumTextHeight(estLines, text.fontSize, text.lineSpacing);
         }
 
         private static float MeasureAndLayoutTexts(
@@ -632,13 +750,7 @@ namespace YunaLegend.Presentation
                 text.alignment = TextAnchor.UpperLeft;
 
                 float textWidth = Mathf.Max(40f * unit, width - padding * 2f - (isLast ? tapCornerClearance : 0f));
-                float measuredH = text.cachedTextGeneratorForLayout.GetPreferredHeight(
-                    text.text,
-                    text.GetGenerationSettings(new Vector2(textWidth, 0f))) / Mathf.Max(0.01f, text.pixelsPerUnit);
-
-                int estLines = DialogueTypographyPolicy.EstimateWrappedLineCount(text.text, text.fontSize, textWidth);
-                float minSafeH = DialogueTypographyPolicy.ComputeMinimumTextHeight(estLines, text.fontSize, text.lineSpacing);
-                float h = Mathf.Max(measuredH, minSafeH);
+                float h = MeasureExactTextHeight(text, textWidth);
 
                 SetRect(text.rectTransform, padding, -height, textWidth, h);
                 float gap = isSpeaker

@@ -62,5 +62,21 @@ namespace YunaLegend.Tests.UI
             float bodyH = DialogueTypographyPolicy.ComputeMinimumTextHeight(lines, 15f, 1.08f);
             Assert.Greater(bodyH, speakerH);
         }
+
+        [Test]
+        public void ExactPanelHeight_GrowsOnlyWhenTextOverflows_WithZeroExcess()
+        {
+            // Short text fits inside base 110px panel -> stays at 110px (no inflation)
+            float shortH = DialogueTypographyPolicy.ComputeExactPanelHeight(110f, 84f, 12f, 320f);
+            Assert.AreEqual(110f, shortH, 0.01f);
+
+            // Long text ends at 142px + 12px tight padding = 154px -> grows by exact 44px, no excess
+            float longH = DialogueTypographyPolicy.ComputeExactPanelHeight(110f, 142f, 12f, 320f);
+            Assert.AreEqual(154f, longH, 0.01f);
+
+            // Clamped by max guard when extreme
+            float cappedH = DialogueTypographyPolicy.ComputeExactPanelHeight(110f, 400f, 12f, 320f);
+            Assert.AreEqual(320f, cappedH, 0.01f);
+        }
     }
 }
