@@ -15,8 +15,10 @@ namespace YunaLegend.DreamWorld.Runtime
         [SerializeField] private DreamWorldWorldPresenter worldPresenter;
         [SerializeField] private DreamWorldCameraController cameraController;
         [SerializeField] private DreamWorldHudController hudController;
+        [SerializeField] private DreamWorldAudioController audioController;
         [SerializeField] private bool startInEasyMode;
 
+        private float qaTimeAccumulator;
         private DreamWorldSimulation simulation;
 
         public DreamWorldSimulation Simulation => simulation;
@@ -26,32 +28,46 @@ namespace YunaLegend.DreamWorld.Runtime
             DreamWorldPlayerController player,
             DreamWorldWorldPresenter world,
             DreamWorldCameraController cam,
-            DreamWorldHudController hud)
+            DreamWorldHudController hud,
+            DreamWorldAudioController audio = null)
         {
             inputAdapter = input;
             playerController = player;
             worldPresenter = world;
             cameraController = cam;
             hudController = hud;
+            audioController = audio;
         }
 
         private void Start()
         {
+            if (audioController == null)
+            {
+                audioController = GetComponent<DreamWorldAudioController>()
+                    ?? gameObject.AddComponent<DreamWorldAudioController>();
+            }
+
             bool easy = startInEasyMode || WebQaRuntime.Current.AutoPlay;
             InitializeSimulation(easy, skipOpening: false);
         }
 
         private void InitializeSimulation(bool easyMode, bool skipOpening)
         {
-            simulation = new DreamWorldSimulation(easyMode, skipOpening);
+            qaTimeAccumulator = 0f;
+            simulation = new DreamWorldSimulation(easyMode, skipOpening)
+            {
+                UsesCameraFallBoundary = cameraController != null && cameraController.HasViewport
+            };
             simulation.PhaseChanged += HandlePhaseChanged;
             simulation.CheckpointReached += HandleCheckpointReached;
             simulation.MessageRaised += HandleMessageRaised;
 
-            hudController?.EnsureBuilt();
-            playerController?.UpdatePlayer(simulation, 0f);
+            hudController?.UpdateHud(simulation, 0f);
             worldPresenter?.UpdateWorld(simulation);
+            playerController?.UpdatePlayer(simulation, 0f, worldPresenter);
             cameraController?.SnapTo(simulation);
+            audioController?.ResetForStage(simulation);
+            audioController?.UpdateAudio(simulation, 0f);
 
             WebQaRuntime.LogEvent(
                 "dreamworld_start",
@@ -81,16 +97,62 @@ namespace YunaLegend.DreamWorld.Runtime
                 simulation.RetryFromCheckpoint();
             }
 
-            if (WebQaRuntime.Current.AutoPlay)
+            if (!WebQaRuntime.Current.AutoPlay)
             {
-                input = DreamWorldQaPilot.ComputeInput(simulation);
+                StepFrame(input, dt);
+                return;
             }
 
+            qaTimeAccumulator += dt;
+            while (qaTimeAccumulator >= DreamWorldQaPilot.StepSeconds)
+            {
+                qaTimeAccumulator -= DreamWorldQaPilot.StepSeconds;
+                StepFrame(DreamWorldQaPilot.ComputeInput(simulation), DreamWorldQaPilot.StepSeconds);
+            }
+        }
+
+        private void StepFrame(DreamWorldInput input, float dt)
+        {
+            int fallsBeforeStep = simulation.Falls;
             simulation.Step(input, dt);
-            playerController?.UpdatePlayer(simulation, dt);
-            worldPresenter?.UpdateWorld(simulation);
             cameraController?.UpdateCamera(simulation, dt);
+            worldPresenter?.UpdateWorld(simulation);
+            if (IsFallBelowFrame())
+            {
+                int falls = simulation.Falls;
+                simulation.ResolveFallBoundary(true);
+                if (simulation.Falls != falls && simulation.Phase != DreamWorldPhase.GameOver)
+                {
+                    cameraController.SnapTo(simulation);
+                    worldPresenter?.UpdateWorld(simulation);
+                }
+            }
+
+            if (simulation.Falls != fallsBeforeStep)
+            {
+                WebQaRuntime.LogEvent("dreamworld_fall", $"falls={simulation.Falls} checkpoint={simulation.CheckpointIndex}");
+            }
+
+            playerController?.UpdatePlayer(simulation, dt, worldPresenter);
             hudController?.UpdateHud(simulation, dt);
+            audioController?.UpdateAudio(simulation, dt);
+        }
+
+        private bool IsFallBelowFrame()
+        {
+            if (cameraController == null)
+            {
+                return false;
+            }
+
+            if (simulation.IsOnFallingClimber &&
+                worldPresenter != null &&
+                worldPresenter.TryGetClimberBounds(simulation.ClimberIndex, out Bounds bounds))
+            {
+                return cameraController.IsClimberBelowFrame(bounds);
+            }
+
+            return cameraController.IsPlayerBelowFrame(simulation);
         }
 
         private void HandlePhaseChanged(DreamWorldPhase phase)
@@ -98,6 +160,10 @@ namespace YunaLegend.DreamWorld.Runtime
             WebQaRuntime.LogEvent(
                 "dreamworld_phase",
                 $"phase={phase} x={simulation.X:F1} y={simulation.Y:F1} checkpoint={simulation.CheckpointIndex}");
+            if (phase == DreamWorldPhase.Finished)
+            {
+                WebQaRuntime.LogEvent("dreamworld_finished", $"falls={simulation.Falls}");
+            }
         }
 
         private void HandleCheckpointReached(int checkpointIndex)

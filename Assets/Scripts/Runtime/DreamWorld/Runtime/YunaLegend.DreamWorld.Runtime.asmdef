@@ -2,6 +2,8 @@
     "name": "YunaLegend.DreamWorld.Runtime",
     "rootNamespace": "YunaLegend.DreamWorld.Runtime",
     "references": [
+        "YunaLegend.Picnic.Runtime",
+        "YunaLegend.Picnic.Core",
         "YunaLegend.DreamWorld.Core",
         "YunaLegend.Qa.Core",
         "YunaLegend.Qa.Runtime",

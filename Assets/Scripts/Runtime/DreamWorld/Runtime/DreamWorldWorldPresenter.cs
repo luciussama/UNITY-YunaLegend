@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 using YunaLegend.DreamWorld.Core;
 
 namespace YunaLegend.DreamWorld.Runtime
@@ -79,8 +81,12 @@ namespace YunaLegend.DreamWorld.Runtime
             ParticleSystem windParticles)
         {
             climbers = climberBindings;
+            climberRoots = null;
+            presentedLayout = null;
             beetles = beetleBindings;
+            beetleWingsReady = false;
             bees = beeBindings;
+            beeWingsReady = false;
             spiders = spiderBindings;
             checkpointGlows = glowBindings;
             skyBackdropRoot = skyRoot;
@@ -99,13 +105,46 @@ namespace YunaLegend.DreamWorld.Runtime
             }
 
             float t = sim.Time;
-            UpdateClimbers(sim, t);
+            UpdateClimbers(sim);
             UpdateBeetles(sim, t);
             UpdateBees(sim, t);
             UpdateSpiders(sim, t);
+            UpdateLaunchScenery(sim);
             UpdateCheckpoints(sim, t);
             UpdateBackdropAndParallax(t);
             UpdateWindVfx(sim);
+            UpdateCentipedeScenery(sim, t);
+            UpdateButterflyScenery(sim);
+        }
+
+        private void UpdateCentipedeScenery(DreamWorldSimulation sim, float time)
+        {
+            if (!centipedeSceneryInitialized)
+            {
+                centipedeSceneryInitialized = true;
+                DreamWorldPlatformSpec entrance = sim.Layout.FindCheckpoint(0);
+                DreamWorldPlatformSpec exit = sim.Layout.FindCheckpoint(1);
+                centipedeScenery = DreamWorldCentipedeScenery.Create(transform,
+                    DreamWorldCoordinates.ToWorldX(entrance.Right),
+                    DreamWorldCoordinates.ToWorldX(exit.CenterX));
+            }
+
+            centipedeScenery?.Update(time);
+        }
+
+        private void UpdateButterflyScenery(DreamWorldSimulation sim)
+        {
+            if (!butterflySceneryInitialized)
+            {
+                butterflySceneryInitialized = true;
+                DreamWorldPlatformSpec entrance = sim.Layout.FindCheckpoint(2);
+                DreamWorldPlatformSpec exit = sim.Layout.FindCheckpoint(3);
+                float midpoint = (entrance.Right + exit.Left) * 0.5f;
+                butterflyScenery = DreamWorldButterflyScenery.Create(transform, DreamWorldCoordinates.ToWorldX(midpoint));
+            }
+
+            Vector3 yunaEyeLine = DreamWorldCoordinates.ToWorldPoint(sim.X, sim.Y - DreamWorldConfig.YunaBodyHeight);
+            butterflyScenery?.Update(yunaEyeLine, sim.Time);
         }
 
         public void SyncBackdropToCamera(float t = 0f)
@@ -113,26 +152,178 @@ namespace YunaLegend.DreamWorld.Runtime
             UpdateBackdropAndParallax(t);
         }
 
-        private void UpdateClimbers(DreamWorldSimulation sim, float t)
+        private DreamWorldCentipedeScenery centipedeScenery;
+        private bool centipedeSceneryInitialized;
+        private DreamWorldButterflyScenery butterflyScenery;
+        private bool butterflySceneryInitialized;
+        private bool beetleWingsReady;
+        private bool beeWingsReady;
+        private Transform[] climberRoots;
+        private Transform[] silkStrands;
+        private Renderer[] stalkRenderers;
+        private DreamWorldLayoutSpec presentedLayout;
+        private bool gustWasActive;
+        private MeshCollider gripCollider;
+        private int gripColliderIndex = -1;
+
+        // Returns the real surface facing the player, at the requested world-space hand height.
+        public bool TryGetClimbSurface(DreamWorldSimulation sim, float worldY, out Vector3 contact)
+        {
+            contact = default;
+            int index = sim.ClimberIndex;
+            if (sim.Phase != DreamWorldPhase.Climbing || climberRoots == null ||
+                index < 0 || index >= climberRoots.Length)
+            {
+                return false;
+            }
+
+            Transform root = climberRoots[index];
+            var spec = sim.CurrentClimber;
+            if (root == null || spec == null)
+            {
+                return false;
+            }
+
+            if (spec.Kind == DreamWorldClimberKind.Web &&
+                (silkStrands[index] == null || !silkStrands[index].gameObject.activeSelf))
+            {
+                return false;
+            }
+
+            if (index != gripColliderIndex || gripCollider == null)
+            {
+                string suffix = spec.Kind == DreamWorldClimberKind.Grass ? "_Mesh" : "_Silk";
+                Transform gripMesh = root.Find(spec.Id + suffix);
+                gripCollider = gripMesh != null ? gripMesh.GetComponent<MeshCollider>() : null;
+                if (gripCollider == null && gripMesh != null && gripMesh.TryGetComponent(out MeshFilter filter))
+                {
+                    gripCollider = gripMesh.gameObject.AddComponent<MeshCollider>();
+                    gripCollider.sharedMesh = filter.sharedMesh;
+                }
+                gripColliderIndex = index;
+            }
+
+            if (gripCollider == null)
+            {
+                return false;
+            }
+
+            Physics.SyncTransforms();
+            float centerX = DreamWorldCoordinates.ToWorldX(sim.ClimberXAt(index,
+                DreamWorldCoordinates.GroundReferenceY - worldY / DreamWorldCoordinates.MetersPerUnit));
+            for (int i = 0; i <= 12; i++)
+            {
+                float offset = ((i + 1) / 2) * 0.06f * (i % 2 == 0 ? 1f : -1f);
+                var ray = new Ray(new Vector3(centerX + offset, worldY, root.position.z - 2f), Vector3.forward);
+                if (gripCollider.Raycast(ray, out RaycastHit hit, 4f))
+                {
+                    contact = hit.point;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public bool TryGetClimberBounds(int index, out Bounds bounds)
+        {
+            Renderer stalk = stalkRenderers != null && index >= 0 && index < stalkRenderers.Length
+                ? stalkRenderers[index]
+                : null;
+            bounds = stalk != null ? stalk.bounds : default;
+            return stalk != null;
+        }
+
+        private void UpdateClimbers(DreamWorldSimulation sim)
         {
             if (climbers == null)
             {
                 return;
             }
 
-            for (int i = 0; i < climbers.Length; i++)
+            if (climberRoots == null)
             {
-                ClimberBinding b = climbers[i];
-                if (b.Root == null || b.ClimberIndex < 0 || b.ClimberIndex >= sim.Layout.Climbers.Count)
+                BindClimberRoots(sim);
+            }
+
+            for (int i = 0; i < climberRoots.Length; i++)
+            {
+                Transform root = climberRoots[i];
+                if (root == null)
                 {
                     continue;
                 }
 
-                DreamWorldClimberSpec spec = sim.Layout.Climbers[b.ClimberIndex];
-                float topOffset = spec.XAt(spec.Top, t) - spec.BaseX;
-                float height = Mathf.Max(100f, spec.Bottom - spec.Top);
-                float bendAngleDeg = -Mathf.Atan2(topOffset, height) * Mathf.Rad2Deg * 1.15f;
-                b.Root.localRotation = Quaternion.Euler(0f, 0f, bendAngleDeg);
+                bool held = sim.IsOnFallingClimber && sim.ClimberIndex == i;
+                bool visible = held || sim.ClimberBreakAge(i) < 2.5f;
+                if (root.gameObject.activeSelf != visible)
+                {
+                    root.gameObject.SetActive(visible);
+                }
+
+                if (visible)
+                {
+                    DreamWorldClimberSpec spec = sim.Layout.Climbers[i];
+                    float anchorY = spec.Kind == DreamWorldClimberKind.Web
+                        ? DreamWorldConfig.SpiderHighY
+                        : spec.Bottom + sim.ClimberDrop(i);
+                    root.position = new Vector3(
+                        DreamWorldCoordinates.ToWorldX(spec.BaseX),
+                        DreamWorldCoordinates.ToWorldY(anchorY),
+                        root.position.z);
+                    root.localRotation = Quaternion.Euler(0f, 0f, -sim.ClimberLean(i) * Mathf.Rad2Deg);
+                }
+            }
+        }
+
+        private void BindClimberRoots(DreamWorldSimulation sim)
+        {
+            // Resolve stable IDs so the saved scene can still supply its mesh bindings after a layout edit.
+            var indices = new Dictionary<string, int>(sim.Layout.Climbers.Count);
+            climberRoots = new Transform[sim.Layout.Climbers.Count];
+            silkStrands = new Transform[climberRoots.Length];
+            stalkRenderers = new Renderer[climberRoots.Length];
+            for (int i = 0; i < climberRoots.Length; i++)
+            {
+                indices.Add(sim.Layout.Climbers[i].Id, i);
+            }
+
+            foreach (ClimberBinding binding in climbers)
+            {
+                if (binding.Root == null)
+                {
+                    continue;
+                }
+
+                if (indices.TryGetValue(binding.Root.name, out int index))
+                {
+                    climberRoots[index] = binding.Root;
+                    if (sim.Layout.Climbers[index].BreaksOnGrab)
+                    {
+                        Transform mesh = binding.Root.Find(binding.Root.name + "_Mesh");
+                        stalkRenderers[index] = mesh != null ? mesh.GetComponent<Renderer>() : null;
+                    }
+
+                    if (sim.Layout.Climbers[index].Kind == DreamWorldClimberKind.Web)
+                    {
+                        string silkName = binding.Root.name + "_Silk";
+                        foreach (Transform child in binding.Root)
+                        {
+                            if (child.name == silkName)
+                            {
+                                silkStrands[index] = child;
+                            }
+                            else
+                            {
+                                child.gameObject.SetActive(false);
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    binding.Root.gameObject.SetActive(false);
+                }
             }
         }
 
@@ -141,6 +332,27 @@ namespace YunaLegend.DreamWorld.Runtime
             if (beetles == null)
             {
                 return;
+            }
+
+            if (!beetleWingsReady)
+            {
+                foreach (BeetleBinding beetle in beetles)
+                {
+                    if (beetle.Root == null)
+                    {
+                        continue;
+                    }
+
+                    // Keep the painted shell in front of both moving membranes at every angle.
+                    if (!beetle.Root.TryGetComponent<SortingGroup>(out _))
+                    {
+                        beetle.Root.gameObject.AddComponent<SortingGroup>();
+                    }
+                    ConfigureBeetleWing(beetle.WingRight, farSide: true);
+                    ConfigureBeetleWing(beetle.WingLeft, farSide: false);
+                }
+
+                beetleWingsReady = true;
             }
 
             for (int i = 0; i < beetles.Length; i++)
@@ -152,22 +364,42 @@ namespace YunaLegend.DreamWorld.Runtime
                 }
 
                 DreamWorldPoint pos = sim.BeetlePosition(b.BeetleIndex);
-                float hover = Mathf.Sin((t * 3.8f) + (b.BeetleIndex * 1.4f)) * 0.05f;
-                Vector3 world = DreamWorldCoordinates.ToWorldPoint(pos.X, pos.Y, 0f);
-                // Align beetle dorsal shell right beneath Yuna's feet
-                b.Root.position = new Vector3(world.x, world.y - 1.38f + hover, 0f);
+                b.Root.position = DreamWorldCoordinates.ToWorldPoint(pos.X, pos.Y + DreamWorldInsectSupport.BeetleRootOffset);
 
-                float flap = Mathf.Sin((t * 28f) + (b.BeetleIndex * 1.7f)) * 22f;
-                if (b.WingLeft != null)
-                {
-                    b.WingLeft.localRotation = Quaternion.Euler(18f + flap, -22f, 18f);
-                }
-
-                if (b.WingRight != null)
-                {
-                    b.WingRight.localRotation = Quaternion.Euler(18f - flap, 22f, -18f);
-                }
+                float phase = t * 7.5f * Mathf.PI * 2f + b.BeetleIndex * 1.7f;
+                ApplyBeetleWing(b.WingRight, phase - 0.20f, farSide: true);
+                ApplyBeetleWing(b.WingLeft, phase, farSide: false);
             }
+        }
+
+        private static void ConfigureBeetleWing(Transform wing, bool farSide)
+        {
+            if (wing == null || wing.childCount == 0)
+            {
+                return;
+            }
+
+            wing.localPosition = new Vector3(-0.64f, 0.95f, farSide ? 0.43f : 0.16f);
+            Transform membrane = wing.GetChild(0);
+            membrane.localScale = farSide ? new Vector3(1.15f, 0.91f, 1f) : new Vector3(1.37f, 1.08f, 1f);
+            // The painted hinge is at 91% of U and 46% of V.
+            membrane.localPosition = new Vector3(-0.41f * membrane.localScale.x,
+                0.04f * membrane.localScale.y, 0f);
+            membrane.GetComponent<Renderer>().sortingOrder = farSide ? -2 : -1;
+        }
+
+        private static void ApplyBeetleWing(Transform wing, float phase, bool farSide)
+        {
+            if (wing == null)
+            {
+                return;
+            }
+
+            float sweep = Mathf.Sin(phase);
+            float pitch = (farSide ? 37f : 45f) + sweep * 24f;
+            float yaw = (farSide ? 1f : -1f) * (18f + sweep * 16f);
+            wing.localRotation = Quaternion.AngleAxis(pitch, Vector3.forward) *
+                Quaternion.AngleAxis(yaw, Vector3.up);
         }
 
         private void UpdateBees(DreamWorldSimulation sim, float t)
@@ -175,6 +407,28 @@ namespace YunaLegend.DreamWorld.Runtime
             if (bees == null)
             {
                 return;
+            }
+
+            if (!beeWingsReady)
+            {
+                foreach (BeeBinding bee in bees)
+                {
+                    if (bee.Root == null)
+                    {
+                        continue;
+                    }
+
+                    // Keep the painted bee thorax in front of both fluttering wing membranes.
+                    if (!bee.Root.TryGetComponent<SortingGroup>(out _))
+                    {
+                        bee.Root.gameObject.AddComponent<SortingGroup>();
+                    }
+
+                    ConfigureBeeWing(bee.WingLeft, farSide: false);
+                    ConfigureBeeWing(bee.WingRight, farSide: true);
+                }
+
+                beeWingsReady = true;
             }
 
             for (int i = 0; i < bees.Length; i++)
@@ -185,23 +439,39 @@ namespace YunaLegend.DreamWorld.Runtime
                     continue;
                 }
 
-                DreamWorldBeeSpec spec = sim.Layout.Bees[b.BeeIndex];
-                float beeY = spec.TopAt(t);
-                Vector3 world = DreamWorldCoordinates.ToWorldPoint(spec.X, beeY, 0f);
-                float buzz = Mathf.Sin((t * 14f) + b.BeeIndex) * 0.025f;
-                // Align bee fuzzy back right beneath Yuna's feet
-                b.Root.position = new Vector3(world.x, world.y - 1.24f + buzz, 0f);
+                DreamWorldPoint pos = sim.BeePosition(b.BeeIndex);
+                b.Root.position = DreamWorldCoordinates.ToWorldPoint(pos.X, pos.Y + DreamWorldInsectSupport.BeeRootOffset);
 
                 float flap = Mathf.Sin((t * 34f) + (b.BeeIndex * 2.1f)) * 28f;
                 if (b.WingLeft != null)
                 {
-                    b.WingLeft.localRotation = Quaternion.Euler(24f + flap, -18f, 24f);
+                    b.WingLeft.localRotation = Quaternion.Euler(18f + flap, -16f, 22f);
                 }
 
                 if (b.WingRight != null)
                 {
-                    b.WingRight.localRotation = Quaternion.Euler(24f - flap, 18f, -24f);
+                    b.WingRight.localRotation = Quaternion.Euler(18f - flap, 16f, 10f);
                 }
+            }
+        }
+
+        private static void ConfigureBeeWing(Transform wing, bool farSide)
+        {
+            if (wing == null || wing.childCount == 0)
+            {
+                return;
+            }
+
+            // Anchor on the bee's upper thorax/back (never on the rear abdomen).
+            wing.localPosition = farSide
+                ? new Vector3(0.58f, 1.02f, 0.24f)
+                : new Vector3(0.46f, 1.00f, 0.14f);
+            Transform membrane = wing.GetChild(0);
+            membrane.localScale = farSide ? new Vector3(0.76f, 0.70f, 1f) : new Vector3(0.84f, 0.78f, 1f);
+            membrane.localPosition = new Vector3(-0.08f, membrane.localScale.y * 0.42f, 0f);
+            if (membrane.TryGetComponent(out Renderer renderer))
+            {
+                renderer.sortingOrder = farSide ? -2 : -1;
             }
         }
 
@@ -224,9 +494,100 @@ namespace YunaLegend.DreamWorld.Runtime
                 DreamWorldClimberSpec web = sim.Layout.Climbers[spider.ClimberIndex];
                 float sy = spider.YAt(t);
                 float sx = web.XAt(sy, t);
-                Vector3 world = DreamWorldCoordinates.ToWorldPoint(sx, sy, -0.12f);
-                b.Root.position = world;
+                Vector3 spiderPosition = DreamWorldCoordinates.ToWorldPoint(sx, sy, -0.12f);
+                b.Root.position = spiderPosition;
+
+                Transform strand = silkStrands?[spider.ClimberIndex];
+                if (strand == null)
+                {
+                    continue;
+                }
+
+                // Both endpoints are in the climb plane. The spider painting sits just in front.
+                bool extended = spider.HasSilkAt(t);
+                strand.gameObject.SetActive(extended);
+                if (!extended)
+                {
+                    continue;
+                }
+
+                Vector3 ceiling = strand.parent.position;
+                Vector3 attachment = new Vector3(spiderPosition.x, spiderPosition.y, ceiling.z);
+                Vector3 span = ceiling - attachment;
+                strand.SetPositionAndRotation(attachment + span * 0.5f, Quaternion.FromToRotation(Vector3.up, span));
+                strand.localScale = new Vector3(0.018f, span.magnitude * 0.5f, 0.018f);
             }
+        }
+
+        private void UpdateLaunchScenery(DreamWorldSimulation sim)
+        {
+            if (presentedLayout == sim.Layout || climberRoots == null || climberRoots[0] == null)
+            {
+                return;
+            }
+
+            presentedLayout = sim.Layout;
+            Transform environment = climberRoots[0].parent.parent;
+            HideObsoleteScenery(environment, "Platforms_And_Clearing/rest-5");
+            HideObsoleteScenery(environment, "Platforms_And_Clearing/CheckpointDew_5");
+            // Clear the silhouette that crosses the launch sightline.
+            HideObsoleteScenery(environment, "Background_Macro_Forest/BG_MacroGrass_284");
+
+            Transform corridor = environment.Find("Glide_Thorn_Corridor");
+            if (corridor == null)
+            {
+                return;
+            }
+
+            foreach (DreamWorldThornPairSpec thorn in sim.Layout.Thorns)
+            {
+                PlaceThorn(
+                    corridor.Find(thorn.Id + "_Upper"),
+                    thorn.X,
+                    thorn.UpperTip,
+                    thorn.UpperLength,
+                    thorn.UpperHalfThickness,
+                    upper: true);
+                PlaceThorn(
+                    corridor.Find(thorn.Id + "_Lower"),
+                    thorn.X,
+                    thorn.LowerTip,
+                    thorn.LowerLength,
+                    thorn.LowerHalfThickness,
+                    upper: false);
+            }
+        }
+
+        private static void HideObsoleteScenery(Transform root, string path)
+        {
+            Transform item = root.Find(path);
+            if (item != null)
+            {
+                item.gameObject.SetActive(false);
+            }
+        }
+
+        private static void PlaceThorn(
+            Transform branch,
+            float x,
+            float rootY,
+            float lengthUnits,
+            float halfThicknessUnits,
+            bool upper)
+        {
+            if (branch == null)
+            {
+                return;
+            }
+
+            const float referenceHalfThickness = 30f;
+            float branchLength = DreamWorldCoordinates.ToWorldLength(lengthUnits);
+            branch.position = new Vector3(DreamWorldCoordinates.ToWorldX(x),
+                DreamWorldCoordinates.ToWorldY(rootY), 0f);
+            branch.rotation = Quaternion.Euler(0f, 0f, upper ? 0f : 180f);
+            float width = DreamWorldCoordinates.ToWorldLength(2f * halfThicknessUnits);
+            float thicknessScale = halfThicknessUnits / referenceHalfThickness;
+            branch.localScale = new Vector3(width / 0.282f, branchLength, 3.8f * thicknessScale);
         }
 
         private void UpdateCheckpoints(DreamWorldSimulation sim, float t)
@@ -288,9 +649,28 @@ namespace YunaLegend.DreamWorld.Runtime
                 return;
             }
 
-            bool gliding = sim.Phase == DreamWorldPhase.Gliding || sim.Phase == DreamWorldPhase.GlideGust;
+            bool gust = sim.Phase == DreamWorldPhase.GlideGust;
+            bool gliding = sim.Phase == DreamWorldPhase.Gliding;
             ParticleSystem.EmissionModule emission = windRibbons.emission;
-            emission.enabled = gliding;
+            emission.enabled = gust || gliding;
+            emission.rateOverTime = gust ? 32f : 14f;
+            if (gust && !gustWasActive && Application.isPlaying)
+            {
+                windRibbons.Clear();
+                ParticleSystem.MainModule main = windRibbons.main;
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                windRibbons.Play();
+                windRibbons.transform.localPosition = new Vector3(-7f, 0.5f, 11.5f);
+                windRibbons.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+                windRibbons.Emit(22);
+            }
+            else if (!gust && gustWasActive)
+            {
+                windRibbons.transform.localPosition = new Vector3(9f, 0f, 11.5f);
+                windRibbons.transform.localRotation = Quaternion.Euler(0f, -90f, 0f);
+            }
+
+            gustWasActive = gust;
         }
     }
 }

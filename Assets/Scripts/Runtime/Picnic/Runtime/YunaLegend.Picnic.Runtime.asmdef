@@ -1,0 +1,7 @@
+{
+    "name": "YunaLegend.Picnic.Runtime",
+    "rootNamespace": "YunaLegend.Picnic.Runtime",
+    "references": ["YunaLegend.Picnic.Core"],
+    "autoReferenced": true,
+    "noEngineReferences": false
+}

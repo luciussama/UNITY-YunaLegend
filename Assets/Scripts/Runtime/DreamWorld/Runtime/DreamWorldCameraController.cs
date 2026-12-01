@@ -13,7 +13,49 @@ namespace YunaLegend.DreamWorld.Runtime
         [SerializeField] private float distanceZ = -11.5f;
         [SerializeField] private float smoothTime = 5.5f;
 
+        private const float FallLookDown = 0.72f;
+        private const float FallSettleSeconds = 0.18f;
+        private const float ExitClearance = 1.85f;
+        private const float WebCameraHeight = 2.0f;
+        private const float WebCameraDistance = -11.5f;
+
+        private readonly Plane[] frustumPlanes = new Plane[6];
         private bool initialized;
+        private bool holdingFall;
+        private float fallSettle;
+        private Vector3 fallAnchor;
+
+        public bool HasViewport => targetCamera != null;
+
+        public bool IsPlayerBelowFrame(DreamWorldSimulation sim)
+        {
+            if (!holdingFall || !HasViewport)
+            {
+                return false;
+            }
+
+            Vector3 top = DreamWorldCoordinates.ToWorldPoint(sim.X, sim.Y, -0.18f);
+            top.y += ExitClearance;
+            Vector3 viewport = targetCamera.WorldToViewportPoint(top);
+            return viewport.z > 0f && viewport.y < 0f;
+        }
+
+        public bool IsClimberBelowFrame(Bounds bounds)
+        {
+            if (!holdingFall || !HasViewport)
+            {
+                return false;
+            }
+
+            GeometryUtility.CalculateFrustumPlanes(targetCamera, frustumPlanes);
+            Plane bottom = frustumPlanes[2];
+            Vector3 normal = bottom.normal;
+            Vector3 extents = bounds.extents;
+            float radius = Mathf.Abs(normal.x) * extents.x
+                + Mathf.Abs(normal.y) * extents.y
+                + Mathf.Abs(normal.z) * extents.z;
+            return bottom.GetDistanceToPoint(bounds.center) + radius < 0f;
+        }
 
         public void Configure(Camera cam)
         {
@@ -31,6 +73,7 @@ namespace YunaLegend.DreamWorld.Runtime
             transform.position = desired;
             transform.rotation = ComputeDesiredRotation(sim);
             initialized = true;
+            holdingFall = false;
         }
 
         public void UpdateCamera(DreamWorldSimulation sim, float dt)
@@ -46,6 +89,22 @@ namespace YunaLegend.DreamWorld.Runtime
                 return;
             }
 
+            if (sim.IsDropping || (holdingFall && sim.Phase == DreamWorldPhase.GameOver))
+            {
+                if (!holdingFall)
+                {
+                    holdingFall = true;
+                    fallAnchor = transform.position;
+                    fallSettle = 0f;
+                }
+
+                fallSettle = Mathf.Min(fallSettle + Mathf.Max(0f, dt), FallSettleSeconds);
+                float easing = Mathf.SmoothStep(0f, 1f, fallSettle / FallSettleSeconds);
+                transform.position = fallAnchor + Vector3.down * (FallLookDown * easing);
+                return;
+            }
+
+            holdingFall = false;
             Vector3 desired = ComputeDesiredPosition(sim);
             float t = 1f - Mathf.Exp(-smoothTime * Mathf.Max(0.001f, dt));
             transform.position = Vector3.Lerp(transform.position, desired, t);
@@ -71,6 +130,10 @@ namespace YunaLegend.DreamWorld.Runtime
                 offsetY = 0.6f;
                 z = -13.5f;
             }
+            else if (IsAtWebCrossing(sim))
+            {
+                return new Vector3(yunaPos.x + 1.1f, WebCameraHeight, WebCameraDistance);
+            }
             else if (sim.Phase == DreamWorldPhase.Climbing)
             {
                 lookAheadX = 2.8f;
@@ -83,9 +146,21 @@ namespace YunaLegend.DreamWorld.Runtime
 
         private Quaternion ComputeDesiredRotation(DreamWorldSimulation sim)
         {
+            if (IsAtWebCrossing(sim))
+            {
+                return Quaternion.identity;
+            }
+
             float pitch = sim.Phase == DreamWorldPhase.Opening ? 4.5f : 3.2f;
             float yaw = sim.Phase == DreamWorldPhase.Gliding ? 3.5f : 2.0f;
             return Quaternion.Euler(pitch, yaw, 0f);
+        }
+
+        private static bool IsAtWebCrossing(DreamWorldSimulation sim)
+        {
+            DreamWorldPlatformSpec entrance = sim.Layout.FindCheckpoint(DreamWorldConfig.GlideCheckpointIndex - 1);
+            DreamWorldPlatformSpec exit = sim.Layout.FindCheckpoint(DreamWorldConfig.GlideCheckpointIndex);
+            return sim.X >= entrance.Left && sim.X < exit.Left;
         }
     }
 }

@@ -31,6 +31,12 @@ namespace YunaLegend.Editor.DreamWorld
         private const string MaterialsDir = "Assets/Art/DreamWorld/Materials";
         private const string PostProcessPath = "Assets/Art/DreamWorld/DreamWorld_PostProcessProfile.asset";
         private const string EvidenceDir = "Evidence/DreamWorld";
+        private static readonly string[] ThornMeshVariants =
+        {
+            "dw_thorn_branch_pointed_0",
+            "dw_thorn_branch_pointed_1",
+            "dw_thorn_branch_pointed_2"
+        };
 
         [MenuItem("YunaLegend/Fase 5 - DreamWorld/Jogar (Play Direto)", false, 10)]
         public static void PlayDreamWorldDirectly()
@@ -85,9 +91,9 @@ namespace YunaLegend.Editor.DreamWorld
             var envRoot = new GameObject("DreamWorld_Environment");
             BuildPlatformsAndClearing(envRoot.transform, layout, meshCache, matCache, glowBindings);
             BuildClimbersAndWebs(envRoot.transform, layout, meshCache, matCache, climberBindings);
-            BuildBeetles(envRoot.transform, layout, meshCache, matCache, beetleBindings);
-            BuildBees(envRoot.transform, layout, meshCache, matCache, beeBindings);
-            BuildSpiders(envRoot.transform, layout, meshCache, matCache, spiderBindings);
+            BuildBeetles(envRoot.transform, layout, matCache, beetleBindings);
+            BuildBees(envRoot.transform, layout, matCache, beeBindings);
+            BuildSpiders(envRoot.transform, layout, matCache, spiderBindings);
             BuildThornCorridor(envRoot.transform, layout, meshCache, matCache);
             BuildParallaxForestDecor(envRoot.transform, meshCache, matCache);
 
@@ -116,12 +122,25 @@ namespace YunaLegend.Editor.DreamWorld
 
             new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
 
+            var audioGo = new GameObject("DreamWorld_Audio");
+            var audioCtrl = audioGo.AddComponent<DreamWorldAudioController>();
+            const string audioDir = "Assets/Audio/DreamWorld/Resources";
+            audioCtrl.Configure(
+                AssetDatabase.LoadAssetAtPath<AudioClip>(audioDir + "/Misty Blues.mp3"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>(audioDir + "/jump-girl.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>(audioDir + "/wings-beetle.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>(audioDir + "/wings-bee-v2.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>(audioDir + "/wings-dive.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/land_plush.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/fairy_twinkle.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SFX/game_over_fall.wav"));
+
             var bootstrapGo = new GameObject("DreamWorld_Bootstrap");
             var bootstrap = bootstrapGo.AddComponent<DreamWorldStageBootstrap>();
-            bootstrap.Configure(inputAdapter, playerCtrl, presenter, camCtrl, hudCtrl);
+            bootstrap.Configure(inputAdapter, playerCtrl, presenter, camCtrl, hudCtrl, audioCtrl);
 
             var previewSim = new DreamWorldSimulation(false, false);
-            playerCtrl.UpdatePlayer(previewSim, 0f);
+            playerCtrl.transform.position = DreamWorldCoordinates.ToWorldPoint(previewSim.X, previewSim.Y, -0.18f);
             camCtrl.SnapTo(previewSim);
             presenter.UpdateWorld(previewSim);
 
@@ -134,6 +153,102 @@ namespace YunaLegend.Editor.DreamWorld
         {
             BuildDreamWorldScene();
             CaptureVerificationScreenshots();
+        }
+
+        [MenuItem("YunaLegend/Fase 5 - DreamWorld/Capturar Galho e Folha Planadora", false, 32)]
+        public static void CaptureBranchLeafHandoff()
+        {
+            if (!File.Exists(ScenePath))
+            {
+                BuildDreamWorldScene();
+            }
+
+            var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            EnsureTakeoffTreeVisual();
+            EditorSceneManager.SaveScene(scene);
+            Directory.CreateDirectory(EvidenceDir);
+
+            Camera cam = Camera.main;
+            var player = Object.FindFirstObjectByType<DreamWorldPlayerController>();
+            var presenter = Object.FindFirstObjectByType<DreamWorldWorldPresenter>();
+            var cameraController = Object.FindFirstObjectByType<DreamWorldCameraController>();
+            if (cam == null || player == null || presenter == null || cameraController == null)
+            {
+                throw new System.InvalidOperationException(
+                    "[DreamWorldSceneBuilder] Componentes obrigatorios ausentes para captura do galho.");
+            }
+
+            var sim = new DreamWorldSimulation(easyMode: true);
+            int maxSteps = (int)(240f / DreamWorldQaPilot.StepSeconds);
+            for (int i = 0; i < maxSteps
+                && sim.CheckpointIndex < DreamWorldConfig.GlideCheckpointIndex
+                && sim.Falls == 0
+                && sim.Phase != DreamWorldPhase.Finished; i++)
+            {
+                sim.Step(DreamWorldQaPilot.ComputeInput(sim), DreamWorldQaPilot.StepSeconds);
+            }
+
+            if (sim.CheckpointIndex != DreamWorldConfig.GlideCheckpointIndex
+                || sim.Phase != DreamWorldPhase.GlideApproach)
+            {
+                throw new System.InvalidOperationException(
+                    $"[DreamWorldSceneBuilder] Piloto nao alcancou o galho: phase={sim.Phase}, checkpoint={sim.CheckpointIndex}, falls={sim.Falls}.");
+            }
+
+            cameraController.SnapTo(sim);
+            presenter.UpdateWorld(sim);
+            player.UpdatePlayer(sim, 0f, presenter);
+            CaptureShot(cam, "11_tree_branch_review_v3.png");
+            Debug.Log("[DreamWorldSceneBuilder] Captura v3 do galho seguro salva.");
+        }
+
+        [MenuItem("YunaLegend/Fase 5 - DreamWorld/Capturar Folha-Paraquedas e Espinhos", false, 33)]
+        public static void CaptureGlideThornRevision()
+        {
+            if (!File.Exists(ScenePath))
+            {
+                throw new System.InvalidOperationException(
+                    "[DreamWorldSceneBuilder] A cena existente nao foi encontrada; nao sera reconstruida para esta revisao.");
+            }
+
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            Camera cam = Camera.main;
+            var player = Object.FindFirstObjectByType<DreamWorldPlayerController>();
+            var presenter = Object.FindFirstObjectByType<DreamWorldWorldPresenter>();
+            var cameraController = Object.FindFirstObjectByType<DreamWorldCameraController>();
+            if (cam == null || player == null || presenter == null || cameraController == null)
+            {
+                throw new System.InvalidOperationException(
+                    "[DreamWorldSceneBuilder] Componentes obrigatorios ausentes para captura dos espinhos.");
+            }
+
+            EnsureGlideThornVisuals(scene);
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+            Directory.CreateDirectory(EvidenceDir);
+
+            var sim = new DreamWorldSimulation(easyMode: true);
+            const float captureX = 34028f;
+            int maxSteps = (int)(240f / DreamWorldQaPilot.StepSeconds);
+            for (int i = 0; i < maxSteps
+                && sim.Falls == 0
+                && sim.Phase != DreamWorldPhase.Finished; i++)
+            {
+                sim.Step(DreamWorldQaPilot.ComputeInput(sim), DreamWorldQaPilot.StepSeconds);
+                if (sim.Phase == DreamWorldPhase.Gliding && sim.X >= captureX)
+                {
+                    cameraController.SnapTo(sim);
+                    presenter.UpdateWorld(sim);
+                    player.UpdatePlayer(sim, 0f, presenter);
+                    CaptureShot(cam, "13_glider_parachute_thorns_transition.png");
+                    Debug.Log("[DreamWorldSceneBuilder] Captura do voo com folha-paraquedas salva.");
+                    return;
+                }
+            }
+
+            throw new System.InvalidOperationException(
+                $"[DreamWorldSceneBuilder] Piloto nao alcancou o trecho de espinhos para captura: phase={sim.Phase}, x={sim.X}, falls={sim.Falls}.");
         }
 
         [MenuItem("YunaLegend/Fase 5 - DreamWorld/Capturar Evidencias Visuais", false, 30)]
@@ -212,14 +327,6 @@ namespace YunaLegend.Editor.DreamWorld
             // 6. Section 6: Leaf Glider corridor with continuous thorny branches + wind ribbons + Yuna holding leaf
             player.SetPreviewPose(DreamWorldPhase.Gliding);
             player.transform.position = DreamWorldCoordinates.ToWorldPoint(29320f, 385f, -0.18f);
-            Transform gliderLeaf = player.transform.Find("GliderLeaf_3D");
-            if (gliderLeaf != null)
-            {
-                gliderLeaf.gameObject.SetActive(true);
-                gliderLeaf.localPosition = new Vector3(0.06f, 1.48f, 0.08f);
-                gliderLeaf.localRotation = Quaternion.Euler(14f, 90f, 8f);
-            }
-
             cam.transform.position = new Vector3(297.2f, 2.4f, -13.5f);
             cam.transform.rotation = Quaternion.Euler(3f, 3f, 0f);
             presenter.UpdateWorld(simGrass);
@@ -233,6 +340,57 @@ namespace YunaLegend.Editor.DreamWorld
 
             CaptureShot(cam, "06_leaf_glider_thorns.png");
             Debug.Log("[DreamWorldSceneBuilder] 6 evidencias visuais v2 salvas em " + EvidenceDir);
+        }
+
+        [MenuItem("YunaLegend/Fase 5 - DreamWorld/Capturar Folha e Queda", false, 31)]
+        public static void CaptureVegetationReview()
+        {
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+            {
+                return;
+            }
+
+            var setup = EditorSceneManager.GetSceneManagerSetup();
+            try
+            {
+                EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+                Directory.CreateDirectory(EvidenceDir);
+
+                Camera cam = Camera.main;
+                var player = Object.FindFirstObjectByType<DreamWorldPlayerController>();
+                var presenter = Object.FindFirstObjectByType<DreamWorldWorldPresenter>();
+                var sim = new DreamWorldSimulation(skipOpening: true);
+                player.UpdatePlayer(sim, 0f);
+
+                DreamWorldPlatformSpec leaf = sim.Layout.Platforms[1];
+                CaptureVegetationPose(cam, player, presenter, sim, leaf.Left + leaf.Width * 0.5f, leaf.Top,
+                    DreamWorldPhase.Grounded, "07_leaf_stem_review.png");
+                CaptureVegetationPose(cam, player, presenter, sim, 590f, DreamWorldConfig.FallLimit - 10f,
+                    DreamWorldPhase.Airborne, "08_grass_fall_review.png");
+                Debug.Log("[DreamWorldSceneBuilder] Capturas de folha e queda salvas em " + EvidenceDir);
+            }
+            finally
+            {
+                EditorSceneManager.RestoreSceneManagerSetup(setup);
+            }
+        }
+
+        private static void CaptureVegetationPose(
+            Camera cam,
+            DreamWorldPlayerController player,
+            DreamWorldWorldPresenter presenter,
+            DreamWorldSimulation sim,
+            float x,
+            float y,
+            DreamWorldPhase phase,
+            string fileName)
+        {
+            player.SetPreviewPose(phase);
+            player.transform.position = DreamWorldCoordinates.ToWorldPoint(x, y, -0.18f);
+            cam.transform.position = player.transform.position + new Vector3(1.7f, 1.25f, -11.4f);
+            cam.transform.rotation = Quaternion.Euler(3.2f, 2f, 0f);
+            presenter.UpdateWorld(sim);
+            CaptureShot(cam, fileName);
         }
 
         private static void SimulateParticlesForShot(ParticleSystem ps, float seconds)
@@ -284,6 +442,9 @@ namespace YunaLegend.Editor.DreamWorld
                 TexturesDir + "/T_DreamWing_Translucent.png",
                 TexturesDir + "/T_DreamBeetle_Wings_HQ.png",
                 TexturesDir + "/T_DreamBee_Wings_HQ.png",
+                TexturesDir + "/T_Dream_beetle_Concept.png",
+                TexturesDir + "/T_Dream_bee_Concept.png",
+                TexturesDir + "/T_Dream_spider_Concept.png",
                 TexturesDir + "/T_DreamWindRibbon.png",
                 TexturesDir + "/T_DreamDandelion_Card.png",
                 SpritesDir + "/Nanda_Sleeping_HumanScale.png"
@@ -406,7 +567,7 @@ namespace YunaLegend.Editor.DreamWorld
             // Colossal nocturnal macro forest backdrop (canonical forest-blue-v1.png)
             var root = new GameObject("DreamWorld_MacroForestBackdrop").transform;
             Material forestMat = CreateUnlitQuadMaterial(matCache, "M_DreamForestBackdrop", "T_DreamForest_Backdrop.png", new Color(0.92f, 0.96f, 1f, 1f), false, false);
-            CreateNoShadowQuad("ForestBackdropQuad", root, Vector3.zero, new Vector3(112f, 48f, 1f), forestMat);
+            CreateNoShadowQuad("ForestBackdropQuad", root, Vector3.zero, new Vector3(140f, 60f, 1f), forestMat);
             return root;
         }
 
@@ -518,29 +679,26 @@ namespace YunaLegend.Editor.DreamWorld
                 float topY = DreamWorldCoordinates.ToWorldY(p.Top);
                 float widthM = DreamWorldCoordinates.ToWorldLength(p.Width);
 
-                string assetName = p.Kind == DreamWorldPlatformKind.Ground
-                    ? "dw_clearing_ground"
-                    : (p.Kind == DreamWorldPlatformKind.TakeoffBranch ? "dw_thorn_branch_hq" : "dw_rest_leaf_hq");
-
-                GameObject go = InstantiateHunyuanAsset(assetName, p.Id, group, meshCache, matCache);
-                if (p.Kind == DreamWorldPlatformKind.Ground)
+                if (p.Kind == DreamWorldPlatformKind.TakeoffBranch)
                 {
-                    // Damp dark nocturnal forest clearing floor
-                    go.transform.position = new Vector3(centerX, topY - 1.55f, 0f);
-                    go.transform.localScale = new Vector3(widthM * 1.35f, 2.25f, 6.2f);
-                }
-                else if (p.Kind == DreamWorldPlatformKind.TakeoffBranch)
-                {
-                    go.transform.position = new Vector3(centerX, topY - 0.85f, 0f);
-                    go.transform.localRotation = Quaternion.Euler(0f, 0f, -90f);
-                    go.transform.localScale = new Vector3(2.4f, widthM * 1.15f, 2.4f);
+                    BuildTakeoffTree(group, p);
                 }
                 else
                 {
-                    // Giant hand-painted veined botanical leaf platform (dw_rest_leaf_hq includes its curved stem!)
-                    go.transform.position = new Vector3(centerX, topY - 2.35f, 0f);
-                    go.transform.localRotation = Quaternion.Euler(6f, 0f, 0f);
-                    go.transform.localScale = new Vector3(widthM * 1.15f, 2.55f, 2.6f);
+                    GameObject go = InstantiateHunyuanAsset("dw_rest_leaf_hq", p.Id, group, meshCache, matCache);
+                    if (p.Kind == DreamWorldPlatformKind.Ground)
+                    {
+                        // The leaf blade meets the gameplay support at the opening handoff.
+                        go.transform.position = new Vector3(centerX, topY - 0.516f, 0f);
+                        go.transform.localScale = new Vector3(widthM / 0.956f, 1.4f, 4.2f);
+                        AddThickLayeredLeafStems(group, centerX, topY, widthM, meshCache, matCache);
+                    }
+                    else
+                    {
+                        // Register the leaf blade to the landing plane independently of its long stem.
+                        go.transform.position = new Vector3(centerX, topY - 0.98f, 0f);
+                        go.transform.localScale = new Vector3(widthM * 1.15f, 2.55f, 2.6f);
+                    }
                 }
 
                 if (p.CheckpointIndex >= 0)
@@ -568,6 +726,130 @@ namespace YunaLegend.Editor.DreamWorld
                     });
                 }
             }
+        }
+
+        private static void AddThickLayeredLeafStems(
+            Transform parent,
+            float centerX,
+            float topY,
+            float widthM,
+            Dictionary<string, Mesh> meshCache,
+            Dictionary<string, Material> matCache)
+        {
+            Mesh stalkMesh = LoadHunyuanMesh("dw_grass_stalk", meshCache);
+            Material mossyLeafMat = LoadOrCreatePainterlyHunyuanMaterial("dw_rest_leaf_hq", matCache);
+            if (stalkMesh == null || mossyLeafMat == null)
+            {
+                return;
+            }
+
+            var stemGroup = new GameObject("Clearing_LayeredStems").transform;
+            stemGroup.SetParent(parent, false);
+            stemGroup.position = new Vector3(centerX, topY - 0.16f, 0.18f);
+
+            // Grossas camadas de caule e nervuras estruturais sob a folha inicial
+            (Vector3 pos, Vector3 rot, Vector3 scale)[] layers =
+            {
+                // Tronco central grosso em camadas sobrepostas
+                (new Vector3(-0.22f, -3.4f, 0.08f), new Vector3(0f, 18f, -4f), new Vector3(4.2f, 5.2f, 3.4f)),
+                (new Vector3(0.28f, -3.5f, 0.22f), new Vector3(0f, 142f, 5f), new Vector3(3.8f, 5.2f, 3.2f)),
+                // Camadas diagonais grossas sustentando a face inferior esquerda e direita da folha
+                (new Vector3(-widthM * 0.22f, -0.78f, 0.14f), new Vector3(0f, 65f, 58f), new Vector3(3.1f, 2.3f, 2.6f)),
+                (new Vector3(widthM * 0.20f, -0.82f, 0.16f), new Vector3(0f, 235f, -56f), new Vector3(3.1f, 2.3f, 2.6f)),
+                // Nervura grossa transversal sob a barriga da plataforma
+                (new Vector3(-0.08f, -0.22f, 0.05f), new Vector3(0f, 90f, 88f), new Vector3(2.4f, widthM * 0.36f, 2.8f)),
+            };
+
+            for (int i = 0; i < layers.Length; i++)
+            {
+                var layerGo = new GameObject("StemLayer_" + i);
+                layerGo.transform.SetParent(stemGroup, false);
+                layerGo.transform.localPosition = layers[i].pos;
+                layerGo.transform.localRotation = Quaternion.Euler(layers[i].rot);
+                layerGo.transform.localScale = layers[i].scale;
+                layerGo.AddComponent<MeshFilter>().sharedMesh = stalkMesh;
+                layerGo.AddComponent<MeshRenderer>().sharedMaterial = mossyLeafMat;
+            }
+        }
+
+        private static void BuildTakeoffTree(Transform parent, DreamWorldPlatformSpec platform)
+        {
+            Sprite elbowSprite = Resources.Load<Sprite>("DreamWorldCentipede/RootElbow");
+            if (elbowSprite == null)
+            {
+                throw new System.InvalidOperationException(
+                    "[DreamWorldSceneBuilder] Pintura continua do galho e tronco nao foi encontrada.");
+            }
+
+            Transform tree = new GameObject(platform.Id + "_AncientTree").transform;
+            tree.SetParent(parent, false);
+
+            float supportTop = DreamWorldCoordinates.ToWorldY(platform.Top);
+            float supportLeft = DreamWorldCoordinates.ToWorldX(platform.Left);
+            // After mirroring, the level painted surface spans x=38..283 in RootElbow.png.
+            const float supportStartFromSpriteLeftPixels = 38f;
+            const float paintedSupportWidthPixels = 245f;
+            float supportWidth = DreamWorldCoordinates.ToWorldLength(platform.Width);
+            float visualWidth = supportWidth * elbowSprite.rect.width / paintedSupportWidthPixels;
+            float scale = visualWidth / elbowSprite.bounds.size.x;
+            float visualLeft = supportLeft
+                - visualWidth * supportStartFromSpriteLeftPixels / elbowSprite.rect.width;
+            const float supportRowFromTextureTop = 20f;
+            float supportOffset = (elbowSprite.bounds.extents.y
+                - supportRowFromTextureTop / elbowSprite.pixelsPerUnit) * scale;
+            SpriteRenderer spriteRenderer = CreateTreeSprite(tree, "Continuous Tree Bough",
+                elbowSprite,
+                new Vector3(visualLeft + visualWidth * 0.5f,
+                    supportTop - supportOffset, 0.15f),
+                new Vector3(scale, scale, 1f),
+                Color.white, 0);
+            spriteRenderer.flipX = true;
+        }
+
+        private static void EnsureTakeoffTreeVisual()
+        {
+            GameObject platformGroup = GameObject.Find("DreamWorld_Environment/Platforms_And_Clearing");
+            if (platformGroup == null)
+            {
+                throw new System.InvalidOperationException(
+                    "[DreamWorldSceneBuilder] Grupo de plataformas ausente ao atualizar o galho seguro.");
+            }
+
+            var simulation = new DreamWorldSimulation(easyMode: true);
+            DreamWorldPlatformSpec platform = simulation.Layout.FindCheckpoint(DreamWorldConfig.GlideCheckpointIndex);
+            Transform tree = platformGroup.transform.Find(platform.Id + "_AncientTree");
+            Transform oldBranch = platformGroup.transform.Find(platform.Id);
+            if (tree != null)
+            {
+                Object.DestroyImmediate(tree.gameObject);
+            }
+            else if (oldBranch == null)
+            {
+                throw new System.InvalidOperationException(
+                    "[DreamWorldSceneBuilder] Apoio rest-4 ausente; nao e seguro substituir a cena parcialmente.");
+            }
+
+            if (oldBranch != null)
+            {
+                Object.DestroyImmediate(oldBranch.gameObject);
+            }
+
+            BuildTakeoffTree(platformGroup.transform, platform);
+        }
+
+        private static SpriteRenderer CreateTreeSprite(Transform parent, string name, Sprite sprite,
+            Vector3 position, Vector3 scale, Color color, int sortingOrder)
+        {
+            var gameObject = new GameObject(name);
+            gameObject.transform.SetParent(parent, false);
+            gameObject.transform.SetPositionAndRotation(position, Quaternion.identity);
+            gameObject.transform.localScale = scale;
+
+            SpriteRenderer spriteRenderer = gameObject.AddComponent<SpriteRenderer>();
+            spriteRenderer.sprite = sprite;
+            spriteRenderer.color = color;
+            spriteRenderer.sortingOrder = sortingOrder;
+            return spriteRenderer;
         }
 
         private static void BuildClimbersAndWebs(
@@ -598,8 +880,7 @@ namespace YunaLegend.Editor.DreamWorld
                     GameObject stalk = InstantiateHunyuanAsset("dw_grass_stalk", c.Id + "_Mesh", pivot.transform, meshCache, matCache);
                     float widthVar = 0.86f + ((i * 29 % 10) * 0.028f);
                     float heightVar = 1.02f + ((i * 17 % 7) * 0.03f);
-                    stalk.transform.localPosition = Vector3.zero;
-                    stalk.transform.localScale = new Vector3(heightM * 0.92f * widthVar, heightM * heightVar, heightM * 0.92f * widthVar);
+                    stalk.transform.localScale = new Vector3(heightM * 0.43f * widthVar, heightM * heightVar, heightM * 0.43f * widthVar);
                     stalk.transform.localRotation = Quaternion.Euler(0f, (i * 53f) % 360f, 0f);
                 }
                 else
@@ -656,26 +937,25 @@ namespace YunaLegend.Editor.DreamWorld
         private static void BuildBeetles(
             Transform parent,
             DreamWorldLayoutSpec layout,
-            Dictionary<string, Mesh> meshCache,
             Dictionary<string, Material> matCache,
             List<DreamWorldWorldPresenter.BeetleBinding> bindings)
         {
             var group = new GameObject("Transport_Beetles").transform;
             group.SetParent(parent, false);
+            Material illustration = CreateUnlitQuadMaterial(matCache, "M_Dream_beetle_Concept", "T_Dream_beetle_Concept.png",
+                new Color(0.88f, 0.93f, 1f), true, false);
             Material wingMat = CreateUnlitQuadMaterial(matCache, "M_DreamBeetle_Wings_HQ", "T_DreamBeetle_Wings_HQ.png", new Color(0.95f, 0.98f, 1f, 0.92f), true, false);
 
             for (int i = 0; i < layout.Beetles.Count; i++)
             {
                 DreamWorldBeetleSpec b = layout.Beetles[i];
-                GameObject go = InstantiateHunyuanAsset("dw_beetle_hq", b.Id, group, meshCache, matCache);
+                var go = new GameObject(b.Id);
+                go.transform.SetParent(group, false);
                 go.transform.position = DreamWorldCoordinates.ToWorldPoint(b.StartX, b.StartY, 0f);
-                // Hero scale matching original storybook beetle (196x84 platform) facing right in 3/4 view
-                go.transform.localScale = new Vector3(2.85f, 2.55f, 2.65f);
-                go.transform.localRotation = Quaternion.Euler(0f, 188f, 0f);
+                CreateCreatureIllustration(go.transform, illustration, new Vector3(0.40f, 1.44f, 0f), 2.85f, 484f / 768f);
 
-                // Original hand-painted iridescent veined beetle wings
-                Transform wingL = CreateWingPivot("Wing_L", go.transform, new Vector3(-0.08f, 0.48f, 0.14f), new Vector3(0.68f, 0.42f, 1f), wingMat);
-                Transform wingR = CreateWingPivot("Wing_R", go.transform, new Vector3(-0.04f, 0.48f, -0.14f), new Vector3(0.68f, 0.42f, 1f), wingMat);
+                Transform wingL = CreateWingPivot("Wing_L", go.transform, new Vector3(-0.33f, 1.16f, 0.15f), new Vector3(0.95f, 0.80f, 1f), wingMat);
+                Transform wingR = CreateWingPivot("Wing_R", go.transform, new Vector3(-0.33f, 1.16f, 0.24f), new Vector3(0.95f, 0.80f, 1f), wingMat);
 
                 bindings.Add(new DreamWorldWorldPresenter.BeetleBinding
                 {
@@ -690,26 +970,27 @@ namespace YunaLegend.Editor.DreamWorld
         private static void BuildBees(
             Transform parent,
             DreamWorldLayoutSpec layout,
-            Dictionary<string, Mesh> meshCache,
             Dictionary<string, Material> matCache,
             List<DreamWorldWorldPresenter.BeeBinding> bindings)
         {
             var group = new GameObject("Friendly_Bees").transform;
             group.SetParent(parent, false);
+            Material illustration = CreateUnlitQuadMaterial(matCache, "M_Dream_bee_Concept", "T_Dream_bee_Concept.png",
+                new Color(0.88f, 0.93f, 1f), true, false);
             Material wingMat = CreateUnlitQuadMaterial(matCache, "M_DreamBee_Wings_HQ", "T_DreamBee_Wings_HQ.png", new Color(0.96f, 0.98f, 1f, 0.92f), true, false);
 
             for (int i = 0; i < layout.Bees.Count; i++)
             {
                 DreamWorldBeeSpec b = layout.Bees[i];
-                GameObject go = InstantiateHunyuanAsset("dw_bee_hq", b.Id, group, meshCache, matCache);
+                var go = new GameObject(b.Id);
+                go.transform.SetParent(group, false);
                 go.transform.position = DreamWorldCoordinates.ToWorldPoint(b.X, b.BaseY, 0f);
-                // Hero scale for canonical friendly bee facing right (cotton swab at rear left, smiling face at right!)
-                go.transform.localScale = new Vector3(2.65f, 2.45f, 2.45f);
-                go.transform.localRotation = Quaternion.Euler(0f, 188f, 0f);
+                CreateCreatureIllustration(go.transform, illustration, new Vector3(0.45f, 1.27f, 0f), 2.65f, 471f / 768f);
 
-                // Original hand-painted iridescent bee wings
-                Transform wingL = CreateWingPivot("BeeWing_L", go.transform, new Vector3(-0.04f, 0.56f, 0.12f), new Vector3(0.64f, 0.46f, 1f), wingMat);
-                Transform wingR = CreateWingPivot("BeeWing_R", go.transform, new Vector3(0.02f, 0.56f, -0.12f), new Vector3(0.64f, 0.46f, 1f), wingMat);
+                // Asas ancoradas no torax/dorso superior da abelha (entre a faixa marrom central e o ombro atras da cabeca),
+                // nunca no abdomen/ferrao.
+                Transform wingL = CreateWingPivot("BeeWing_L", go.transform, new Vector3(0.46f, 1.00f, 0.14f), new Vector3(0.84f, 0.78f, 1f), wingMat);
+                Transform wingR = CreateWingPivot("BeeWing_R", go.transform, new Vector3(0.58f, 1.02f, 0.24f), new Vector3(0.76f, 0.70f, 1f), wingMat);
 
                 bindings.Add(new DreamWorldWorldPresenter.BeeBinding
                 {
@@ -719,6 +1000,13 @@ namespace YunaLegend.Editor.DreamWorld
                     WingRight = wingR
                 });
             }
+        }
+
+        private static void CreateCreatureIllustration(Transform parent, Material material, Vector3 topCenter, float width, float aspect)
+        {
+            float height = width * aspect;
+            Vector3 center = topCenter - Vector3.up * (height * 0.5f);
+            CreateNoShadowQuad("Painted_Illustration", parent, center, new Vector3(width, height, 1f), material);
         }
 
         private static Transform CreateWingPivot(string name, Transform parent, Vector3 localPos, Vector3 quadScale, Material wingMat)
@@ -733,22 +1021,22 @@ namespace YunaLegend.Editor.DreamWorld
         private static void BuildSpiders(
             Transform parent,
             DreamWorldLayoutSpec layout,
-            Dictionary<string, Mesh> meshCache,
             Dictionary<string, Material> matCache,
             List<DreamWorldWorldPresenter.SpiderBinding> bindings)
         {
             var group = new GameObject("Web_Spiders").transform;
             group.SetParent(parent, false);
+            Material illustration = CreateUnlitQuadMaterial(matCache, "M_Dream_spider_Concept", "T_Dream_spider_Concept.png",
+                new Color(0.88f, 0.93f, 1f), true, false);
 
             for (int i = 0; i < layout.Spiders.Count; i++)
             {
                 DreamWorldSpiderSpec s = layout.Spiders[i];
                 DreamWorldClimberSpec web = layout.Climbers[s.ClimberIndex];
-                GameObject go = InstantiateHunyuanAsset("dw_spider_hq", s.Id, group, meshCache, matCache);
+                var go = new GameObject(s.Id);
+                go.transform.SetParent(group, false);
                 go.transform.position = DreamWorldCoordinates.ToWorldPoint(web.BaseX, 320f, -0.12f);
-                go.transform.localScale = new Vector3(1.85f, 1.85f, 1.85f);
-                // Canonical spider-v1.png faces straight toward camera with huge luminous purple-blue eyes!
-                go.transform.localRotation = Quaternion.Euler(8f, 180f, 0f);
+                CreateCreatureIllustration(go.transform, illustration, Vector3.up * (1.85f * 465f / 768f * 0.5f), 1.85f, 465f / 768f);
 
                 bindings.Add(new DreamWorldWorldPresenter.SpiderBinding
                 {
@@ -770,21 +1058,128 @@ namespace YunaLegend.Editor.DreamWorld
             for (int i = 0; i < layout.Thorns.Count; i++)
             {
                 DreamWorldThornPairSpec t = layout.Thorns[i];
-                float worldX = DreamWorldCoordinates.ToWorldX(t.X);
-                float upperBottomY = DreamWorldCoordinates.ToWorldY(t.CenterY - (t.Gap * 0.5f));
-                float lowerTopY = DreamWorldCoordinates.ToWorldY(t.CenterY + (t.Gap * 0.5f));
-
-                // Canonical gnarled dark indigo thorny branch (dw_thorn_branch_hq is naturally vertical!)
                 GameObject upper = InstantiateHunyuanAsset("dw_thorn_branch_hq", t.Id + "_Upper", group, meshCache, matCache);
-                upper.transform.position = new Vector3(worldX, upperBottomY, 0f);
-                upper.transform.localRotation = Quaternion.Euler(0f, (i % 2 == 0) ? 10f : 190f, 0f);
-                upper.transform.localScale = new Vector3(4.5f, 9.8f, 3.8f);
-
+                SetThornMesh(upper, i % ThornMeshVariants.Length, meshCache);
+                SetThornVisual(upper.transform, t, upper: true);
                 GameObject lower = InstantiateHunyuanAsset("dw_thorn_branch_hq", t.Id + "_Lower", group, meshCache, matCache);
-                lower.transform.position = new Vector3(worldX, lowerTopY, 0f);
-                lower.transform.localRotation = Quaternion.Euler(0f, (i % 2 == 0) ? 170f : -10f, 180f);
-                lower.transform.localScale = new Vector3(4.5f, 9.8f, 3.8f);
+                SetThornMesh(lower, (i + 1) % ThornMeshVariants.Length, meshCache);
+                SetThornVisual(lower.transform, t, upper: false);
             }
+        }
+
+        private static void EnsureGlideThornVisuals(UnityEngine.SceneManagement.Scene scene)
+        {
+            Transform corridor = GameObject.Find("DreamWorld_Environment/Glide_Thorn_Corridor")?.transform;
+            if (corridor == null)
+            {
+                throw new System.InvalidOperationException(
+                    "[DreamWorldSceneBuilder] Corredor de espinhos ausente; a cena nao sera reconstruida.");
+            }
+
+            var simulation = new DreamWorldSimulation(easyMode: false);
+            var meshCache = new Dictionary<string, Mesh>();
+            for (int childIndex = corridor.childCount - 1; childIndex >= 0; childIndex--)
+            {
+                Transform child = corridor.GetChild(childIndex);
+                if (TryGetThornIndex(child.name, out int index) && index >= simulation.Layout.Thorns.Count)
+                {
+                    Object.DestroyImmediate(child.gameObject);
+                }
+            }
+
+            for (int i = 0; i < simulation.Layout.Thorns.Count; i++)
+            {
+                DreamWorldThornPairSpec thorn = simulation.Layout.Thorns[i];
+                Transform upper = corridor.Find(thorn.Id + "_Upper");
+                Transform lower = corridor.Find(thorn.Id + "_Lower");
+                if (upper == null || lower == null)
+                {
+                    throw new System.InvalidOperationException(
+                        $"[DreamWorldSceneBuilder] Par de espinhos incompleto: {thorn.Id}.");
+                }
+
+                SetThornMesh(upper.gameObject, i % ThornMeshVariants.Length, meshCache);
+                SetThornVisual(upper, thorn, upper: true);
+                SetThornMesh(lower.gameObject, (i + 1) % ThornMeshVariants.Length, meshCache);
+                SetThornVisual(lower, thorn, upper: false);
+            }
+
+            Mesh parachuteMesh = LoadHunyuanMesh("dw_glider_leaf_parachute", meshCache);
+            if (parachuteMesh == null)
+            {
+                throw new System.InvalidOperationException(
+                    "[DreamWorldSceneBuilder] Mesh da folha-paraquedas nao foi encontrado.");
+            }
+
+            MeshFilter[] meshFilters = Resources.FindObjectsOfTypeAll<MeshFilter>();
+            for (int i = 0; i < meshFilters.Length; i++)
+            {
+                MeshFilter filter = meshFilters[i];
+                if (filter.gameObject.scene == scene && filter.name == "GliderLeaf_3D")
+                {
+                    filter.sharedMesh = parachuteMesh;
+                    return;
+                }
+            }
+
+            throw new System.InvalidOperationException(
+                "[DreamWorldSceneBuilder] Folha do personagem ausente na cena existente.");
+        }
+
+        private static bool TryGetThornIndex(string objectName, out int index)
+        {
+            index = -1;
+            if (!objectName.StartsWith("thorn-", System.StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            int separator = objectName.IndexOf('_');
+            return separator > 6 && int.TryParse(objectName.Substring(6, separator - 6), out index);
+        }
+
+        private static void SetThornMesh(
+            GameObject branch,
+            int variantIndex,
+            Dictionary<string, Mesh> meshCache)
+        {
+            Mesh mesh = LoadHunyuanMesh(ThornMeshVariants[variantIndex], meshCache);
+            if (mesh == null)
+            {
+                throw new System.InvalidOperationException(
+                    $"[DreamWorldSceneBuilder] Mesh pontudo ausente: {ThornMeshVariants[variantIndex]}.");
+            }
+
+            MeshFilter filter = branch.GetComponent<MeshFilter>();
+            if (filter == null)
+            {
+                throw new System.InvalidOperationException(
+                    $"[DreamWorldSceneBuilder] MeshFilter ausente em {branch.name}.");
+            }
+
+            filter.sharedMesh = mesh;
+        }
+
+        private static void SetThornVisual(
+            Transform branch,
+            DreamWorldThornPairSpec thorn,
+            bool upper)
+        {
+            float rootY = upper ? thorn.UpperTip : thorn.LowerTip;
+            float lengthUnits = upper ? thorn.UpperLength : thorn.LowerLength;
+            float halfThicknessUnits = upper ? thorn.UpperHalfThickness : thorn.LowerHalfThickness;
+            float branchLength = DreamWorldCoordinates.ToWorldLength(lengthUnits);
+            branch.SetPositionAndRotation(
+                new Vector3(
+                    DreamWorldCoordinates.ToWorldX(thorn.X),
+                    DreamWorldCoordinates.ToWorldY(rootY),
+                    0f),
+                Quaternion.Euler(0f, 0f, upper ? 0f : 180f));
+
+            const float referenceHalfThickness = 30f;
+            float width = DreamWorldCoordinates.ToWorldLength(2f * halfThicknessUnits);
+            float thicknessScale = halfThicknessUnits / referenceHalfThickness;
+            branch.localScale = new Vector3(width / 0.282f, branchLength, 3.8f * thicknessScale);
         }
 
         private static void BuildParallaxForestDecor(
@@ -875,18 +1270,20 @@ namespace YunaLegend.Editor.DreamWorld
             var visualPivot = new GameObject("Yuna_VisualPivot").transform;
             visualPivot.SetParent(playerGo.transform, false);
 
-            var yunaSpriteGo = new GameObject("Yuna_Sprite");
-            yunaSpriteGo.transform.SetParent(visualPivot, false);
-            var yunaSr = yunaSpriteGo.AddComponent<SpriteRenderer>();
-            yunaSr.sharedMaterial = moonlitSpriteMat;
-            yunaSr.sortingOrder = 10;
-
             // Soft contact shadow directly beneath Yuna's feet
             GameObject contactShadow = CreateNoShadowQuad("Yuna_ContactShadow", playerGo.transform, new Vector3(0f, 0.03f, 0.06f), new Vector3(0.88f, 0.42f, 1f), contactShadowMat);
             contactShadow.transform.localRotation = Quaternion.Euler(78f, 0f, 0f);
 
             // 3D Hunyuan glider leaf aligned above Yuna's raised hands
             GameObject gliderLeaf = InstantiateHunyuanAsset("dw_glider_leaf", "GliderLeaf_3D", playerGo.transform, meshCache, matCache);
+            Mesh parachuteMesh = LoadHunyuanMesh("dw_glider_leaf_parachute", meshCache);
+            if (parachuteMesh == null)
+            {
+                throw new System.InvalidOperationException(
+                    "[DreamWorldSceneBuilder] Mesh da folha-paraquedas nao foi encontrado.");
+            }
+
+            gliderLeaf.GetComponent<MeshFilter>().sharedMesh = parachuteMesh;
             gliderLeaf.transform.localPosition = new Vector3(0.06f, 1.48f, 0.08f);
             gliderLeaf.transform.localScale = new Vector3(2.45f, 1.25f, 1.85f);
             gliderLeaf.SetActive(false);
@@ -903,31 +1300,16 @@ namespace YunaLegend.Editor.DreamWorld
             GameObject nandaShadow = CreateNoShadowQuad("Nanda_ContactShadow", nandaRoot, new Vector3(0f, 0.03f, 0.06f), new Vector3(1.55f, 0.55f, 1f), contactShadowMat);
             nandaShadow.transform.localRotation = Quaternion.Euler(78f, 0f, 0f);
 
-            var profileTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/Illustrated25D/Yuna/Joint/Runtime/Yuna_Profile_Runtime_v1.png");
-            var blinkTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/Illustrated25D/Yuna/Joint/Runtime/Yuna_Blink_Runtime_v1.png");
-            var runTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/Illustrated25D/Yuna/Joint/Runtime/Yuna_Run_Atlas_Runtime_v1.png");
-            var jumpTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/Illustrated25D/Yuna/Joint/Runtime/Yuna_Jump_Atlas_Runtime_v1.png");
-            var stumbleTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/Illustrated25D/Yuna/Joint/Runtime/Yuna_Stumble_Atlas_Runtime_v1.png");
-            var climbTex = AssetDatabase.LoadAssetAtPath<Texture2D>(SpritesDir + "/Yuna_Climb_Pose.png");
-            var glideTex = AssetDatabase.LoadAssetAtPath<Texture2D>(SpritesDir + "/Yuna_Glide_Pose.png");
             var nandaSleepTex = AssetDatabase.LoadAssetAtPath<Texture2D>(SpritesDir + "/Nanda_Sleeping_HumanScale.png");
             var nandaFallbackTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/Illustrated25D/Nanda/Flight/Nanda_Flight_Atlas_v1.png");
 
             var ctrl = playerGo.AddComponent<DreamWorldPlayerController>();
             ctrl.Configure(
-                yunaSr,
                 visualPivot,
                 contactShadow.transform,
                 gliderLeaf.transform,
                 nandaSr,
                 nandaRoot,
-                profileTex,
-                blinkTex,
-                runTex,
-                jumpTex,
-                stumbleTex,
-                climbTex,
-                glideTex,
                 nandaSleepTex,
                 nandaFallbackTex);
 

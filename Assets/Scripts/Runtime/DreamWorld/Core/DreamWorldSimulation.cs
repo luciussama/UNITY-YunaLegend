@@ -11,9 +11,12 @@ namespace YunaLegend.DreamWorld.Core
     {
         public const string RescueMessage = "O vento do sonho amparou Yuna de volta à folha segura.";
         public const string ThornMessage = "Os espinhos rasgaram o voo da folha...";
+        public const string LeafHint = "Aproxime-se da folha e aperte pulo para agarrá-la.";
         public const string GlideHint = "O vento levou Yuna na folha! Use W/S ou ▲/▼ para desviar dos espinhos.";
 
+        private readonly float[] climberBreakTimes;
         private readonly float[] beetleFlightTime;
+        private readonly float[] previousBeetleFlightTime;
         private readonly float[] beetleWait;
         private readonly bool[] beetleArrived;
         private float regrabCooldown;
@@ -25,11 +28,14 @@ namespace YunaLegend.DreamWorld.Core
             EasyMode = easyMode;
             Layout = DreamWorldLayout.Build(easyMode);
             Opening = new DreamWorldOpeningTimeline();
+            climberBreakTimes = new float[Layout.Climbers.Count];
+            ResetClimbers();
             beetleFlightTime = new float[Layout.Beetles.Count];
+            previousBeetleFlightTime = new float[Layout.Beetles.Count];
             beetleWait = new float[Layout.Beetles.Count];
             beetleArrived = new bool[Layout.Beetles.Count];
             CheckpointIndex = -1;
-            PlaceOnPlatform(Layout.Platforms[0], 140f);
+            PlaceOnPlatform(Layout.Platforms[0], 400f);
             Phase = DreamWorldPhase.Opening;
             if (skipOpening)
             {
@@ -52,6 +58,20 @@ namespace YunaLegend.DreamWorld.Core
         public float Y { get; private set; }
         public float VelocityX { get; private set; }
         public float VelocityY { get; private set; }
+        public bool UsesCameraFallBoundary { get; set; }
+        public bool IsOnFallingClimber => Phase == DreamWorldPhase.Climbing && CurrentClimber.BreaksOnGrab;
+        public bool IsDropping => IsOnFallingClimber || Phase == DreamWorldPhase.GlideFalling ||
+            (Phase == DreamWorldPhase.Airborne && VelocityY > 0f && Y > airborneStartY + 85f);
+
+        private float airborneStartY;
+
+        public void ResolveFallBoundary(bool fullyBelowCamera)
+        {
+            if (fullyBelowCamera && IsDropping)
+            {
+                Fail(RescueMessage);
+            }
+        }
         public int Facing { get; private set; } = 1;
         public int CheckpointIndex { get; private set; }
         public int ClimberIndex { get; private set; } = -1;
@@ -62,6 +82,47 @@ namespace YunaLegend.DreamWorld.Core
         public bool IsWalking { get; private set; }
 
         public DreamWorldClimberSpec CurrentClimber => ClimberIndex >= 0 ? Layout.Climbers[ClimberIndex] : null;
+
+        public float ClimberBreakAge(int index) => Time - climberBreakTimes[index];
+
+        public float ClimberDrop(int index)
+        {
+            float age = Math.Max(0f, ClimberBreakAge(index));
+            return 0.5f * DreamWorldConfig.BreakingGrassDropAcceleration * age * age;
+        }
+
+        public float ClimberLean(int index)
+        {
+            float age = ClimberBreakAge(index);
+            DreamWorldClimberSpec climber = Layout.Climbers[index];
+            if (age < 0f)
+            {
+                return climber.LeanRadians(Time);
+            }
+
+            float initialLean = climber.LeanRadians(climberBreakTimes[index]);
+            return initialLean + Math.Min(age * DreamWorldConfig.BreakingGrassTiltSpeed, 1.5f);
+        }
+
+        public float ClimberXAt(int index, float y)
+        {
+            DreamWorldClimberSpec climber = Layout.Climbers[index];
+            if (ClimberBreakAge(index) < 0f)
+            {
+                return climber.XAt(y, Time);
+            }
+
+            float height = climber.Bottom + ClimberDrop(index) - y;
+            return climber.BaseX + (height * (float)Math.Tan(ClimberLean(index)));
+        }
+
+        private void ResetClimbers()
+        {
+            for (int i = 0; i < climberBreakTimes.Length; i++)
+            {
+                climberBreakTimes[i] = float.PositiveInfinity;
+            }
+        }
 
         public int SectionIndex
         {
@@ -88,7 +149,22 @@ namespace YunaLegend.DreamWorld.Core
             return DreamWorldMath.Clamp01(beetleFlightTime[index] / beetle.Duration);
         }
 
-        public DreamWorldPoint BeetlePosition(int index) => Layout.Beetles[index].PositionAt(BeetleProgress(index));
+        public DreamWorldPoint BeetlePosition(int index) => BeetlePositionAt(index, beetleFlightTime[index], Time);
+
+        public DreamWorldPoint BeePosition(int index) => BeePositionAt(index, Time);
+
+        private DreamWorldPoint BeetlePositionAt(int index, float flightTime, float time)
+        {
+            DreamWorldBeetleSpec beetle = Layout.Beetles[index];
+            DreamWorldPoint pose = beetle.PositionAt(flightTime / beetle.Duration);
+            return new DreamWorldPoint(pose.X, pose.Y - DreamWorldInsectSupport.BeetleBobAt(index, time));
+        }
+
+        private DreamWorldPoint BeePositionAt(int index, float time)
+        {
+            DreamWorldBeeSpec bee = Layout.Bees[index];
+            return new DreamWorldPoint(bee.X, bee.TopAt(time) - DreamWorldInsectSupport.BeeBobAt(index, time));
+        }
 
         public void Step(DreamWorldInput input, float dt)
         {
@@ -118,7 +194,7 @@ namespace YunaLegend.DreamWorld.Core
                     StepClimbing(input, dt);
                     break;
                 case DreamWorldPhase.GlideApproach:
-                    StepGlideApproach(dt);
+                    StepGlideApproach(input, dt);
                     break;
                 case DreamWorldPhase.GlideGust:
                     StepGlideGust();
@@ -148,9 +224,11 @@ namespace YunaLegend.DreamWorld.Core
                 ? Layout.FindCheckpoint(CheckpointIndex)
                 : Layout.Platforms[0];
             ResetBeetles();
+            ResetClimbers();
+            regrabCooldown = 0f;
             PlaceOnPlatform(checkpoint, Math.Min(80f, checkpoint.Width * 0.3f));
             SetPhase(DreamWorldPhase.Grounded);
-            if (checkpoint.Kind == DreamWorldPlatformKind.TakeoffBranch)
+            if (checkpoint.CheckpointIndex == DreamWorldConfig.GlideCheckpointIndex)
             {
                 SetPhase(DreamWorldPhase.GlideApproach);
             }
@@ -167,13 +245,11 @@ namespace YunaLegend.DreamWorld.Core
 
         private void StepGrounded(DreamWorldInput input, float dt)
         {
-            float supportTop;
-            float left;
-            float right;
-            if (!TryGetSupportSurface(out supportTop, out left, out right))
+            if (SupportKind == DreamWorldSupportKind.Beetle)
             {
-                StartFalling();
-                return;
+                DreamWorldPoint beetle = BeetlePosition(SupportIndex);
+                X += beetle.X - BeetlePositionCache.X;
+                BeetlePositionCache = beetle;
             }
 
             float move = DreamWorldMath.Clamp(input.Move, -1f, 1f);
@@ -185,6 +261,12 @@ namespace YunaLegend.DreamWorld.Core
 
             VelocityX = move * DreamWorldConfig.WalkSpeed;
             X += VelocityX * dt;
+            if (!TryGetSupportSurface(out float supportTop))
+            {
+                StartFalling();
+                return;
+            }
+
             Y = supportTop;
             VelocityY = 0f;
 
@@ -193,12 +275,6 @@ namespace YunaLegend.DreamWorld.Core
                 LeaveSupport();
                 VelocityY = -DreamWorldConfig.GroundJumpImpulse;
                 SetPhase(DreamWorldPhase.Airborne);
-                return;
-            }
-
-            if (X < left - DreamWorldConfig.YunaHalfWidth || X > right + DreamWorldConfig.YunaHalfWidth)
-            {
-                StartFalling();
             }
         }
 
@@ -212,12 +288,13 @@ namespace YunaLegend.DreamWorld.Core
                 VelocityX = DreamWorldMath.MoveTowards(VelocityX, target, DreamWorldConfig.AirControlAcceleration * dt);
             }
 
+            float previousX = X;
             float previousY = Y;
             VelocityY += DreamWorldConfig.Gravity * dt;
             X += VelocityX * dt;
             Y += VelocityY * dt;
 
-            if (VelocityY >= 0f && TryLand(previousY))
+            if (VelocityY >= 0f && TryLand(previousX, previousY, Time - dt))
             {
                 return;
             }
@@ -227,7 +304,7 @@ namespace YunaLegend.DreamWorld.Core
                 return;
             }
 
-            if (Y > DreamWorldConfig.FallLimit)
+            if (!UsesCameraFallBoundary && Y > DreamWorldConfig.FallLimit)
             {
                 Fail(RescueMessage);
             }
@@ -237,40 +314,73 @@ namespace YunaLegend.DreamWorld.Core
         {
             DreamWorldClimberSpec climber = CurrentClimber;
             float vertical = DreamWorldMath.Clamp(input.Vertical, -1f, 1f);
-            float minY = climber.Top + DreamWorldConfig.YunaBodyHeight;
-            Y = DreamWorldMath.Clamp(Y - (vertical * DreamWorldConfig.ClimbSpeed * dt), minY, climber.Bottom);
-            X = climber.XAt(Y, Time);
+            float drop = ClimberDrop(ClimberIndex);
+            float breakAge = ClimberBreakAge(ClimberIndex);
+            float dropSpeed = DreamWorldConfig.BreakingGrassDropAcceleration * Math.Max(0f, breakAge);
+            float previousDropSpeed = Math.Max(0f, dropSpeed - (DreamWorldConfig.BreakingGrassDropAcceleration * dt));
+            float minY = climber.Top + DreamWorldConfig.YunaBodyHeight + drop;
+            Y = DreamWorldMath.Clamp(Y + (((dropSpeed + previousDropSpeed) * 0.5f - vertical * DreamWorldConfig.ClimbSpeed) * dt), minY, climber.Bottom + drop);
+            X = ClimberXAt(ClimberIndex, Y);
             VelocityX = climber.SwayVelocityAt(Y, Time);
-            VelocityY = 0f;
+            VelocityY = dropSpeed;
 
-            if (climber.Kind == DreamWorldClimberKind.Web && IsTouchingSpider())
+            if (climber.Kind == DreamWorldClimberKind.Web)
             {
-                Fail(RescueMessage);
-                return;
+                DreamWorldSpiderSpec spider = SpiderForClimber(ClimberIndex);
+                if (!CanReachSilk(spider, Y))
+                {
+                    LeaveClimber();
+                    return;
+                }
+
+                if (TouchesSpider(spider, Y))
+                {
+                    Fail(RescueMessage);
+                    return;
+                }
             }
 
             if (!input.JumpPressed)
             {
+                if (IsOnFallingClimber && !UsesCameraFallBoundary &&
+                    climber.Top + drop > DreamWorldConfig.FallLimit)
+                {
+                    Fail(RescueMessage);
+                }
+
                 return;
             }
 
             int direction = input.Move < -0.05f ? -1 : 1;
             Facing = direction;
-            VelocityX = (direction * DreamWorldConfig.ClimbJumpLateral) + (DreamWorldConfig.ClimbSwayInheritance * climber.SwayVelocityAt(Y, Time));
+            float jumpSpeed = climber.BreaksOnGrab ? DreamWorldConfig.BreakingGrassJumpLateral : DreamWorldConfig.ClimbJumpLateral;
+            VelocityX = (direction * jumpSpeed) + (DreamWorldConfig.ClimbSwayInheritance * VelocityX);
             VelocityY = -DreamWorldConfig.ClimbJumpVertical;
+            LeaveClimber();
+        }
+
+        private void LeaveClimber()
+        {
             lastClimberIndex = ClimberIndex;
             ClimberIndex = -1;
             regrabCooldown = DreamWorldConfig.RegrabCooldown;
             SetPhase(DreamWorldPhase.Airborne);
         }
 
-        private void StepGlideApproach(float dt)
+        private void StepGlideApproach(DreamWorldInput input, float dt)
         {
-            IsWalking = true;
-            Facing = 1;
-            X = DreamWorldMath.MoveTowards(X, DreamWorldConfig.GlideApproachTipX, DreamWorldConfig.WalkSpeed * dt);
-            Y = Layout.FindCheckpoint(5).Top;
-            if (X >= DreamWorldConfig.GlideApproachTipX)
+            float move = DreamWorldMath.Clamp(input.Move, -1f, 1f);
+            IsWalking = Math.Abs(move) > 0.05f;
+            if (IsWalking)
+            {
+                Facing = move > 0f ? 1 : -1;
+            }
+
+            DreamWorldPlatformSpec platform = Layout.FindCheckpoint(DreamWorldConfig.GlideCheckpointIndex);
+            X = DreamWorldMath.Clamp(X + move * DreamWorldConfig.WalkSpeed * dt, platform.Left, platform.Right);
+            Y = platform.Top;
+            VelocityX = IsWalking ? move * DreamWorldConfig.WalkSpeed : 0f;
+            if (input.JumpPressed && Math.Abs(X - DreamWorldConfig.GlideApproachTipX) <= 55f)
             {
                 SetPhase(DreamWorldPhase.GlideGust);
                 MessageRaised?.Invoke(GlideHint);
@@ -280,9 +390,12 @@ namespace YunaLegend.DreamWorld.Core
         private void StepGlideGust()
         {
             float t = DreamWorldMath.Clamp01(PhaseTimer / DreamWorldConfig.GlideGustDuration);
-            float baseY = Layout.FindCheckpoint(5).Top;
-            X = DreamWorldConfig.GlideApproachTipX + (DreamWorldConfig.GlideGustAdvance * t);
-            Y = baseY - (DreamWorldConfig.GlideGustRise * t);
+            float baseY = Layout.FindCheckpoint(DreamWorldConfig.GlideCheckpointIndex).Top;
+            // Accelerate out of the pickup, then carry the impulse into forward flight.
+            float travel = t * t * (2f - t);
+            X = DreamWorldMath.Lerp(gustStartX, DreamWorldConfig.GlideStartX, travel);
+            Y = baseY - (DreamWorldConfig.GlideGustRise * travel);
+            GlidePitch = -0.18f * (float)Math.Sin(Math.PI * t);
             if (t >= 1f)
             {
                 VelocityY = 0f;
@@ -323,12 +436,13 @@ namespace YunaLegend.DreamWorld.Core
             VelocityY += DreamWorldConfig.Gravity * 0.5f * dt;
             Y += VelocityY * dt;
             X += VelocityX * 0.3f * dt;
-            if (PhaseTimer >= DreamWorldConfig.GlideFallingDuration)
+            if (!UsesCameraFallBoundary && PhaseTimer >= DreamWorldConfig.GlideFallingDuration)
             {
                 RetryFromCheckpoint();
             }
         }
 
+        private float gustStartX;
         private float landingStartX;
         private float landingStartY;
 
@@ -356,37 +470,47 @@ namespace YunaLegend.DreamWorld.Core
         {
             foreach (DreamWorldThornPairSpec thorn in Layout.Thorns)
             {
-                if (Math.Abs(X - thorn.X) > DreamWorldConfig.ThornHalfThickness)
-                {
-                    continue;
-                }
-
-                float halfGap = thorn.Gap * 0.5f;
                 float center = GliderCenterY;
                 float half = DreamWorldConfig.GliderHalfHeight;
-                return center - half < thorn.CenterY - halfGap || center + half > thorn.CenterY + halfGap;
+                bool hitsUpper = Math.Abs(X - thorn.X) <= thorn.UpperHalfThickness
+                    && center - half < thorn.UpperTip;
+                bool hitsLower = Math.Abs(X - thorn.X) <= thorn.LowerHalfThickness
+                    && center + half > thorn.LowerTip;
+                if (hitsUpper || hitsLower)
+                {
+                    return true;
+                }
             }
 
             return false;
         }
 
-        private bool IsTouchingSpider()
+        public DreamWorldSpiderSpec SpiderForClimber(int climberIndex)
         {
             foreach (DreamWorldSpiderSpec spider in Layout.Spiders)
             {
-                if (spider.ClimberIndex != ClimberIndex)
+                if (spider.ClimberIndex == climberIndex)
                 {
-                    continue;
+                    return spider;
                 }
-
-                float mid = Y - (DreamWorldConfig.YunaBodyHeight * 0.5f);
-                return Math.Abs(spider.YAt(Time) - mid) < DreamWorldConfig.SpiderHitHalfHeight + (DreamWorldConfig.YunaBodyHeight * 0.5f);
             }
 
-            return false;
+            return null;
         }
 
-        private bool TryLand(float previousY)
+        private bool CanReachSilk(DreamWorldSpiderSpec spider, float feetY)
+        {
+            return spider != null && spider.HasSilkAt(Time) &&
+                feetY - DreamWorldConfig.YunaBodyHeight <= spider.YAt(Time);
+        }
+
+        private bool TouchesSpider(DreamWorldSpiderSpec spider, float feetY)
+        {
+            float mid = feetY - (DreamWorldConfig.YunaBodyHeight * 0.5f);
+            return Math.Abs(spider.YAt(Time) - mid) < DreamWorldConfig.SpiderHitHalfHeight + (DreamWorldConfig.YunaBodyHeight * 0.5f);
+        }
+
+        private bool TryLand(float previousX, float previousY, float previousTime)
         {
             float extra = EasyMode ? DreamWorldConfig.EasyLandingExtraWidth * 0.5f : 0f;
             for (int i = 0; i < Layout.Platforms.Count; i++)
@@ -401,28 +525,44 @@ namespace YunaLegend.DreamWorld.Core
 
             for (int i = 0; i < Layout.Beetles.Count; i++)
             {
-                DreamWorldPoint pos = BeetlePosition(i);
-                float half = (DreamWorldConfig.BeetleWidth * 0.5f) + extra;
-                if (Crosses(previousY, pos.Y, 12f) && Within(X, pos.X - half, pos.X + half))
+                DreamWorldPoint previous = BeetlePositionAt(i, previousBeetleFlightTime[i], previousTime);
+                if (TryLandOnInsect(DreamWorldSupportKind.Beetle, i, DreamWorldInsectSupport.Beetle,
+                    BeetlePosition(i), previous, previousX, previousY))
                 {
-                    LandOn(DreamWorldSupportKind.Beetle, i, pos.Y);
                     return true;
                 }
             }
 
             for (int i = 0; i < Layout.Bees.Count; i++)
             {
-                DreamWorldBeeSpec bee = Layout.Bees[i];
-                float top = bee.TopAt(Time);
-                float half = (DreamWorldConfig.BeeWidth * 0.5f) + extra;
-                if (Crosses(previousY, top, 20f) && Within(X, bee.X - half, bee.X + half))
+                if (TryLandOnInsect(DreamWorldSupportKind.Bee, i, DreamWorldInsectSupport.Bee,
+                    BeePosition(i), BeePositionAt(i, previousTime), previousX, previousY))
                 {
-                    LandOn(DreamWorldSupportKind.Bee, i, top);
                     return true;
                 }
             }
 
             return false;
+        }
+
+        private bool TryLandOnInsect(DreamWorldSupportKind kind, int index, DreamWorldInsectSupport profile,
+            DreamWorldPoint pose, DreamWorldPoint previous, float previousX, float previousY)
+        {
+            float offset = X - pose.X;
+            if (!Within(offset, profile.Left, profile.Right))
+            {
+                return false;
+            }
+
+            float top = pose.Y + profile.TopAt(offset);
+            float previousTop = previous.Y + profile.TopAt(previousX - previous.X);
+            if (previousY > previousTop || Y < top)
+            {
+                return false;
+            }
+
+            LandOn(kind, index, top);
+            return true;
         }
 
         private bool Crosses(float previousY, float top, float tolerance)
@@ -446,6 +586,7 @@ namespace YunaLegend.DreamWorld.Core
 
             if (kind == DreamWorldSupportKind.Beetle)
             {
+                BeetlePositionCache = BeetlePosition(index);
                 beetleWait[index] = 0f;
                 return;
             }
@@ -462,7 +603,7 @@ namespace YunaLegend.DreamWorld.Core
                 CheckpointReached?.Invoke(CheckpointIndex);
             }
 
-            if (platform.Kind == DreamWorldPlatformKind.TakeoffBranch)
+            if (platform.CheckpointIndex == DreamWorldConfig.GlideCheckpointIndex)
             {
                 SetPhase(DreamWorldPhase.GlideApproach);
             }
@@ -473,7 +614,7 @@ namespace YunaLegend.DreamWorld.Core
             float capture = DreamWorldConfig.ClimberCaptureHalfWidth + (EasyMode ? DreamWorldConfig.EasyCaptureMargin : 0f);
             for (int i = 0; i < Layout.Climbers.Count; i++)
             {
-                if (i == lastClimberIndex)
+                if (i == lastClimberIndex || ClimberBreakAge(i) >= 0f)
                 {
                     continue;
                 }
@@ -490,10 +631,31 @@ namespace YunaLegend.DreamWorld.Core
                     continue;
                 }
 
+                if (climber.Kind == DreamWorldClimberKind.Web)
+                {
+                    DreamWorldSpiderSpec spider = SpiderForClimber(i);
+                    if (!CanReachSilk(spider, Y))
+                    {
+                        continue;
+                    }
+
+                    if (TouchesSpider(spider, Y))
+                    {
+                        Fail(RescueMessage);
+                        return true;
+                    }
+                }
+
                 ClimberIndex = i;
                 Y = Math.Max(Y, minY);
+                X = climber.XAt(Y, Time);
                 SupportKind = DreamWorldSupportKind.None;
                 SupportIndex = -1;
+                if (climber.BreaksOnGrab)
+                {
+                    climberBreakTimes[i] = Time;
+                }
+
                 SetPhase(DreamWorldPhase.Climbing);
                 return true;
             }
@@ -501,48 +663,35 @@ namespace YunaLegend.DreamWorld.Core
             return false;
         }
 
-        private bool TryGetSupportSurface(out float top, out float left, out float right)
+        private bool TryGetSupportSurface(out float top)
         {
-            top = 0f;
-            left = 0f;
-            right = 0f;
             switch (SupportKind)
             {
                 case DreamWorldSupportKind.Platform:
-                {
                     DreamWorldPlatformSpec platform = Layout.Platforms[SupportIndex];
                     top = platform.Top;
-                    left = platform.Left;
-                    right = platform.Right;
-                    return true;
-                }
+                    float margin = DreamWorldConfig.YunaHalfWidth;
+                    if (EasyMode)
+                    {
+                        margin = Math.Max(margin, DreamWorldConfig.EasyLandingExtraWidth * 0.5f);
+                    }
 
+                    return Within(X, platform.Left - margin, platform.Right + margin);
                 case DreamWorldSupportKind.Beetle:
-                {
-                    DreamWorldPoint previous = BeetlePositionCache;
-                    DreamWorldPoint pos = BeetlePosition(SupportIndex);
-                    X += pos.X - previous.X;
-                    BeetlePositionCache = pos;
-                    float half = DreamWorldConfig.BeetleWidth * 0.5f;
-                    top = pos.Y;
-                    left = pos.X - half;
-                    right = pos.X + half;
-                    return true;
-                }
-
+                    return TryGetInsectSupport(DreamWorldInsectSupport.Beetle, BeetlePosition(SupportIndex), out top);
                 case DreamWorldSupportKind.Bee:
-                {
-                    DreamWorldBeeSpec bee = Layout.Bees[SupportIndex];
-                    float half = DreamWorldConfig.BeeWidth * 0.5f;
-                    top = bee.TopAt(Time);
-                    left = bee.X - half;
-                    right = bee.X + half;
-                    return true;
-                }
-
+                    return TryGetInsectSupport(DreamWorldInsectSupport.Bee, BeePosition(SupportIndex), out top);
                 default:
+                    top = 0f;
                     return false;
             }
+        }
+
+        private bool TryGetInsectSupport(DreamWorldInsectSupport profile, DreamWorldPoint pose, out float top)
+        {
+            float offset = X - pose.X;
+            top = pose.Y + profile.TopAt(offset);
+            return Within(offset, profile.Left, profile.Right);
         }
 
         private DreamWorldPoint BeetlePositionCache { get; set; }
@@ -551,13 +700,13 @@ namespace YunaLegend.DreamWorld.Core
         {
             for (int i = 0; i < Layout.Beetles.Count; i++)
             {
+                previousBeetleFlightTime[i] = beetleFlightTime[i];
                 bool riding = (Phase == DreamWorldPhase.Grounded) && SupportKind == DreamWorldSupportKind.Beetle && SupportIndex == i;
                 if (riding)
                 {
                     if (beetleWait[i] < DreamWorldConfig.BeetleTakeoffDelay)
                     {
                         beetleWait[i] += dt;
-                        BeetlePositionCache = BeetlePosition(i);
                         continue;
                     }
 
@@ -632,12 +781,26 @@ namespace YunaLegend.DreamWorld.Core
 
             Phase = phase;
             PhaseTimer = 0f;
+            if (phase == DreamWorldPhase.Airborne)
+            {
+                airborneStartY = Y;
+            }
+
+            if (phase == DreamWorldPhase.GlideGust)
+            {
+                gustStartX = X;
+            }
+
             if (phase == DreamWorldPhase.GlideLanding)
             {
                 landingStartX = 0f;
             }
 
             PhaseChanged?.Invoke(phase);
+            if (phase == DreamWorldPhase.GlideApproach)
+            {
+                MessageRaised?.Invoke(LeafHint);
+            }
         }
     }
 }

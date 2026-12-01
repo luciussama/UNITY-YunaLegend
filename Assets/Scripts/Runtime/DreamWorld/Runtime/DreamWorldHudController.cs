@@ -11,6 +11,7 @@ namespace YunaLegend.DreamWorld.Runtime
     public sealed class DreamWorldHudController : MonoBehaviour
     {
         private Canvas canvas;
+        private DreamWorldOpeningView openingView;
         private GameObject dialoguePanel;
         private Text speakerText;
         private Text dialogueText;
@@ -47,6 +48,7 @@ namespace YunaLegend.DreamWorld.Runtime
             gameObject.AddComponent<GraphicRaycaster>();
             Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
+            openingView = new DreamWorldOpeningView(transform);
             BuildTopBar(font);
             BuildDialoguePanel(font);
             BuildToastPanel(font);
@@ -79,6 +81,10 @@ namespace YunaLegend.DreamWorld.Runtime
                 sectionTitleText.text = sim.Layout.Sections[secIdx].Title;
             }
 
+            openingView.Update(sim);
+            bool showGameHud = sim.Phase != DreamWorldPhase.Opening;
+            sectionTitleText.gameObject.SetActive(showGameHud);
+            modeBadgeText.gameObject.SetActive(showGameHud);
             UpdateOpeningDialogue(sim);
             UpdateContextualTutorials(sim);
 

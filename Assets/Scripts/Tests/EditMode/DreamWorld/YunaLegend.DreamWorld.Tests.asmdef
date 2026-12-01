@@ -4,7 +4,8 @@
     "references": [
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
-        "YunaLegend.DreamWorld.Core"
+        "YunaLegend.DreamWorld.Core",
+        "YunaLegend.Picnic.Core"
     ],
     "includePlatforms": [
         "Editor"

@@ -59,10 +59,12 @@ namespace YunaLegend.DreamWorld.Core
             float bottom,
             float amplitude,
             float period,
-            float phase)
+            float phase,
+            bool breaksOnGrab = false)
         {
             Id = id;
             Kind = kind;
+            BreaksOnGrab = breaksOnGrab;
             SectionIndex = sectionIndex;
             BaseX = baseX;
             Top = top;
@@ -75,6 +77,7 @@ namespace YunaLegend.DreamWorld.Core
         public string Id { get; }
         public DreamWorldClimberKind Kind { get; }
         public int SectionIndex { get; }
+        public bool BreaksOnGrab { get; }
         public float BaseX { get; }
         public float Top { get; }
         public float Bottom { get; }
@@ -207,6 +210,11 @@ namespace YunaLegend.DreamWorld.Core
     /// <summary>Aranhazinha que patrulha um fio de teia em ciclo de 9s.</summary>
     public sealed class DreamWorldSpiderSpec
     {
+        private const float TravelSeconds = 1.8f;
+        private const float AscentStart = 5.2f;
+        private const float ApproachReferenceY = -180f;
+        private const float OffscreenTravelSeconds = 0.6f;
+
         public DreamWorldSpiderSpec(string id, int climberIndex, float timeOffset)
         {
             Id = id;
@@ -228,53 +236,79 @@ namespace YunaLegend.DreamWorld.Core
         public DreamWorldSpiderState StateAt(float time)
         {
             float t = CycleTime(time);
-            if (t < 1.8f)
+            if (t < TravelSeconds)
             {
                 return DreamWorldSpiderState.Descending;
             }
 
-            if (t < 5.2f)
+            if (t < AscentStart)
             {
                 return DreamWorldSpiderState.Low;
             }
 
-            return t < 7.0f ? DreamWorldSpiderState.Ascending : DreamWorldSpiderState.High;
+            return t < AscentStart + TravelSeconds ? DreamWorldSpiderState.Ascending : DreamWorldSpiderState.High;
         }
+
+        public bool HasSilkAt(float time) => YAt(time) > DreamWorldConfig.SpiderHighY;
 
         public float YAt(float time)
         {
             float t = CycleTime(time);
-            float high = DreamWorldConfig.SpiderHighY;
-            float low = DreamWorldConfig.SpiderLowY;
             switch (StateAt(time))
             {
                 case DreamWorldSpiderState.Descending:
-                    return high + ((low - high) * (t / 1.8f));
+                    return TravelY(t);
                 case DreamWorldSpiderState.Low:
-                    return low;
+                    return DreamWorldConfig.SpiderLowY;
                 case DreamWorldSpiderState.Ascending:
-                    return low + ((high - low) * ((t - 5.2f) / 1.8f));
+                    return TravelY(AscentStart + TravelSeconds - t);
                 default:
-                    return high;
+                    return DreamWorldConfig.SpiderHighY;
             }
+        }
+
+        private static float TravelY(float elapsed)
+        {
+            // Extend the route above the frame without changing the traversal window below it.
+            float visibleY = DreamWorldMath.Lerp(ApproachReferenceY, DreamWorldConfig.SpiderLowY, elapsed / TravelSeconds);
+            float hiddenWeight = 1f - DreamWorldMath.Clamp01(elapsed / OffscreenTravelSeconds);
+            return visibleY + (DreamWorldConfig.SpiderHighY - ApproachReferenceY) * hiddenWeight * hiddenWeight;
         }
     }
 
     /// <summary>Par de galhos espinhosos (superior e inferior) com abertura central.</summary>
     public sealed class DreamWorldThornPairSpec
     {
-        public DreamWorldThornPairSpec(string id, float x, float centerY, float gap)
+        public DreamWorldThornPairSpec(
+            string id,
+            float x,
+            float centerY,
+            float gap,
+            float upperLength,
+            float lowerLength,
+            float upperHalfThickness,
+            float lowerHalfThickness)
         {
             Id = id;
             X = x;
             CenterY = centerY;
             Gap = gap;
+            UpperLength = upperLength;
+            LowerLength = lowerLength;
+            UpperHalfThickness = upperHalfThickness;
+            LowerHalfThickness = lowerHalfThickness;
         }
 
         public string Id { get; }
         public float X { get; }
         public float CenterY { get; }
         public float Gap { get; }
+        public float UpperLength { get; }
+        public float LowerLength { get; }
+        public float UpperHalfThickness { get; }
+        public float LowerHalfThickness { get; }
+        public float UpperTip => CenterY - Gap * 0.5f;
+        public float LowerTip => CenterY + Gap * 0.5f;
     }
 
     public readonly struct DreamWorldPoint

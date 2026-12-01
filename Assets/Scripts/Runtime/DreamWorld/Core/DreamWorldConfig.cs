@@ -14,6 +14,9 @@ namespace YunaLegend.DreamWorld.Core
         public const float ClimbSpeed = 220f;
         public const float ClimbJumpLateral = 350f;
         public const float ClimbJumpVertical = 650f;
+        public const float BreakingGrassJumpLateral = 405f;
+        public const float BreakingGrassDropAcceleration = 480f;
+        public const float BreakingGrassTiltSpeed = 0.36f;
         public const float ClimbSwayInheritance = 0.35f;
         public const float RegrabCooldown = 0.22f;
         public const float ClimberCaptureHalfWidth = 24f;
@@ -33,14 +36,15 @@ namespace YunaLegend.DreamWorld.Core
 
         public const float SpiderCycle = 9f;
         public const float SpiderPhaseStep = -1.8f;
-        public const float SpiderHighY = -180f;
+        public const float SpiderHighY = -450f;
+        public const float SpiderClimbTopY = 60f;
         public const float SpiderLowY = 700f;
         public const float SpiderHitHalfHeight = 60f;
 
-        public const float GlideApproachTipX = 28478f;
+        public const int GlideCheckpointIndex = 4;
+        public const float GlideApproachTipX = 28180f;
         public const float GlideGustDuration = 1.1f;
         public const float GlideGustRise = 80f;
-        public const float GlideGustAdvance = 150f;
         public const float GlideStartX = 28628f;
         public const float GlideEndX = 39428f;
         public const float GlideFinishX = 39558f;
@@ -51,7 +55,6 @@ namespace YunaLegend.DreamWorld.Core
         public const float GlideMaxPitchRadians = 0.18f;
         public const float GlideFallingDuration = 1.35f;
         public const float GlideLandingDuration = 3.6f;
-        public const float ThornHalfThickness = 30f;
         public const float GliderHalfHeight = 30f;
         public const float EasyThornGapBonus = 70f;
         public const float CorridorEscapeDistance = 600f;

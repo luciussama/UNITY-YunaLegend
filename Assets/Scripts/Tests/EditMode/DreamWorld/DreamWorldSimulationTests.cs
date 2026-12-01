@@ -1,10 +1,109 @@
 using NUnit.Framework;
 using YunaLegend.DreamWorld.Core;
+using YunaLegend.Picnic.Core;
 
 namespace YunaLegend.DreamWorld.Tests
 {
     public sealed class DreamWorldSimulationTests
     {
+        [TestCase(false, DreamWorldPhase.GameOver)]
+        [TestCase(true, DreamWorldPhase.Grounded)]
+        public void CameraDrivenFallWaitsForFullViewportExit(bool easy, DreamWorldPhase expected)
+        {
+            var sim = new DreamWorldSimulation(easyMode: easy, skipOpening: true)
+            {
+                UsesCameraFallBoundary = true
+            };
+
+            for (int i = 0; i < 360; i++)
+            {
+                sim.Step(new DreamWorldInput(-1f, 0f, false), 1f / 60f);
+            }
+
+            Assert.IsTrue(sim.IsDropping);
+            Assert.Greater(sim.Y, DreamWorldConfig.FallLimit);
+            Assert.AreEqual(0, sim.Falls);
+            sim.ResolveFallBoundary(false);
+            Assert.AreEqual(DreamWorldPhase.Airborne, sim.Phase);
+            sim.ResolveFallBoundary(true);
+            Assert.AreEqual(expected, sim.Phase);
+            Assert.AreEqual(1, sim.Falls);
+            sim.ResolveFallBoundary(true);
+            Assert.AreEqual(1, sim.Falls);
+        }
+
+        [Test]
+        public void YunaRigUsesGardenJumpAndDistinctClimbAndGlidePoses()
+        {
+            var rising = DreamWorldYunaMotion.Evaluate(DreamWorldPhase.Airborne, 180f, -460f, 0f, 0f);
+            var falling = DreamWorldYunaMotion.Evaluate(DreamWorldPhase.Airborne, 180f, 380f, 0f, 0f);
+            Assert.AreEqual(PicnicYunaMotionKind.JumpRise, rising.Motion);
+            Assert.AreEqual(PicnicYunaMotionKind.Fall, falling.Motion);
+
+            var planted = DreamWorldYunaMotion.Evaluate(DreamWorldPhase.Climbing, 0f, 0f, 4f, 0f);
+            var climbing = DreamWorldYunaMotion.Evaluate(DreamWorldPhase.Climbing, 0f, -220f, 4f, 18f);
+            var gliding = DreamWorldYunaMotion.Evaluate(DreamWorldPhase.Gliding, 0f, 0f, 4f, 0f);
+            Assert.Greater(climbing.FrontArmDeg, planted.FrontArmDeg);
+            Assert.Less(climbing.BackArmDeg, planted.BackArmDeg);
+            Assert.Greater(gliding.FrontArmDeg, climbing.FrontArmDeg);
+        }
+
+        [Test]
+        public void ClimbRigHoldsTheStalkAsymmetricallyWhenStopped()
+        {
+            var pose = DreamWorldYunaMotion.Evaluate(DreamWorldPhase.Climbing, 0f, 0f, 20f, 14f);
+
+            Assert.AreEqual(13f, pose.TorsoLeanDeg);
+            Assert.AreEqual(12f, pose.HeadTiltDeg);
+            Assert.AreEqual(62f, pose.FrontArmDeg);
+            Assert.AreEqual(132f, pose.BackArmDeg);
+            Assert.AreEqual(66f, pose.FrontLegDeg);
+            Assert.AreEqual(-88f, pose.FrontKneeDeg);
+            Assert.AreEqual(26f, pose.BackLegDeg);
+            Assert.AreEqual(PicnicYunaExpression.Strain, pose.Expression);
+        }
+
+        [TestCase(-220f, 14f)]
+        [TestCase(-220f, 42f)]
+        [TestCase(220f, 14f)]
+        [TestCase(220f, 42f)]
+        public void ClimbRigAlternatesWithoutFoldingTheHandsBehindTheHead(float velocity, float distance)
+        {
+            var pose = DreamWorldYunaMotion.Evaluate(DreamWorldPhase.Climbing, 0f, velocity, 0f, distance);
+
+            Assert.LessOrEqual(pose.FrontArmDeg + pose.FrontElbowDeg, 160f);
+            Assert.LessOrEqual(pose.BackArmDeg, 146f);
+            Assert.LessOrEqual(pose.BackArmDeg + pose.BackElbowDeg, 162f);
+            Assert.AreEqual(distance == 14f ? 96f : 28f, pose.FrontArmDeg, 0.001f);
+            Assert.AreEqual(distance == 14f ? 108f : 146f, pose.BackArmDeg, 0.001f);
+        }
+
+        [TestCase(30)]
+        [TestCase(60)]
+        [TestCase(120)]
+        public void OpeningEndsOnClearingAndFirstStalkRemainsReachable(int rate)
+        {
+            var sim = new DreamWorldSimulation();
+            float dt = 1f / rate;
+            for (int i = 0; i < rate * 40 && sim.Phase == DreamWorldPhase.Opening; i++)
+            {
+                sim.Step(DreamWorldInput.None, dt);
+            }
+
+            Assert.IsTrue(sim.Opening.IsFinished);
+            Assert.AreEqual(DreamWorldPhase.Grounded, sim.Phase);
+            Assert.AreEqual(0, sim.SupportIndex);
+            Assert.AreEqual(sim.Layout.Platforms[0].Top, sim.Y);
+
+            for (int i = 0; i < rate * 6 && sim.Phase != DreamWorldPhase.Climbing; i++)
+            {
+                bool jump = sim.Phase == DreamWorldPhase.Grounded && sim.X >= 355f;
+                sim.Step(new DreamWorldInput(1f, 0f, jump), dt);
+            }
+
+            Assert.AreEqual("grass-0-0", sim.CurrentClimber?.Id);
+        }
+
         [Test]
         public void OpeningTimelineHasSevenBeatsAndTotal38Seconds()
         {
@@ -29,15 +128,90 @@ namespace YunaLegend.DreamWorld.Tests
         {
             DreamWorldLayoutSpec layout = DreamWorldLayout.Build(false);
             Assert.AreEqual(8, layout.Sections.Count);
-            Assert.AreEqual(8, layout.Platforms.Count);
+            Assert.AreEqual(7, layout.Platforms.Count);
             Assert.AreEqual(4, layout.Beetles.Count);
             Assert.AreEqual(6, layout.Spiders.Count);
-            Assert.AreEqual(21, layout.Thorns.Count);
-            Assert.AreEqual(300f, layout.Thorns[0].Gap, 0.01f);
-            Assert.AreEqual(340f, layout.Thorns[8].Gap, 0.01f);
+            Assert.AreEqual(9, layout.Thorns.Count);
+            Assert.AreEqual(320f, layout.Thorns[0].Gap, 0.01f);
+            Assert.AreEqual(280f, layout.Thorns[1].Gap, 0.01f);
+            Assert.AreEqual(280f, layout.Thorns[7].Gap, 0.01f);
+            Assert.AreEqual(DreamWorldPlatformKind.TakeoffBranch,
+                layout.FindCheckpoint(DreamWorldConfig.GlideCheckpointIndex).Kind);
 
             DreamWorldLayoutSpec easy = DreamWorldLayout.Build(true);
-            Assert.AreEqual(370f, easy.Thorns[0].Gap, 0.01f);
+            Assert.AreEqual(390f, easy.Thorns[0].Gap, 0.01f);
+        }
+
+        [Test]
+        public void ThornCorridorAlternatesHeightAndVariesVineProfiles()
+        {
+            DreamWorldLayoutSpec layout = DreamWorldLayout.Build();
+
+            for (int i = 1; i < layout.Thorns.Count; i++)
+            {
+                DreamWorldThornPairSpec previous = layout.Thorns[i - 1];
+                DreamWorldThornPairSpec current = layout.Thorns[i];
+                Assert.AreEqual(1200f, current.X - previous.X, 0.01f);
+                Assert.Greater(System.Math.Abs(current.CenterY - previous.CenterY), 1100f);
+            }
+
+            Assert.AreNotEqual(layout.Thorns[0].UpperLength, layout.Thorns[1].UpperLength);
+            Assert.AreNotEqual(layout.Thorns[0].LowerLength, layout.Thorns[1].LowerLength);
+            Assert.AreNotEqual(
+                layout.Thorns[0].UpperHalfThickness,
+                layout.Thorns[1].UpperHalfThickness);
+            Assert.AreNotEqual(
+                layout.Thorns[0].LowerHalfThickness,
+                layout.Thorns[1].LowerHalfThickness);
+        }
+
+        [TestCase(30)]
+        [TestCase(60)]
+        [TestCase(120)]
+        public void LastSpiderLeapLandsOnTakeoffBranchBeforeLeafGlide(int rate)
+        {
+            var sim = StartAtCheckpoint(DreamWorldConfig.GlideCheckpointIndex - 1, easy: true);
+            DreamWorldSpiderSpec lastSpider = sim.Layout.Spiders[sim.Layout.Spiders.Count - 1];
+            bool leftLastWebByJump = false;
+            bool leafHintRaised = false;
+            sim.MessageRaised += message =>
+            {
+                if (message == DreamWorldSimulation.LeafHint)
+                {
+                    leafHintRaised = true;
+                }
+            };
+
+            float dt = 1f / rate;
+            for (int i = 0; i < rate * 45 && sim.CheckpointIndex < DreamWorldConfig.GlideCheckpointIndex && sim.Falls == 0; i++)
+            {
+                bool jumpingFromLastWeb = sim.Phase == DreamWorldPhase.Climbing
+                    && sim.ClimberIndex == lastSpider.ClimberIndex;
+                DreamWorldInput input = DreamWorldQaPilot.ComputeInput(sim);
+                sim.Step(input, dt);
+                if (jumpingFromLastWeb && input.JumpPressed && sim.Phase == DreamWorldPhase.Airborne)
+                {
+                    leftLastWebByJump = true;
+                }
+            }
+
+            DreamWorldPlatformSpec branch = sim.Layout.FindCheckpoint(DreamWorldConfig.GlideCheckpointIndex);
+            Assert.IsTrue(leftLastWebByJump, "Yuna should jump away from the final spider toward the branch.");
+            Assert.AreEqual(DreamWorldConfig.GlideCheckpointIndex, sim.CheckpointIndex);
+            Assert.AreEqual(DreamWorldPlatformKind.TakeoffBranch, branch.Kind);
+            Assert.AreEqual(DreamWorldSupportKind.Platform, sim.SupportKind);
+            Assert.AreEqual(sim.Layout.Platforms.IndexOf(branch), sim.SupportIndex);
+            Assert.That(sim.X, Is.InRange(branch.Left, branch.Right));
+            Assert.AreEqual(DreamWorldPhase.GlideApproach, sim.Phase);
+            Assert.IsTrue(leafHintRaised, "Landing on the branch should introduce the nearby glider leaf.");
+
+            for (int i = 0; i < rate * 10 && sim.Phase == DreamWorldPhase.GlideApproach; i++)
+            {
+                sim.Step(DreamWorldQaPilot.ComputeInput(sim), dt);
+            }
+
+            Assert.AreEqual(DreamWorldPhase.GlideGust, sim.Phase);
+            Assert.LessOrEqual(System.Math.Abs(sim.X - DreamWorldConfig.GlideApproachTipX), 55f);
         }
 
         [Test]
@@ -63,6 +237,21 @@ namespace YunaLegend.DreamWorld.Tests
         }
 
         [Test]
+        public void WebQaPilotCompletesTheEntireStageWithoutFalls()
+        {
+            var sim = new DreamWorldSimulation(easyMode: true);
+            const float dt = DreamWorldQaPilot.StepSeconds;
+            for (int i = 0; i < 240f / dt && sim.Falls == 0 && sim.Phase != DreamWorldPhase.Finished; i++)
+            {
+                sim.Step(DreamWorldQaPilot.ComputeInput(sim), dt);
+            }
+
+            Assert.AreEqual(0, sim.Falls, $"Fall at X={sim.X}, Y={sim.Y}.");
+            Assert.AreEqual(DreamWorldPhase.Finished, sim.Phase);
+            Assert.AreEqual(DreamWorldConfig.GlideCheckpointIndex, sim.CheckpointIndex);
+        }
+
+        [Test]
         public void QaPilotAdvancesOpeningAndProgressesThroughStage()
         {
             var sim = new DreamWorldSimulation(easyMode: true, skipOpening: false);
@@ -78,12 +267,290 @@ namespace YunaLegend.DreamWorld.Tests
             Assert.Greater(sim.X, startX + 800f, "QA pilot should advance across grass stalks.");
         }
 
-        [Test]
-        public void QaPilotSteersGliderThroughThorns()
+        [TestCase(30, false)]
+        [TestCase(60, false)]
+        [TestCase(120, false)]
+        [TestCase(30, true)]
+        [TestCase(60, true)]
+        [TestCase(120, true)]
+        public void QaPilotCrossesEveryBreakingStalkAndReachesTheSecondPlatform(int rate, bool easyMode)
         {
-            var sim = new DreamWorldSimulation(easyMode: false, skipOpening: true);
-            // Advance directly to glide by stepping into TakeoffBranch via RetryFromCheckpoint simulation test
-            Assert.AreEqual(DreamWorldInput.None.Move, DreamWorldQaPilot.ComputeInput(null).Move);
+            var sim = new DreamWorldSimulation(easyMode: easyMode, skipOpening: true);
+            float dt = 1f / rate;
+            for (int i = 0; i < rate * 60 && sim.CheckpointIndex < 0 && sim.Falls == 0; i++)
+            {
+                sim.Step(DreamWorldQaPilot.ComputeInput(sim), dt);
+            }
+
+            Assert.AreEqual(0, sim.Falls, $"Fall at X={sim.X}, Y={sim.Y}.");
+            Assert.AreEqual(0, sim.CheckpointIndex);
+            Assert.AreEqual(DreamWorldSupportKind.Platform, sim.SupportKind);
+            Assert.AreEqual("rest-0", sim.Layout.Platforms[sim.SupportIndex].Id);
+            for (int i = 0; i < sim.Layout.Climbers.Count; i++)
+            {
+                Assert.AreEqual(sim.Layout.Climbers[i].BreaksOnGrab, sim.ClimberBreakAge(i) >= 0f,
+                    sim.Layout.Climbers[i].Id);
+            }
+        }
+
+        [TestCase(30)]
+        [TestCase(60)]
+        [TestCase(120)]
+        public void JumpRemainsAvailableOnTheLastVisibleFrameOfAFallingStalk(int rate)
+        {
+            var sim = new DreamWorldSimulation(skipOpening: true) { UsesCameraFallBoundary = true };
+            float dt = 1f / rate;
+            ReachFirstBreakingStalk(sim, dt);
+            int index = sim.ClimberIndex;
+            for (int i = 0; i < rate * 2; i++)
+            {
+                sim.Step(DreamWorldInput.None, dt);
+                sim.ResolveFallBoundary(false);
+            }
+
+            Assert.IsTrue(sim.IsOnFallingClimber);
+            Assert.AreEqual(index, sim.ClimberIndex);
+            Assert.Greater(sim.ClimberDrop(index), 0f);
+            sim.Step(new DreamWorldInput(1f, 0f, true), dt);
+            sim.ResolveFallBoundary(true);
+
+            Assert.AreEqual(DreamWorldPhase.Airborne, sim.Phase);
+            Assert.AreEqual(-1, sim.ClimberIndex);
+            Assert.Less(sim.VelocityY, 0f);
+            Assert.AreEqual(0, sim.Falls);
+        }
+
+        [TestCase(false, DreamWorldPhase.GameOver)]
+        [TestCase(true, DreamWorldPhase.Grounded)]
+        public void FallingStalkEndsTheAttemptWhenItLeavesTheFrame(bool easy, DreamWorldPhase expected)
+        {
+            var sim = new DreamWorldSimulation(easyMode: easy, skipOpening: true) { UsesCameraFallBoundary = true };
+            ReachFirstBreakingStalk(sim, 1f / 60f);
+            sim.ResolveFallBoundary(false);
+            Assert.IsTrue(sim.IsOnFallingClimber);
+            sim.ResolveFallBoundary(true);
+            Assert.AreEqual(expected, sim.Phase);
+            Assert.AreEqual(1, sim.Falls);
+        }
+
+        private static void ReachFirstBreakingStalk(DreamWorldSimulation sim, float dt)
+        {
+            for (int i = 0; i < 40f / dt && !sim.IsOnFallingClimber && sim.Falls == 0; i++)
+            {
+                sim.Step(DreamWorldQaPilot.ComputeInput(sim), dt);
+            }
+
+            Assert.IsTrue(sim.IsOnFallingClimber);
+        }
+
+        [Test]
+        public void MissingTheJumpDropsYunaAndRetryRestoresTheStalk()
+        {
+            var sim = new DreamWorldSimulation(skipOpening: true);
+            const float dt = 1f / 60f;
+            ReachFirstBreakingStalk(sim, dt);
+            int index = sim.ClimberIndex;
+            float yAtGrab = sim.Y;
+            float leanAtGrab = sim.ClimberLean(index);
+
+            for (int i = 0; i < 24; i++)
+            {
+                sim.Step(DreamWorldInput.None, dt);
+            }
+
+            Assert.AreEqual(index, sim.ClimberIndex);
+            Assert.AreEqual(sim.ClimberDrop(index), sim.Y - yAtGrab, 0.01f);
+            Assert.Greater(sim.ClimberLean(index), leanAtGrab);
+            Assert.AreEqual(sim.ClimberXAt(index, sim.Y), sim.X, 0.01f);
+
+            for (int i = 0; i < 240 && sim.Falls == 0; i++)
+            {
+                sim.Step(DreamWorldInput.None, dt);
+            }
+
+            Assert.AreEqual(DreamWorldPhase.GameOver, sim.Phase);
+            Assert.AreEqual(-1, sim.ClimberIndex);
+            Assert.Greater(sim.ClimberDrop(index), 0f);
+            sim.RetryFromCheckpoint();
+            Assert.AreEqual(0f, sim.ClimberDrop(index));
+            Assert.Less(sim.ClimberBreakAge(index), 0f);
+            Assert.AreEqual(DreamWorldPhase.Grounded, sim.Phase);
+        }
+
+        [Test]
+        public void SilkFollowsTheSpiderAndRetractsAtTheCeiling()
+        {
+            var layout = DreamWorldLayout.Build();
+            var spider = layout.Spiders[0];
+            var web = layout.Climbers[spider.ClimberIndex];
+            Assert.AreEqual(DreamWorldConfig.SpiderHighY, spider.YAt(8f));
+            Assert.Greater(web.Top, spider.YAt(8f), "Climb limit must stay below the hidden silk anchor.");
+            Assert.IsFalse(spider.HasSilkAt(8f));
+            Assert.IsTrue(spider.HasSilkAt(0.9f));
+            Assert.Greater(spider.YAt(1.4f), spider.YAt(0.9f));
+            Assert.AreEqual(spider.YAt(1.8f), spider.YAt(5.2f), 0.01f);
+            Assert.Less(spider.YAt(6.6f), spider.YAt(5.8f));
+
+            var launchPlatform = layout.FindCheckpoint(DreamWorldConfig.GlideCheckpointIndex);
+            var finalWeb = layout.Climbers[layout.Spiders[layout.Spiders.Count - 1].ClimberIndex];
+            Assert.GreaterOrEqual(launchPlatform.Left - finalWeb.BaseX, 150f);
+            Assert.Less(DreamWorldConfig.GlideApproachTipX, launchPlatform.Right);
+        }
+
+        [Test]
+        public void YunaStopsClimbingAtTheVisibleLimitWhileTheSilkIsStillExtended()
+        {
+            var sim = StartAtCheckpoint(DreamWorldConfig.GlideCheckpointIndex - 1, time: 2f);
+            var spider = sim.Layout.Spiders[0];
+            var web = sim.Layout.Climbers[spider.ClimberIndex];
+            float highestFeet = web.Top + DreamWorldConfig.YunaBodyHeight;
+            SetState(sim, nameof(sim.X), web.BaseX);
+            SetState(sim, nameof(sim.Y), highestFeet + 15f);
+            SetState(sim, nameof(sim.Phase), DreamWorldPhase.Airborne);
+            sim.Step(DreamWorldInput.None, 1f / 60f);
+            Assert.AreEqual(spider.ClimberIndex, sim.ClimberIndex);
+
+            for (int i = 0; i < 30; i++)
+            {
+                sim.Step(new DreamWorldInput(0f, 1f, false), 1f / 60f);
+            }
+
+            Assert.AreEqual(DreamWorldPhase.Climbing, sim.Phase);
+            Assert.AreEqual(highestFeet, sim.Y, 0.01f);
+            Assert.IsTrue(spider.HasSilkAt(sim.Time));
+        }
+
+        [Test]
+        public void LeafWaitsForPickupAndGustLiftsYunaFromThePlatform()
+        {
+            var sim = StartAtCheckpoint(DreamWorldConfig.GlideCheckpointIndex);
+            const float dt = 1f / 60f;
+            var platform = sim.Layout.FindCheckpoint(DreamWorldConfig.GlideCheckpointIndex);
+            for (int i = 0; i < 60; i++)
+            {
+                sim.Step(DreamWorldInput.None, dt);
+            }
+
+            Assert.AreEqual(DreamWorldPhase.GlideApproach, sim.Phase);
+            Assert.AreEqual(platform.Top, sim.Y);
+
+            for (int i = 0; i < 100; i++)
+            {
+                sim.Step(new DreamWorldInput(1f, 0f, false), dt);
+            }
+
+            Assert.AreEqual(DreamWorldPhase.GlideApproach, sim.Phase);
+            sim.Step(new DreamWorldInput(0f, 0f, true), dt);
+            Assert.AreEqual(DreamWorldPhase.GlideGust, sim.Phase);
+            float pickupX = sim.X;
+            sim.Step(DreamWorldInput.None, 0.5f);
+            Assert.Greater(sim.X, pickupX);
+            Assert.Less(sim.Y, platform.Top);
+            sim.Step(DreamWorldInput.None, 0.7f);
+            Assert.AreEqual(DreamWorldPhase.Gliding, sim.Phase);
+            Assert.AreEqual(DreamWorldConfig.GlideStartX, sim.X);
+        }
+
+        [TestCase(30, false, 0f)]
+        [TestCase(60, false, 3f)]
+        [TestCase(120, false, 6f)]
+        [TestCase(30, true, 6f)]
+        [TestCase(60, true, 0f)]
+        [TestCase(120, true, 3f)]
+        public void QaCrossesRetractingSilkAndFinishesTheGlide(int rate, bool easy, float initialTime)
+        {
+            var sim = StartAtCheckpoint(DreamWorldConfig.GlideCheckpointIndex - 1, easy, initialTime);
+            for (int i = 0; i < rate * 90 && sim.Falls == 0 && sim.Phase != DreamWorldPhase.Finished; i++)
+            {
+                sim.Step(DreamWorldQaPilot.ComputeInput(sim), 1f / rate);
+            }
+
+            Assert.AreEqual(0, sim.Falls, $"Fall at X={sim.X}, Y={sim.Y}, t={sim.Time}.");
+            Assert.AreEqual(DreamWorldPhase.Finished, sim.Phase);
+        }
+
+        private static DreamWorldSimulation StartAtCheckpoint(int checkpoint, bool easy = false, float time = 0f)
+        {
+            var sim = new DreamWorldSimulation(easyMode: easy, skipOpening: true);
+            sim.Step(DreamWorldInput.None, time);
+            typeof(DreamWorldSimulation).GetProperty(nameof(DreamWorldSimulation.CheckpointIndex)).SetValue(sim, checkpoint);
+            sim.RetryFromCheckpoint();
+            return sim;
+        }
+
+        [TestCase(DreamWorldSupportKind.Beetle, 30)]
+        [TestCase(DreamWorldSupportKind.Beetle, 60)]
+        [TestCase(DreamWorldSupportKind.Beetle, 120)]
+        [TestCase(DreamWorldSupportKind.Bee, 30)]
+        [TestCase(DreamWorldSupportKind.Bee, 60)]
+        [TestCase(DreamWorldSupportKind.Bee, 120)]
+        public void InsectLandingAndWalkingFollowThePaintedBack(DreamWorldSupportKind kind, int rate)
+        {
+            var sim = new DreamWorldSimulation(skipOpening: true);
+            bool beetle = kind == DreamWorldSupportKind.Beetle;
+            var profile = beetle ? DreamWorldInsectSupport.Beetle : DreamWorldInsectSupport.Bee;
+            DreamWorldPoint pose = beetle ? sim.BeetlePosition(0) : sim.BeePosition(0);
+            float offset = profile.Left + 8f;
+            SetState(sim, nameof(sim.X), pose.X + offset);
+            SetState(sim, nameof(sim.Y), pose.Y + profile.TopAt(offset) - 20f);
+            SetState(sim, nameof(sim.Phase), DreamWorldPhase.Airborne);
+
+            float dt = 1f / rate;
+            for (int i = 0; i < rate && sim.Phase == DreamWorldPhase.Airborne; i++)
+            {
+                sim.Step(DreamWorldInput.None, dt);
+            }
+
+            Assert.AreEqual(kind, sim.SupportKind);
+            pose = beetle ? sim.BeetlePosition(0) : sim.BeePosition(0);
+            Assert.AreEqual(pose.Y + profile.TopAt(sim.X - pose.X), sim.Y, 0.01f);
+
+            for (int i = 0; i < rate; i++)
+            {
+                sim.Step(DreamWorldInput.None, dt);
+            }
+
+            pose = beetle ? sim.BeetlePosition(0) : sim.BeePosition(0);
+            Assert.AreEqual(offset, sim.X - pose.X, 0.015f);
+            Assert.AreEqual(pose.Y + profile.TopAt(offset), sim.Y, 0.015f);
+
+            float firstHeight = sim.Y - pose.Y;
+            float highestContact = firstHeight;
+            while (sim.Phase == DreamWorldPhase.Grounded)
+            {
+                sim.Step(new DreamWorldInput(1f, 0f, false), dt);
+                if (sim.Phase == DreamWorldPhase.Grounded)
+                {
+                    pose = beetle ? sim.BeetlePosition(0) : sim.BeePosition(0);
+                    Assert.AreEqual(pose.Y + profile.TopAt(sim.X - pose.X), sim.Y, 0.01f);
+                    highestContact = System.Math.Min(highestContact, sim.Y - pose.Y);
+                }
+            }
+
+            Assert.Greater(firstHeight - highestContact, 5f);
+            Assert.AreEqual(DreamWorldSupportKind.None, sim.SupportKind);
+        }
+
+        private static void SetState(DreamWorldSimulation simulation, string property, object value)
+        {
+            typeof(DreamWorldSimulation).GetProperty(property).SetValue(simulation, value);
+        }
+
+        [Test]
+        public void BeetlesMaintainFairJumpSpacingWithoutOverlap()
+        {
+            DreamWorldLayoutSpec layout = DreamWorldLayout.Build(false);
+            Assert.AreEqual(4, layout.Beetles.Count);
+
+            float maxLevelJump = DreamWorldConfig.WalkSpeed * (2f * DreamWorldConfig.GroundJumpImpulse / DreamWorldConfig.Gravity);
+            for (int i = 0; i < layout.Beetles.Count - 1; i++)
+            {
+                float centerGap = layout.Beetles[i + 1].StartX - layout.Beetles[i].EndX;
+                var profile = DreamWorldInsectSupport.Beetle;
+                float edgeGap = centerGap + profile.Left - profile.Right;
+                Assert.GreaterOrEqual(edgeGap, 100f, $"Beetle {i} and {i + 1} should not overlap or crowd each other.");
+                Assert.LessOrEqual(edgeGap, maxLevelJump * 0.80f, $"Beetle {i} to {i + 1} gap should remain a fair jump.");
+            }
         }
     }
 }
