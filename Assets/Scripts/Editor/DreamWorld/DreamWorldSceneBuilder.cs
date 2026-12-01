@@ -691,7 +691,6 @@ namespace YunaLegend.Editor.DreamWorld
                         // The leaf blade meets the gameplay support at the opening handoff.
                         go.transform.position = new Vector3(centerX, topY - 0.516f, 0f);
                         go.transform.localScale = new Vector3(widthM / 0.956f, 1.4f, 4.2f);
-                        AddThickLayeredLeafStems(group, centerX, topY, widthM, meshCache, matCache);
                     }
                     else
                     {
@@ -747,17 +746,14 @@ namespace YunaLegend.Editor.DreamWorld
             stemGroup.SetParent(parent, false);
             stemGroup.position = new Vector3(centerX, topY - 0.16f, 0.18f);
 
-            // Grossas camadas de caule e nervuras estruturais sob a folha inicial
+            // dw_grass_stalk.obj possui topo em local Y = +1.0 e base em Y = -2.2.
+            // Mantemos localPosition.y + scale.y <= -0.14 para que nenhuma haste atravesse
+            // a superficie da folha inicial ou crie artefatos laterais fora do tronco.
             (Vector3 pos, Vector3 rot, Vector3 scale)[] layers =
             {
-                // Tronco central grosso em camadas sobrepostas
-                (new Vector3(-0.22f, -3.4f, 0.08f), new Vector3(0f, 18f, -4f), new Vector3(4.2f, 5.2f, 3.4f)),
-                (new Vector3(0.28f, -3.5f, 0.22f), new Vector3(0f, 142f, 5f), new Vector3(3.8f, 5.2f, 3.2f)),
-                // Camadas diagonais grossas sustentando a face inferior esquerda e direita da folha
-                (new Vector3(-widthM * 0.22f, -0.78f, 0.14f), new Vector3(0f, 65f, 58f), new Vector3(3.1f, 2.3f, 2.6f)),
-                (new Vector3(widthM * 0.20f, -0.82f, 0.16f), new Vector3(0f, 235f, -56f), new Vector3(3.1f, 2.3f, 2.6f)),
-                // Nervura grossa transversal sob a barriga da plataforma
-                (new Vector3(-0.08f, -0.22f, 0.05f), new Vector3(0f, 90f, 88f), new Vector3(2.4f, widthM * 0.36f, 2.8f)),
+                (new Vector3(-0.14f, -3.16f, 0.08f), new Vector3(0f, 22f, -2f), new Vector3(3.2f, 3.0f, 2.8f)),
+                (new Vector3(0.18f, -3.18f, 0.18f), new Vector3(0f, 148f, 2f), new Vector3(2.9f, 3.0f, 2.6f)),
+                (new Vector3(0.02f, -3.22f, 0.28f), new Vector3(0f, 84f, 0f), new Vector3(2.6f, 3.0f, 2.4f)),
             };
 
             for (int i = 0; i < layers.Length; i++)
@@ -1059,11 +1055,9 @@ namespace YunaLegend.Editor.DreamWorld
             {
                 DreamWorldThornPairSpec t = layout.Thorns[i];
                 GameObject upper = InstantiateHunyuanAsset("dw_thorn_branch_hq", t.Id + "_Upper", group, meshCache, matCache);
-                SetThornMesh(upper, i % ThornMeshVariants.Length, meshCache);
-                SetThornVisual(upper.transform, t, upper: true);
+                SetThornVisual(upper.transform, t, upper: true, yawDeg: (i * 67f) % 360f);
                 GameObject lower = InstantiateHunyuanAsset("dw_thorn_branch_hq", t.Id + "_Lower", group, meshCache, matCache);
-                SetThornMesh(lower, (i + 1) % ThornMeshVariants.Length, meshCache);
-                SetThornVisual(lower.transform, t, upper: false);
+                SetThornVisual(lower.transform, t, upper: false, yawDeg: ((i * 113f) + 45f) % 360f);
             }
         }
 
@@ -1163,7 +1157,8 @@ namespace YunaLegend.Editor.DreamWorld
         private static void SetThornVisual(
             Transform branch,
             DreamWorldThornPairSpec thorn,
-            bool upper)
+            bool upper,
+            float yawDeg = 0f)
         {
             float rootY = upper ? thorn.UpperTip : thorn.LowerTip;
             float lengthUnits = upper ? thorn.UpperLength : thorn.LowerLength;
@@ -1174,12 +1169,15 @@ namespace YunaLegend.Editor.DreamWorld
                     DreamWorldCoordinates.ToWorldX(thorn.X),
                     DreamWorldCoordinates.ToWorldY(rootY),
                     0f),
-                Quaternion.Euler(0f, 0f, upper ? 0f : 180f));
+                Quaternion.Euler(0f, yawDeg, upper ? 0f : 180f));
 
-            const float referenceHalfThickness = 30f;
+            const float referenceHalfThickness = 28f;
             float width = DreamWorldCoordinates.ToWorldLength(2f * halfThicknessUnits);
             float thicknessScale = halfThicknessUnits / referenceHalfThickness;
-            branch.localScale = new Vector3(width / 0.282f, branchLength, 3.8f * thicknessScale);
+            // Na regiao visivel da ponta (Y=0..0.15), dw_thorn_branch_hq.obj mede ~0.055u de largura.
+            // Escalamos para que a espessura visivel dos galhos espinhosos no vao bata 1:1 com a hitbox.
+            float shaftScale = (width / 0.055f) * thicknessScale;
+            branch.localScale = new Vector3(shaftScale, branchLength, shaftScale * 0.65f);
         }
 
         private static void BuildParallaxForestDecor(

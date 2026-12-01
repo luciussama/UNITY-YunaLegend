@@ -468,14 +468,21 @@ namespace YunaLegend.DreamWorld.Core
 
         private bool HitsThorn()
         {
+            float center = GliderCenterY;
+            float half = DreamWorldConfig.GliderHalfHeight;
+            float topEdge = center - half;
+            float bottomEdge = center + half;
+
             foreach (DreamWorldThornPairSpec thorn in Layout.Thorns)
             {
-                float center = GliderCenterY;
-                float half = DreamWorldConfig.GliderHalfHeight;
+                float upperRoot = thorn.UpperTip - thorn.UpperLength;
+                float lowerRoot = thorn.LowerTip + thorn.LowerLength;
                 bool hitsUpper = Math.Abs(X - thorn.X) <= thorn.UpperHalfThickness
-                    && center - half < thorn.UpperTip;
+                    && topEdge < thorn.UpperTip
+                    && bottomEdge > upperRoot;
                 bool hitsLower = Math.Abs(X - thorn.X) <= thorn.LowerHalfThickness
-                    && center + half > thorn.LowerTip;
+                    && bottomEdge > thorn.LowerTip
+                    && topEdge < lowerRoot;
                 if (hitsUpper || hitsLower)
                 {
                     return true;

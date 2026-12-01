@@ -131,38 +131,40 @@ namespace YunaLegend.DreamWorld.Tests
             Assert.AreEqual(7, layout.Platforms.Count);
             Assert.AreEqual(4, layout.Beetles.Count);
             Assert.AreEqual(6, layout.Spiders.Count);
-            Assert.AreEqual(9, layout.Thorns.Count);
-            Assert.AreEqual(320f, layout.Thorns[0].Gap, 0.01f);
-            Assert.AreEqual(280f, layout.Thorns[1].Gap, 0.01f);
-            Assert.AreEqual(280f, layout.Thorns[7].Gap, 0.01f);
+            Assert.AreEqual(21, layout.Thorns.Count);
+            Assert.AreEqual(300f, layout.Thorns[0].Gap, 0.01f);
+            Assert.AreEqual(300f, layout.Thorns[7].Gap, 0.01f);
+            Assert.AreEqual(340f, layout.Thorns[8].Gap, 0.01f);
             Assert.AreEqual(DreamWorldPlatformKind.TakeoffBranch,
                 layout.FindCheckpoint(DreamWorldConfig.GlideCheckpointIndex).Kind);
 
             DreamWorldLayoutSpec easy = DreamWorldLayout.Build(true);
-            Assert.AreEqual(390f, easy.Thorns[0].Gap, 0.01f);
+            Assert.AreEqual(370f, easy.Thorns[0].Gap, 0.01f);
+            Assert.AreEqual(410f, easy.Thorns[8].Gap, 0.01f);
         }
 
         [Test]
-        public void ThornCorridorAlternatesHeightAndVariesVineProfiles()
+        public void ThornCorridorMatchesLegacyWaveAndHasNoInvisibleBounds()
         {
             DreamWorldLayoutSpec layout = DreamWorldLayout.Build();
+            Assert.AreEqual(21, layout.Thorns.Count);
 
-            for (int i = 1; i < layout.Thorns.Count; i++)
+            for (int i = 0; i < layout.Thorns.Count; i++)
             {
-                DreamWorldThornPairSpec previous = layout.Thorns[i - 1];
                 DreamWorldThornPairSpec current = layout.Thorns[i];
-                Assert.AreEqual(1200f, current.X - previous.X, 0.01f);
-                Assert.Greater(System.Math.Abs(current.CenterY - previous.CenterY), 1100f);
-            }
+                Assert.AreEqual(29228f + (i * 480f), current.X, 0.01f);
+                Assert.GreaterOrEqual(current.UpperLength, 1200f);
+                Assert.GreaterOrEqual(current.LowerLength, 1200f);
+                Assert.LessOrEqual(current.UpperHalfThickness, 30f);
+                Assert.LessOrEqual(current.LowerHalfThickness, 30f);
 
-            Assert.AreNotEqual(layout.Thorns[0].UpperLength, layout.Thorns[1].UpperLength);
-            Assert.AreNotEqual(layout.Thorns[0].LowerLength, layout.Thorns[1].LowerLength);
-            Assert.AreNotEqual(
-                layout.Thorns[0].UpperHalfThickness,
-                layout.Thorns[1].UpperHalfThickness);
-            Assert.AreNotEqual(
-                layout.Thorns[0].LowerHalfThickness,
-                layout.Thorns[1].LowerHalfThickness);
+                if (i > 0)
+                {
+                    DreamWorldThornPairSpec previous = layout.Thorns[i - 1];
+                    Assert.LessOrEqual(System.Math.Abs(current.CenterY - previous.CenterY), 380f,
+                        "Legacy roller-coaster corridor should transition smoothly without sudden offscreen jumps.");
+                }
+            }
         }
 
         [TestCase(30)]

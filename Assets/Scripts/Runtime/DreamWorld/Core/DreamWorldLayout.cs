@@ -39,18 +39,44 @@ namespace YunaLegend.DreamWorld.Core
             public float LowerHalfThickness { get; }
         }
 
-        private static readonly ThornProfile[] ThornProfiles =
+        // Estrategia canonica do legado (Documento 06 §6.3): 21 pares em onda de montanha-russa aerea,
+        // espacados a cada 480u (X = 29228..38828), com galhos longos (2200u) estendendo-se alem da tela
+        // para garantir paridade 1:1 entre geometria visivel e colisao (zero espinhos invisiveis).
+        private static readonly float[] LegacyThornCenters =
         {
-            new ThornProfile(29228f, 500f, 320f, 950f, 650f, 26f, 34f),
-            new ThornProfile(30428f, -650f, 280f, 650f, 1250f, 36f, 24f),
-            new ThornProfile(31628f, 650f, 320f, 1250f, 720f, 24f, 40f),
-            new ThornProfile(32828f, -700f, 270f, 720f, 1400f, 40f, 22f),
-            new ThornProfile(34028f, 700f, 330f, 1400f, 700f, 22f, 36f),
-            new ThornProfile(35228f, -650f, 280f, 760f, 1300f, 38f, 24f),
-            new ThornProfile(36428f, 650f, 320f, 1300f, 720f, 23f, 41f),
-            new ThornProfile(37628f, -700f, 280f, 700f, 1450f, 36f, 23f),
-            new ThornProfile(38828f, 500f, 300f, 950f, 800f, 24f, 32f)
+            420f, 385f, 350f,
+            180f, -100f, -380f, -650f,
+            -420f, -120f, 180f, 480f, 790f,
+            520f, 210f, -100f, -400f, -700f,
+            -350f, 0f, 340f, 670f
         };
+
+        private const float ThornStartX = 29228f;
+        private const float ThornSpacingX = 480f;
+        private const float ThornFullBranchLength = 1400f;
+
+        private static readonly ThornProfile[] ThornProfiles = BuildLegacyThornProfiles();
+
+        private static ThornProfile[] BuildLegacyThornProfiles()
+        {
+            var profiles = new ThornProfile[LegacyThornCenters.Length];
+            for (int i = 0; i < LegacyThornCenters.Length; i++)
+            {
+                float gap = i < 8 ? 300f : 340f;
+                float upperHalf = 26f + ((i % 3) * 2f);
+                float lowerHalf = 26f + (((i + 1) % 3) * 2f);
+                profiles[i] = new ThornProfile(
+                    ThornStartX + (i * ThornSpacingX),
+                    LegacyThornCenters[i],
+                    gap,
+                    ThornFullBranchLength,
+                    ThornFullBranchLength,
+                    upperHalf,
+                    lowerHalf);
+            }
+
+            return profiles;
+        }
 
         public static DreamWorldLayoutSpec Build(bool easyMode = false)
         {
