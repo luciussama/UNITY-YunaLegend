@@ -285,8 +285,9 @@ namespace YunaLegend.Editor.DreamWorld
                 player.UpdatePlayer(simGrass, dt, presenter);
                 if (simGrass.Phase == DreamWorldPhase.Climbing)
                 {
-                    cam.transform.position = new Vector3(player.transform.position.x + 2.8f, player.transform.position.y + 1.2f, -12.0f);
-                    cam.transform.rotation = Quaternion.Euler(3.2f, 2.0f, 0f);
+                    cam.transform.SetPositionAndRotation(
+                        new Vector3(player.transform.position.x + 2.8f, player.transform.position.y + 1.2f, -12.0f),
+                        Quaternion.Euler(3.2f, 2.0f, 0f));
                     CaptureShot(cam, $"climb_seq/frame_{frameIdx++:D3}.png");
                     break;
                 }
@@ -300,14 +301,16 @@ namespace YunaLegend.Editor.DreamWorld
                 player.UpdatePlayer(simGrass, dt, presenter);
                 if (step % 5 == 4)
                 {
-                    cam.transform.position = new Vector3(player.transform.position.x + 2.8f, player.transform.position.y + 1.2f, -12.0f);
-                    cam.transform.rotation = Quaternion.Euler(3.2f, 2.0f, 0f);
+                    cam.transform.SetPositionAndRotation(
+                        new Vector3(player.transform.position.x + 2.8f, player.transform.position.y + 1.2f, -12.0f),
+                        Quaternion.Euler(3.2f, 2.0f, 0f));
                     CaptureShot(cam, $"climb_seq/frame_{frameIdx++:D3}.png");
                 }
             }
 
-            cam.transform.position = new Vector3(player.transform.position.x + 2.8f, player.transform.position.y + 1.2f, -12.0f);
-            cam.transform.rotation = Quaternion.Euler(3.2f, 2.0f, 0f);
+            cam.transform.SetPositionAndRotation(
+                new Vector3(player.transform.position.x + 2.8f, player.transform.position.y + 1.2f, -12.0f),
+                Quaternion.Euler(3.2f, 2.0f, 0f));
             CaptureShot(cam, "climb_diag_00_after.png");
             CaptureShot(cam, "02_grass_stalks.png");
 
@@ -593,14 +596,13 @@ namespace YunaLegend.Editor.DreamWorld
                 return;
             }
 
-            var spores = cam.transform.Find("Camera_BioluminescentSpores")?.GetComponent<ParticleSystem>();
-            var wind = cam.transform.Find("Camera_WindRibbons")?.GetComponent<ParticleSystem>();
+            ParticleSystem spores = FindChildParticleSystem(cam.transform, "Camera_BioluminescentSpores");
+            ParticleSystem wind = FindChildParticleSystem(cam.transform, "Camera_WindRibbons");
 
             // 1. Opening clearing with Yuna + human-scale sleeping Nanda with folded wings
             var simOpening = new DreamWorldSimulation(false, false);
             player.UpdatePlayer(simOpening, 0f);
-            cam.transform.position = new Vector3(1.1f, 1.55f, -9.6f);
-            cam.transform.rotation = Quaternion.Euler(4f, 1.5f, 0f);
+            cam.transform.SetPositionAndRotation(new Vector3(1.1f, 1.55f, -9.6f), Quaternion.Euler(4f, 1.5f, 0f));
             presenter.UpdateWorld(simOpening);
             SimulateParticlesForShot(spores, 4.0f);
             if (wind != null) { wind.Clear(); }
@@ -608,9 +610,80 @@ namespace YunaLegend.Editor.DreamWorld
 
             // 2. Section 1: Real gameplay grab + rest + climb + jump exit on the first grass stalk
             var simGrass = new DreamWorldSimulation(false, true);
+            CaptureClimbGrabSequence(cam, player, presenter, spores, simGrass, maxGrabSteps: 360);
+
+            // 3. Section 3: Flying transport beetles with translucent wings + Yuna standing flush on shell
+            player.SetPreviewPose(DreamWorldPhase.Grounded);
+            player.transform.position = DreamWorldCoordinates.ToWorldPoint(14094f, 590f, -0.18f);
+            cam.transform.SetPositionAndRotation(new Vector3(143.4f, 1.25f, -12.2f), Quaternion.Euler(3f, 2f, 0f));
+            presenter.UpdateWorld(simGrass);
+            SimulateParticlesForShot(spores, 3.0f);
+            CaptureShot(cam, "03_beetles_drift.png");
+
+            // 4. Section 4: Friendly bees with unmistakable cotton swab + wings + Yuna standing flush on fuzzy back
+            DreamWorldBeeSpec firstBee = simGrass.Layout.Bees[0];
+            float beeTopY = firstBee.TopAt(simGrass.Time);
+            player.SetPreviewPose(DreamWorldPhase.Grounded);
+            player.transform.position = DreamWorldCoordinates.ToWorldPoint(firstBee.X, beeTopY, -0.18f);
+            cam.transform.SetPositionAndRotation(
+                new Vector3(DreamWorldCoordinates.ToWorldX(firstBee.X) + 2.4f, DreamWorldCoordinates.ToWorldY(beeTopY) + 1.1f, -11.4f),
+                Quaternion.Euler(3f, 2f, 0f));
+            presenter.UpdateWorld(simGrass);
+            SimulateParticlesForShot(spores, 3.0f);
+            CaptureShot(cam, "04_friendly_bees.png");
+
+            // 5. Section 5: Delicate silk webs + glowing-eyed spiders + Yuna climbing
+            player.SetPreviewPose(DreamWorldPhase.Climbing);
+            player.transform.position = DreamWorldCoordinates.ToWorldPoint(26390f, 355f, -0.45f);
+            cam.transform.SetPositionAndRotation(new Vector3(267.4f, 2.5f, -12.0f), Quaternion.Euler(3f, 2f, 0f));
+            presenter.UpdateWorld(simGrass);
+            SimulateParticlesForShot(spores, 3.0f);
+            CaptureShot(cam, "05_spider_webs.png");
+
+            // 6. Section 6: Leaf Glider corridor with continuous thorny branches + wind ribbons + Yuna holding leaf
+            player.SetPreviewPose(DreamWorldPhase.Gliding);
+            player.transform.position = DreamWorldCoordinates.ToWorldPoint(29320f, 385f, -0.18f);
+            cam.transform.SetPositionAndRotation(new Vector3(297.2f, 2.4f, -13.5f), Quaternion.Euler(3f, 3f, 0f));
+            presenter.UpdateWorld(simGrass);
+            SimulateParticlesForShot(spores, 3.0f);
+            if (wind != null)
+            {
+                ParticleSystem.EmissionModule em = wind.emission;
+                em.enabled = true;
+                SimulateParticlesForShot(wind, 2.5f);
+            }
+
+            CaptureShot(cam, "06_leaf_glider_thorns.png");
+            Debug.Log("[DreamWorldSceneBuilder] 6 evidencias visuais v2 salvas em " + EvidenceDir);
+        }
+
+        private static ParticleSystem FindChildParticleSystem(Transform parent, string childName)
+        {
+            if (parent == null)
+            {
+                return null;
+            }
+
+            Transform child = parent.Find(childName);
+            if (child == null)
+            {
+                return null;
+            }
+
+            return child.TryGetComponent(out ParticleSystem ps) ? ps : null;
+        }
+
+        private static void CaptureClimbGrabSequence(
+            Camera cam,
+            DreamWorldPlayerController player,
+            DreamWorldWorldPresenter presenter,
+            ParticleSystem spores,
+            DreamWorldSimulation simGrass,
+            int maxGrabSteps)
+        {
             const float dt = 1f / 60f;
             bool capturedGrab = false;
-            for (int step = 0; step < 360; step++)
+            for (int step = 0; step < maxGrabSteps; step++)
             {
                 bool jumpNow = simGrass.Phase == DreamWorldPhase.Grounded && simGrass.X >= 360f;
                 simGrass.Step(new DreamWorldInput(1f, 0f, jumpNow), dt);
@@ -618,17 +691,22 @@ namespace YunaLegend.Editor.DreamWorld
                 player.UpdatePlayer(simGrass, dt, presenter);
                 if (simGrass.Phase == DreamWorldPhase.Climbing)
                 {
-                    if (!capturedGrab)
-                    {
-                        capturedGrab = true;
-                        cam.transform.position = new Vector3(player.transform.position.x + 2.8f, player.transform.position.y + 1.2f, -12.0f);
-                        cam.transform.rotation = Quaternion.Euler(3.2f, 2.0f, 0f);
-                        SimulateParticlesForShot(spores, 1.0f);
-                        CaptureShot(cam, "climb_01_grab.png");
-                    }
-
+                    capturedGrab = true;
+                    cam.transform.SetPositionAndRotation(
+                        new Vector3(player.transform.position.x + 2.8f, player.transform.position.y + 1.2f, -12.0f),
+                        Quaternion.Euler(3.2f, 2.0f, 0f));
+                    SimulateParticlesForShot(spores, 1.0f);
+                    CaptureShot(cam, "climb_01_grab.png");
                     break;
                 }
+            }
+
+            if (!capturedGrab)
+            {
+                string error =
+                    $"[DreamWorldSceneBuilder] Auditoria de escalada falhou: nenhuma pegada (Climbing) ocorreu em {maxGrabSteps} passos (phase={simGrass.Phase}, x={simGrass.X:F1}, y={simGrass.Y:F1}). Capturas subsequentes abortadas.";
+                Debug.LogError(error);
+                throw new System.InvalidOperationException(error);
             }
 
             // Settle into rest pose on the stalk
@@ -639,8 +717,9 @@ namespace YunaLegend.Editor.DreamWorld
                 player.UpdatePlayer(simGrass, dt, presenter);
             }
 
-            cam.transform.position = new Vector3(player.transform.position.x + 2.8f, player.transform.position.y + 1.2f, -12.0f);
-            cam.transform.rotation = Quaternion.Euler(3.2f, 2.0f, 0f);
+            cam.transform.SetPositionAndRotation(
+                new Vector3(player.transform.position.x + 2.8f, player.transform.position.y + 1.2f, -12.0f),
+                Quaternion.Euler(3.2f, 2.0f, 0f));
             SimulateParticlesForShot(spores, 2.0f);
             CaptureShot(cam, "02_grass_stalks.png");
 
@@ -668,52 +747,6 @@ namespace YunaLegend.Editor.DreamWorld
 
             cam.transform.position = new Vector3(player.transform.position.x + 2.6f, player.transform.position.y + 1.4f, -11.5f);
             CaptureShot(cam, "climb_04_jump_exit.png");
-
-            // 3. Section 3: Flying transport beetles with translucent wings + Yuna standing flush on shell
-            player.SetPreviewPose(DreamWorldPhase.Grounded);
-            player.transform.position = DreamWorldCoordinates.ToWorldPoint(14094f, 590f, -0.18f);
-            cam.transform.position = new Vector3(143.4f, 1.25f, -12.2f);
-            cam.transform.rotation = Quaternion.Euler(3f, 2f, 0f);
-            presenter.UpdateWorld(simGrass);
-            SimulateParticlesForShot(spores, 3.0f);
-            CaptureShot(cam, "03_beetles_drift.png");
-
-            // 4. Section 4: Friendly bees with unmistakable cotton swab + wings + Yuna standing flush on fuzzy back
-            DreamWorldBeeSpec firstBee = simGrass.Layout.Bees[0];
-            float beeTopY = firstBee.TopAt(simGrass.Time);
-            player.SetPreviewPose(DreamWorldPhase.Grounded);
-            player.transform.position = DreamWorldCoordinates.ToWorldPoint(firstBee.X, beeTopY, -0.18f);
-            cam.transform.position = new Vector3(DreamWorldCoordinates.ToWorldX(firstBee.X) + 2.4f, DreamWorldCoordinates.ToWorldY(beeTopY) + 1.1f, -11.4f);
-            cam.transform.rotation = Quaternion.Euler(3f, 2f, 0f);
-            presenter.UpdateWorld(simGrass);
-            SimulateParticlesForShot(spores, 3.0f);
-            CaptureShot(cam, "04_friendly_bees.png");
-
-            // 5. Section 5: Delicate silk webs + glowing-eyed spiders + Yuna climbing
-            player.SetPreviewPose(DreamWorldPhase.Climbing);
-            player.transform.position = DreamWorldCoordinates.ToWorldPoint(26390f, 355f, -0.45f);
-            cam.transform.position = new Vector3(267.4f, 2.5f, -12.0f);
-            cam.transform.rotation = Quaternion.Euler(3f, 2f, 0f);
-            presenter.UpdateWorld(simGrass);
-            SimulateParticlesForShot(spores, 3.0f);
-            CaptureShot(cam, "05_spider_webs.png");
-
-            // 6. Section 6: Leaf Glider corridor with continuous thorny branches + wind ribbons + Yuna holding leaf
-            player.SetPreviewPose(DreamWorldPhase.Gliding);
-            player.transform.position = DreamWorldCoordinates.ToWorldPoint(29320f, 385f, -0.18f);
-            cam.transform.position = new Vector3(297.2f, 2.4f, -13.5f);
-            cam.transform.rotation = Quaternion.Euler(3f, 3f, 0f);
-            presenter.UpdateWorld(simGrass);
-            SimulateParticlesForShot(spores, 3.0f);
-            if (wind != null)
-            {
-                ParticleSystem.EmissionModule em = wind.emission;
-                em.enabled = true;
-                SimulateParticlesForShot(wind, 2.5f);
-            }
-
-            CaptureShot(cam, "06_leaf_glider_thorns.png");
-            Debug.Log("[DreamWorldSceneBuilder] 6 evidencias visuais v2 salvas em " + EvidenceDir);
         }
 
         [MenuItem("YunaLegend/Fase 5 - DreamWorld/Capturar Folha e Queda", false, 31)]
@@ -761,8 +794,9 @@ namespace YunaLegend.Editor.DreamWorld
         {
             player.SetPreviewPose(phase);
             player.transform.position = DreamWorldCoordinates.ToWorldPoint(x, y, -0.18f);
-            cam.transform.position = player.transform.position + new Vector3(1.7f, 1.25f, -11.4f);
-            cam.transform.rotation = Quaternion.Euler(3.2f, 2f, 0f);
+            cam.transform.SetPositionAndRotation(
+                player.transform.position + new Vector3(1.7f, 1.25f, -11.4f),
+                Quaternion.Euler(3.2f, 2f, 0f));
             presenter.UpdateWorld(sim);
             CaptureShot(cam, fileName);
         }
@@ -1007,8 +1041,7 @@ namespace YunaLegend.Editor.DreamWorld
         {
             var go = new GameObject("Camera_WindRibbons");
             go.transform.SetParent(camTransform, false);
-            go.transform.localPosition = new Vector3(9f, 0f, 11.5f);
-            go.transform.localRotation = Quaternion.Euler(0f, -90f, 0f);
+            go.transform.SetLocalPositionAndRotation(new Vector3(9f, 0f, 11.5f), Quaternion.Euler(0f, -90f, 0f));
 
             var ps = go.AddComponent<ParticleSystem>();
             ParticleSystem.MainModule main = ps.main;
@@ -1105,7 +1138,6 @@ namespace YunaLegend.Editor.DreamWorld
             Transform parent,
             float centerX,
             float topY,
-            float widthM,
             Dictionary<string, Mesh> meshCache,
             Dictionary<string, Material> matCache)
         {
@@ -1134,8 +1166,7 @@ namespace YunaLegend.Editor.DreamWorld
             {
                 var layerGo = new GameObject("StemLayer_" + i);
                 layerGo.transform.SetParent(stemGroup, false);
-                layerGo.transform.localPosition = layers[i].pos;
-                layerGo.transform.localRotation = Quaternion.Euler(layers[i].rot);
+                layerGo.transform.SetLocalPositionAndRotation(layers[i].pos, Quaternion.Euler(layers[i].rot));
                 layerGo.transform.localScale = layers[i].scale;
                 layerGo.AddComponent<MeshFilter>().sharedMesh = stalkMesh;
                 layerGo.AddComponent<MeshRenderer>().sharedMaterial = mossyLeafMat;
@@ -1272,8 +1303,9 @@ namespace YunaLegend.Editor.DreamWorld
                         var anchor = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
                         anchor.name = c.Id + "_Anchor_" + (a < 0 ? "L" : "R");
                         anchor.transform.SetParent(pivot.transform, false);
-                        anchor.transform.localPosition = new Vector3(a * 0.9f, heightM * 0.62f, 0.05f);
-                        anchor.transform.localRotation = Quaternion.Euler(0f, 0f, a * -28f);
+                        anchor.transform.SetLocalPositionAndRotation(
+                            new Vector3(a * 0.9f, heightM * 0.62f, 0.05f),
+                            Quaternion.Euler(0f, 0f, a * -28f));
                         anchor.transform.localScale = new Vector3(0.011f, 1.8f, 0.011f);
                         Object.DestroyImmediate(anchor.GetComponent<Collider>());
                         Renderer ar = anchor.GetComponent<Renderer>();
@@ -1437,7 +1469,8 @@ namespace YunaLegend.Editor.DreamWorld
 
         private static void EnsureGlideThornVisuals(UnityEngine.SceneManagement.Scene scene)
         {
-            Transform corridor = GameObject.Find("DreamWorld_Environment/Glide_Thorn_Corridor")?.transform;
+            GameObject corridorObj = GameObject.Find("DreamWorld_Environment/Glide_Thorn_Corridor");
+            Transform corridor = corridorObj != null ? corridorObj.transform : null;
             if (corridor == null)
             {
                 throw new System.InvalidOperationException(
@@ -1518,8 +1551,7 @@ namespace YunaLegend.Editor.DreamWorld
                     $"[DreamWorldSceneBuilder] Mesh pontudo ausente: {ThornMeshVariants[variantIndex]}.");
             }
 
-            MeshFilter filter = branch.GetComponent<MeshFilter>();
-            if (filter == null)
+            if (!branch.TryGetComponent(out MeshFilter filter))
             {
                 throw new System.InvalidOperationException(
                     $"[DreamWorldSceneBuilder] MeshFilter ausente em {branch.name}.");
@@ -1582,8 +1614,7 @@ namespace YunaLegend.Editor.DreamWorld
                     bgStalk.transform.position = new Vector3(x, -7.8f, z);
                     bgStalk.transform.localScale = new Vector3(9.5f, 14.5f, 9.5f);
                     bgStalk.transform.localRotation = Quaternion.Euler(0f, (x * 41) % 360, ((x % 2 == 0) ? 4f : -4f));
-                    Renderer r = bgStalk.GetComponent<Renderer>();
-                    if (r != null)
+                    if (bgStalk.TryGetComponent(out Renderer r))
                     {
                         r.sharedMaterial = fgDarkMat;
                         r.receiveShadows = false;
@@ -1599,8 +1630,7 @@ namespace YunaLegend.Editor.DreamWorld
                 fg.transform.position = new Vector3(x, -4.8f, -3.4f);
                 fg.transform.localScale = new Vector3(3.1f, 4.2f, 3.1f);
                 fg.transform.localRotation = Quaternion.Euler(0f, (x * 17) % 360, 0f);
-                Renderer r = fg.GetComponent<Renderer>();
-                if (r != null)
+                if (fg.TryGetComponent(out Renderer r))
                 {
                     r.sharedMaterial = fgDarkMat;
                     r.shadowCastingMode = ShadowCastingMode.Off;
@@ -1623,8 +1653,7 @@ namespace YunaLegend.Editor.DreamWorld
             go.transform.position = pos;
             go.transform.localScale = scale;
             go.transform.localRotation = Quaternion.Euler(0f, rotY, 0f);
-            Renderer r = go.GetComponent<Renderer>();
-            if (r != null)
+            if (go.TryGetComponent(out Renderer r))
             {
                 r.receiveShadows = false;
                 r.shadowCastingMode = ShadowCastingMode.Off;
@@ -1760,7 +1789,10 @@ namespace YunaLegend.Editor.DreamWorld
             }
 
             string matPath = MaterialsDir + "/M_" + assetName + ".mat";
-            Shader painterly = Shader.Find("YunaLegend/ToyRoom_Painterly3D") ?? Shader.Find("Universal Render Pipeline/Lit");
+            Shader painterly = ResolveShaderOrThrow(
+                "YunaLegend/ToyRoom_Painterly3D",
+                "Universal Render Pipeline/Lit",
+                matPath);
             Material mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
             if (mat == null)
             {
@@ -1851,7 +1883,10 @@ namespace YunaLegend.Editor.DreamWorld
             }
 
             string matPath = MaterialsDir + "/" + key + ".mat";
-            Shader spriteShader = Shader.Find("YunaLegend/DreamWorld_SpriteMoonlit") ?? Shader.Find("Sprites/Default");
+            Shader spriteShader = ResolveShaderOrThrow(
+                "YunaLegend/DreamWorld_SpriteMoonlit",
+                "Sprites/Default",
+                matPath);
             Material mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
             if (mat == null)
             {
@@ -1947,8 +1982,11 @@ namespace YunaLegend.Editor.DreamWorld
             }
 
             string matPath = MaterialsDir + "/" + matName + ".mat";
+            Shader urpLit = ResolveShaderOrThrow(
+                "Universal Render Pipeline/Lit",
+                "Standard",
+                matPath);
             Material mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
-            Shader urpLit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
             if (mat == null)
             {
                 mat = new Material(urpLit);
@@ -1961,6 +1999,65 @@ namespace YunaLegend.Editor.DreamWorld
             EditorUtility.SetDirty(mat);
             cache[matName] = mat;
             return mat;
+        }
+
+        private static Shader ResolveShaderOrThrow(string primaryName, string fallbackName, string materialContext)
+        {
+            Shader shader = Shader.Find(primaryName);
+            if (shader == null)
+            {
+                shader = Shader.Find(fallbackName);
+            }
+
+            if (shader == null)
+            {
+                string message =
+                    $"[DreamWorldSceneBuilder] Shaders indisponiveis para {materialContext}: '{primaryName}' e fallback '{fallbackName}'. Material nao foi persistido.";
+                Debug.LogError(message);
+                throw new System.InvalidOperationException(message);
+            }
+
+            return shader;
+        }
+
+        public static void VerifyTriageAcceptanceBatch()
+        {
+            // 1. Normal build + capture path (verifies materials, thorn corridor, and grab capture)
+            BuildAndCaptureBatch();
+
+            // 2. Verify optional camera children absent in a temporary scene (UNT0008 safety)
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var tempCamGo = new GameObject("TempCam", typeof(Camera));
+            ParticleSystem missingSpores = FindChildParticleSystem(tempCamGo.transform, "Camera_BioluminescentSpores");
+            ParticleSystem missingWind = FindChildParticleSystem(tempCamGo.transform, "Camera_WindRibbons");
+            if (missingSpores != null || missingWind != null)
+            {
+                throw new System.InvalidOperationException("Filhos opcionais ausentes da camera deveriam retornar null.");
+            }
+
+            // 3. Verify climb audit failure path when Climbing is NOT reached within maxGrabSteps (even with existing PNGs)
+            EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            Camera cam = Camera.main;
+            var player = Object.FindFirstObjectByType<DreamWorldPlayerController>();
+            var presenter = Object.FindFirstObjectByType<DreamWorldWorldPresenter>();
+            bool threwMissingGrab = false;
+            try
+            {
+                var shortSim = new DreamWorldSimulation(false, true);
+                CaptureClimbGrabSequence(cam, player, presenter, null, shortSim, maxGrabSteps: 5);
+            }
+            catch (System.InvalidOperationException ex) when (ex.Message.Contains("nenhuma pegada (Climbing) ocorreu"))
+            {
+                threwMissingGrab = true;
+                Debug.Log("[DreamWorldSceneBuilder] Falha esperada de pegada ausente confirmada: " + ex.Message);
+            }
+
+            if (!threwMissingGrab)
+            {
+                throw new System.InvalidOperationException("Auditoria de escalada nao falhou quando nenhuma pegada ocorreu.");
+            }
+
+            Debug.Log("[DreamWorldSceneBuilder] TRIAGE_ACCEPTANCE_OK");
         }
 
         private static void EnsureDirectory(string assetRelativePath)
