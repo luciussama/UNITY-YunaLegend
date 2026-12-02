@@ -4,6 +4,7 @@
     "references": [
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
+        "YunaLegend.Dialogue.Core",
         "YunaLegend.ToyRoom.Core",
         "YunaLegend.ToyRoom.Runtime"
     ],

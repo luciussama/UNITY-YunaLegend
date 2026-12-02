@@ -806,10 +806,17 @@ namespace YunaLegend.DarkRoom
             GUIStyle speakerStyle = new GUIStyle(GUI.skin.label);
             speakerStyle.fontSize = 16;
             speakerStyle.fontStyle = FontStyle.Bold;
-            speakerStyle.normal.textColor = activeDialogue.speaker == SpeakerId.Nanda ? new Color(1.0f, 0.88f, 0.35f) : new Color(1.0f, 0.68f, 0.75f);
+            bool isNanda = activeDialogue.speaker == YunaLegend.Dialogue.Core.DialogueVoice.Nanda;
+            speakerStyle.normal.textColor = isNanda ? new Color(1.0f, 0.88f, 0.35f) : new Color(1.0f, 0.68f, 0.75f);
 
-            string speakerName = activeDialogue.speaker == SpeakerId.Nanda ? "✦ NANDA" : "✿ MENINA";
-            GUI.Label(new Rect(boxX + 20f, boxY + 10f, 220f, 24f), speakerName, speakerStyle);
+            string displayName = YunaLegend.Dialogue.Core.DialogueVoicePolicy.GetDisplayName(activeDialogue.speaker);
+            string speakerName = string.IsNullOrEmpty(displayName)
+                ? string.Empty
+                : (isNanda ? "✦ " + displayName : "✿ " + displayName);
+            if (!string.IsNullOrEmpty(speakerName))
+            {
+                GUI.Label(new Rect(boxX + 20f, boxY + 10f, 220f, 24f), speakerName, speakerStyle);
+            }
 
             // Texto da fala ocupando o balão inteiro (com pequeno recuo no canto inferior direito para o ícone discreto)
             GUIStyle textStyle = new GUIStyle(GUI.skin.label);

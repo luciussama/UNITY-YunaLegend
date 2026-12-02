@@ -66,7 +66,7 @@ Com Yuna parada na entrada do pântano escuro, ocorrem **2 beats narrativos** (c
 
 - **Beat 2 (Duração: `14,0s`, Mínimo: `4,0s`)**:
   - **Ação Visual**: Uma névoa densa e escura começa a se arrastar pelo chão enquanto a câmera enquadra a floresta morta ao fundo.
-  - **Diálogo (`Narrador`)**:
+  - **Diálogo (``)**:
     > "Um cheiro repugnante aparece no ar. Cheiro de comida que ninguém quer, cheiro de luz apagada, cheiro de vontade de ir pra casa, cheiro de tristeza."
 
 ### 3.3. A Revelação do Monstro (`NIGHTMARE_REVEAL`, `8,0s`)
@@ -170,7 +170,7 @@ Ao descer do 3º morro de terra em `X = 4400`, começa a sequência dos **4 Lago
 
 #### Beat 1 (Duração: `5,0s`, Mínimo: `2,2s`)
 - **Ação Visual**: Yuna sentada na toalha de piquenique sob o sol da tarde, com as mãos no peito, enquanto Nanda paira preocupada diante dela.
-- **Diálogo (`Narrador`)**:
+- **Diálogo (``)**:
   > "O susto saiu num grito.
   > Nanda abriu os olhos."
 
@@ -181,7 +181,7 @@ Ao descer do 3º morro de terra em `X = 4400`, começa a sequência dos **4 Lago
 
 #### Beat 3 (Duração: `7,0s`, Mínimo: `2,5s`)
 - **Ação Visual**: Yuna respira fundo, olhando para a grama verde ensolarada, as flores do jardim e a irmã fadinha ao seu lado.
-- **Diálogo (`Narrador`)**:
+- **Diálogo (``)**:
   > "Era a toalha. Era o sol.
   > O pesadelo tinha ficado do outro lado do sono."
 

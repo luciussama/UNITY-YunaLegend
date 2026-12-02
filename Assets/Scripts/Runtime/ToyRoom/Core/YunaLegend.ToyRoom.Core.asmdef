@@ -1,7 +1,9 @@
 {
     "name": "YunaLegend.ToyRoom.Core",
     "rootNamespace": "YunaLegend.ToyRoom.Core",
-    "references": [],
+    "references": [
+        "YunaLegend.Dialogue.Core"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

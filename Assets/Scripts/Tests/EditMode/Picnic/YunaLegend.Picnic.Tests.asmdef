@@ -4,6 +4,7 @@
   "references": [
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner",
+    "YunaLegend.Dialogue.Core",
     "YunaLegend.Picnic.Core",
     "YunaLegend.Picnic.Runtime",
     "Unity.InputSystem"

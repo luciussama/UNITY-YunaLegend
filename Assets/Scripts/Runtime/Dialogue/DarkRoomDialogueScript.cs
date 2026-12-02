@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using YunaLegend.Dialogue.Core;
 
 namespace YunaLegend.Dialogue
 {
@@ -7,12 +8,12 @@ namespace YunaLegend.Dialogue
     [Serializable]
     public class DialogueLine
     {
-        public SpeakerId speaker;
+        public DialogueVoice speaker;
         public string text;
         public NandaMood mood;
         public bool isPlotTwistStyle;
 
-        public DialogueLine(SpeakerId speaker, string text, NandaMood mood = NandaMood.Normal, bool isPlotTwistStyle = false)
+        public DialogueLine(DialogueVoice speaker, string text, NandaMood mood = NandaMood.Normal, bool isPlotTwistStyle = false)
         {
             this.speaker = speaker;
             this.text = text;
@@ -25,7 +26,7 @@ namespace YunaLegend.Dialogue
     {
         // Falas da Abertura (42.5s)
         public static readonly DialogueLine OpeningLine1 = new DialogueLine(
-            SpeakerId.Nanda,
+            DialogueVoice.Nanda,
             "Levanta, dorminhoca.\nTemos que brincar.\nVoce dormiu demais.",
             NandaMood.Normal
         );
@@ -34,25 +35,25 @@ namespace YunaLegend.Dialogue
         public static readonly string PoeticOpening2 = "Cada coisa guardava seu nome.\nEntre elas, nada dizia por onde ir.";
 
         public static readonly DialogueLine OpeningLine2 = new DialogueLine(
-            SpeakerId.Nanda,
+            DialogueVoice.Nanda,
             "LEVANTA, SUA PREGUICOSA!",
             NandaMood.Determined
         );
 
         public static readonly DialogueLine OpeningLine3 = new DialogueLine(
-            SpeakerId.Nanda,
+            DialogueVoice.Nanda,
             "SENAO A GENTE NAO SAI DAQUI NUNQUINHA!",
             NandaMood.Determined
         );
 
         // Cutscene do Castelo (Plataforma 9)
         public static readonly string PoeticCastle = "De longe, a porta ainda cumpria sua promessa.";
-        public static readonly DialogueLine CastleNanda = new DialogueLine(SpeakerId.Nanda, "A porta é por ali. Anda, vem comigo!");
-        public static readonly DialogueLine CastleYuna = new DialogueLine(SpeakerId.Menina, "Daqui parece perto. Lá embaixo, não.");
+        public static readonly DialogueLine CastleNanda = new DialogueLine(DialogueVoice.Nanda, "A porta é por ali. Anda, vem comigo!");
+        public static readonly DialogueLine CastleYuna = new DialogueLine(DialogueVoice.Menina, "Daqui parece perto. Lá embaixo, não.");
 
         // Plot Twist da Porta Falsa (Plataforma 21)
         public static readonly DialogueLine FalseDoorYuna = new DialogueLine(
-            SpeakerId.Menina,
+            DialogueVoice.Menina,
             "Mas era ali. Eu tinha certeza.",
             NandaMood.Normal,
             isPlotTwistStyle: true
@@ -61,7 +62,7 @@ namespace YunaLegend.Dialogue
         public static readonly string PoeticFalseDoor = "A madeira caiu.\nA promessa ficou de pé.";
 
         public static readonly DialogueLine FalseDoorNanda = new DialogueLine(
-            SpeakerId.Nanda,
+            DialogueVoice.Nanda,
             "Eu também achei. Droga... Vamos olhar por ali.",
             NandaMood.Annoyed
         );

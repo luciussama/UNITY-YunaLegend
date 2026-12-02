@@ -26,6 +26,7 @@ namespace YunaLegend.Picnic.Runtime
         private Transform armBackBone;
         private Transform legFrontBone;
         private Transform legBackBone;
+        private Transform skirtClimbFarBone;
 
         private SpriteRenderer headRenderer;
         private Material headShadowMat;
@@ -34,12 +35,17 @@ namespace YunaLegend.Picnic.Runtime
         private Sprite headStrainSprite;
         private Sprite headScaredSprite;
         private Sprite headPanicSprite;
+        private Texture2D baseTorsoTex;
+        private Texture2D climbTorsoFrontTex;
+        private Texture2D baseArmBackTex;
+        private Texture2D climbArmBackGripTex;
 
         private DeformablePartMesh legFrontMesh;
         private DeformablePartMesh legBackMesh;
         private DeformablePartMesh armFrontMesh;
         private DeformablePartMesh armBackMesh;
         private DeformablePartMesh torsoMesh;
+        private DeformablePartMesh skirtClimbFarMesh;
         private DeformablePartMesh pigtailBackMesh;
         private DeformablePartMesh pigtailFarMesh;
         private DeformablePartMesh[] allMeshes;
@@ -50,12 +56,100 @@ namespace YunaLegend.Picnic.Runtime
         private bool wasOnGround = true;
         private float jumpAnticipationTimer;
         private float landingTimer;
+        private float climbBackLimbsWorldZ;
+        private float climbFrontLimbsWorldZ;
+        private float climbTorsoWorldZ;
+        private bool isClimbDepthSplitActive;
+        private Vector3 basePigtailFarLocalPos;
 
         private const float JumpAnticipationDuration = 0.110f;
         private const float LandingCrouchDuration = 0.145f;
         private const float LandingRecoveryDuration = 0.125f;
 
+        public Vector3 FrontHandPosition => armFrontBone.TransformPoint(armFrontMesh.LowerCenter);
+        public Vector3 BackHandPosition => armBackBone.TransformPoint(armBackMesh.LowerCenter);
+
         public bool IsBuilt => isBuilt;
+
+        /// <summary>
+        /// Splits far-side limbs (back arm, back leg, far pigtail) and near-side limbs (front arm, front leg, torso)
+        /// across world Z so an opaque 3D stalk or vine can pass physically between Yuna's arms and legs.
+        /// </summary>
+        public void SetClimbDepthSplit(float backLimbsWorldZOffset, float frontLimbsWorldZOffset, float torsoWorldZOffset = 0f)
+        {
+            climbBackLimbsWorldZ = backLimbsWorldZOffset;
+            climbFrontLimbsWorldZ = frontLimbsWorldZOffset;
+            climbTorsoWorldZ = torsoWorldZOffset;
+            isClimbDepthSplitActive = Mathf.Abs(backLimbsWorldZOffset) > 0.0001f
+                || Mathf.Abs(frontLimbsWorldZOffset) > 0.0001f
+                || Mathf.Abs(torsoWorldZOffset) > 0.0001f;
+            if (isBuilt)
+            {
+                ApplyClimbDepthSplit();
+            }
+        }
+
+        public void ClearClimbDepthSplit()
+        {
+            SetClimbDepthSplit(0f, 0f, 0f);
+        }
+
+        /// <summary>
+        /// Resolve IK local de 2 ossos (ombro -> cotovelo -> punho) para ambos os bracos durante a escalada
+        /// mantendo a bacia fixa no encaixe aprovado e garantindo contato real de cada mao na haste.
+        /// </summary>
+        public void SolveClimbArmsLocalIk(Vector3 frontTargetWorld, Vector3 backTargetWorld, int facing)
+        {
+            if (!isBuilt || chestBone == null || armFrontBone == null || armBackBone == null)
+            {
+                return;
+            }
+
+            // Comprimentos naturais dos segmentos de yuna_arm_front/back (height=0.30, pivotY=0.84, elbowV=0.48)
+            const float upperLen = 0.118f;
+            const float lowerLen = 0.128f;
+
+            SolveTwoBoneArm(armFrontBone, armFrontMesh, frontTargetWorld, upperLen, lowerLen, bendCcw: true, maxElbowDeg: 112f);
+            SolveTwoBoneArm(armBackBone, armBackMesh, backTargetWorld, upperLen, lowerLen, bendCcw: true, maxElbowDeg: 95f);
+        }
+
+        private void SolveTwoBoneArm(
+            Transform armBone,
+            DeformablePartMesh armMesh,
+            Vector3 targetWorld,
+            float l1,
+            float l2,
+            bool bendCcw,
+            float maxElbowDeg)
+        {
+            if (armBone == null || armMesh == null || chestBone == null)
+            {
+                return;
+            }
+
+            Vector3 shoulderLocal = armBone.localPosition;
+            Vector3 targetLocal = chestBone.InverseTransformPoint(targetWorld);
+            float dx = targetLocal.x - shoulderLocal.x;
+            float dy = targetLocal.y - shoulderLocal.y;
+            float dist = Mathf.Sqrt(dx * dx + dy * dy);
+            float minReach = Mathf.Abs(l1 - l2) + 0.015f;
+            float maxReach = (l1 + l2) - 0.004f;
+            float d = Mathf.Clamp(dist, minReach, maxReach);
+
+            // Direcao de repouso do braco e (0, -1): angulo 0 aponta para baixo, +90 aponta para +X, +180 para +Y.
+            float targetAngleRad = Mathf.Atan2(dx, -dy);
+            float cosShoulder = Mathf.Clamp((l1 * l1 + d * d - l2 * l2) / (2f * l1 * d), -1f, 1f);
+            float cosElbow = Mathf.Clamp((l1 * l1 + l2 * l2 - d * d) / (2f * l1 * l2), -1f, 1f);
+
+            float shoulderOffset = Mathf.Acos(cosShoulder);
+            float elbowBend = Mathf.PI - Mathf.Acos(cosElbow);
+
+            float shoulderRad = bendCcw ? (targetAngleRad - shoulderOffset) : (targetAngleRad + shoulderOffset);
+            float elbowDeg = Mathf.Clamp((bendCcw ? elbowBend : -elbowBend) * Mathf.Rad2Deg, -maxElbowDeg, maxElbowDeg);
+
+            armBone.localRotation = Quaternion.Euler(0f, 0f, shoulderRad * Mathf.Rad2Deg);
+            armMesh.DeformTwoBoneChain(jointV: 0.48f, bendDeg: elbowDeg);
+        }
 
         public bool TryBuild(
             int baseSortingOrder = 12,
@@ -79,6 +173,11 @@ namespace YunaLegend.Picnic.Runtime
             Texture2D armBackTex = LoadPartTexture(root, "yuna_arm_back");
             Texture2D legFrontTex = LoadPartTexture(root, "yuna_leg_front");
             Texture2D legBackTex = LoadPartTexture(root, "yuna_leg_back");
+            baseTorsoTex = torsoTex;
+            climbTorsoFrontTex = LoadPartTexture(root, "yuna_torso_dress_climb_front") ?? torsoTex;
+            baseArmBackTex = armBackTex ?? armFrontTex;
+            climbArmBackGripTex = LoadPartTexture(root, "yuna_arm_back_grip") ?? baseArmBackTex;
+            Texture2D skirtClimbFarTex = LoadPartTexture(root, "yuna_skirt_climb_far");
 
             if (headHappySprite == null || torsoTex == null || legFrontTex == null || armFrontTex == null)
             {
@@ -96,22 +195,34 @@ namespace YunaLegend.Picnic.Runtime
             var sortingGroup = rootGo.AddComponent<SortingGroup>();
             sortingGroup.sortingOrder = baseSortingOrder;
 
-            // True anatomical waist/hip axis (Y = 0.44 inside the dress waist) so legs pivot from
-            // below the waist underneath the skirt rather than from the skirt hem, with soles at Y = 0.
+            // True anatomical waist/hip axis: torso waistband sits at Y = 0.42 while leg hip sockets
+            // articulate INSIDE the skirt at Y = 0.365 (skirt hem at Y = 0.22 sits ~2 fingers above knee Y = 0.19,
+            // and soles remain planted exactly at Y = 0.00).
             hipsBone = CreateBone("Bone_Hips", rigRoot, new Vector3(0f, BaseHipsY, 0f));
 
-            legBackBone = CreateBone("Bone_LegBack", hipsBone, new Vector3(0.018f, 0f, 0f));
+            legBackBone = CreateBone("Bone_LegBack", hipsBone, new Vector3(0.014f, -0.075f, 0f));
             legBackMesh = CreateDeformablePart("Part_LegBack", legBackBone, legBackTex ?? legFrontTex,
-                new Vector2(0.45f, 0.92f), 0.48f, 1, 4, 16);
+                new Vector2(0.45f, 0.88f), 0.415f, 1, 4, 16);
 
-            legFrontBone = CreateBone("Bone_LegFront", hipsBone, new Vector3(-0.018f, 0f, 0f));
+            legFrontBone = CreateBone("Bone_LegFront", hipsBone, new Vector3(-0.014f, -0.075f, 0f));
             legFrontMesh = CreateDeformablePart("Part_LegFront", legFrontBone, legFrontTex,
-                new Vector2(0.45f, 0.92f), 0.48f, 2, 4, 16);
+                new Vector2(0.45f, 0.88f), 0.415f, 2, 4, 16);
 
             torsoBone = CreateBone("Bone_Torso", hipsBone, new Vector3(0f, -0.17f, 0f));
 
             torsoMesh = CreateDeformablePart("Part_TorsoDress", torsoBone, torsoTex,
                 new Vector2(0.52f, 0.14f), 0.36f, 4, 8, 12);
+
+            if (skirtClimbFarTex != null)
+            {
+                // Ancora a dobra curta diretamente na coxa distante (Bone_LegBack) para acompanhar
+                // todos os extremos da passada sem deslizar, deixando a ponta do joelho distante visivel.
+                skirtClimbFarBone = CreateBone("Bone_SkirtClimbFar", legBackBone, new Vector3(0.028f, -0.105f, -0.006f));
+                skirtClimbFarBone.localRotation = Quaternion.Euler(0f, 0f, -90f);
+                skirtClimbFarMesh = CreateDeformablePart("Part_SkirtClimbFar", skirtClimbFarBone, skirtClimbFarTex,
+                    new Vector2(0.45f, 0.50f), 0.115f, 2, 4, 4);
+                skirtClimbFarMesh.SetVisible(false);
+            }
 
             // Waist-level upper torso articulation (Bone_Chest at dress waistband y = 0.155 inside Bone_Torso)
             // so shoulders, arms, head and pigtails arch naturally together from the waist on jump impulse.
@@ -128,7 +239,8 @@ namespace YunaLegend.Picnic.Runtime
 
             if (!singlePonytail)
             {
-                pigtailFarBone = CreateBone("Bone_PigtailFar", headBone, new Vector3(0.155f, 0.285f, 0f));
+                basePigtailFarLocalPos = new Vector3(0.155f, 0.285f, 0f);
+                pigtailFarBone = CreateBone("Bone_PigtailFar", headBone, basePigtailFarLocalPos);
                 pigtailFarMesh = CreateDeformablePart("Part_PigtailFar", pigtailFarBone, pigtailFarTex ?? pigtailBackTex,
                     new Vector2(0.24f, 0.84f), 0.31f, 0, 4, 12);
             }
@@ -157,6 +269,7 @@ namespace YunaLegend.Picnic.Runtime
             {
                 pigtailFarMesh,
                 legBackMesh,
+                skirtClimbFarMesh,
                 legFrontMesh,
                 armBackMesh,
                 torsoMesh,
@@ -175,7 +288,8 @@ namespace YunaLegend.Picnic.Runtime
             float deltaTime,
             float extraTiltDeg = 0f,
             float extraBounceY = 0f,
-            bool onGround = true)
+            bool onGround = true,
+            Color? lighting = null)
         {
             if (!isBuilt)
             {
@@ -251,6 +365,7 @@ namespace YunaLegend.Picnic.Runtime
             rigRoot.localRotation = Quaternion.Euler(0f, 0f, extraTiltDeg);
 
             hipsBone.localPosition = new Vector3(0f, BaseHipsY + pose.HipsBobY, 0f);
+            ApplyClimbDepthSplit();
             torsoBone.localRotation = Quaternion.Euler(0f, 0f, pose.TorsoLeanDeg);
             chestBone.localRotation = Quaternion.Euler(0f, 0f, pose.ChestBendDeg * 0.72f);
             headBone.localRotation = Quaternion.Euler(0f, 0f, pose.HeadTiltDeg);
@@ -265,14 +380,22 @@ namespace YunaLegend.Picnic.Runtime
             armBackBone.localRotation = Quaternion.Euler(0f, 0f, pose.BackArmDeg);
 
             // Real 2D mesh skinning for secondary joints (knees, ankles, elbows, flexible torso/skirt, pigtail tips)
-            legFrontMesh.DeformThreeBoneChain(kneeV: 0.48f, kneeDeg: pose.FrontKneeDeg, ankleV: 0.21f, ankleDeg: pose.FrontAnkleDeg);
-            legBackMesh.DeformThreeBoneChain(kneeV: 0.48f, kneeDeg: pose.BackKneeDeg, ankleV: 0.21f, ankleDeg: pose.BackAnkleDeg);
+            legFrontMesh.DeformThreeBoneChain(kneeV: 0.46f, kneeDeg: pose.FrontKneeDeg, ankleV: 0.21f, ankleDeg: pose.FrontAnkleDeg);
+            legBackMesh.DeformThreeBoneChain(kneeV: 0.46f, kneeDeg: pose.BackKneeDeg, ankleV: 0.21f, ankleDeg: pose.BackAnkleDeg);
             armFrontMesh.DeformTwoBoneChain(jointV: 0.48f, bendDeg: pose.FrontElbowDeg);
             armBackMesh.DeformTwoBoneChain(jointV: 0.48f, bendDeg: pose.BackElbowDeg);
-            torsoMesh.DeformTorsoAndSkirt(pose.ChestBendDeg, pose.SkirtSwayDeg, pose.SkirtFlare);
+            torsoMesh.DeformTorsoAndSkirt(
+                pose.ChestBendDeg,
+                pose.SkirtSwayDeg,
+                pose.SkirtFlare,
+                pose.FrontLegDeg,
+                pose.BackLegDeg,
+                isClimbDepthSplitActive);
             pigtailBackMesh?.DeformTwoBoneChain(jointV: 0.46f, bendDeg: pose.BackPigtailTipDeg - pose.BackPigtailDeg);
             pigtailFarMesh?.DeformTwoBoneChain(jointV: 0.46f, bendDeg: -(pose.FrontPigtailTipDeg - pose.FrontPigtailDeg) * 0.85f);
 
+            Color tint = lighting ?? Color.white;
+            tint.a *= alpha;
             if (headRenderer != null)
             {
                 Sprite nextHead = ResolveHeadSprite(pose.Expression);
@@ -285,14 +408,72 @@ namespace YunaLegend.Picnic.Runtime
                         headRenderer.transform.localScale = new Vector3(s, s, 1f);
                     }
                 }
-                headRenderer.color = new Color(1f, 1f, 1f, alpha);
+                headRenderer.color = tint;
             }
 
-            Color tint = new Color(1f, 1f, 1f, alpha);
             for (int i = 0; i < allMeshes.Length; i++)
             {
                 allMeshes[i]?.SetColor(tint);
             }
+        }
+
+        private void ApplyClimbDepthSplit()
+        {
+            float absScaleZ = Mathf.Abs(transform.lossyScale.z);
+            float invScaleZ = absScaleZ > 0.0001f ? 1f / absScaleZ : 1f;
+            float backLocalZ = climbBackLimbsWorldZ * invScaleZ;
+            float frontLocalZ = climbFrontLimbsWorldZ * invScaleZ;
+            float torsoLocalZ = climbTorsoWorldZ * invScaleZ;
+
+            SetLocalZ(legBackBone, backLocalZ);
+            SetLocalZ(legFrontBone, frontLocalZ);
+            SetLocalZ(torsoBone, torsoLocalZ);
+            SetLocalZ(armBackBone, backLocalZ - torsoLocalZ);
+            SetLocalZ(armFrontBone, frontLocalZ - torsoLocalZ);
+            if (pigtailFarBone != null)
+            {
+                if (isClimbDepthSplitActive)
+                {
+                    // Em perfil voltado para a haste, posiciona a mecha distante atras da cabeca
+                    // para evitar que o laco distante seja fatiado pela borda da haste como um ponto rosado solto.
+                    pigtailFarBone.localPosition = new Vector3(-0.02f, 0.24f, backLocalZ - torsoLocalZ);
+                }
+                else
+                {
+                    pigtailFarBone.localPosition = new Vector3(basePigtailFarLocalPos.x, basePigtailFarLocalPos.y, backLocalZ - torsoLocalZ);
+                }
+            }
+
+            if (torsoMesh != null)
+            {
+                torsoMesh.SetTexture(isClimbDepthSplitActive ? climbTorsoFrontTex : baseTorsoTex);
+            }
+
+            if (armBackMesh != null)
+            {
+                armBackMesh.SetTexture(isClimbDepthSplitActive ? climbArmBackGripTex : baseArmBackTex);
+            }
+
+            if (skirtClimbFarMesh != null)
+            {
+                skirtClimbFarMesh.SetVisible(isClimbDepthSplitActive);
+            }
+        }
+
+        private static void SetLocalZ(Transform bone, float localZ)
+        {
+            if (bone == null)
+            {
+                return;
+            }
+
+            Vector3 p = bone.localPosition;
+            if (Mathf.Approximately(p.z, localZ))
+            {
+                return;
+            }
+
+            bone.localPosition = new Vector3(p.x, p.y, localZ);
         }
 
         private void OnDestroy()
@@ -469,6 +650,7 @@ namespace YunaLegend.Picnic.Runtime
         /// </summary>
         private sealed class DeformablePartMesh
         {
+            private readonly GameObject owner;
             private readonly Mesh mesh;
             private readonly Material material;
             private readonly Material shadowMaterial;
@@ -480,6 +662,10 @@ namespace YunaLegend.Picnic.Runtime
             private readonly float height;
             private readonly Vector2 pivot;
 
+            private readonly int lowerCenterIndex;
+
+            public Vector3 LowerCenter => workVertices[lowerCenterIndex];
+
             public DeformablePartMesh(
                 GameObject go,
                 Texture2D texture,
@@ -489,6 +675,7 @@ namespace YunaLegend.Picnic.Runtime
                 int cols,
                 int rows)
             {
+                owner = go;
                 this.pivot = pivot;
                 height = targetHeight;
                 width = texture != null && texture.height > 0
@@ -497,6 +684,7 @@ namespace YunaLegend.Picnic.Runtime
 
                 int vxCount = cols + 1;
                 int vyCount = rows + 1;
+                lowerCenterIndex = vxCount + cols / 2;
                 int count = vxCount * vyCount;
 
                 baseVertices = new Vector3[count];
@@ -620,16 +808,31 @@ namespace YunaLegend.Picnic.Runtime
                 Commit();
             }
 
-            public void DeformTorsoAndSkirt(float chestBendDeg, float skirtSwayDeg, float skirtFlare)
+            public void DeformTorsoAndSkirt(
+                float chestBendDeg,
+                float skirtSwayDeg,
+                float skirtFlare,
+                float frontLegDeg = 0f,
+                float backLegDeg = 0f,
+                bool isClimbing = false)
             {
                 float waistV = 0.56f;
                 float waistY = (waistV - pivot.y) * height;
                 float chestRad = chestBendDeg * Mathf.Deg2Rad;
                 float swayRad = skirtSwayDeg * Mathf.Deg2Rad;
 
+                // Drape the skirt fabric smoothly over raised thighs (especially during climbing/high-knee poses)
+                // so the front leg never tears or pokes out through the side of the dress.
+                float frontLiftDeg = Mathf.Clamp(Mathf.Max(0f, frontLegDeg), 0f, 75f);
+                float backSwingDeg = Mathf.Clamp(Mathf.Min(0f, backLegDeg), -45f, 0f);
+                float frontLiftNorm = frontLiftDeg / 60f;
+                float frontDrapeRad = frontLiftDeg * 0.36f * Mathf.Deg2Rad;
+                float backDrapeRad = backSwingDeg * 0.38f * Mathf.Deg2Rad;
+
                 for (int i = 0; i < baseVertices.Length; i++)
                 {
                     Vector3 p = baseVertices[i];
+                    float u = vertexU[i];
                     float v = vertexV[i];
 
                     // Upper chest flexes gently above the waist
@@ -639,12 +842,41 @@ namespace YunaLegend.Picnic.Runtime
                         p = RotateAround2D(p, 0f, waistY, chestRad * wChest);
                     }
 
-                    // Lower skirt ruffles sway and flare organically below the waist
+                    // Lower skirt ruffles sway, flare, and drape organically over the thighs below the waist
                     float wSkirt = SmoothStep(waistV + 0.02f, 0.04f, v);
                     if (wSkirt > 0.0001f)
                     {
-                        p.x *= 1f + skirtFlare * wSkirt;
-                        p = RotateAround2D(p, 0f, waistY, swayRad * wSkirt);
+                        if (isClimbing)
+                        {
+                            // A arte yuna_torso_dress_climb_front ja concentra a cintura franzida e o volume no colo;
+                            // aplicamos apenas um caimento sutil acompanhando a pequena troca de apoio entre as coxas.
+                            float frontSupport = SmoothStep(0.45f, 0.90f, u);
+                            float backFree = SmoothStep(0.55f, 0.08f, u);
+                            float thighDelta = Mathf.Clamp((frontLegDeg - 78f) / 14f, -1f, 1f);
+
+                            float climbRot = (-10f * backFree + (6f + thighDelta * 4f) * frontSupport) * Mathf.Deg2Rad;
+                            p = RotateAround2D(p, 0f, waistY, climbRot * wSkirt);
+                            p.y -= 0.026f * backFree * wSkirt;
+                            p.y += thighDelta * 0.008f * frontSupport * wSkirt;
+                        }
+                        else
+                        {
+                            float frontSide = SmoothStep(0.32f, 0.88f, u);
+                            float backSide = SmoothStep(0.68f, 0.12f, u);
+                            float flare = skirtFlare + (frontLiftNorm * 0.14f * frontSide);
+                            p.x *= 1f + flare * wSkirt;
+
+                            float localRot = (swayRad * (1f - frontSide * 0.55f * Mathf.Clamp01(frontLiftNorm)))
+                                + (frontDrapeRad * frontSide)
+                                + (backDrapeRad * backSide);
+                            p = RotateAround2D(p, 0f, waistY, localRot * wSkirt);
+
+                            if (frontLiftNorm > 0.01f)
+                            {
+                                p.x += frontLiftNorm * 0.032f * frontSide * wSkirt;
+                                p.y += frontLiftNorm * 0.010f * frontSide * wSkirt;
+                            }
+                        }
                     }
 
                     workVertices[i] = p;
@@ -657,6 +889,22 @@ namespace YunaLegend.Picnic.Runtime
                 if (material != null)
                 {
                     material.color = color;
+                }
+            }
+
+            public void SetTexture(Texture2D tex)
+            {
+                if (material != null && tex != null && material.mainTexture != tex)
+                {
+                    material.mainTexture = tex;
+                }
+            }
+
+            public void SetVisible(bool visible)
+            {
+                if (owner != null && owner.activeSelf != visible)
+                {
+                    owner.SetActive(visible);
                 }
             }
 

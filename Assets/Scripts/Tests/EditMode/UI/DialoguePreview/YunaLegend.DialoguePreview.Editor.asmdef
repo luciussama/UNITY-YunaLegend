@@ -1,6 +1,6 @@
 {
     "name": "YunaLegend.DialoguePreview.Editor",
-    "references": ["YunaLegend.DreamForestEntrance.Runtime", "YunaLegend.DreamForestEntrance.Core", "YunaLegend.DreamForest.Core", "YunaLegend.ToyRoom.Runtime", "YunaLegend.ToyRoom.Core", "YunaLegend.Presentation", "UnityEngine.UI"],
+    "references": ["YunaLegend.ToyRoom.Runtime", "YunaLegend.ToyRoom.Core", "YunaLegend.Presentation", "UnityEngine.UI"],
     "includePlatforms": ["Editor"],
     "autoReferenced": false
 }

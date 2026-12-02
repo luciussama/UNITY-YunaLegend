@@ -1,0 +1,769 @@
+{
+  "server": "http://wingame.tail41d881.ts.net:42018/",
+  "assets": {
+    "dw_grass_stalk": {
+      "obj": "Assets/Art/DreamWorld/Meshes/dw_grass_stalk.obj",
+      "texture": "Assets/Art/DreamWorld/Textures/T_dw_grass_stalk_Albedo.png",
+      "glb_source": "Evidence/DreamWorld/HunyuanGlb/dw_grass_stalk.glb",
+      "source_image": "Assets/Art/DreamWorld/Concepts/dw_grass_stalk.png",
+      "endpoint": "/generation_all (textured glb -> obj + albedo png)",
+      "steps": 5,
+      "seed": 1234,
+      "octree_resolution": 256,
+      "target_faces": 1800,
+      "mesh_info": {
+        "vertices": 2447,
+        "faces": 3538,
+        "has_texture": true,
+        "normalized_size": [
+          0.1845,
+          1.0,
+          0.1591
+        ],
+        "optimized_for_webgl": true
+      },
+      "stats": {
+        "model": {
+          "shapegen": "tencent/Hunyuan3D-2/hunyuan3d-dit-v2-0-turbo",
+          "texgen": "tencent/Hunyuan3D-2"
+        },
+        "params": {
+          "caption": null,
+          "steps": 5,
+          "guidance_scale": 5.0,
+          "seed": 1234,
+          "octree_resolution": 256,
+          "check_box_rembg": true,
+          "num_chunks": 6000
+        },
+        "number_of_faces": 54880,
+        "number_of_vertices": 27442,
+        "time": {
+          "remove background": 0.19051051139831543,
+          "shape generation": 2.8201394081115723,
+          "export to trimesh": 0.025492191314697266,
+          "face reduction": 0.2526211738586426,
+          "texture generation": 56.77479434013367,
+          "total": 60.071269273757935
+        }
+      },
+      "generated_at": "2026-11-30T10:09:31"
+    },
+    "dw_rest_leaf": {
+      "obj": "Assets/Art/DreamWorld/Meshes/dw_rest_leaf.obj",
+      "texture": "Assets/Art/DreamWorld/Textures/T_dw_rest_leaf_Albedo.png",
+      "glb_source": "Evidence/DreamWorld/HunyuanGlb/dw_rest_leaf.glb",
+      "source_image": "Assets/Art/DreamWorld/Concepts/dw_rest_leaf.png",
+      "endpoint": "/generation_all (textured glb -> obj + albedo png)",
+      "steps": 5,
+      "seed": 1234,
+      "octree_resolution": 256,
+      "target_faces": 2000,
+      "mesh_info": {
+        "vertices": 2353,
+        "faces": 2666,
+        "has_texture": true,
+        "normalized_size": [
+          0.9665,
+          0.574,
+          0.9935
+        ],
+        "optimized_for_webgl": true
+      },
+      "stats": {
+        "model": {
+          "shapegen": "tencent/Hunyuan3D-2/hunyuan3d-dit-v2-0-turbo",
+          "texgen": "tencent/Hunyuan3D-2"
+        },
+        "params": {
+          "caption": null,
+          "steps": 5,
+          "guidance_scale": 5.0,
+          "seed": 1234,
+          "octree_resolution": 256,
+          "check_box_rembg": true,
+          "num_chunks": 6000
+        },
+        "number_of_faces": 313220,
+        "number_of_vertices": 156614,
+        "time": {
+          "remove background": 0.18842601776123047,
+          "shape generation": 2.874119758605957,
+          "export to trimesh": 0.08872127532958984,
+          "face reduction": 3.507902145385742,
+          "texture generation": 58.63719058036804,
+          "total": 65.31746196746826
+        }
+      },
+      "generated_at": "2026-11-30T10:10:57"
+    },
+    "dw_beetle": {
+      "obj": "Assets/Art/DreamWorld/Meshes/dw_beetle.obj",
+      "texture": "Assets/Art/DreamWorld/Textures/T_dw_beetle_Albedo.png",
+      "glb_source": "Evidence/DreamWorld/HunyuanGlb/dw_beetle.glb",
+      "source_image": "Assets/Art/DreamWorld/Concepts/dw_beetle.png",
+      "endpoint": "/generation_all (textured glb -> obj + albedo png)",
+      "steps": 5,
+      "seed": 1234,
+      "octree_resolution": 256,
+      "target_faces": 3600,
+      "mesh_info": {
+        "vertices": 3193,
+        "faces": 4266,
+        "has_texture": true,
+        "normalized_size": [
+          0.9964,
+          0.511,
+          0.7425
+        ],
+        "optimized_for_webgl": true
+      },
+      "stats": {
+        "model": {
+          "shapegen": "tencent/Hunyuan3D-2/hunyuan3d-dit-v2-0-turbo",
+          "texgen": "tencent/Hunyuan3D-2"
+        },
+        "params": {
+          "caption": null,
+          "steps": 5,
+          "guidance_scale": 5.0,
+          "seed": 1234,
+          "octree_resolution": 256,
+          "check_box_rembg": true,
+          "num_chunks": 6000
+        },
+        "number_of_faces": 215428,
+        "number_of_vertices": 107712,
+        "time": {
+          "remove background": 0.1886742115020752,
+          "shape generation": 2.8591933250427246,
+          "export to trimesh": 0.06305456161499023,
+          "face reduction": 2.289538860321045,
+          "texture generation": 58.04536581039429,
+          "total": 63.46305203437805
+        }
+      },
+      "generated_at": "2026-11-30T10:12:03"
+    },
+    "dw_bee": {
+      "obj": "Assets/Art/DreamWorld/Meshes/dw_bee.obj",
+      "texture": "Assets/Art/DreamWorld/Textures/T_dw_bee_Albedo.png",
+      "glb_source": "Evidence/DreamWorld/HunyuanGlb/dw_bee.glb",
+      "source_image": "Assets/Art/DreamWorld/Concepts/dw_bee.png",
+      "endpoint": "/generation_all (textured glb -> obj + albedo png)",
+      "steps": 5,
+      "seed": 1234,
+      "octree_resolution": 256,
+      "target_faces": 3600,
+      "mesh_info": {
+        "vertices": 5303,
+        "faces": 4063,
+        "has_texture": true,
+        "normalized_size": [
+          0.7948,
+          0.5074,
+          0.9997
+        ],
+        "optimized_for_webgl": true
+      },
+      "stats": {
+        "model": {
+          "shapegen": "tencent/Hunyuan3D-2/hunyuan3d-dit-v2-0-turbo",
+          "texgen": "tencent/Hunyuan3D-2"
+        },
+        "params": {
+          "caption": null,
+          "steps": 5,
+          "guidance_scale": 5.0,
+          "seed": 1234,
+          "octree_resolution": 256,
+          "check_box_rembg": true,
+          "num_chunks": 6000
+        },
+        "number_of_faces": 208516,
+        "number_of_vertices": 104260,
+        "time": {
+          "remove background": 0.19454360008239746,
+          "shape generation": 2.9112157821655273,
+          "export to trimesh": 0.0654761791229248,
+          "face reduction": 2.1342227458953857,
+          "texture generation": 55.80050778388977,
+          "total": 61.12283706665039
+        }
+      },
+      "generated_at": "2026-11-30T10:13:07"
+    },
+    "dw_spider": {
+      "obj": "Assets/Art/DreamWorld/Meshes/dw_spider.obj",
+      "texture": "Assets/Art/DreamWorld/Textures/T_dw_spider_Albedo.png",
+      "glb_source": "Evidence/DreamWorld/HunyuanGlb/dw_spider.glb",
+      "source_image": "Assets/Art/DreamWorld/Concepts/dw_spider.png",
+      "endpoint": "/generation_all (textured glb -> obj + albedo png)",
+      "steps": 5,
+      "seed": 1234,
+      "octree_resolution": 256,
+      "target_faces": 3200,
+      "mesh_info": {
+        "vertices": 8035,
+        "faces": 6707,
+        "has_texture": true,
+        "normalized_size": [
+          0.8626,
+          0.5988,
+          1.0
+        ],
+        "optimized_for_webgl": true
+      },
+      "stats": {
+        "model": {
+          "shapegen": "tencent/Hunyuan3D-2/hunyuan3d-dit-v2-0-turbo",
+          "texgen": "tencent/Hunyuan3D-2"
+        },
+        "params": {
+          "caption": null,
+          "steps": 5,
+          "guidance_scale": 5.0,
+          "seed": 1234,
+          "octree_resolution": 256,
+          "check_box_rembg": true,
+          "num_chunks": 6000
+        },
+        "number_of_faces": 527588,
+        "number_of_vertices": 263754,
+        "time": {
+          "remove background": 0.19560599327087402,
+          "shape generation": 2.9749395847320557,
+          "export to trimesh": 0.14166903495788574,
+          "face reduction": 6.669345378875732,
+          "texture generation": 57.666651487350464,
+          "total": 67.68073153495789
+        }
+      },
+      "generated_at": "2026-11-30T10:14:48"
+    },
+    "dw_glider_leaf": {
+      "obj": "Assets/Art/DreamWorld/Meshes/dw_glider_leaf.obj",
+      "texture": "Assets/Art/DreamWorld/Textures/T_dw_glider_leaf_Albedo.png",
+      "glb_source": "Evidence/DreamWorld/HunyuanGlb/dw_glider_leaf.glb",
+      "source_image": "Assets/Art/DreamWorld/Concepts/dw_glider_leaf.png",
+      "endpoint": "/generation_all (textured glb -> obj + albedo png)",
+      "steps": 5,
+      "seed": 1234,
+      "octree_resolution": 256,
+      "target_faces": 2400,
+      "mesh_info": {
+        "vertices": 2585,
+        "faces": 3994,
+        "has_texture": true,
+        "normalized_size": [
+          0.977,
+          0.8299,
+          0.9538
+        ],
+        "optimized_for_webgl": true
+      },
+      "stats": {
+        "model": {
+          "shapegen": "tencent/Hunyuan3D-2/hunyuan3d-dit-v2-0-turbo",
+          "texgen": "tencent/Hunyuan3D-2"
+        },
+        "params": {
+          "caption": null,
+          "steps": 5,
+          "guidance_scale": 5.0,
+          "seed": 1234,
+          "octree_resolution": 256,
+          "check_box_rembg": true,
+          "num_chunks": 6000
+        },
+        "number_of_faces": 472136,
+        "number_of_vertices": 236072,
+        "time": {
+          "remove background": 0.1914081573486328,
+          "shape generation": 2.933558464050293,
+          "export to trimesh": 0.13263320922851562,
+          "face reduction": 5.77899432182312,
+          "texture generation": 55.43621110916138,
+          "total": 64.50349283218384
+        }
+      },
+      "generated_at": "2026-11-30T10:15:55"
+    },
+    "dw_thorn_branch": {
+      "obj": "Assets/Art/DreamWorld/Meshes/dw_thorn_branch.obj",
+      "texture": "Assets/Art/DreamWorld/Textures/T_dw_thorn_branch_Albedo.png",
+      "glb_source": "Evidence/DreamWorld/HunyuanGlb/dw_thorn_branch.glb",
+      "source_image": "Assets/Art/DreamWorld/Concepts/dw_thorn_branch.png",
+      "endpoint": "/generation_all (textured glb -> obj + albedo png)",
+      "steps": 5,
+      "seed": 1234,
+      "octree_resolution": 256,
+      "target_faces": 2000,
+      "mesh_info": {
+        "vertices": 2601,
+        "faces": 2796,
+        "has_texture": true,
+        "normalized_size": [
+          0.9984,
+          0.3495,
+          0.3225
+        ],
+        "optimized_for_webgl": true
+      },
+      "stats": {
+        "model": {
+          "shapegen": "tencent/Hunyuan3D-2/hunyuan3d-dit-v2-0-turbo",
+          "texgen": "tencent/Hunyuan3D-2"
+        },
+        "params": {
+          "caption": null,
+          "steps": 5,
+          "guidance_scale": 5.0,
+          "seed": 1234,
+          "octree_resolution": 256,
+          "check_box_rembg": true,
+          "num_chunks": 6000
+        },
+        "number_of_faces": 110272,
+        "number_of_vertices": 55140,
+        "time": {
+          "remove background": 0.1868433952331543,
+          "shape generation": 2.7604894638061523,
+          "export to trimesh": 0.040520668029785156,
+          "face reduction": 0.9053306579589844,
+          "texture generation": 54.283440828323364,
+          "total": 58.18664360046387
+        }
+      },
+      "generated_at": "2026-11-30T10:16:55"
+    },
+    "dw_clearing_ground": {
+      "obj": "Assets/Art/DreamWorld/Meshes/dw_clearing_ground.obj",
+      "texture": "Assets/Art/DreamWorld/Textures/T_dw_clearing_ground_Albedo.png",
+      "glb_source": "Evidence/DreamWorld/HunyuanGlb/dw_clearing_ground.glb",
+      "source_image": "Assets/Art/DreamWorld/Concepts/dw_clearing_ground.png",
+      "endpoint": "/generation_all (textured glb -> obj + albedo png)",
+      "steps": 5,
+      "seed": 1234,
+      "octree_resolution": 256,
+      "target_faces": 3200,
+      "mesh_info": {
+        "vertices": 5804,
+        "faces": 4473,
+        "has_texture": true,
+        "normalized_size": [
+          0.9906,
+          0.8019,
+          0.9919
+        ],
+        "optimized_for_webgl": true
+      },
+      "stats": {
+        "model": {
+          "shapegen": "tencent/Hunyuan3D-2/hunyuan3d-dit-v2-0-turbo",
+          "texgen": "tencent/Hunyuan3D-2"
+        },
+        "params": {
+          "caption": null,
+          "steps": 5,
+          "guidance_scale": 5.0,
+          "seed": 1234,
+          "octree_resolution": 256,
+          "check_box_rembg": true,
+          "num_chunks": 6000
+        },
+        "number_of_faces": 458400,
+        "number_of_vertices": 229261,
+        "time": {
+          "remove background": 0.19132471084594727,
+          "shape generation": 3.053056001663208,
+          "export to trimesh": 0.12628936767578125,
+          "face reduction": 5.74845290184021,
+          "texture generation": 58.59240984916687,
+          "total": 67.74825167655945
+        }
+      },
+      "generated_at": "2026-11-30T10:18:15"
+    },
+    "dw_dandelion": {
+      "obj": "Assets/Art/DreamWorld/Meshes/dw_dandelion.obj",
+      "texture": "Assets/Art/DreamWorld/Textures/T_dw_dandelion_Albedo.png",
+      "glb_source": "Evidence/DreamWorld/HunyuanGlb/dw_dandelion.glb",
+      "source_image": "Assets/Art/DreamWorld/Concepts/dw_dandelion.png",
+      "endpoint": "/generation_all (textured glb -> obj + albedo png)",
+      "steps": 5,
+      "seed": 1234,
+      "octree_resolution": 256,
+      "target_faces": 6000,
+      "mesh_info": {
+        "vertices": 52650,
+        "faces": 2,
+        "has_texture": true,
+        "normalized_size": [
+          0.5016,
+          1.0,
+          0.4971
+        ],
+        "optimized_for_webgl": true
+      },
+      "stats": {
+        "model": {
+          "shapegen": "tencent/Hunyuan3D-2/hunyuan3d-dit-v2-0-turbo",
+          "texgen": "tencent/Hunyuan3D-2"
+        },
+        "params": {
+          "caption": null,
+          "steps": 5,
+          "guidance_scale": 5.0,
+          "seed": 1234,
+          "octree_resolution": 256,
+          "check_box_rembg": true,
+          "num_chunks": 6000
+        },
+        "number_of_faces": 295540,
+        "number_of_vertices": 151194,
+        "time": {
+          "remove background": 0.18755435943603516,
+          "shape generation": 2.8515100479125977,
+          "export to trimesh": 0.0898890495300293,
+          "face reduction": 3.1984336376190186,
+          "texture generation": 60.53469657897949,
+          "total": 66.88196921348572
+        }
+      },
+      "generated_at": "2026-11-30T10:19:24",
+      "replaced_by_25d_card": "Assets/Art/DreamWorld/Textures/T_DreamDandelion_Card.png"
+    },
+    "dw_mushroom": {
+      "obj": "Assets/Art/DreamWorld/Meshes/dw_mushroom.obj",
+      "texture": "Assets/Art/DreamWorld/Textures/T_dw_mushroom_Albedo.png",
+      "glb_source": "Evidence/DreamWorld/HunyuanGlb/dw_mushroom.glb",
+      "source_image": "Assets/Art/DreamWorld/Concepts/dw_mushroom.png",
+      "endpoint": "/generation_all (textured glb -> obj + albedo png)",
+      "steps": 5,
+      "seed": 1234,
+      "octree_resolution": 256,
+      "target_faces": 2200,
+      "mesh_info": {
+        "vertices": 3760,
+        "faces": 3482,
+        "has_texture": true,
+        "normalized_size": [
+          0.942,
+          0.9993,
+          0.9669
+        ],
+        "optimized_for_webgl": true
+      },
+      "stats": {
+        "model": {
+          "shapegen": "tencent/Hunyuan3D-2/hunyuan3d-dit-v2-0-turbo",
+          "texgen": "tencent/Hunyuan3D-2"
+        },
+        "params": {
+          "caption": null,
+          "steps": 5,
+          "guidance_scale": 5.0,
+          "seed": 1234,
+          "octree_resolution": 256,
+          "check_box_rembg": true,
+          "num_chunks": 6000
+        },
+        "number_of_faces": 532466,
+        "number_of_vertices": 266251,
+        "time": {
+          "remove background": 0.18937063217163086,
+          "shape generation": 3.0143115520477295,
+          "export to trimesh": 0.1417253017425537,
+          "face reduction": 6.697401762008667,
+          "texture generation": 55.319647789001465,
+          "total": 65.39500451087952
+        }
+      },
+      "generated_at": "2026-11-30T10:20:32"
+    },
+    "dw_floating_island": {
+      "obj": "Assets/Art/DreamWorld/Meshes/dw_floating_island.obj",
+      "texture": "Assets/Art/DreamWorld/Textures/T_dw_floating_island_Albedo.png",
+      "glb_source": "Evidence/DreamWorld/HunyuanGlb/dw_floating_island.glb",
+      "source_image": "Assets/Art/DreamWorld/Concepts/dw_floating_island.png",
+      "endpoint": "/generation_all (textured glb -> obj + albedo png)",
+      "steps": 5,
+      "seed": 1234,
+      "octree_resolution": 256,
+      "target_faces": 2400,
+      "mesh_info": {
+        "vertices": 6554,
+        "faces": 3974,
+        "has_texture": true,
+        "normalized_size": [
+          0.8011,
+          0.976,
+          0.8307
+        ],
+        "optimized_for_webgl": true
+      },
+      "stats": {
+        "model": {
+          "shapegen": "tencent/Hunyuan3D-2/hunyuan3d-dit-v2-0-turbo",
+          "texgen": "tencent/Hunyuan3D-2"
+        },
+        "params": {
+          "caption": null,
+          "steps": 5,
+          "guidance_scale": 5.0,
+          "seed": 1234,
+          "octree_resolution": 256,
+          "check_box_rembg": true,
+          "num_chunks": 6000
+        },
+        "number_of_faces": 434426,
+        "number_of_vertices": 217511,
+        "time": {
+          "remove background": 0.1891014575958252,
+          "shape generation": 2.9670543670654297,
+          "export to trimesh": 0.12402939796447754,
+          "face reduction": 5.30867338180542,
+          "texture generation": 58.100091218948364,
+          "total": 66.71647047996521
+        }
+      },
+      "generated_at": "2026-11-30T10:21:50"
+    },
+    "dw_beetle_hq": {
+      "obj": "Assets/Art/DreamWorld/Meshes/dw_beetle_hq.obj",
+      "texture": "Assets/Art/DreamWorld/Textures/T_dw_beetle_hq_Albedo.png",
+      "glb_source": "Evidence/DreamWorld/HunyuanGlb/dw_beetle_hq.glb",
+      "source_image": "Assets/Art/DreamWorld/Concepts/dw_beetle_hq.png",
+      "endpoint": "/generation_all (textured glb -> obj + albedo png)",
+      "steps": 8,
+      "seed": 1234,
+      "octree_resolution": 304,
+      "target_faces": 12000,
+      "mesh_info": {
+        "vertices": 24826,
+        "faces": 40000,
+        "has_texture": true,
+        "normalized_size": [
+          1.0,
+          0.662,
+          0.9936
+        ]
+      },
+      "stats": {
+        "model": {
+          "shapegen": "tencent/Hunyuan3D-2/hunyuan3d-dit-v2-0-turbo",
+          "texgen": "tencent/Hunyuan3D-2"
+        },
+        "params": {
+          "caption": null,
+          "steps": 8,
+          "guidance_scale": 5.0,
+          "seed": 1234,
+          "octree_resolution": 304,
+          "check_box_rembg": true,
+          "num_chunks": 12000
+        },
+        "number_of_faces": 559356,
+        "number_of_vertices": 279688,
+        "time": {
+          "remove background": 0.21430706977844238,
+          "shape generation": 4.150386810302734,
+          "export to trimesh": 0.18678617477416992,
+          "face reduction": 7.040464639663696,
+          "texture generation": 53.64313220977783,
+          "total": 65.28541016578674
+        }
+      },
+      "generated_at": "2026-11-30T11:05:17"
+    },
+    "dw_bee_hq": {
+      "obj": "Assets/Art/DreamWorld/Meshes/dw_bee_hq.obj",
+      "texture": "Assets/Art/DreamWorld/Textures/T_dw_bee_hq_Albedo.png",
+      "glb_source": "Evidence/DreamWorld/HunyuanGlb/dw_bee_hq.glb",
+      "source_image": "Assets/Art/DreamWorld/Concepts/dw_bee_hq.png",
+      "endpoint": "/generation_all (textured glb -> obj + albedo png)",
+      "steps": 8,
+      "seed": 1234,
+      "octree_resolution": 304,
+      "target_faces": 12000,
+      "mesh_info": {
+        "vertices": 38299,
+        "faces": 40000,
+        "has_texture": true,
+        "normalized_size": [
+          1.0,
+          0.6391,
+          0.7711
+        ]
+      },
+      "stats": {
+        "model": {
+          "shapegen": "tencent/Hunyuan3D-2/hunyuan3d-dit-v2-0-turbo",
+          "texgen": "tencent/Hunyuan3D-2"
+        },
+        "params": {
+          "caption": null,
+          "steps": 8,
+          "guidance_scale": 5.0,
+          "seed": 1234,
+          "octree_resolution": 304,
+          "check_box_rembg": true,
+          "num_chunks": 12000
+        },
+        "number_of_faces": 542944,
+        "number_of_vertices": 271416,
+        "time": {
+          "remove background": 0.21550893783569336,
+          "shape generation": 3.8241817951202393,
+          "export to trimesh": 0.15976834297180176,
+          "face reduction": 7.023613929748535,
+          "texture generation": 57.46975016593933,
+          "total": 68.73503541946411
+        }
+      },
+      "generated_at": "2026-11-30T11:06:30"
+    },
+    "dw_spider_hq": {
+      "obj": "Assets/Art/DreamWorld/Meshes/dw_spider_hq.obj",
+      "texture": "Assets/Art/DreamWorld/Textures/T_dw_spider_hq_Albedo.png",
+      "glb_source": "Evidence/DreamWorld/HunyuanGlb/dw_spider_hq.glb",
+      "source_image": "Assets/Art/DreamWorld/Concepts/dw_spider_hq.png",
+      "endpoint": "/generation_all (textured glb -> obj + albedo png)",
+      "steps": 8,
+      "seed": 1234,
+      "octree_resolution": 304,
+      "target_faces": 10000,
+      "mesh_info": {
+        "vertices": 29956,
+        "faces": 40000,
+        "has_texture": true,
+        "normalized_size": [
+          1.0,
+          0.4028,
+          0.7475
+        ]
+      },
+      "stats": {
+        "model": {
+          "shapegen": "tencent/Hunyuan3D-2/hunyuan3d-dit-v2-0-turbo",
+          "texgen": "tencent/Hunyuan3D-2"
+        },
+        "params": {
+          "caption": null,
+          "steps": 8,
+          "guidance_scale": 5.0,
+          "seed": 1234,
+          "octree_resolution": 304,
+          "check_box_rembg": true,
+          "num_chunks": 10000
+        },
+        "number_of_faces": 453698,
+        "number_of_vertices": 226892,
+        "time": {
+          "remove background": 0.22187304496765137,
+          "shape generation": 3.847815990447998,
+          "export to trimesh": 0.14502763748168945,
+          "face reduction": 5.51953387260437,
+          "texture generation": 56.805548429489136,
+          "total": 66.5714545249939
+        }
+      },
+      "generated_at": "2026-11-30T11:07:52"
+    },
+    "dw_thorn_branch_hq": {
+      "obj": "Assets/Art/DreamWorld/Meshes/dw_thorn_branch_hq.obj",
+      "texture": "Assets/Art/DreamWorld/Textures/T_dw_thorn_branch_hq_Albedo.png",
+      "glb_source": "Evidence/DreamWorld/HunyuanGlb/dw_thorn_branch_hq.glb",
+      "source_image": "Assets/Art/DreamWorld/Concepts/dw_thorn_branch_hq.png",
+      "endpoint": "/generation_all (textured glb -> obj + albedo png)",
+      "steps": 8,
+      "seed": 1234,
+      "octree_resolution": 304,
+      "target_faces": 8000,
+      "mesh_info": {
+        "vertices": 25209,
+        "faces": 40000,
+        "has_texture": true,
+        "normalized_size": [
+          0.2818,
+          1.0,
+          0.2058
+        ]
+      },
+      "stats": {
+        "model": {
+          "shapegen": "tencent/Hunyuan3D-2/hunyuan3d-dit-v2-0-turbo",
+          "texgen": "tencent/Hunyuan3D-2"
+        },
+        "params": {
+          "caption": null,
+          "steps": 8,
+          "guidance_scale": 5.0,
+          "seed": 1234,
+          "octree_resolution": 304,
+          "check_box_rembg": true,
+          "num_chunks": 8000
+        },
+        "number_of_faces": 81500,
+        "number_of_vertices": 40752,
+        "time": {
+          "remove background": 0.21270036697387695,
+          "shape generation": 3.672215700149536,
+          "export to trimesh": 0.036663055419921875,
+          "face reduction": 0.5561039447784424,
+          "texture generation": 67.65116214752197,
+          "total": 72.13835167884827
+        }
+      },
+      "generated_at": "2026-11-30T11:10:35"
+    },
+    "dw_rest_leaf_hq": {
+      "obj": "Assets/Art/DreamWorld/Meshes/dw_rest_leaf_hq.obj",
+      "texture": "Assets/Art/DreamWorld/Textures/T_dw_rest_leaf_hq_Albedo.png",
+      "glb_source": "Evidence/DreamWorld/HunyuanGlb/dw_rest_leaf_hq.glb",
+      "source_image": "Assets/Art/DreamWorld/Concepts/dw_rest_leaf_hq.png",
+      "endpoint": "/generation_all (textured glb -> obj + albedo png)",
+      "steps": 8,
+      "seed": 1234,
+      "octree_resolution": 304,
+      "target_faces": 8000,
+      "mesh_info": {
+        "vertices": 22981,
+        "faces": 40000,
+        "has_texture": true,
+        "normalized_size": [
+          0.956,
+          0.4292,
+          1.0
+        ]
+      },
+      "stats": {
+        "model": {
+          "shapegen": "tencent/Hunyuan3D-2/hunyuan3d-dit-v2-0-turbo",
+          "texgen": "tencent/Hunyuan3D-2"
+        },
+        "params": {
+          "caption": null,
+          "steps": 8,
+          "guidance_scale": 5.0,
+          "seed": 1234,
+          "octree_resolution": 304,
+          "check_box_rembg": true,
+          "num_chunks": 8000
+        },
+        "number_of_faces": 351644,
+        "number_of_vertices": 175836,
+        "time": {
+          "remove background": 0.22298073768615723,
+          "shape generation": 3.741356372833252,
+          "export to trimesh": 0.10174441337585449,
+          "face reduction": 4.019377946853638,
+          "texture generation": 79.99500107765198,
+          "total": 88.103835105896
+        }
+      },
+      "generated_at": "2026-11-30T11:12:06"
+    }
+  }
+}

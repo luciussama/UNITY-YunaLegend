@@ -2,6 +2,7 @@
     "name": "YunaLegend.Picnic.Runtime",
     "rootNamespace": "YunaLegend.Picnic.Runtime",
     "references": [
+        "YunaLegend.Dialogue.Core",
         "YunaLegend.Picnic.Core",
         "YunaLegend.Qa.Core",
         "YunaLegend.Qa.Runtime",

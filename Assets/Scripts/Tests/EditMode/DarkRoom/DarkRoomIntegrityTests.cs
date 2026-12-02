@@ -221,13 +221,13 @@ namespace YunaLegend.Tests
             Assert.AreEqual(CutsceneType.CastleRest, progression.ActiveCutscene, "Deve ativar a cutscene do castelo");
             Assert.AreEqual(0, progression.CutsceneStep, "Passo inicial deve ser 0");
             Assert.IsNotNull(progression.ActiveDialogue, "Deve exibir dialogo da Nanda");
-            Assert.AreEqual(SpeakerId.Nanda, progression.ActiveDialogue.speaker);
+            Assert.AreEqual(YunaLegend.Dialogue.Core.DialogueVoice.Nanda, progression.ActiveDialogue.speaker);
             StringAssert.Contains("vem comigo", progression.ActiveDialogue.text);
 
             // Jogador pressiona para avancar o dialogo
             progression.AdvanceCutscene();
             Assert.AreEqual(1, progression.CutsceneStep, "Passo deve avancar para 1");
-            Assert.AreEqual(SpeakerId.Menina, progression.ActiveDialogue.speaker);
+            Assert.AreEqual(YunaLegend.Dialogue.Core.DialogueVoice.Menina, progression.ActiveDialogue.speaker);
             StringAssert.Contains("Daqui parece perto", progression.ActiveDialogue.text);
 
             // Jogador confirma o passo 2 -> Inicia a Fase 2 (A Fuga)
@@ -264,13 +264,13 @@ namespace YunaLegend.Tests
             // Verifica cutscene do Plot Twist
             Assert.AreEqual(CutsceneType.FalseDoorPlotTwist, progression.ActiveCutscene);
             Assert.AreEqual(0, progression.CutsceneStep);
-            Assert.AreEqual(SpeakerId.Menina, progression.ActiveDialogue.speaker);
+            Assert.AreEqual(YunaLegend.Dialogue.Core.DialogueVoice.Menina, progression.ActiveDialogue.speaker);
             Assert.IsTrue(progression.ActiveDialogue.isPlotTwistStyle, "Dialogo da Menina no plot twist deve ter estilo especial");
 
             // Avanca dialogo
             progression.AdvanceCutscene();
             Assert.AreEqual(1, progression.CutsceneStep);
-            Assert.AreEqual(SpeakerId.Nanda, progression.ActiveDialogue.speaker);
+            Assert.AreEqual(YunaLegend.Dialogue.Core.DialogueVoice.Nanda, progression.ActiveDialogue.speaker);
             StringAssert.Contains("Droga... Vamos olhar por ali", progression.ActiveDialogue.text);
 
             // Conclui dialogo -> inicia Fase 3 reversa

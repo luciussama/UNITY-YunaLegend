@@ -4,6 +4,7 @@
     "references": [
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
+        "YunaLegend.Dialogue.Core",
         "YunaLegend.Runtime",
         "YunaLegend.Presentation",
         "Unity.InputSystem"

@@ -1,3 +1,5 @@
+using YunaLegend.Dialogue.Core;
+
 namespace YunaLegend.ToyRoom.Core
 {
 
@@ -7,14 +9,14 @@ namespace YunaLegend.ToyRoom.Core
     public readonly struct ToyRoomNarrativeBeat
     {
         public ToyRoomBeatKind Kind { get; }
-        public ToyRoomSpeaker Speaker { get; }
+        public DialogueVoice Speaker { get; }
         public string Text { get; }
         public float DurationSeconds { get; }
         public bool RevealsSword { get; }
 
         public ToyRoomNarrativeBeat(
             ToyRoomBeatKind kind,
-            ToyRoomSpeaker speaker,
+            DialogueVoice speaker,
             string text,
             float durationSeconds,
             bool revealsSword = false)

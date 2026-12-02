@@ -64,7 +64,7 @@ A fase começa na clareira inicial do sonho (`X = 0` a `400`). Yuna está de pé
 
 ### Beat 2 (`shot: 'discover'`, Duração: `6,0s`, Mínimo: `2,0s`)
 - **Ação Visual**: Yuna olha para trás e vê Nanda deitada no chão, do seu mesmo tamanho, dormindo profundamente. Yuna se aproxima dela.
-- **Diálogo (`Narrador`)**:
+- **Diálogo (``)**:
   > "Ao olhar para trás, Yuna encontrou Nanda.
   > Estranhamente, a fadinha tinha o mesmo tamanho que ela."
 
@@ -83,7 +83,7 @@ A fase começa na clareira inicial do sonho (`X = 0` a `400`). Yuna está de pé
 
 ### Beat 6 (`shot: 'alone'`, Duração: `8,0s`, Mínimo: `3,0s`)
 - **Ação Visual**: Yuna se levanta devagar ao lado de Nanda adormecida, compreendendo que a irmã não vai despertar ali.
-- **Diálogo (`Narrador`)**:
+- **Diálogo (``)**:
   > "Sem a orientação da irmã fadinha, Yuna se sentiu perdida.
   > Sem escolha, decidiu seguir em frente e deixar Nanda dormindo."
 

@@ -206,6 +206,14 @@ namespace YunaLegend.EditorScripts
                 if (bodyEnd > 0) html = html.Insert(bodyEnd + 1, "\n  " + rotateOverlay);
             }
 
+            // Limita devicePixelRatio em celulares de alta densidade (3x/3.5x) para evitar queda de FPS em WebGL.
+            if (html.Contains("// config.devicePixelRatio = 1;"))
+            {
+                html = html.Replace(
+                    "// config.devicePixelRatio = 1;",
+                    "config.devicePixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);");
+            }
+
             File.WriteAllText(indexPath, html);
         }
     }

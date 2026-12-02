@@ -40,6 +40,7 @@ namespace YunaLegend.Presentation
         private readonly Dictionary<int, Vector2> dialogueInsets = new Dictionary<int, Vector2>();
         private Renderer[] actors = Array.Empty<Renderer>();
         private float nextScan;
+        private bool hasScanned;
         private float overrideWidth;
         private float overrideHeight;
         private bool? mobileOverride;
@@ -82,10 +83,11 @@ namespace YunaLegend.Presentation
             {
                 return;
             }
-            if (Time.unscaledTime >= nextScan || panels.Count == 0)
+            if (!hasScanned || Time.unscaledTime >= nextScan)
             {
                 Scan();
-                nextScan = Time.unscaledTime + 0.5f;
+                hasScanned = true;
+                nextScan = Time.unscaledTime + (panels.Count == 0 ? 2.0f : 0.75f);
             }
             bool isMobile = mobileOverride ?? Application.isMobilePlatform;
             if (!isMobile)
