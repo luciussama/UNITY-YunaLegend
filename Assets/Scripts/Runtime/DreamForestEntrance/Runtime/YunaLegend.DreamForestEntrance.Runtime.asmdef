@@ -1,5 +1,0 @@
-{
-    "name": "YunaLegend.DreamForestEntrance.Runtime",
-    "references": ["YunaLegend.DreamForest.Core", "YunaLegend.DreamForestEntrance.Core", "YunaLegend.Presentation", "UnityEngine.UI"],
-    "autoReferenced": true
-}

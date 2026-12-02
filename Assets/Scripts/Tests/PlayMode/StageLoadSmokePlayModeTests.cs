@@ -20,7 +20,7 @@ namespace YunaLegend.Tests
             "Assets/Scenes/Arena_Gameplay.unity",
             "Assets/Scenes/BearChase_Gameplay.unity",
             "Assets/Scenes/Picnic_Gameplay.unity",
-            "Assets/Scenes/DreamForest_Gameplay.unity",
+            "Assets/Scenes/DreamWorld_Gameplay.unity",
         };
 
         [UnityTest]
