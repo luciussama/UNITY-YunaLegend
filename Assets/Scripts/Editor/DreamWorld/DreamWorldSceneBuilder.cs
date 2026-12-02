@@ -950,8 +950,8 @@ namespace YunaLegend.Editor.DreamWorld
                 go.transform.position = DreamWorldCoordinates.ToWorldPoint(b.StartX, b.StartY, 0f);
                 CreateCreatureIllustration(go.transform, illustration, new Vector3(0.40f, 1.44f, 0f), 2.85f, 484f / 768f);
 
-                Transform wingL = CreateWingPivot("Wing_L", go.transform, new Vector3(-0.33f, 1.16f, 0.15f), new Vector3(0.95f, 0.80f, 1f), wingMat);
-                Transform wingR = CreateWingPivot("Wing_R", go.transform, new Vector3(-0.33f, 1.16f, 0.24f), new Vector3(0.95f, 0.80f, 1f), wingMat);
+                Transform wingL = CreateWingPivot("Wing_L", go.transform, new Vector3(-0.08f, 0.96f, 0.14f), new Vector3(1.52f, 1.16f, 1f), wingMat);
+                Transform wingR = CreateWingPivot("Wing_R", go.transform, new Vector3(0.08f, 1.06f, 0.28f), new Vector3(1.42f, 1.08f, 1f), wingMat);
 
                 bindings.Add(new DreamWorldWorldPresenter.BeetleBinding
                 {

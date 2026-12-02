@@ -366,8 +366,8 @@ namespace YunaLegend.DreamWorld.Runtime
                 DreamWorldPoint pos = sim.BeetlePosition(b.BeetleIndex);
                 b.Root.position = DreamWorldCoordinates.ToWorldPoint(pos.X, pos.Y + DreamWorldInsectSupport.BeetleRootOffset);
 
-                float phase = t * 7.5f * Mathf.PI * 2f + b.BeetleIndex * 1.7f;
-                ApplyBeetleWing(b.WingRight, phase - 0.20f, farSide: true);
+                float phase = t * 17.0f * Mathf.PI * 2f + b.BeetleIndex * 1.7f;
+                ApplyBeetleWing(b.WingRight, phase - 1.15f, farSide: true);
                 ApplyBeetleWing(b.WingLeft, phase, farSide: false);
             }
         }
@@ -379,9 +379,14 @@ namespace YunaLegend.DreamWorld.Runtime
                 return;
             }
 
-            wing.localPosition = new Vector3(-0.64f, 0.95f, farSide ? 0.43f : 0.16f);
+            // Ancora dentro da cavidade sob os elitros azul-esverdeados (Environment Artist Agent):
+            // a raiz fica totalmente oculta atras da carapaca e as laminas se projetam para tras/cima
+            // alem da ponta traseira do casco, fiel ao video de referencia.
+            wing.localPosition = farSide
+                ? new Vector3(0.08f, 1.06f, 0.28f)
+                : new Vector3(-0.08f, 0.96f, 0.14f);
             Transform membrane = wing.GetChild(0);
-            membrane.localScale = farSide ? new Vector3(1.15f, 0.91f, 1f) : new Vector3(1.37f, 1.08f, 1f);
+            membrane.localScale = farSide ? new Vector3(1.42f, 1.08f, 1f) : new Vector3(1.52f, 1.16f, 1f);
             // The painted hinge is at 91% of U and 46% of V.
             membrane.localPosition = new Vector3(-0.41f * membrane.localScale.x,
                 0.04f * membrane.localScale.y, 0f);
@@ -396,8 +401,9 @@ namespace YunaLegend.DreamWorld.Runtime
             }
 
             float sweep = Mathf.Sin(phase);
-            float pitch = (farSide ? 37f : 45f) + sweep * 24f;
-            float yaw = (farSide ? 1f : -1f) * (18f + sweep * 16f);
+            // Arco horizontal/diagonal para tras e levemente para cima (nunca pendendo para baixo nas patas)
+            float pitch = (farSide ? -10f : 4f) + sweep * (farSide ? 14f : 16f);
+            float yaw = (farSide ? 1f : -1f) * (10f + sweep * 8f);
             wing.localRotation = Quaternion.AngleAxis(pitch, Vector3.forward) *
                 Quaternion.AngleAxis(yaw, Vector3.up);
         }
