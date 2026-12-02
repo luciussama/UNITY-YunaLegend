@@ -174,7 +174,7 @@ namespace YunaLegend.DreamWorld.Tests
         public void LastSpiderLeapLandsOnTakeoffBranchBeforeLeafGlide(int rate)
         {
             var sim = StartAtCheckpoint(DreamWorldConfig.GlideCheckpointIndex - 1, easy: true);
-            DreamWorldSpiderSpec lastSpider = sim.Layout.Spiders[sim.Layout.Spiders.Count - 1];
+            DreamWorldSpiderSpec lastSpider = sim.Layout.Spiders[^1];
             bool leftLastWebByJump = false;
             bool leafHintRaised = false;
             sim.MessageRaised += message =>
@@ -395,7 +395,7 @@ namespace YunaLegend.DreamWorld.Tests
             Assert.Less(spider.YAt(6.6f), spider.YAt(5.8f));
 
             var launchPlatform = layout.FindCheckpoint(DreamWorldConfig.GlideCheckpointIndex);
-            var finalWeb = layout.Climbers[layout.Spiders[layout.Spiders.Count - 1].ClimberIndex];
+            var finalWeb = layout.Climbers[layout.Spiders[^1].ClimberIndex];
             Assert.GreaterOrEqual(launchPlatform.Left - finalWeb.BaseX, 150f);
             Assert.Less(DreamWorldConfig.GlideApproachTipX, launchPlatform.Right);
         }
@@ -576,6 +576,215 @@ namespace YunaLegend.DreamWorld.Tests
                 DreamWorldPhase.Gliding, 4.2f, 0.6f, -13.5f, portraitAspect);
             Assert.Less(portraitGlide.DistanceZ, -13.5f,
                 "Portrait glide framing should widen view for upcoming thorn pairs.");
+        }
+
+        private static void LandOnInsectForTest(DreamWorldSimulation sim, bool beetle, float offset, float dt)
+        {
+            var profile = beetle ? DreamWorldInsectSupport.Beetle : DreamWorldInsectSupport.Bee;
+            DreamWorldPoint pose = beetle ? sim.BeetlePosition(0) : sim.BeePosition(0);
+            SetState(sim, nameof(DreamWorldSimulation.Phase), DreamWorldPhase.Airborne);
+            SetState(sim, nameof(DreamWorldSimulation.SupportKind), DreamWorldSupportKind.None);
+            SetState(sim, nameof(DreamWorldSimulation.X), pose.X + offset);
+            SetState(sim, nameof(DreamWorldSimulation.Y), pose.Y + profile.TopAt(offset) - 8f);
+            SetState(sim, nameof(DreamWorldSimulation.VelocityX), 0f);
+            SetState(sim, nameof(DreamWorldSimulation.VelocityY), 160f);
+
+            for (int i = 0; i < 20 && sim.Phase == DreamWorldPhase.Airborne; i++)
+            {
+                sim.Step(DreamWorldInput.None, dt);
+            }
+
+            Assert.AreEqual(DreamWorldPhase.Grounded, sim.Phase);
+            Assert.AreEqual(beetle ? DreamWorldSupportKind.Beetle : DreamWorldSupportKind.Bee, sim.SupportKind);
+        }
+
+        [TestCase(true, 128f)]
+        [TestCase(false, 132f)]
+        public void YunaLandsDirectlyOnInsectHeadBeyondLegacyLimit(bool beetle, float headOffsetFromArt)
+        {
+            var sim = new DreamWorldSimulation(false, true);
+            const float dt = 1f / 60f;
+            LandOnInsectForTest(sim, beetle, headOffsetFromArt, dt);
+
+            // Remains supported at rest on the head
+            for (int i = 0; i < 15; i++)
+            {
+                sim.Step(DreamWorldInput.None, dt);
+                Assert.AreEqual(DreamWorldPhase.Grounded, sim.Phase);
+            }
+        }
+
+        [TestCase(true, 128f)]
+        [TestCase(false, 132f)]
+        public void YunaWalksRearToHeadStopsReversesAndNeverLosesSupport(bool beetle, float targetHeadOffset)
+        {
+            var sim = new DreamWorldSimulation(false, true);
+            const float dt = 1f / 60f;
+            var profile = beetle ? DreamWorldInsectSupport.Beetle : DreamWorldInsectSupport.Bee;
+            float startOffset = profile.Left + 8f;
+            LandOnInsectForTest(sim, beetle, startOffset, dt);
+
+            // Walk forward to head beyond legacy limit
+            DreamWorldPoint pose = beetle ? sim.BeetlePosition(0) : sim.BeePosition(0);
+            int guard = 0;
+            while (guard++ < 300)
+            {
+                sim.Step(new DreamWorldInput(1f, 0f, false), dt);
+                pose = beetle ? sim.BeetlePosition(0) : sim.BeePosition(0);
+                Assert.AreEqual(DreamWorldPhase.Grounded, sim.Phase, "Lost support walking forward across body-head junction.");
+                float offset = sim.X - pose.X;
+                Assert.AreEqual(pose.Y + profile.TopAt(offset), sim.Y, 0.05f);
+                if (offset >= targetHeadOffset)
+                {
+                    break;
+                }
+            }
+
+            Assert.GreaterOrEqual(sim.X - pose.X, targetHeadOffset);
+
+            // Stop on the head, then reverse back across the junction to the rear
+            for (int i = 0; i < 10; i++)
+            {
+                sim.Step(DreamWorldInput.None, dt);
+                Assert.AreEqual(DreamWorldPhase.Grounded, sim.Phase);
+            }
+
+            guard = 0;
+            while (guard++ < 300)
+            {
+                sim.Step(new DreamWorldInput(-1f, 0f, false), dt);
+                pose = beetle ? sim.BeetlePosition(0) : sim.BeePosition(0);
+                Assert.AreEqual(DreamWorldPhase.Grounded, sim.Phase, "Lost support walking backward across head-body junction.");
+                float offset = sim.X - pose.X;
+                Assert.AreEqual(pose.Y + profile.TopAt(offset), sim.Y, 0.05f);
+                if (offset <= startOffset)
+                {
+                    break;
+                }
+            }
+
+            Assert.LessOrEqual(sim.X - pose.X, startOffset);
+        }
+
+        [TestCase(true, true)]
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        [TestCase(false, false)]
+        public void BothInsectEdgesSupportAndAllowJumpInsideAndFallImmediatelyOutside(bool beetle, bool frontEdge)
+        {
+            const float dt = 1f / 60f;
+            var profile = beetle ? DreamWorldInsectSupport.Beetle : DreamWorldInsectSupport.Bee;
+            float insideOffset = frontEdge ? profile.Right - 1f : profile.Left + 1f;
+            float dir = frontEdge ? 1f : -1f;
+
+            // 1. Inside edge: remains grounded and can jump from the last valid support point
+            var simJump = new DreamWorldSimulation(false, true);
+            LandOnInsectForTest(simJump, beetle, insideOffset, dt);
+            simJump.Step(DreamWorldInput.None, dt);
+            Assert.AreEqual(DreamWorldPhase.Grounded, simJump.Phase);
+            simJump.Step(new DreamWorldInput(0f, 0f, true), dt);
+            Assert.AreEqual(DreamWorldPhase.Airborne, simJump.Phase);
+            Assert.Less(simJump.VelocityY, 0f);
+
+            // 2. Stepping past edge without jumping: immediately begins falling
+            var simFall = new DreamWorldSimulation(false, true);
+            LandOnInsectForTest(simFall, beetle, insideOffset, dt);
+            simFall.Step(new DreamWorldInput(dir, 0f, false), dt);
+            Assert.AreEqual(DreamWorldPhase.Airborne, simFall.Phase);
+            Assert.AreEqual(DreamWorldSupportKind.None, simFall.SupportKind);
+        }
+
+        [TestCase(true, 158f)]
+        [TestCase(false, 160f)]
+        [TestCase(false, -72f)]
+        public void AntennaeAndAppendagesOutsideBodyDoNotSupportYuna(bool beetle, float appendageOffset)
+        {
+            var sim = new DreamWorldSimulation(false, true);
+            const float dt = 1f / 60f;
+            DreamWorldPoint pose = beetle ? sim.BeetlePosition(0) : sim.BeePosition(0);
+
+            SetState(sim, nameof(DreamWorldSimulation.Phase), DreamWorldPhase.Airborne);
+            SetState(sim, nameof(DreamWorldSimulation.SupportKind), DreamWorldSupportKind.None);
+            SetState(sim, nameof(DreamWorldSimulation.X), pose.X + appendageOffset);
+            SetState(sim, nameof(DreamWorldSimulation.Y), pose.Y + 20f);
+            SetState(sim, nameof(DreamWorldSimulation.VelocityX), 0f);
+            SetState(sim, nameof(DreamWorldSimulation.VelocityY), 180f);
+
+            for (int i = 0; i < 30; i++)
+            {
+                sim.Step(DreamWorldInput.None, dt);
+                Assert.AreEqual(DreamWorldSupportKind.None, sim.SupportKind,
+                    "Transparent area, antenna, or rear appendage must not support Yuna.");
+            }
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void JumpingUpThroughInsectPreservesOneWayPassThrough(bool beetle)
+        {
+            var sim = new DreamWorldSimulation(false, true);
+            const float dt = 1f / 60f;
+            var profile = beetle ? DreamWorldInsectSupport.Beetle : DreamWorldInsectSupport.Bee;
+            DreamWorldPoint pose = beetle ? sim.BeetlePosition(0) : sim.BeePosition(0);
+
+            SetState(sim, nameof(DreamWorldSimulation.Phase), DreamWorldPhase.Airborne);
+            SetState(sim, nameof(DreamWorldSimulation.SupportKind), DreamWorldSupportKind.None);
+            SetState(sim, nameof(DreamWorldSimulation.X), pose.X + 20f);
+            SetState(sim, nameof(DreamWorldSimulation.Y), pose.Y + profile.TopAt(20f) + 40f);
+            SetState(sim, nameof(DreamWorldSimulation.VelocityX), 0f);
+            SetState(sim, nameof(DreamWorldSimulation.VelocityY), -420f);
+
+            for (int i = 0; i < 12; i++)
+            {
+                sim.Step(DreamWorldInput.None, dt);
+                Assert.AreEqual(DreamWorldPhase.Airborne, sim.Phase);
+                Assert.AreEqual(DreamWorldSupportKind.None, sim.SupportKind);
+            }
+        }
+
+        [TestCase(true, 30)]
+        [TestCase(true, 60)]
+        [TestCase(true, 120)]
+        [TestCase(false, 30)]
+        [TestCase(false, 60)]
+        [TestCase(false, 120)]
+        public void MovingInsectCarriesStandingAndWalkingYunaWithoutDroppingFrames(bool beetle, int rate)
+        {
+            var sim = new DreamWorldSimulation(false, true);
+            float dt = 1f / rate;
+            var profile = beetle ? DreamWorldInsectSupport.Beetle : DreamWorldInsectSupport.Bee;
+            float startOffset = profile.Left + 15f;
+            LandOnInsectForTest(sim, beetle, startOffset, dt);
+            DreamWorldPoint pose = beetle ? sim.BeetlePosition(0) : sim.BeePosition(0);
+
+            // Stand still long enough for beetle flight takeoff and bee oscillation
+            int standFrames = (int)(rate * 2.0f);
+            for (int i = 0; i < standFrames; i++)
+            {
+                sim.Step(DreamWorldInput.None, dt);
+                pose = beetle ? sim.BeetlePosition(0) : sim.BeePosition(0);
+                Assert.AreEqual(DreamWorldPhase.Grounded, sim.Phase);
+                Assert.AreEqual(startOffset, sim.X - pose.X, 0.05f);
+                Assert.AreEqual(pose.Y + profile.TopAt(startOffset), sim.Y, 0.05f);
+            }
+
+            // Walk across the moving insect all the way onto its head without dropping a frame
+            float targetOffset = beetle ? 128f : 132f;
+            int guard = 0;
+            while (guard++ < rate * 4)
+            {
+                sim.Step(new DreamWorldInput(1f, 0f, false), dt);
+                pose = beetle ? sim.BeetlePosition(0) : sim.BeePosition(0);
+                Assert.AreEqual(DreamWorldPhase.Grounded, sim.Phase);
+                float offset = sim.X - pose.X;
+                Assert.AreEqual(pose.Y + profile.TopAt(offset), sim.Y, 0.05f);
+                if (offset >= targetOffset)
+                {
+                    break;
+                }
+            }
+
+            Assert.GreaterOrEqual(sim.X - pose.X, targetOffset);
         }
     }
 }

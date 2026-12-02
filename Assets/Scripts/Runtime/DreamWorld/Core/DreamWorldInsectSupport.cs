@@ -9,12 +9,28 @@ namespace YunaLegend.DreamWorld.Core
         public const float BeeRootOffset = 124f;
 
         public static readonly DreamWorldInsectSupport Beetle = new DreamWorldInsectSupport(
-            new[] { -91f, -81f, -67f, -52f, -38f, -21f, 16f, 35f, 53f, 72f, 87f, 100f },
-            new[] { 8f, 3f, -2f, -5f, -5f, -3f, -3f, -3f, 1f, 8f, 17f, 29f });
+            new[]
+            {
+                -93f, -81f, -67f, -52f, -38f, -21f, -5f, 17f, 35f, 53f,
+                72f, 87f, 99f, 107f, 112f, 116f, 122f, 128f, 134f, 138f,
+            },
+            new[]
+            {
+                10f, 3f, -2f, -4.5f, -5f, -3f, 0.5f, -4f, -3.5f, 1f,
+                8f, 17f, 28f, 40f, 54f, 75f, 82f, 88f, 94f, 100f,
+            });
 
         public static readonly DreamWorldInsectSupport Bee = new DreamWorldInsectSupport(
-            new[] { -54f, -46f, -37f, -28f, -17f, -5f, 9f, 21f, 33f, 47f, 60f, 74f, 86f, 98f },
-            new[] { 53f, 39f, 25f, 17f, 10f, 4f, 0f, -1f, 0f, 5f, 12f, 23f, 36f, 44f });
+            new[]
+            {
+                -52f, -45f, -35f, -26f, -17f, -5f, 8f, 20f, 34f, 47f,
+                60f, 74f, 86f, 95f, 104f, 114f, 124f, 132f, 139f, 144f,
+            },
+            new[]
+            {
+                48f, 37f, 23f, 15f, 10f, 4f, 0f, -1.5f, 0f, 5f,
+                12f, 21f, 36f, 41f, 43f, 47f, 53f, 58f, 64f, 71f,
+            });
 
         private readonly float[] offsets;
         private readonly float[] heights;
@@ -27,6 +43,9 @@ namespace YunaLegend.DreamWorld.Core
 
         public float Left => offsets[0];
         public float Right => offsets[offsets.Length - 1];
+        public int PointCount => offsets.Length;
+        public float OffsetAt(int index) => offsets[index];
+        public float HeightAt(int index) => heights[index];
 
         public float TopAt(float offset)
         {

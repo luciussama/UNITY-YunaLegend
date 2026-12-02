@@ -168,10 +168,10 @@ namespace YunaLegend.DreamWorld.Core
 
         private static void AddBeetles(DreamWorldLayoutSpec layout)
         {
-            // Os 320u entre centros deixam um vão entre os limites do dorso pintado.
-            layout.Beetles.Add(new DreamWorldBeetleSpec("beetle-0", 14264f, 590f, 16124f, 450f, 12f, -170f, 65f));
-            layout.Beetles.Add(new DreamWorldBeetleSpec("beetle-1", 16444f, 470f, 18444f, 580f, 14f, 140f, -70f));
-            layout.Beetles.Add(new DreamWorldBeetleSpec("beetle-2", 18764f, 590f, 20764f, 430f, 13f, -190f, 75f));
+            // Os 340u entre centros mantem vao limpo (>= 100u) com o apoio estendido ate a extremidade da cabeca.
+            layout.Beetles.Add(new DreamWorldBeetleSpec("beetle-0", 14264f, 590f, 16104f, 450f, 12f, -170f, 65f));
+            layout.Beetles.Add(new DreamWorldBeetleSpec("beetle-1", 16444f, 470f, 18424f, 580f, 14f, 140f, -70f));
+            layout.Beetles.Add(new DreamWorldBeetleSpec("beetle-2", 18764f, 590f, 20744f, 430f, 13f, -190f, 75f));
             layout.Beetles.Add(new DreamWorldBeetleSpec("beetle-3", 21084f, 450f, 22844f, 520f, 14f, 100f, -65f));
         }
 

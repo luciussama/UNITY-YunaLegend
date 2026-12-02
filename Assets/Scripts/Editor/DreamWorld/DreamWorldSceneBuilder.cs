@@ -251,6 +251,220 @@ namespace YunaLegend.Editor.DreamWorld
                 $"[DreamWorldSceneBuilder] Piloto nao alcancou o trecho de espinhos para captura: phase={sim.Phase}, x={sim.X}, falls={sim.Falls}.");
         }
 
+        [MenuItem("YunaLegend/Fase 5 - DreamWorld/Capturar Evidencia Apoio Besouro e Abelha", false, 34)]
+        public static void CaptureInsectSupportEvidenceBatch()
+        {
+            if (!File.Exists(ScenePath))
+            {
+                BuildDreamWorldScene();
+            }
+
+            EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            Directory.CreateDirectory(EvidenceDir);
+
+            Camera cam = Camera.main;
+            var player = Object.FindFirstObjectByType<DreamWorldPlayerController>();
+            var presenter = Object.FindFirstObjectByType<DreamWorldWorldPresenter>();
+            var cameraController = Object.FindFirstObjectByType<DreamWorldCameraController>();
+            if (cam == null || player == null || presenter == null || cameraController == null)
+            {
+                throw new System.InvalidOperationException(
+                    "[DreamWorldSceneBuilder] Componentes obrigatorios ausentes para captura de apoio dos insetos.");
+            }
+
+            CaptureSingleInsectEvidence(cam, player, presenter, cameraController, beetle: true, legacyRight: 100f);
+            CaptureSingleInsectEvidence(cam, player, presenter, cameraController, beetle: false, legacyRight: 98f);
+            Debug.Log("[DreamWorldSceneBuilder] INSECT_SUPPORT_EVIDENCE_OK");
+        }
+
+        private static void CaptureSingleInsectEvidence(
+            Camera cam,
+            DreamWorldPlayerController player,
+            DreamWorldWorldPresenter presenter,
+            DreamWorldCameraController cameraController,
+            bool beetle,
+            float legacyRight)
+        {
+            string tag = beetle ? "beetle" : "bee";
+            var profile = beetle ? DreamWorldInsectSupport.Beetle : DreamWorldInsectSupport.Bee;
+            const float dt = 1f / 60f;
+
+            // Pass 1: Walk onto head past legacy limit -> stop at last valid edge -> overlay -> walk off and fall
+            var sim = CreateLandedInsectSimulation(beetle, profile.Left + 25f, dt);
+            float walkHeadOffset = beetle ? 124f : 126f;
+            int guard = 0;
+            while (guard++ < 360)
+            {
+                sim.Step(new DreamWorldInput(1f, 0f, false), dt);
+                presenter.UpdateWorld(sim);
+                player.UpdatePlayer(sim, dt, presenter);
+                DreamWorldPoint poseNow = beetle ? sim.BeetlePosition(0) : sim.BeePosition(0);
+                if (sim.X - poseNow.X >= walkHeadOffset)
+                {
+                    break;
+                }
+            }
+
+            cameraController.SnapTo(sim);
+            presenter.UpdateWorld(sim);
+            player.UpdatePlayer(sim, dt, presenter);
+            CaptureShot(cam, $"insect_{tag}_01_walk_head.png");
+
+            // Continue walking until the last valid point before the front edge (Right - 2f), then stop
+            guard = 0;
+            while (guard++ < 120)
+            {
+                DreamWorldPoint poseNow = beetle ? sim.BeetlePosition(0) : sim.BeePosition(0);
+                if (sim.X - poseNow.X >= profile.Right - 3.5f)
+                {
+                    break;
+                }
+
+                sim.Step(new DreamWorldInput(1f, 0f, false), dt);
+                presenter.UpdateWorld(sim);
+                player.UpdatePlayer(sim, dt, presenter);
+            }
+
+            for (int i = 0; i < 8; i++)
+            {
+                sim.Step(DreamWorldInput.None, dt);
+                presenter.UpdateWorld(sim);
+                player.UpdatePlayer(sim, dt, presenter);
+            }
+
+            cameraController.SnapTo(sim);
+            presenter.UpdateWorld(sim);
+            player.UpdatePlayer(sim, dt, presenter);
+            CaptureShot(cam, $"insect_{tag}_02_stop_last_edge.png");
+
+            // Temporary debug overlay on real game camera: profile curve + legacy edge (red) + new edge (lime) + logical foot (yellow)
+            DreamWorldPoint poseOverlay = beetle ? sim.BeetlePosition(0) : sim.BeePosition(0);
+            GameObject overlay = CreateTemporarySupportOverlay(profile, poseOverlay, legacyRight, sim.X, sim.Y);
+            CaptureShot(cam, $"insect_{tag}_overlay.png");
+            Object.DestroyImmediate(overlay);
+
+            // Step past the front edge without jumping -> immediate fall
+            for (int i = 0; i < 10; i++)
+            {
+                sim.Step(new DreamWorldInput(1f, 0f, false), dt);
+                presenter.UpdateWorld(sim);
+                player.UpdatePlayer(sim, dt, presenter);
+            }
+
+            cameraController.SnapTo(sim);
+            presenter.UpdateWorld(sim);
+            player.UpdatePlayer(sim, dt, presenter);
+            CaptureShot(cam, $"insect_{tag}_03_fall_past_edge.png");
+
+            // Pass 2: Jump cleanly from the last valid point on the head
+            var simJump = CreateLandedInsectSimulation(beetle, profile.Right - 2f, dt);
+            for (int i = 0; i < 4; i++)
+            {
+                simJump.Step(DreamWorldInput.None, dt);
+                presenter.UpdateWorld(simJump);
+                player.UpdatePlayer(simJump, dt, presenter);
+            }
+
+            simJump.Step(new DreamWorldInput(0f, 0f, true), dt);
+            for (int i = 0; i < 10; i++)
+            {
+                simJump.Step(new DreamWorldInput(1f, 0f, false), dt);
+                presenter.UpdateWorld(simJump);
+                player.UpdatePlayer(simJump, dt, presenter);
+            }
+
+            cameraController.SnapTo(simJump);
+            presenter.UpdateWorld(simJump);
+            player.UpdatePlayer(simJump, dt, presenter);
+            CaptureShot(cam, $"insect_{tag}_04_jump_from_last_edge.png");
+        }
+
+        private static DreamWorldSimulation CreateLandedInsectSimulation(bool beetle, float offset, float dt)
+        {
+            var sim = new DreamWorldSimulation(false, true);
+            var profile = beetle ? DreamWorldInsectSupport.Beetle : DreamWorldInsectSupport.Bee;
+            DreamWorldPoint pose = beetle ? sim.BeetlePosition(0) : sim.BeePosition(0);
+            var simType = typeof(DreamWorldSimulation);
+            simType.GetProperty(nameof(DreamWorldSimulation.Phase)).SetValue(sim, DreamWorldPhase.Airborne);
+            simType.GetProperty(nameof(DreamWorldSimulation.SupportKind)).SetValue(sim, DreamWorldSupportKind.None);
+            simType.GetProperty(nameof(DreamWorldSimulation.X)).SetValue(sim, pose.X + offset);
+            simType.GetProperty(nameof(DreamWorldSimulation.Y)).SetValue(sim, pose.Y + profile.TopAt(offset) - 8f);
+            simType.GetProperty(nameof(DreamWorldSimulation.VelocityX)).SetValue(sim, 0f);
+            simType.GetProperty(nameof(DreamWorldSimulation.VelocityY)).SetValue(sim, 160f);
+
+            for (int i = 0; i < 20 && sim.Phase == DreamWorldPhase.Airborne; i++)
+            {
+                sim.Step(DreamWorldInput.None, dt);
+            }
+
+            return sim;
+        }
+
+        private static GameObject CreateTemporarySupportOverlay(
+            DreamWorldInsectSupport profile,
+            DreamWorldPoint pose,
+            float legacyRight,
+            float footX,
+            float footY)
+        {
+            var root = new GameObject("Temp_InsectSupportOverlay");
+            const float z = -0.35f;
+
+            // 1. Dorsal profile curve (bright green)
+            var curvePts = new Vector3[profile.PointCount];
+            for (int i = 0; i < profile.PointCount; i++)
+            {
+                curvePts[i] = DreamWorldCoordinates.ToWorldPoint(
+                    pose.X + profile.OffsetAt(i),
+                    pose.Y + profile.HeightAt(i),
+                    z);
+            }
+
+            AddDebugLine(root.transform, "ProfileCurve", curvePts, new Color(0.25f, 1f, 0.45f, 1f), 0.045f);
+
+            // 2. Legacy front edge (red vertical line)
+            float legacyY = pose.Y + profile.TopAt(legacyRight);
+            AddDebugLine(root.transform, "LegacyEdge", new[]
+            {
+                DreamWorldCoordinates.ToWorldPoint(pose.X + legacyRight, legacyY - 55f, z),
+                DreamWorldCoordinates.ToWorldPoint(pose.X + legacyRight, legacyY + 85f, z),
+            }, new Color(1f, 0.22f, 0.22f, 1f), 0.04f);
+
+            // 3. New front edge (cyan vertical line)
+            float newY = pose.Y + profile.TopAt(profile.Right);
+            AddDebugLine(root.transform, "NewEdge", new[]
+            {
+                DreamWorldCoordinates.ToWorldPoint(pose.X + profile.Right, newY - 55f, z),
+                DreamWorldCoordinates.ToWorldPoint(pose.X + profile.Right, newY + 55f, z),
+            }, new Color(0.2f, 0.95f, 1f, 1f), 0.04f);
+
+            // 4. Logical foot point crosshair (bright yellow)
+            Vector3 fp = DreamWorldCoordinates.ToWorldPoint(footX, footY, z - 0.02f);
+            AddDebugLine(root.transform, "FootCrossH", new[] { fp + Vector3.left * 0.14f, fp + Vector3.right * 0.14f }, Color.yellow, 0.045f);
+            AddDebugLine(root.transform, "FootCrossV", new[] { fp + Vector3.down * 0.14f, fp + Vector3.up * 0.14f }, Color.yellow, 0.045f);
+
+            return root;
+        }
+
+        private static void AddDebugLine(Transform parent, string name, Vector3[] points, Color color, float width)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var lr = go.AddComponent<LineRenderer>();
+            lr.useWorldSpace = true;
+            lr.positionCount = points.Length;
+            lr.SetPositions(points);
+            lr.startWidth = width;
+            lr.endWidth = width;
+            lr.numCapVertices = 4;
+            lr.numCornerVertices = 4;
+            var mat = new Material(Shader.Find("Sprites/Default"));
+            mat.color = color;
+            lr.sharedMaterial = mat;
+            lr.startColor = color;
+            lr.endColor = color;
+        }
+
         [MenuItem("YunaLegend/Fase 5 - DreamWorld/Capturar Evidencias Visuais", false, 30)]
         public static void CaptureVerificationScreenshots()
         {
