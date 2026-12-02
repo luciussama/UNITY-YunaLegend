@@ -4,6 +4,7 @@
     "references": [
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
+        "YunaLegend.Dialogue.Core",
         "YunaLegend.DreamWorld.Core",
         "YunaLegend.Picnic.Core"
     ],

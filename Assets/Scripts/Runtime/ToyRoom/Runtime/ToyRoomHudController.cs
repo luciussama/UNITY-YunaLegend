@@ -201,8 +201,10 @@ namespace YunaLegend.ToyRoom.Runtime
                 dialogueRoot.SetActive(true);
                 poeticRoot.SetActive(false);
 
-                bool isNanda = beat.Speaker == ToyRoomSpeaker.Nanda;
-                speakerText.text = isNanda ? "NANDA" : "YUNA";
+                bool isNanda = beat.Speaker == YunaLegend.Dialogue.Core.DialogueVoice.Nanda;
+                speakerText.text = isNanda
+                    ? YunaLegend.Dialogue.Core.DialogueVoicePolicy.GetDisplayName(YunaLegend.Dialogue.Core.DialogueVoice.Nanda)
+                    : YunaLegend.Dialogue.Core.DialogueVoicePolicy.GetDisplayName(YunaLegend.Dialogue.Core.DialogueVoice.Yuna);
                 speakerText.color = isNanda
                     ? new Color(0.08f, 0.34f, 0.48f, 1f)
                     : new Color(0.55f, 0.19f, 0.28f, 1f);
@@ -212,7 +214,7 @@ namespace YunaLegend.ToyRoom.Runtime
                 portraitHalo.color = isNanda
                     ? new Color(0.02f, 0.71f, 0.83f, 0.35f)
                     : new Color(0.96f, 0.45f, 0.71f, 0.35f);
-                portraitInitialText.text = isNanda ? "N" : "Y";
+                portraitInitialText.text = YunaLegend.Dialogue.Core.DialogueVoicePolicy.GetInitial(beat.Speaker);
                 portraitInitialText.color = isNanda ? new Color(0.45f, 0.88f, 1f, 1f) : new Color(1f, 0.72f, 0.78f, 1f);
                 dialogueBodyText.text = beat.Text;
                 return;

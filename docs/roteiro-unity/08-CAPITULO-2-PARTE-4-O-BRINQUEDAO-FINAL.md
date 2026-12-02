@@ -42,7 +42,7 @@ A cena começa exatamente onde o Documento 07 terminou: Yuna sentada sobre a toa
 
 ### Beat 1 (`pose: 0`, Duração: `5,0s`)
 - **Ação Visual**: Yuna sentada na toalha, cabisbaixa, abraçando os joelhos enquanto Nanda a observa com ternura.
-- **Diálogo (`Narrador`)**:
+- **Diálogo (``)**:
   > "O grito tinha passado.
   > O medo, ainda não."
 
@@ -73,7 +73,7 @@ A cena começa exatamente onde o Documento 07 terminou: Yuna sentada sobre a toa
 
 ### Beat 7 (`pose: 2`, Duração: `5,0s`)
 - **Ação Visual**: Yuna sorri de volta e se prepara para correr em direção à entrada do Brinquedão.
-- **Diálogo (`Narrador`)**:
+- **Diálogo (``)**:
   > "Naquele convite cabia
   > um pouquinho de coragem."
 
@@ -199,7 +199,7 @@ Seguem-se os **4 beats finais da campanha** (duração total de **25 segundos**)
 
 ### Beat 1 (`END_0`, `pose: 2`, Duração: `5,5s`, Mínimo: `2,2s`)
 - **Ação Visual**: Yuna desacelera no gramado após a faixa de chegada e senta/deita na grama iluminada pelo sol dourado, respirando aliviada e feliz.
-- **Diálogo (`Narrador`)**:
+- **Diálogo (``)**:
   > "O último tobogã tinha ficado para trás.
   > As pernas pesavam, mas o coração estava leve."
 
@@ -211,7 +211,7 @@ Seguem-se os **4 beats finais da campanha** (duração total de **25 segundos**)
 
 ### Beat 3 (`END_2`, `pose: 2`, Duração: `7,0s`, Mínimo: `2,5s`)
 - **Ação Visual**: Yuna fecha os olhos em paz no gramado; Nanda pousa pertinho dela e dobra delicadamente suas asas translúcidas para dormir junto.
-- **Diálogo (`Narrador`)**:
+- **Diálogo (``)**:
   > "O sono veio como um abraço bom.
   > E a fadinha dobrou as asas para sonhar junto."
 

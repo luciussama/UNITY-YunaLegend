@@ -1,22 +1,24 @@
 using System.Collections.Generic;
+using YunaLegend.Dialogue.Core;
 
 namespace YunaLegend.DreamWorld.Core
 {
     public sealed class DreamWorldBeat
     {
-        public DreamWorldBeat(string shot, float duration, float minimum, string speaker, string text)
+        public DreamWorldBeat(string shot, float duration, float minimum, DialogueVoice voice, string text)
         {
             Shot = shot;
             Duration = duration;
             Minimum = minimum;
-            Speaker = speaker;
+            Voice = voice;
             Text = text;
         }
 
         public string Shot { get; }
         public float Duration { get; }
         public float Minimum { get; }
-        public string Speaker { get; }
+        public DialogueVoice Voice { get; }
+        public string Speaker => DialogueVoicePolicy.GetDisplayName(Voice);
         public string Text { get; }
         public bool HasDialogue => !string.IsNullOrEmpty(Text);
     }
@@ -29,13 +31,13 @@ namespace YunaLegend.DreamWorld.Core
     {
         public static readonly IReadOnlyList<DreamWorldBeat> Beats = new[]
         {
-            new DreamWorldBeat("lost", 3f, 3f, string.Empty, string.Empty),
-            new DreamWorldBeat("discover", 6f, 2f, "Narrador", "Ao olhar para trás, Yuna encontrou Nanda.\nEstranhamente, a fadinha tinha o mesmo tamanho que ela."),
-            new DreamWorldBeat("shake", 7f, 3f, "Yuna", "Nanda, onde estamos? Está frio aqui."),
-            new DreamWorldBeat("wait", 3f, 3f, string.Empty, string.Empty),
-            new DreamWorldBeat("plead", 7f, 3f, "Yuna", "Nanda, estou com medo! Me fale como sair daqui."),
-            new DreamWorldBeat("alone", 8f, 3f, "Narrador", "Sem a orientação da irmã fadinha, Yuna se sentiu perdida.\nSem escolha, decidiu seguir em frente e deixar Nanda dormindo."),
-            new DreamWorldBeat("leave", 4f, 4f, string.Empty, string.Empty)
+            new DreamWorldBeat("lost", 3f, 3f, DialogueVoice.Narrator, string.Empty),
+            new DreamWorldBeat("discover", 6f, 2f, DialogueVoice.Narrator, "Ao olhar para trás, Yuna encontrou Nanda.\nEstranhamente, a fadinha tinha o mesmo tamanho que ela."),
+            new DreamWorldBeat("shake", 7f, 3f, DialogueVoice.Yuna, "Nanda, onde estamos? Está frio aqui."),
+            new DreamWorldBeat("wait", 3f, 3f, DialogueVoice.Narrator, string.Empty),
+            new DreamWorldBeat("plead", 7f, 3f, DialogueVoice.Yuna, "Nanda, estou com medo! Me fale como sair daqui."),
+            new DreamWorldBeat("alone", 8f, 3f, DialogueVoice.Narrator, "Sem a orientação da irmã fadinha, Yuna se sentiu perdida.\nSem escolha, decidiu seguir em frente e deixar Nanda dormindo."),
+            new DreamWorldBeat("leave", 4f, 4f, DialogueVoice.Narrator, string.Empty)
         };
 
         public int BeatIndex { get; private set; }

@@ -2,6 +2,7 @@
     "name": "YunaLegend.ToyRoom.Runtime",
     "rootNamespace": "YunaLegend.ToyRoom.Runtime",
     "references": [
+        "YunaLegend.Dialogue.Core",
         "YunaLegend.ToyRoom.Core",
         "YunaLegend.Qa.Core",
         "YunaLegend.Qa.Runtime",

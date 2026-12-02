@@ -166,13 +166,14 @@ namespace YunaLegend.DreamWorld.Runtime
             bool wasHidden = !dialoguePanel.activeSelf;
             dialoguePanel.SetActive(true);
 
-            string speaker = beat.Speaker.ToUpperInvariant();
+            string speaker = YunaLegend.Dialogue.Core.DialogueVoicePolicy.GetDisplayName(beat.Voice);
             string body = beat.Text;
             string key = speaker + "|" + body;
             if (wasHidden || viewportChanged || !string.Equals(key, lastDialogueKey, StringComparison.Ordinal))
             {
                 lastDialogueKey = key;
                 speakerText.text = speaker;
+                speakerText.gameObject.SetActive(!string.IsNullOrEmpty(speaker));
                 dialogueText.text = body;
                 ResizeDialoguePanelToContent();
             }
@@ -351,14 +352,18 @@ namespace YunaLegend.DreamWorld.Runtime
             bodyRt.sizeDelta = new Vector2(-(padLeft + padRight), 80f);
 
             // 2. Depois mede a quebra de linha e altura real do conteudo renderizado.
+            //    Quando o narrador e implicito (speaker vazio), colapsa a linha de nome sem deixar espaco residual.
             Canvas.ForceUpdateCanvases();
-            float speakerH = Mathf.Max(speakerText.fontSize * 1.25f, speakerText.preferredHeight);
+            bool hasSpeaker = !string.IsNullOrEmpty(speakerText.text);
+            speakerText.gameObject.SetActive(hasSpeaker);
+            float speakerH = hasSpeaker ? Mathf.Max(speakerText.fontSize * 1.25f, speakerText.preferredHeight) : 0f;
+            float gap = hasSpeaker ? speakerBodyGap : 0f;
             float bodyH = Mathf.Max(dialogueText.fontSize * 1.32f, dialogueText.preferredHeight);
-            float totalH = Mathf.Ceil(padTop + speakerH + speakerBodyGap + bodyH + padBottom);
+            float totalH = Mathf.Ceil(padTop + speakerH + gap + bodyH + padBottom);
 
             dialoguePanelRect.sizeDelta = new Vector2(panelWidth, totalH);
             speakerRt.sizeDelta = new Vector2(-(padLeft + padRight), speakerH);
-            bodyRt.anchoredPosition = new Vector2(padLeft, -(padTop + speakerH + speakerBodyGap));
+            bodyRt.anchoredPosition = new Vector2(padLeft, -(padTop + speakerH + gap));
             bodyRt.sizeDelta = new Vector2(-(padLeft + padRight), bodyH);
 
             // 3. Posiciona junto a borda inferior da ilustracao em retrato (eliminando a faixa preta vazia)

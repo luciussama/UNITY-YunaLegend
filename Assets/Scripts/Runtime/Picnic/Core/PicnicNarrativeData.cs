@@ -1,16 +1,20 @@
 using System;
+using YunaLegend.Dialogue.Core;
 
 namespace YunaLegend.Picnic.Core
 {
     public readonly struct PicnicNarrativeCard
     {
-        public string Speaker { get; }
+        public DialogueVoice Voice { get; }
+        public string ChapterHeader { get; }
+        public string Speaker => DialogueVoicePolicy.GetDisplayName(Voice, ChapterHeader);
         public string Text { get; }
         public float Duration { get; }
 
-        public PicnicNarrativeCard(string speaker, string text, float duration)
+        public PicnicNarrativeCard(DialogueVoice voice, string text, float duration, string chapterHeader = null)
         {
-            Speaker = speaker;
+            Voice = voice;
+            ChapterHeader = chapterHeader;
             Text = text;
             Duration = duration;
         }
@@ -77,33 +81,33 @@ namespace YunaLegend.Picnic.Core
     {
         public static readonly PicnicNarrativeCard[] Opening =
         {
-            new PicnicNarrativeCard("UM DIA NO JARDIM", "A porta se abriu para uma manhã cheia de coisas.\nO sol aquecia o último degrau.", 5f),
-            new PicnicNarrativeCard("NANDA", "Vamos, Yuna, vamos no piquenique, vai ser divertido!", 5f),
-            new PicnicNarrativeCard("UM PRIMEIRO PASSO", "Yuna.\nSeu nome atravessou a porta antes dos seus pés.", 5f),
-            new PicnicNarrativeCard("UM PRIMEIRO PASSO", "Ela queria o piquenique, os amigos, o pão quentinho.\nMas o jardim chegava todo de uma vez.", 6f),
-            new PicnicNarrativeCard("UM PRIMEIRO PASSO", "A grama roçava suas pernas. As pedrinhas faziam cada passo parecer diferente.\nUm inseto levantou voo, e seus ombros subiram junto.", 8f),
-            new PicnicNarrativeCard("UM PRIMEIRO PASSO", "Dentro dela, a alegria dava pulinhos.\nO medo também.", 5f),
-            new PicnicNarrativeCard("YUNA", "Eu quero ir… mas o jardim faz tanta coisa ao mesmo tempo.", 5f),
-            new PicnicNarrativeCard("NANDA", "Então vamos um pedacinho de cada vez. Eu vou com você.", 5f),
-            new PicnicNarrativeCard("UM PRIMEIRO PASSO", "A vontade de ir e a vontade de ficar couberam no mesmo passo.\nE ela desceu.", 6f),
+            new PicnicNarrativeCard(DialogueVoice.Narrator, "A porta se abriu para uma manhã cheia de coisas.\nO sol aquecia o último degrau.", 5f, "UM DIA NO JARDIM"),
+            new PicnicNarrativeCard(DialogueVoice.Nanda, "Vamos, Yuna, vamos no piquenique, vai ser divertido!", 5f),
+            new PicnicNarrativeCard(DialogueVoice.Narrator, "Yuna.\nSeu nome atravessou a porta antes dos seus pés.", 5f, "UM PRIMEIRO PASSO"),
+            new PicnicNarrativeCard(DialogueVoice.Narrator, "Ela queria o piquenique, os amigos, o pão quentinho.\nMas o jardim chegava todo de uma vez.", 6f, "UM PRIMEIRO PASSO"),
+            new PicnicNarrativeCard(DialogueVoice.Narrator, "A grama roçava suas pernas. As pedrinhas faziam cada passo parecer diferente.\nUm inseto levantou voo, e seus ombros subiram junto.", 8f, "UM PRIMEIRO PASSO"),
+            new PicnicNarrativeCard(DialogueVoice.Narrator, "Dentro dela, a alegria dava pulinhos.\nO medo também.", 5f, "UM PRIMEIRO PASSO"),
+            new PicnicNarrativeCard(DialogueVoice.Yuna, "Eu quero ir… mas o jardim faz tanta coisa ao mesmo tempo.", 5f),
+            new PicnicNarrativeCard(DialogueVoice.Nanda, "Então vamos um pedacinho de cada vez. Eu vou com você.", 5f),
+            new PicnicNarrativeCard(DialogueVoice.Narrator, "A vontade de ir e a vontade de ficar couberam no mesmo passo.\nE ela desceu.", 6f, "UM PRIMEIRO PASSO"),
         };
 
         public static readonly PicnicNarrativeCard[] Ending =
         {
-            new PicnicNarrativeCard("UM LUGAR PARA DESCANSAR", "Quando a toalha apareceu, Yuna soltou um suspiro comprido.\nTinha trazido o jardim inteiro nas pernas.", 6f),
-            new PicnicNarrativeCard("UM LUGAR PARA DESCANSAR", "Sentou-se devagar entre os amigos.\nPor um instante, só ficou ali, sentindo o chão quietinho debaixo dela.", 6f),
-            new PicnicNarrativeCard("YUNA", "Cheguei… mas minhas pernas ainda estão correndo.", 5f),
-            new PicnicNarrativeCard("NANDA", "Então deixa que elas descansem. Hoje eu sento aqui.", 5f),
-            new PicnicNarrativeCard("UM LUGAR PARA DESCANSAR", "Nanda pousou ao seu lado e dobrou as perninhas.\nPara ela havia um pão do tamanho de sua mãozinha e um copinho de suco miudinho.", 8f),
-            new PicnicNarrativeCard("UM LUGAR PARA DESCANSAR", "Um piquenique inteiro cabia naquele pedacinho de toalha.\nYuna segurou seu pão.", 5f),
-            new PicnicNarrativeCard("YUNA", "O jardim foi bonito. E foi muito.", 4f),
-            new PicnicNarrativeCard("NANDA", "Eu sei.", 3f),
-            new PicnicNarrativeCard("UM LUGAR PARA DESCANSAR", "As folhas continuaram conversando lá no alto.\nO pão estava morno. O suco, fresquinho.", 6f),
-            new PicnicNarrativeCard("UM LUGAR PARA DESCANSAR", "Por enquanto, Yuna não precisava dar mais nenhum passo.\nFicou ali, comendo devagar, com a fada sentada ao seu lado.", 8f),
-            new PicnicNarrativeCard("MAIS UM PEDACINHO", "Veio outro pão na chapa. E mais um gole de laranja.\nNa toalha, a tarde foi ficando macia.", 7f),
-            new PicnicNarrativeCard("A TARDE FECHOU OS OLHOS", "A barriga ficou quentinha. As pálpebras, pesadas.\nYuna tentou guardar um último sorriso.", 7f),
-            new PicnicNarrativeCard("A TARDE FECHOU OS OLHOS", "O sono chegou sem fazer barulho.\nNanda dobrou as asas e se aconchegou ao lado dela.", 7f),
-            new PicnicNarrativeCard("UM JARDIM POR DENTRO", "Lá fora, o jardim continuou do mesmo tamanho.\nDentro do sonho, uma folha já podia ser floresta.", 7f),
+            new PicnicNarrativeCard(DialogueVoice.Narrator, "Quando a toalha apareceu, Yuna soltou um suspiro comprido.\nTinha trazido o jardim inteiro nas pernas.", 6f, "UM LUGAR PARA DESCANSAR"),
+            new PicnicNarrativeCard(DialogueVoice.Narrator, "Sentou-se devagar entre os amigos.\nPor um instante, só ficou ali, sentindo o chão quietinho debaixo dela.", 6f, "UM LUGAR PARA DESCANSAR"),
+            new PicnicNarrativeCard(DialogueVoice.Yuna, "Cheguei… mas minhas pernas ainda estão correndo.", 5f),
+            new PicnicNarrativeCard(DialogueVoice.Nanda, "Então deixa que elas descansem. Hoje eu sento aqui.", 5f),
+            new PicnicNarrativeCard(DialogueVoice.Narrator, "Nanda pousou ao seu lado e dobrou as perninhas.\nPara ela havia um pão do tamanho de sua mãozinha e um copinho de suco miudinho.", 8f, "UM LUGAR PARA DESCANSAR"),
+            new PicnicNarrativeCard(DialogueVoice.Narrator, "Um piquenique inteiro cabia naquele pedacinho de toalha.\nYuna segurou seu pão.", 5f, "UM LUGAR PARA DESCANSAR"),
+            new PicnicNarrativeCard(DialogueVoice.Yuna, "O jardim foi bonito. E foi muito.", 4f),
+            new PicnicNarrativeCard(DialogueVoice.Nanda, "Eu sei.", 3f),
+            new PicnicNarrativeCard(DialogueVoice.Narrator, "As folhas continuaram conversando lá no alto.\nO pão estava morno. O suco, fresquinho.", 6f, "UM LUGAR PARA DESCANSAR"),
+            new PicnicNarrativeCard(DialogueVoice.Narrator, "Por enquanto, Yuna não precisava dar mais nenhum passo.\nFicou ali, comendo devagar, com a fada sentada ao seu lado.", 8f, "UM LUGAR PARA DESCANSAR"),
+            new PicnicNarrativeCard(DialogueVoice.Narrator, "Veio outro pão na chapa. E mais um gole de laranja.\nNa toalha, a tarde foi ficando macia.", 7f, "MAIS UM PEDACINHO"),
+            new PicnicNarrativeCard(DialogueVoice.Narrator, "A barriga ficou quentinha. As pálpebras, pesadas.\nYuna tentou guardar um último sorriso.", 7f, "A TARDE FECHOU OS OLHOS"),
+            new PicnicNarrativeCard(DialogueVoice.Narrator, "O sono chegou sem fazer barulho.\nNanda dobrou as asas e se aconchegou ao lado dela.", 7f, "A TARDE FECHOU OS OLHOS"),
+            new PicnicNarrativeCard(DialogueVoice.Narrator, "Lá fora, o jardim continuou do mesmo tamanho.\nDentro do sonho, uma folha já podia ser floresta.", 7f, "UM JARDIM POR DENTRO"),
         };
 
         public const float OpeningDuration = 50f;
