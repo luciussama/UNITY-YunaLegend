@@ -314,12 +314,38 @@ namespace YunaLegend.Editor.DreamWorld
             CaptureShot(cam, "climb_diag_00_after.png");
             CaptureShot(cam, "02_grass_stalks.png");
 
-            // 3. Climb up two full cycles (~2 * 56u), pause at rest, climb down one cycle (~56u)
+            // Capture proof frame WITHOUT the stalk so art direction can verify continuous dress fold across hips -> thighs
+            string stalkMeshName = simGrass.CurrentClimber != null ? simGrass.CurrentClimber.Id + "_Mesh" : "grass-0_Mesh";
+            GameObject firstStalk = GameObject.Find(stalkMeshName);
+            Renderer firstStalkRenderer = firstStalk != null && firstStalk.TryGetComponent(out Renderer sr) ? sr : null;
+            if (firstStalkRenderer != null)
+            {
+                firstStalkRenderer.enabled = false;
+                CaptureShot(cam, "climb_skirt_no_stalk_proof.png");
+                firstStalkRenderer.enabled = true;
+            }
+
+            // 3. Climb up two full cycles (~2 * 56u), capturing high/low stride extremes + pause on angled stalk + climb down one cycle
             for (int step = 0; step < 34; step++)
             {
                 simGrass.Step(new DreamWorldInput(0f, 1f, false), dt);
                 presenter.UpdateWorld(simGrass);
                 player.UpdatePlayer(simGrass, dt, presenter);
+                if (step == 8)
+                {
+                    cam.transform.SetPositionAndRotation(
+                        new Vector3(player.transform.position.x + 2.8f, player.transform.position.y + 1.2f, -12.0f),
+                        Quaternion.Euler(3.2f, 2.0f, 0f));
+                    CaptureShot(cam, "climb_skirt_stride_high.png");
+                }
+                else if (step == 20)
+                {
+                    cam.transform.SetPositionAndRotation(
+                        new Vector3(player.transform.position.x + 2.8f, player.transform.position.y + 1.2f, -12.0f),
+                        Quaternion.Euler(3.2f, 2.0f, 0f));
+                    CaptureShot(cam, "climb_skirt_stride_low.png");
+                }
+
                 if (step % 3 == 2)
                 {
                     cam.transform.SetPositionAndRotation(
@@ -346,12 +372,27 @@ namespace YunaLegend.Editor.DreamWorld
 
             CaptureShot(cam, "climb_hug_angled_stalk.png");
 
-            // Climb down one full cycle (~56u)
-            for (int step = 0; step < 18; step++)
+            // Climb down deeply into the skinny lower stem to verify exact 3D contour tracking top-to-bottom
+            for (int step = 0; step < 54; step++)
             {
                 simGrass.Step(new DreamWorldInput(0f, -1f, false), dt);
                 presenter.UpdateWorld(simGrass);
                 player.UpdatePlayer(simGrass, dt, presenter);
+                if (step == 18)
+                {
+                    cam.transform.SetPositionAndRotation(
+                        new Vector3(player.transform.position.x + 2.8f, player.transform.position.y + 1.2f, -12.0f),
+                        Quaternion.Euler(3.2f, 2.0f, 0f));
+                    CaptureShot(cam, "climb_stalk_mid_stem.png");
+                }
+                else if (step == 53)
+                {
+                    cam.transform.SetPositionAndRotation(
+                        new Vector3(player.transform.position.x + 2.8f, player.transform.position.y + 1.2f, -12.0f),
+                        Quaternion.Euler(3.2f, 2.0f, 0f));
+                    CaptureShot(cam, "climb_stalk_lower_stem.png");
+                }
+
                 if (step % 3 == 2)
                 {
                     cam.transform.SetPositionAndRotation(

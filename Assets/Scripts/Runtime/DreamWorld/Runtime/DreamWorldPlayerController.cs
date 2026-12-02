@@ -126,9 +126,10 @@ namespace YunaLegend.DreamWorld.Runtime
             Vector3 position = DreamWorldCoordinates.ToWorldPoint(sim.X, sim.Y, onInsect ? -0.035f : -0.18f);
             float poseTilt = glideTilt;
             float climbHalfDepth = DefaultStalkHalfDepth;
+            float climbHalfWidth = 0.14f;
             if (climbing)
             {
-                poseTilt = PositionBesideClimber(sim, worldPresenter, ref position, out climbHalfDepth);
+                poseTilt = PositionBesideClimber(sim, worldPresenter, ref position, out climbHalfDepth, out climbHalfWidth);
             }
             else
             {
@@ -139,7 +140,7 @@ namespace YunaLegend.DreamWorld.Runtime
             ApplyPose(sim.Phase, sim.VelocityX, climbing ? climbVelocityY : sim.VelocityY, sim.Facing, poseTilt, dt);
             if (climbing && rig != null && rig.IsBuilt)
             {
-                SolveClimbArmContacts(sim, worldPresenter, position, climbVelocityY, climbHalfDepth);
+                SolveClimbArmContacts(sim, worldPresenter, position, climbVelocityY, climbHalfWidth);
             }
 
             UpdateGliderLeaf(sim.Phase, glideTilt, sim.Y);
@@ -152,24 +153,28 @@ namespace YunaLegend.DreamWorld.Runtime
         }
 
         private float PositionBesideClimber(DreamWorldSimulation sim, DreamWorldWorldPresenter worldPresenter,
-            ref Vector3 position, out float halfDepth)
+            ref Vector3 position, out float halfDepth, out float halfWidthX)
         {
             halfDepth = DefaultStalkHalfDepth;
+            halfWidthX = 0.14f;
             float kneeAnchorX = position.x;
 
-            if (worldPresenter != null && worldPresenter.TryGetClimbSurface(sim, position.y + ClimbKneeProbeHeight, out Vector3 kneeContact))
+            if (worldPresenter != null
+                && worldPresenter.TryGetClimbSurface(sim, position.y + ClimbKneeProbeHeight, out Vector3 kneeContact, out float measuredHalfW))
             {
-                halfDepth = Mathf.Clamp(Mathf.Abs(kneeContact.z), 0.14f, 0.50f);
+                halfDepth = Mathf.Clamp(Mathf.Abs(kneeContact.z), 0.065f, 0.45f);
+                halfWidthX = measuredHalfW;
                 kneeAnchorX = kneeContact.x;
             }
 
-            // Mantem a bacia registrada no encaixe aprovado (cabeca/costas livres e haste entre os joelhos).
-            position.x = kneeAnchorX - sim.Facing * (halfDepth * 0.45f + ClimbBodyClearance);
+            // Acompanha perfeitamente o relevo, a curvatura e a espessura real da haste na altura dos joelhos:
+            // expande na lamina superior larga e aproxima suavemente no caule inferior fino.
+            position.x = kneeAnchorX - sim.Facing * (halfWidthX * 0.65f + ClimbBodyClearance);
             position.z = 0f;
             rig?.SetClimbDepthSplit(
-                backLimbsWorldZOffset: halfDepth + 0.16f,
-                frontLimbsWorldZOffset: -(halfDepth + 0.14f),
-                torsoWorldZOffset: -(halfDepth + 0.06f));
+                backLimbsWorldZOffset: halfDepth + 0.14f,
+                frontLimbsWorldZOffset: -(halfDepth + 0.12f),
+                torsoWorldZOffset: -(halfDepth + 0.05f));
 
             return sim.CurrentClimber != null ? -sim.ClimberLean(sim.ClimberIndex) * Mathf.Rad2Deg : 0f;
         }
@@ -179,34 +184,37 @@ namespace YunaLegend.DreamWorld.Runtime
             DreamWorldWorldPresenter worldPresenter,
             Vector3 pelvisWorldPos,
             float climbVelocityY,
-            float halfDepth)
+            float fallbackHalfWidth)
         {
             DreamWorldClimbContactTargets contacts = DreamWorldYunaMotion.EvaluateClimbContacts(climbDistance, climbVelocityY, clock);
             float frontY = pelvisWorldPos.y + contacts.FrontHandHeight;
             float backY = pelvisWorldPos.y + contacts.BackHandHeight;
 
-            float frontCenterX = pelvisWorldPos.x + sim.Facing * (halfDepth * 0.45f + ClimbBodyClearance);
+            float frontCenterX = pelvisWorldPos.x + sim.Facing * (fallbackHalfWidth * 0.65f + ClimbBodyClearance);
             float backCenterX = frontCenterX;
+            float frontHalfW = fallbackHalfWidth;
+            float backHalfW = fallbackHalfWidth;
 
             if (worldPresenter != null)
             {
-                if (worldPresenter.TryGetClimbSurface(sim, frontY, out Vector3 frontHit))
+                if (worldPresenter.TryGetClimbSurface(sim, frontY, out Vector3 frontHit, out float fw))
                 {
                     frontCenterX = frontHit.x;
+                    frontHalfW = fw;
                 }
 
-                if (worldPresenter.TryGetClimbSurface(sim, backY, out Vector3 backHit))
+                if (worldPresenter.TryGetClimbSurface(sim, backY, out Vector3 backHit, out float bw))
                 {
                     backCenterX = backHit.x;
+                    backHalfW = bw;
                 }
             }
 
-            // Mao proxima apoia a face da haste voltada para a camera;
-            // mao distante dobra ao redor da planta e os dedos curvados abracam a borda oposta sem vao azul.
-            float stalkEdgeRadius = Mathf.Clamp(halfDepth * 0.44f, 0.06f, 0.11f);
-            float reachClearance = 0.025f;
-            float frontTargetX = frontCenterX - sim.Facing * (stalkEdgeRadius * 0.25f + (contacts.FrontHandPlanted ? 0f : reachClearance));
-            float backTargetX = backCenterX + sim.Facing * (stalkEdgeRadius * 0.22f + (contacts.BackHandPlanted ? 0f : reachClearance));
+            // Mao proxima apoia a face da haste voltada para a camera usando a largura real na altura dela;
+            // mao distante dobra ao redor da planta acompanhando a largura real na altura da pegada alta.
+            float reachClearance = 0.022f;
+            float frontTargetX = frontCenterX - sim.Facing * (frontHalfW * 0.30f + (contacts.FrontHandPlanted ? 0f : reachClearance));
+            float backTargetX = backCenterX + sim.Facing * (backHalfW * 0.35f + (contacts.BackHandPlanted ? 0f : reachClearance));
 
             Vector3 frontTarget = new Vector3(frontTargetX, frontY, 0f);
             Vector3 backTarget = new Vector3(backTargetX, backY, 0f);

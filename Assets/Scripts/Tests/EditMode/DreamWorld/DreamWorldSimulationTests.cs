@@ -102,6 +102,18 @@ namespace YunaLegend.DreamWorld.Tests
             Assert.IsFalse(phaseB.BackHandPlanted);
         }
 
+        [Test]
+        public void StalkProfileTracksBladeWidthAndStemCurvatureFromTopToBottom()
+        {
+            DreamWorldStalkSlice upperBlade = DreamWorldStalkProfile.Evaluate(0.75f);
+            DreamWorldStalkSlice lowerStem = DreamWorldStalkProfile.Evaluate(-0.80f);
+
+            Assert.Greater(upperBlade.HalfDepthZ, lowerStem.HalfDepthZ * 1.5f,
+                "Upper leaf blade must be significantly wider/deeper than the lower skinny stem.");
+            Assert.Greater(System.Math.Abs(upperBlade.CenterX - lowerStem.CenterX), 0.05f,
+                "Stalk profile must capture real horizontal curvature between lower stem and upper blade.");
+        }
+
         [TestCase(30)]
         [TestCase(60)]
         [TestCase(120)]

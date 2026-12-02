@@ -316,10 +316,6 @@ namespace YunaLegend.DreamWorld.Runtime
                 {
                     PlaySfx(glideWindClip, 0.45f, 1.05f);
                 }
-                else if (sim.Phase == DreamWorldPhase.GameOver || sim.Phase == DreamWorldPhase.GlideFalling)
-                {
-                    PlaySfx(fallClip, 0.55f, 1f);
-                }
 
                 lastPhase = sim.Phase;
             }
@@ -331,7 +327,6 @@ namespace YunaLegend.DreamWorld.Runtime
 
             if (sim.Falls > lastFalls)
             {
-                PlaySfx(fallClip, 0.50f, 1f);
                 lastFalls = sim.Falls;
             }
 

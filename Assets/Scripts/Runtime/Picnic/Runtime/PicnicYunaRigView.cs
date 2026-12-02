@@ -215,9 +215,12 @@ namespace YunaLegend.Picnic.Runtime
 
             if (skirtClimbFarTex != null)
             {
-                skirtClimbFarBone = CreateBone("Bone_SkirtClimbFar", torsoBone, new Vector3(0.14f, 0.03f, 0f));
+                // Ancora a dobra curta diretamente na coxa distante (Bone_LegBack) para acompanhar
+                // todos os extremos da passada sem deslizar, deixando a ponta do joelho distante visivel.
+                skirtClimbFarBone = CreateBone("Bone_SkirtClimbFar", legBackBone, new Vector3(0.028f, -0.105f, -0.006f));
+                skirtClimbFarBone.localRotation = Quaternion.Euler(0f, 0f, -90f);
                 skirtClimbFarMesh = CreateDeformablePart("Part_SkirtClimbFar", skirtClimbFarBone, skirtClimbFarTex,
-                    new Vector2(0.35f, 0.72f), 0.20f, 2, 4, 6);
+                    new Vector2(0.45f, 0.50f), 0.115f, 2, 4, 4);
                 skirtClimbFarMesh.SetVisible(false);
             }
 
@@ -451,13 +454,9 @@ namespace YunaLegend.Picnic.Runtime
                 armBackMesh.SetTexture(isClimbDepthSplitActive ? climbArmBackGripTex : baseArmBackTex);
             }
 
-            if (skirtClimbFarBone != null && skirtClimbFarMesh != null)
+            if (skirtClimbFarMesh != null)
             {
                 skirtClimbFarMesh.SetVisible(isClimbDepthSplitActive);
-                if (isClimbDepthSplitActive)
-                {
-                    skirtClimbFarBone.localPosition = new Vector3(0.15f, 0.04f, backLocalZ - torsoLocalZ);
-                }
             }
         }
 

@@ -169,7 +169,13 @@ namespace YunaLegend.DreamWorld.Runtime
         // Returns the real surface facing the player, at the requested world-space hand height.
         public bool TryGetClimbSurface(DreamWorldSimulation sim, float worldY, out Vector3 contact)
         {
+            return TryGetClimbSurface(sim, worldY, out contact, out _);
+        }
+
+        public bool TryGetClimbSurface(DreamWorldSimulation sim, float worldY, out Vector3 contact, out float halfWidthX)
+        {
             contact = default;
+            halfWidthX = 0.14f;
             int index = sim.ClimberIndex;
             if (sim.Phase != DreamWorldPhase.Climbing || climberRoots == null ||
                 index < 0 || index >= climberRoots.Length)
@@ -190,48 +196,34 @@ namespace YunaLegend.DreamWorld.Runtime
                 return false;
             }
 
-            if (index != gripColliderIndex)
+            if (spec.Kind == DreamWorldClimberKind.Grass)
             {
-                string suffix = spec.Kind == DreamWorldClimberKind.Grass ? "_Mesh" : "_Silk";
-                Transform gripMesh = root.Find(spec.Id + suffix);
-                gripCollider = gripMesh != null ? gripMesh.GetComponent<MeshCollider>() : null;
-                if (gripCollider == null && gripMesh != null && gripMesh.TryGetComponent(out MeshFilter filter)
-                    && filter.sharedMesh != null && filter.sharedMesh.isReadable)
+                Transform meshTransform = root.Find(spec.Id + "_Mesh");
+                if (meshTransform != null)
                 {
-                    gripCollider = gripMesh.gameObject.AddComponent<MeshCollider>();
-                    gripCollider.sharedMesh = filter.sharedMesh;
-                }
-                gripColliderIndex = index;
-            }
+                    // Projeta o contorno transversal 3D real da malha dw_grass_stalk.obj (curvatura, nos e espessura)
+                    // no espaco do mundo considerando rotacao em Y, escala e balanco atual da haste.
+                    Vector3 approxWorld = new Vector3(root.position.x, worldY, root.position.z);
+                    float localY = meshTransform.InverseTransformPoint(approxWorld).y;
+                    DreamWorldStalkSlice slice = DreamWorldStalkProfile.Evaluate(localY);
 
-            float centerX = DreamWorldCoordinates.ToWorldX(sim.ClimberXAt(index,
-                DreamWorldCoordinates.GroundReferenceY - worldY / DreamWorldCoordinates.MetersPerUnit));
+                    Vector3 worldCenter = meshTransform.TransformPoint(new Vector3(slice.CenterX, localY, slice.CenterZ));
+                    Vector3 axisX = meshTransform.TransformVector(new Vector3(slice.HalfWidthX, 0f, 0f));
+                    Vector3 axisZ = meshTransform.TransformVector(new Vector3(0f, 0f, slice.HalfDepthZ));
 
-            if (gripCollider == null)
-            {
-                float halfDepth = 0.20f;
-                if (stalkRenderers != null && index >= 0 && index < stalkRenderers.Length && stalkRenderers[index] != null)
-                {
-                    halfDepth = Mathf.Clamp(stalkRenderers[index].bounds.extents.z * 0.45f, 0.14f, 0.24f);
-                }
-
-                contact = new Vector3(centerX, worldY, root.position.z - halfDepth);
-                return true;
-            }
-
-            Physics.SyncTransforms();
-            for (int i = 0; i <= 12; i++)
-            {
-                float offset = ((i + 1) / 2) * 0.06f * (i % 2 == 0 ? 1f : -1f);
-                var ray = new Ray(new Vector3(centerX + offset, worldY, root.position.z - 2f), Vector3.forward);
-                if (gripCollider.Raycast(ray, out RaycastHit hit, 4f))
-                {
-                    contact = hit.point;
+                    halfWidthX = Mathf.Clamp(Mathf.Sqrt(axisX.x * axisX.x + axisZ.x * axisZ.x), 0.055f, 0.42f);
+                    float halfDepthZ = Mathf.Clamp(Mathf.Sqrt(axisX.z * axisX.z + axisZ.z * axisZ.z), 0.065f, 0.45f);
+                    contact = new Vector3(worldCenter.x, worldY, worldCenter.z - halfDepthZ);
                     return true;
                 }
             }
 
-            return false;
+            float centerX = DreamWorldCoordinates.ToWorldX(sim.ClimberXAt(index,
+                DreamWorldCoordinates.GroundReferenceY - worldY / DreamWorldCoordinates.MetersPerUnit));
+            halfWidthX = spec.Kind == DreamWorldClimberKind.Web ? 0.045f : 0.14f;
+            float fallbackHalfDepth = spec.Kind == DreamWorldClimberKind.Web ? 0.06f : 0.18f;
+            contact = new Vector3(centerX, worldY, root.position.z - fallbackHalfDepth);
+            return true;
         }
 
         public bool TryGetClimberBounds(int index, out Bounds bounds)
