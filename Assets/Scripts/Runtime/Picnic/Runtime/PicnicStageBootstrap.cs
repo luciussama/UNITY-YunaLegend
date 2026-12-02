@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using YunaLegend.Picnic.Core;
+using YunaLegend.Progress;
 using YunaLegend.Qa.Runtime;
 
 namespace YunaLegend.Picnic.Runtime
@@ -47,7 +48,9 @@ namespace YunaLegend.Picnic.Runtime
             }
 
             bool easy = PlayerPrefs.GetInt("YunaLegend.EasyMode", 0) == 1;
-            Simulation = new PicnicSimulation(easy);
+            int checkpoint = CheckpointSave.InitialCheckpoint(gameObject.scene.name);
+            Simulation = new PicnicSimulation(easy, initialCheckpoint: checkpoint);
+            Simulation.CheckpointReached += HandleCheckpointReached;
             Simulation.Event += HandleDomainEvent;
 
             platforms.Build(Simulation.Level);
@@ -139,6 +142,11 @@ namespace YunaLegend.Picnic.Runtime
             SceneManager.LoadScene("TitleScreen");
         }
 
+        private void HandleCheckpointReached(int checkpointIndex)
+        {
+            CheckpointSave.Reach(gameObject.scene.name, checkpointIndex);
+        }
+
         private void HandleDomainEvent(string evt)
         {
             if (audioController != null) audioController.OnDomainEvent(evt);
@@ -147,7 +155,11 @@ namespace YunaLegend.Picnic.Runtime
 
         private void OnDestroy()
         {
-            if (Simulation != null) Simulation.Event -= HandleDomainEvent;
+            if (Simulation != null)
+            {
+                Simulation.Event -= HandleDomainEvent;
+                Simulation.CheckpointReached -= HandleCheckpointReached;
+            }
             if (ui != null)
             {
                 ui.AdvanceRequested -= HandleAdvance;

@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using YunaLegend.Camera25D;
 using YunaLegend.DarkRoom;
+using YunaLegend.Progress;
 using YunaLegend.Illustrated25D.Preview;
 
 namespace YunaLegend.Illustrated25D.Environment
@@ -138,6 +139,12 @@ namespace YunaLegend.Illustrated25D.Environment
                 player.AutoRunActive = false;
             }
             PositionNandaForPhase(stateMachine.Phase);
+
+            int checkpoint = CheckpointSave.InitialCheckpoint(gameObject.scene.name);
+            if (checkpoint == StageFlowStateMachine.CastleCheckpoint || checkpoint == StageFlowStateMachine.FalseDoorCheckpoint)
+            {
+                RespawnAtCheckpoint(checkpoint);
+            }
         }
 
         private void OnDestroy()
@@ -342,6 +349,7 @@ namespace YunaLegend.Illustrated25D.Environment
                     break;
 
                 case StageFlowStateMachine.FlowPhase.Stage2Gameplay:
+                    CheckpointSave.Reach(gameObject.scene.name, StageFlowStateMachine.CastleCheckpoint);
                     stage2BannerTimer = 2.6f;
                     stage2RunTimer = 0f;
                     cam?.EndRouteOverview();
@@ -390,6 +398,7 @@ namespace YunaLegend.Illustrated25D.Environment
                     break;
 
                 case StageFlowStateMachine.FlowPhase.Stage3Gameplay:
+                    CheckpointSave.Reach(gameObject.scene.name, StageFlowStateMachine.FalseDoorCheckpoint);
                     player.EndStumble();
                     preview?.PlatformController?.SetStage3PlatformsActive(true);
                     stage2BannerTimer = 2.6f;
@@ -530,10 +539,16 @@ namespace YunaLegend.Illustrated25D.Environment
 
         private void RetryFromCheckpoint()
         {
-            if (stateMachine.Stage3CheckpointReached)
+            RespawnAtCheckpoint(stateMachine.CurrentCheckpoint);
+        }
+
+        private void RespawnAtCheckpoint(int checkpoint)
+        {
+            if (checkpoint == StageFlowStateMachine.FalseDoorCheckpoint)
             {
                 preview?.PlatformController?.TrueExitDoor?.ResetDoorState();
                 Vector3 stage3Spawn = new Vector3(ResolveStage3ReturnStartX(), DarkRoomReturnLayout.StartY, 0f);
+                EnsureFloorCoversPosition(stage3Spawn.x);
                 player.ResetPlayer(stage3Spawn, -1f);
                 player.ResetLastPlatformIndex();
                 player.AllowFloorLaunch(stage3Spawn.x);
@@ -542,7 +557,7 @@ namespace YunaLegend.Illustrated25D.Environment
                 return;
             }
 
-            if (!stateMachine.Stage2CheckpointReached)
+            if (checkpoint != StageFlowStateMachine.CastleCheckpoint)
             {
                 Vector3 stage1Spawn = DarkRoomStartLayout.Position;
                 preview?.PlatformController?.Furniture?.ResetForRetry();

@@ -1,0 +1,4 @@
+{
+    "name": "YunaLegend.Progress.Runtime",
+    "references": ["YunaLegend.Progress.Core"]
+}

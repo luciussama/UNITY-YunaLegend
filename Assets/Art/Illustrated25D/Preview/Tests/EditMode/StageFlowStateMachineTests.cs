@@ -130,6 +130,23 @@ namespace YunaLegend.Illustrated25D.Tests
         }
 
         [Test]
+        public void ColdResume_RebuildsReachedMilestonesAndAllowsTheRemainingRoute()
+        {
+            var restored = new StageFlowStateMachine();
+            restored.RespawnAtStage2Checkpoint();
+            Assert.AreEqual(StageFlowStateMachine.CastleCheckpoint, restored.CurrentCheckpoint);
+            Assert.IsTrue(restored.CastleCutsceneTriggered);
+            Assert.IsTrue(restored.TryTriggerFalseDoorFall());
+
+            restored = new StageFlowStateMachine();
+            restored.RespawnAtStage3Checkpoint();
+            Assert.AreEqual(StageFlowStateMachine.FalseDoorCheckpoint, restored.CurrentCheckpoint);
+            Assert.IsTrue(restored.CastleCutsceneTriggered);
+            Assert.IsTrue(restored.FalseDoorTriggered);
+            Assert.IsTrue(restored.TryCompleteTruePortal());
+        }
+
+        [Test]
         public void Stage1CheckpointRespawn_ResumesGameplayWithoutAnotherStartCommand()
         {
             var sm = new StageFlowStateMachine();

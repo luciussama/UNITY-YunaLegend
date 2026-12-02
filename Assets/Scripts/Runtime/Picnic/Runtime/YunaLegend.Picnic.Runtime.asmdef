@@ -4,6 +4,7 @@
     "references": [
         "YunaLegend.Dialogue.Core",
         "YunaLegend.Picnic.Core",
+        "YunaLegend.Progress.Runtime",
         "YunaLegend.Qa.Core",
         "YunaLegend.Qa.Runtime",
         "YunaLegend.Presentation",

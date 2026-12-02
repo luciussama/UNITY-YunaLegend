@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using YunaLegend.BearChase.Core;
 using YunaLegend.Qa.Runtime;
+using YunaLegend.Progress;
 
 namespace YunaLegend.BearChase.Runtime
 {
@@ -62,12 +63,10 @@ namespace YunaLegend.BearChase.Runtime
 
         private void Awake()
         {
-            simulation = new BearChaseSimulation();
             bool useEasyMode = PlayerPrefs.GetInt(EasyModePrefKey, 0) == 1;
-            if (useEasyMode)
-            {
-                simulation.ResetFullStage(skipEntrance: false, useEasyMode: true);
-            }
+            simulation = new BearChaseSimulation(
+                initialCheckpoint: CheckpointSave.InitialCheckpoint(gameObject.scene.name),
+                easyMode: useEasyMode);
 
             BindSimulationEvents(bind: true);
         }
@@ -215,6 +214,7 @@ namespace YunaLegend.BearChase.Runtime
             }
             else if (phase == BearChasePhase.Chasing)
             {
+                CheckpointSave.Reach(gameObject.scene.name, BearChaseSimulation.ChaseStartCheckpoint);
                 audioController?.EnsureChaseMusicPlaying();
             }
         }

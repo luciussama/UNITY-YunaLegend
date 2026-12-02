@@ -6,6 +6,39 @@ namespace YunaLegend.DreamWorld.Tests
 {
     public sealed class DreamWorldSimulationTests
     {
+        [TestCase(0)]
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        [TestCase(DreamWorldConfig.GlideCheckpointIndex)]
+        public void ResumedCheckpointRestoresPlayableSupportAndCanFinish(int index)
+        {
+            var sim = new DreamWorldSimulation(easyMode: true, initialCheckpointIndex: index);
+            var leaf = sim.Layout.FindCheckpoint(index);
+            Assert.IsTrue(sim.Opening.IsFinished);
+            Assert.AreEqual(index, sim.CheckpointIndex);
+            Assert.AreSame(leaf, sim.Layout.Platforms[sim.SupportIndex]);
+            Assert.AreEqual(leaf.Top, sim.Y);
+            Assert.AreEqual(index == DreamWorldConfig.GlideCheckpointIndex
+                ? DreamWorldPhase.GlideApproach : DreamWorldPhase.Grounded, sim.Phase);
+
+            for (int frame = 0; frame < 240f / DreamWorldQaPilot.StepSeconds && sim.Phase != DreamWorldPhase.Finished; frame++)
+            {
+                sim.Step(DreamWorldQaPilot.ComputeInput(sim), DreamWorldQaPilot.StepSeconds);
+            }
+
+            Assert.AreEqual(DreamWorldPhase.Finished, sim.Phase);
+            Assert.AreEqual(0, sim.Falls);
+        }
+
+        [Test]
+        public void UnknownSavedCheckpointFallsBackToOpening()
+        {
+            var sim = new DreamWorldSimulation(initialCheckpointIndex: 999);
+            Assert.AreEqual(-1, sim.CheckpointIndex);
+            Assert.AreEqual(DreamWorldPhase.Opening, sim.Phase);
+        }
+
         [TestCase(false, DreamWorldPhase.GameOver)]
         [TestCase(true, DreamWorldPhase.Grounded)]
         public void CameraDrivenFallWaitsForFullViewportExit(bool easy, DreamWorldPhase expected)

@@ -5,6 +5,29 @@ namespace YunaLegend.Tests.EditMode.BearChase
 {
     public sealed class BearChaseSimulationTests
     {
+        [TestCase(false)]
+        [TestCase(true)]
+        public void SavedChaseStart_RestoresTheRetryPositionAndDifficulty(bool easyMode)
+        {
+            var retry = new BearChaseSimulation(easyMode: easyMode);
+            retry.RetryChase(false);
+            var resumed = new BearChaseSimulation(initialCheckpoint: BearChaseSimulation.ChaseStartCheckpoint,
+                easyMode: easyMode);
+
+            Assert.AreEqual(BearChasePhase.Chasing, resumed.Phase);
+            Assert.AreEqual(retry.YunaZ, resumed.YunaZ);
+            Assert.AreEqual(retry.BearZ, resumed.BearZ);
+            Assert.AreEqual(retry.Hearts, resumed.Hearts);
+            Assert.AreEqual(easyMode, resumed.EasyMode);
+        }
+
+        [TestCase(-1)]
+        [TestCase(2)]
+        public void UnknownCheckpoint_UsesEntrance(int checkpoint)
+        {
+            Assert.AreEqual(BearChasePhase.EntranceWalk, new BearChaseSimulation(initialCheckpoint: checkpoint).Phase);
+        }
+
         [Test]
         public void EntranceSequence_FollowsExactLegacyCadence()
         {
