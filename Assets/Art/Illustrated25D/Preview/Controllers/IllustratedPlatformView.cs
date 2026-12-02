@@ -63,8 +63,16 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
             var surface = new GameObject(surfaceName);
             surface.transform.SetParent(contact, false);
             surface.transform.position = new Vector3(x + spec.SupportOffsetX, spec.TopY - 0.03f, 0f);
+            float colliderWidth = spec.SupportWidth;
+            if (Mathf.Abs(spec.slopeDegrees) > 0.1f)
+            {
+                surface.transform.rotation = Quaternion.Euler(0f, 0f, spec.slopeDegrees);
+                float cos = Mathf.Max(0.5f, Mathf.Cos(spec.slopeDegrees * Mathf.Deg2Rad));
+                colliderWidth = spec.SupportWidth / cos;
+            }
             Top = surface.AddComponent<BoxCollider>();
-            Top.size = new Vector3(spec.SupportWidth, 0.06f, spec.depth);
+            Top.size = new Vector3(colliderWidth, 0.06f, spec.depth);
+            marker.InvalidateSupport();
 
             float pixelsPerMetre = spec.PixelsPerMetre;
             var pivot = new Vector2(spec.centrePixelX / texture.width, (texture.height - spec.feetPixelY) / texture.height);

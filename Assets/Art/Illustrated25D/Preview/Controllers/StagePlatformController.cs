@@ -25,6 +25,7 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
         public MusicBox08Platform MusicBox { get; private set; }
         public Castle09Platform Castle { get; private set; }
         public TrainTrestle10Platform TrainTrestle10 { get; private set; }
+        public TrueExitDoorView TrueExitDoor { get; private set; }
 
         public void InstallSequence(IllustratedPreview config, DarkRoomPlatformMarker[] platforms, Yuna25DPlayerController player)
         {
@@ -162,6 +163,13 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
             {
                 var cardCollapse = marker.gameObject.AddComponent<CardCastleCollapseView>();
                 cardCollapse.Install(view, player, painting, spec);
+            }
+
+            // Porta real de saida do Quarto Escuro (Plataforma 37) com luz quente do Toy Room e animacao de entrada
+            if (spec.index == TrueExitDoorTimeline.PlatformIndex)
+            {
+                TrueExitDoor = marker.gameObject.AddComponent<TrueExitDoorView>();
+                TrueExitDoor.Install(view, player, spec);
             }
 
             genericViews[spec.index] = view;

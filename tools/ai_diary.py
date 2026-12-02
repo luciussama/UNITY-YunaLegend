@@ -37,6 +37,9 @@ def main(argv=None):
     listing = commands.add_parser("list", help="Ler historico em JSON, em ordem cronologica")
     listing.add_argument("--session")
     listing.add_argument("--limit", type=int, default=50)
+    listing.add_argument("--compact", action="store_true", help="Saida enxuta de 1 linha por entrada para cold start rapido")
+    show = commands.add_parser("show", help="Ler detalhes completos de uma entrada especifica por ID")
+    show.add_argument("--id", type=int, required=True)
     commands.add_parser("check", help="Verificar integridade e referencias")
     args = parser.parse_args(argv)
     if args.command == "list" and args.limit < 1:
@@ -57,7 +60,18 @@ def main(argv=None):
                 rows = db.execute(
                     "SELECT * FROM (SELECT * FROM entries " + condition
                     + " ORDER BY id DESC LIMIT ?) ORDER BY id", params + [args.limit])
-                print(json.dumps([dict(row) for row in rows], ensure_ascii=False, indent=2))
+                if args.compact:
+                    for row in rows:
+                        ts = (row["created_at"] or "")[:16].replace("T", " ")
+                        pid = f" (plan={row['plan_id']})" if row["plan_id"] else ""
+                        print(f"#{row['id']} | {ts} | {row['phase']:9s} | {row['session']} | {row['action']}{pid}")
+                else:
+                    print(json.dumps([dict(row) for row in rows], ensure_ascii=False, indent=2))
+            elif args.command == "show":
+                row = db.execute("SELECT * FROM entries WHERE id = ?", (args.id,)).fetchone()
+                if not row:
+                    parser.exit(1, f"Entrada #{args.id} nao encontrada.\n")
+                print(json.dumps(dict(row), ensure_ascii=False, indent=2))
             else:
                 integrity = [row[0] for row in db.execute("PRAGMA integrity_check")]
                 foreign_keys = [tuple(row) for row in db.execute("PRAGMA foreign_key_check")]

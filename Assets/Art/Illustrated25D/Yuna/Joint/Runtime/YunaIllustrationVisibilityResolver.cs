@@ -17,10 +17,31 @@ namespace YunaLegend.YunaIllustration
         public YunaRunIllustration run;
         public YunaJumpIllustration jump;
         public YunaStumbleIllustration stumble;
+        public DarkRoomYunaRigAdapter skeletalRig;
         [Tooltip("When true, Idle is the fallback source. When false, Run is the fallback.")]
         public bool showIdle;
         [Tooltip("When true, hides all standing Yuna renderers (e.g. while Yuna is in bed during opening).")]
         public bool suppressAll;
+
+        public bool UsesSkeletalRig => skeletalRig != null && skeletalRig.IsInstalled;
+
+        public bool OwnsRenderer(Renderer renderer)
+        {
+            if (renderer == null)
+            {
+                return false;
+            }
+
+            if (renderer == idleRenderer
+                || (run != null && renderer == run.painting)
+                || (jump != null && renderer == jump.painting)
+                || (stumble != null && renderer == stumble.painting))
+            {
+                return true;
+            }
+
+            return skeletalRig != null && skeletalRig.OwnsRenderer(renderer);
+        }
 
         public string VisibleSource { get; private set; } = "None";
         public int VisibleCount { get; private set; }
@@ -41,6 +62,21 @@ namespace YunaLegend.YunaIllustration
         /// </summary>
         public void Resolve()
         {
+            if (UsesSkeletalRig)
+            {
+                ResolveCalls++;
+                if (stumble != null && stumble.painting != null) stumble.painting.enabled = false;
+                if (jump != null && jump.painting != null) jump.painting.enabled = false;
+                if (run != null && run.painting != null) run.painting.enabled = false;
+                if (idleRenderer != null) idleRenderer.enabled = false;
+
+                skeletalRig.SetShowIdle(showIdle);
+                skeletalRig.SetVisible(!suppressAll);
+                VisibleSource = suppressAll ? "Suppressed" : "Rig2D:" + skeletalRig.CurrentMotion;
+                VisibleCount = suppressAll ? 0 : 1;
+                return;
+            }
+
             if (run == null || jump == null || stumble == null || run.painting == null
                 || jump.painting == null || stumble.painting == null) return;
 

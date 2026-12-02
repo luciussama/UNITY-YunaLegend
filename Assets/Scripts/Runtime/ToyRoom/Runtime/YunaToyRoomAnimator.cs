@@ -41,6 +41,8 @@ namespace YunaLegend.ToyRoom.Runtime
         [SerializeField] private Transform armLeftPivot;
         [SerializeField] private Transform armRightPivot;
         [SerializeField] private Transform ponytailPivot;
+        [SerializeField] private Transform ponytailLeftPivot;
+        [SerializeField] private Transform ponytailRightPivot;
         [SerializeField] private RigBones rig;
 
         private Vector3 lastPosition;
@@ -50,6 +52,9 @@ namespace YunaLegend.ToyRoom.Runtime
         private ToyChestController cachedChest;
         private ToyItemView[] cachedToys;
         private float nextToyScanTime;
+
+        public Transform PonytailLeftPivot => ponytailLeftPivot;
+        public Transform PonytailRightPivot => ponytailRightPivot;
 
         public void Configure(
             ToyRoomPlayerController owner,
@@ -128,6 +133,27 @@ namespace YunaLegend.ToyRoom.Runtime
                 baseHipsLocalPos = rig.Hips.localPosition;
                 hasBaseHipsPos = true;
             }
+
+            EnsureTwinPonytailsAttached();
+        }
+
+        private void EnsureTwinPonytailsAttached()
+        {
+            if (rig.Head == null)
+            {
+                return;
+            }
+
+            if (ponytailLeftPivot != null && ponytailRightPivot != null)
+            {
+                return;
+            }
+
+            YunaToyRoomHairBuilder.EnsureTwinPonytailHair(
+                bodyRoot,
+                rig.Head,
+                out ponytailLeftPivot,
+                out ponytailRightPivot);
         }
 
         private void LateUpdate()
@@ -311,6 +337,59 @@ namespace YunaLegend.ToyRoom.Runtime
             {
                 float handFlapR = flapActive ? -flapWave * (isMoving ? 24f : 18f) : 0f;
                 rig.HandR.localRotation = Quaternion.Slerp(rig.HandR.localRotation, Quaternion.Euler(handFlapR, 0f, flapActive ? -10f : 0f), dt * 22f);
+            }
+
+            // 5. Movimento secundario das duas maria-chiquinhas (quique na passada, abertura na corrida e balanco na curva)
+            EnsureTwinPonytailsAttached();
+            AnimateTwinPonytails(dt, isMoving, isHopStep, sin, cos, turnNorm);
+        }
+
+        private void AnimateTwinPonytails(
+            float dt,
+            bool isMoving,
+            bool isHopStep,
+            float sin,
+            float cos,
+            float turnNorm)
+        {
+            if (ponytailLeftPivot == null && ponytailRightPivot == null)
+            {
+                return;
+            }
+
+            float hopAmp = isHopStep ? 1.45f : 1.0f;
+            float strideBounce = Mathf.Sin(walkCycle * 2f - 0.65f);
+            float idleSway = Mathf.Sin(Time.time * 2.2f);
+            float idleSwayAlt = Mathf.Sin(Time.time * 2.2f + 0.7f);
+
+            float pitchTarget = isMoving
+                ? 10f + strideBounce * 9.5f * hopAmp
+                : 2f + idleSway * 2.4f;
+            float turnYaw = -turnNorm * 16f;
+            float turnRoll = -turnNorm * 10f;
+
+            if (ponytailLeftPivot != null)
+            {
+                float flareL = isMoving
+                    ? 8f + Mathf.Abs(sin) * 7.5f * hopAmp + cos * 3.0f
+                    : 1.5f + idleSway * 2.0f;
+                Quaternion targetL = Quaternion.Euler(
+                    pitchTarget,
+                    turnYaw - (isMoving ? sin * 5f : 0f),
+                    -flareL + turnRoll);
+                ponytailLeftPivot.localRotation = Quaternion.Slerp(ponytailLeftPivot.localRotation, targetL, dt * 11f);
+            }
+
+            if (ponytailRightPivot != null)
+            {
+                float flareR = isMoving
+                    ? 8f + Mathf.Abs(sin) * 7.5f * hopAmp - cos * 3.0f
+                    : 1.5f + idleSwayAlt * 2.0f;
+                Quaternion targetR = Quaternion.Euler(
+                    pitchTarget,
+                    turnYaw - (isMoving ? sin * 5f : 0f),
+                    flareR + turnRoll);
+                ponytailRightPivot.localRotation = Quaternion.Slerp(ponytailRightPivot.localRotation, targetR, dt * 11f);
             }
         }
 

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using YunaLegend.DarkRoom;
 
@@ -10,6 +11,7 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
     ///   (sem recortes retangulares brutos nem fundo branco preso), fazendo-as deslizar, girar e pousar no chao.
     /// - Reseta de forma limpa no retry.
     /// </summary>
+    [DefaultExecutionOrder(300)]
     public sealed class CardCastleCollapseView : MonoBehaviour
     {
         private IllustratedPlatformView platformView;
@@ -36,6 +38,58 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
         private float steppedElapsed;
         private float collapseElapsed;
 
+        public bool? MobilePresentationOverride { get; set; }
+        private Material sceneryPenumbraMaterial;
+        private MaterialPropertyBlock sceneryProperties;
+        private readonly Dictionary<SpriteRenderer, Material> originalMaterials = new Dictionary<SpriteRenderer, Material>();
+
+        private void LateUpdate()
+        {
+            ApplyMobilePenumbra();
+        }
+
+        public void ApplyMobilePenumbra()
+        {
+            // Keep Platform 30's walkable castle (mainPainting), wobbling tiers (tierRenderers),
+            // and falling cards (flutterRenderers) on PenumbraLightingT054 role 1 so Nanda's fairy light
+            // and moonlight illuminate the entire collapse sequence.
+            RestoreSceneryMaterials();
+        }
+
+        private void UseSceneryMaterial(SpriteRenderer renderer)
+        {
+            if (renderer == null)
+            {
+                return;
+            }
+            if (renderer.sharedMaterial != sceneryPenumbraMaterial)
+            {
+                // Lighting installation happens after platform installation; retain its latest material.
+                originalMaterials[renderer] = renderer.sharedMaterial;
+                renderer.sharedMaterial = sceneryPenumbraMaterial;
+            }
+            // Run after room lighting: falling background cards never pick up changing moon/fairy light.
+            if (sceneryProperties == null)
+            {
+                sceneryProperties = new MaterialPropertyBlock();
+            }
+            renderer.GetPropertyBlock(sceneryProperties);
+            sceneryProperties.SetFloat("_MoonBounceStrength", 0f);
+            renderer.SetPropertyBlock(sceneryProperties);
+        }
+
+        private void RestoreSceneryMaterials()
+        {
+            foreach (var pair in originalMaterials)
+            {
+                if (pair.Key != null && pair.Key.sharedMaterial == sceneryPenumbraMaterial)
+                {
+                    pair.Key.sharedMaterial = pair.Value;
+                }
+            }
+            originalMaterials.Clear();
+        }
+
         public bool PlayerHasSteppedOnCastle => playerHasSteppedOnCastle;
         public bool IsCollapsing => isCollapsing;
         public bool CollapseCompleted => collapseCompleted;
@@ -59,6 +113,12 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
 
         private void OnDestroy()
         {
+            RestoreSceneryMaterials();
+            if (sceneryPenumbraMaterial != null)
+            {
+                if (Application.isPlaying) Destroy(sceneryPenumbraMaterial);
+                else DestroyImmediate(sceneryPenumbraMaterial);
+            }
             for (int i = 0; i < CardCastleCollapseTimeline.IndividualCardCount; i++)
             {
                 if (generatedCardSprites[i] != null) Destroy(generatedCardSprites[i]);

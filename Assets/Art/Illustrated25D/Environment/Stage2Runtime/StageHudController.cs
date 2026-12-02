@@ -5,6 +5,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 using YunaLegend.Dialogue;
+using YunaLegend.Presentation;
 
 namespace YunaLegend.Illustrated25D.Environment
 {
@@ -150,7 +151,7 @@ namespace YunaLegend.Illustrated25D.Environment
                 pauseBtnLabel.text = paused ? "▶" : "II";
                 pauseBtnBg.color = paused
                     ? new Color(0.95f, 0.76f, 0.25f, 0.95f)
-                    : new Color(0.102f, 0.063f, 0.149f, 0.90f);
+                    : HudTheme.Plum;
                 pauseBtnLabel.color = paused
                     ? Color.black
                     : new Color(0.992f, 0.878f, 0.278f, 1f);
@@ -199,8 +200,9 @@ namespace YunaLegend.Illustrated25D.Environment
             }
 
             bool isMobile = IsMobileViewport();
-            string autoFooter = isMobile ? "Toque na tela para adiantar" : "Avança sozinho · Clique ou Enter adianta";
-            string clickFooter = isMobile ? "Toque na tela para continuar" : "Clique ou pressione Espaço / Enter para continuar";
+            // Regra UI/UX: nenhuma instrucao textual de clique/toque para avancar — apenas o icone sutil no canto do balao.
+            const string autoFooter = "";
+            const string clickFooter = "";
 
             int openingBeat = GetOpeningDialogueBeat != null ? GetOpeningDialogueBeat() : 0;
             var phase = GetPhase();
@@ -258,7 +260,7 @@ namespace YunaLegend.Illustrated25D.Environment
                     ShowDialogue(
                         "YUNA",
                         DarkRoomDialogueScript.CastleYuna.text,
-                        isMobile ? "Toque para iniciar A Fuga" : "Clique ou pressione Espaço / Enter para iniciar A Fuga",
+                        string.Empty,
                         boldBody: false,
                         stackedBelowPoetic: false);
                     break;
@@ -291,7 +293,7 @@ namespace YunaLegend.Illustrated25D.Environment
                     ShowDialogue(
                         "NANDA",
                         DarkRoomDialogueScript.FalseDoorNanda.text,
-                        isMobile ? "Toque para iniciar A Subida Caótica" : "Clique ou pressione Espaço / Enter para iniciar A Subida Caótica",
+                        string.Empty,
                         boldBody: false,
                         stackedBelowPoetic: true);
                     break;
@@ -317,7 +319,7 @@ namespace YunaLegend.Illustrated25D.Environment
 
             built = true;
             EnsureEventSystem();
-            uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            uiFont = HudTheme.DefaultFont;
             circleFillSprite = CreateCircleSprite(128, 0f, 0.96f);
             circleRingSprite = CreateCircleSprite(128, 0.80f, 0.98f);
 
@@ -379,9 +381,17 @@ namespace YunaLegend.Illustrated25D.Environment
             bg = go.GetComponent<Image>();
             var btn = go.AddComponent<Button>();
             btn.targetGraphic = bg;
-            btn.onClick.AddListener(() => onClick?.Invoke());
+            var nav = btn.navigation;
+            nav.mode = Navigation.Mode.None;
+            btn.navigation = nav;
+            btn.onClick.AddListener(() =>
+            {
+                if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+                onClick?.Invoke();
+            });
 
-            txt = CreateText("Label", go.transform, label, 14, new Color(0.992f, 0.878f, 0.278f, 1f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            HudTheme.Button(btn);
+            txt = CreateText("Label", go.transform, label, 16, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
             Stretch(txt.rectTransform);
             return btn;
         }
@@ -414,10 +424,19 @@ namespace YunaLegend.Illustrated25D.Environment
 
             poeticBodyText = CreateText("PoeticBody", go.transform, string.Empty, 16, new Color(0.224f, 0.141f, 0.133f, 1f), TextAnchor.MiddleCenter, FontStyle.Italic);
             poeticFooterText = CreateText("PoeticFooter", go.transform, string.Empty, 14, new Color(0.518f, 0.392f, 0.404f, 0.92f), TextAnchor.LowerCenter, FontStyle.Normal);
+            poeticFooterText.gameObject.SetActive(false);
+            HudTheme.EnsureCornerTapCue(go.transform, 18f, 8f, 6f, new Color(HudTheme.Plum.r, HudTheme.Plum.g, HudTheme.Plum.b, 0.72f));
 
             var btn = go.AddComponent<Button>();
             btn.transition = Selectable.Transition.None;
-            btn.onClick.AddListener(() => OnAdvanceRequested?.Invoke());
+            var pNav = btn.navigation;
+            pNav.mode = Navigation.Mode.None;
+            btn.navigation = pNav;
+            btn.onClick.AddListener(() =>
+            {
+                if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+                OnAdvanceRequested?.Invoke();
+            });
         }
 
         private void BuildDialogueBox(Transform parent)
@@ -479,12 +498,21 @@ namespace YunaLegend.Illustrated25D.Environment
             Stretch(portraitInitialText.rectTransform);
 
             dialogueSpeakerText = CreateText("Speaker", go.transform, "NANDA", 14, new Color(0.22f, 0.74f, 0.97f, 1f), TextAnchor.UpperLeft, FontStyle.Bold);
-            dialogueBodyText = CreateText("Body", go.transform, string.Empty, 15, new Color(0.996f, 0.988f, 0.910f, 1f), TextAnchor.MiddleLeft, FontStyle.Italic);
-            dialogueFooterText = CreateText("Footer", go.transform, string.Empty, 14, new Color(0.90f, 0.86f, 0.72f, 0.85f), TextAnchor.LowerRight, FontStyle.Normal);
+            dialogueBodyText = CreateText("Body", go.transform, string.Empty, 16, HudTheme.Ink, TextAnchor.UpperLeft, FontStyle.Normal);
+            dialogueFooterText = CreateText("Footer", go.transform, string.Empty, 16, HudTheme.Plum, TextAnchor.LowerRight, FontStyle.Normal);
+            dialogueFooterText.gameObject.SetActive(false);
+            HudTheme.EnsureCornerTapCue(go.transform, 18f, 8f, 6f, new Color(HudTheme.Plum.r, HudTheme.Plum.g, HudTheme.Plum.b, 0.72f));
 
             var btn = go.AddComponent<Button>();
             btn.transition = Selectable.Transition.None;
-            btn.onClick.AddListener(() => OnAdvanceRequested?.Invoke());
+            var pNav = btn.navigation;
+            pNav.mode = Navigation.Mode.None;
+            btn.navigation = pNav;
+            btn.onClick.AddListener(() =>
+            {
+                if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+                OnAdvanceRequested?.Invoke();
+            });
         }
 
         private void BuildStageBanner(Transform parent)
@@ -533,9 +561,9 @@ namespace YunaLegend.Illustrated25D.Environment
             modalCard.anchorMax = new Vector2(0.5f, 0.5f);
             modalCard.pivot = new Vector2(0.5f, 0.5f);
 
-            modalHeaderText = CreateText("Header", cardGo.transform, string.Empty, 14, new Color(0.88f, 0.58f, 0.58f, 1f), TextAnchor.UpperCenter, FontStyle.Bold);
-            modalTitleText = CreateText("Title", cardGo.transform, string.Empty, 16, new Color(0.992f, 0.878f, 0.278f, 1f), TextAnchor.MiddleCenter, FontStyle.Bold);
-            modalSubtitleText = CreateText("Subtitle", cardGo.transform, string.Empty, 14, new Color(0.90f, 0.86f, 0.78f, 1f), TextAnchor.MiddleCenter, FontStyle.Italic);
+            modalHeaderText = CreateText("Header", cardGo.transform, string.Empty, 16, new Color(0.48f, 0.20f, 0.29f, 1f), TextAnchor.UpperCenter, FontStyle.Bold);
+            modalTitleText = CreateText("Title", cardGo.transform, string.Empty, 18, HudTheme.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
+            modalSubtitleText = CreateText("Subtitle", cardGo.transform, string.Empty, 16, HudTheme.Plum, TextAnchor.MiddleCenter, FontStyle.Italic);
 
             var primaryGo = CreateBorderedBox(
                 "PrimaryBtn",
@@ -560,6 +588,7 @@ namespace YunaLegend.Illustrated25D.Environment
             var sBtn = secondaryGo.AddComponent<Button>();
             sBtn.targetGraphic = secondaryGo.GetComponent<Image>();
             sBtn.onClick.AddListener(() => currentSecondaryAction?.Invoke());
+            HudTheme.Button(sBtn);
             modalSecondaryBtnLabel = CreateText("Label", secondaryGo.transform, string.Empty, 14, new Color(0.996f, 0.980f, 0.880f, 1f), TextAnchor.MiddleCenter, FontStyle.Bold);
             Stretch(modalSecondaryBtnLabel.rectTransform);
         }
@@ -572,15 +601,15 @@ namespace YunaLegend.Illustrated25D.Environment
             float marginX = 12f * px;
             float maxCardW = Mathf.Min(isMobile ? (isLandscape ? 520f * px : canvasSize.x - marginX * 2f) : 560f * px, canvasSize.x - marginX * 2f);
 
-            int f14 = Mathf.RoundToInt(14f * px);
-            int f15 = Mathf.RoundToInt(15f * px);
-            int f16 = Mathf.RoundToInt(16f * px);
+            int f14 = Mathf.RoundToInt(16f * px);
+            int f15 = Mathf.RoundToInt(17f * px);
+            int f16 = Mathf.RoundToInt(18f * px);
 
             // Botoes superiores direitos (R, II, SOM)
-            float btnH = 32f * px;
+            float btnH = 48f * px;
             float btnGap = 6f * px;
-            float muteW = 48f * px;
-            float sqW = 34f * px;
+            float muteW = 58f * px;
+            float sqW = 48f * px;
             float topBarY = -8f * px;
             SetAnchorTopRight(topButtonsRoot, -marginX, topBarY, muteW + sqW * 2f + btnGap * 2f, btnH);
 
@@ -593,8 +622,8 @@ namespace YunaLegend.Illustrated25D.Environment
 
             float topContentY = -(btnH + 14f * px);
 
-            // Cartao poetico em pergaminho com flores nos cantos
-            float poeticH = 92f * px;
+            // Cartao poetico em pergaminho com flores nos cantos (mensagem ocupa o balao inteiro + icone discreto no canto)
+            float poeticH = 88f * px;
             SetAnchorTopCenter(poeticRoot, 0f, topContentY, maxCardW, poeticH);
             poeticInnerBorder.offsetMin = new Vector2(5f * px, 5f * px);
             poeticInnerBorder.offsetMax = new Vector2(-5f * px, -5f * px);
@@ -607,12 +636,12 @@ namespace YunaLegend.Illustrated25D.Environment
             flowerRightRect.localScale = Vector3.one * flowerScale;
 
             poeticBodyText.fontSize = f16;
-            SetInsetRect(poeticBodyText.rectTransform, 18f * px, 28f * px, 18f * px, 10f * px);
-            poeticFooterText.fontSize = f14;
-            SetInsetRect(poeticFooterText.rectTransform, 14f * px, 9f * px, 14f * px, poeticH - 27f * px);
+            SetInsetRect(poeticBodyText.rectTransform, 18f * px, 10f * px, 28f * px, 10f * px);
+            poeticFooterText.gameObject.SetActive(false);
+            HudTheme.EnsureCornerTapCue(poeticRoot, 18f * px, 8f * px, 6f * px, new Color(HudTheme.Plum.r, HudTheme.Plum.g, HudTheme.Plum.b, 0.72f));
 
-            // Caixa de dialogo vitoriana com retrato circular — NO TOPO
-            float dlgH = isLandscape ? 88f * px : 108f * px;
+            // Caixa de dialogo vitoriana com retrato circular — NO TOPO (mensagem ocupa o balao inteiro + icone discreto no canto)
+            float dlgH = isLandscape ? 92f * px : 108f * px;
             SetAnchorTopCenter(dialogueRoot, 0f, topContentY, maxCardW, dlgH);
             dialogueInnerBorder.offsetMin = new Vector2(4f * px, 4f * px);
             dialogueInnerBorder.offsetMax = new Vector2(-4f * px, -4f * px);
@@ -627,11 +656,11 @@ namespace YunaLegend.Illustrated25D.Environment
 
             float textLeft = portraitX + portraitSize * 0.5f + 12f * px;
             dialogueSpeakerText.fontSize = f14;
-            SetInsetRect(dialogueSpeakerText.rectTransform, textLeft, dlgH - 24f * px, 14f * px, 8f * px);
+            SetInsetRect(dialogueSpeakerText.rectTransform, textLeft, dlgH - 28f * px, 14f * px, 8f * px);
             dialogueBodyText.fontSize = f15;
-            SetInsetRect(dialogueBodyText.rectTransform, textLeft, 28f * px, 14f * px, 26f * px);
-            dialogueFooterText.fontSize = f14;
-            SetInsetRect(dialogueFooterText.rectTransform, textLeft, 9f * px, 14f * px, dlgH - 27f * px);
+            SetInsetRect(dialogueBodyText.rectTransform, textLeft, 8f * px, 28f * px, 32f * px);
+            dialogueFooterText.gameObject.SetActive(false);
+            HudTheme.EnsureCornerTapCue(dialogueRoot, 18f * px, 8f * px, 6f * px, new Color(HudTheme.Plum.r, HudTheme.Plum.g, HudTheme.Plum.b, 0.72f));
 
             // Banner de fase
             float bannerW = Mathf.Min(340f * px, maxCardW);
@@ -647,7 +676,7 @@ namespace YunaLegend.Illustrated25D.Environment
 
             // Modal centralizado
             float modalW = Mathf.Min(356f * px, canvasSize.x - marginX * 2f);
-            float modalH = 224f * px;
+            float modalH = 244f * px;
             modalCard.sizeDelta = new Vector2(modalW, modalH);
             modalCard.anchoredPosition = Vector2.zero;
 
@@ -676,14 +705,14 @@ namespace YunaLegend.Illustrated25D.Environment
         {
             poeticRoot.gameObject.SetActive(true);
             poeticBodyText.text = text;
-            bool hasFooter = !string.IsNullOrEmpty(footer);
-            poeticFooterText.gameObject.SetActive(hasFooter);
-            poeticFooterText.text = footer ?? string.Empty;
+            poeticFooterText.gameObject.SetActive(false);
+            poeticFooterText.text = string.Empty;
 
             float px = ComputePxToCanvas(canvasRect.rect.size);
-            float h = hasFooter ? 92f * px : 72f * px;
+            float h = 88f * px;
             poeticRoot.sizeDelta = new Vector2(poeticRoot.sizeDelta.x, h);
-            SetInsetRect(poeticBodyText.rectTransform, 18f * px, hasFooter ? 28f * px : 10f * px, 18f * px, 10f * px);
+            SetInsetRect(poeticBodyText.rectTransform, 18f * px, 10f * px, 28f * px, 10f * px);
+            HudTheme.EnsureCornerTapCue(poeticRoot, 18f * px, 8f * px, 6f * px, new Color(HudTheme.Plum.r, HudTheme.Plum.g, HudTheme.Plum.b, 0.72f));
         }
 
         private void ShowDialogue(string speaker, string body, string footer, bool boldBody, bool stackedBelowPoetic)
@@ -693,8 +722,8 @@ namespace YunaLegend.Illustrated25D.Environment
 
             dialogueSpeakerText.text = speaker;
             dialogueSpeakerText.color = isNanda
-                ? new Color(0.22f, 0.74f, 0.97f, 1f)
-                : new Color(0.99f, 0.84f, 0.67f, 1f);
+                ? new Color(0.08f, 0.34f, 0.48f, 1f)
+                : new Color(0.55f, 0.19f, 0.28f, 1f);
             portraitRingImg.color = isNanda
                 ? new Color(0.992f, 0.878f, 0.278f, 1f)
                 : new Color(0.96f, 0.45f, 0.71f, 1f);
@@ -702,14 +731,16 @@ namespace YunaLegend.Illustrated25D.Environment
                 ? new Color(0.02f, 0.71f, 0.83f, 0.35f)
                 : new Color(0.96f, 0.45f, 0.71f, 0.35f);
             portraitInitialText.text = isNanda ? "N" : "Y";
-            portraitInitialText.color = dialogueSpeakerText.color;
+            portraitInitialText.color = isNanda ? new Color(0.45f, 0.88f, 1f, 1f) : new Color(1f, 0.72f, 0.78f, 1f);
 
             dialogueBodyText.text = body;
             dialogueBodyText.fontStyle = boldBody ? FontStyle.Bold : FontStyle.Italic;
-            dialogueFooterText.text = footer;
+            dialogueFooterText.gameObject.SetActive(false);
+            dialogueFooterText.text = string.Empty;
 
             float px = ComputePxToCanvas(canvasRect.rect.size);
-            float topContentY = -(32f * px + 14f * px);
+            HudTheme.EnsureCornerTapCue(dialogueRoot, 18f * px, 8f * px, 6f * px, new Color(HudTheme.Plum.r, HudTheme.Plum.g, HudTheme.Plum.b, 0.72f));
+            float topContentY = -(48f * px + 14f * px);
             float y = stackedBelowPoetic ? topContentY - poeticRoot.sizeDelta.y - 6f * px : topContentY;
             dialogueRoot.anchoredPosition = new Vector2(0f, y);
         }
@@ -726,7 +757,7 @@ namespace YunaLegend.Illustrated25D.Environment
             preJumpRoot.gameObject.SetActive(true);
             preJumpText.text = label;
             float px = ComputePxToCanvas(canvasRect.rect.size);
-            float topContentY = -(32f * px + 14f * px);
+            float topContentY = -(48f * px + 14f * px);
             float y = belowBanner ? topContentY - bannerRoot.sizeDelta.y - 6f * px : topContentY;
             preJumpRoot.anchoredPosition = new Vector2(0f, y);
         }
@@ -757,7 +788,7 @@ namespace YunaLegend.Illustrated25D.Environment
 
             float px = ComputePxToCanvas(canvasRect.rect.size);
             float cardW = modalCard.sizeDelta.x;
-            float btnH = 38f * px;
+            float btnH = 48f * px;
             float bottomY = 14f * px;
 
             if (hasPrimary && hasSecondary)
@@ -911,6 +942,15 @@ namespace YunaLegend.Illustrated25D.Environment
             go.transform.SetParent(parent, false);
             var img = go.GetComponent<Image>();
             img.color = bgColor;
+            HudTheme.Round(img);
+            if (name == "DialogueBox" || name == "ModalCard")
+            {
+                img.color = HudTheme.Paper;
+            }
+            else if (bgColor.a > 0f && bgColor.maxColorComponent < 0.3f)
+            {
+                img.color = HudTheme.Plum;
+            }
             var outline = go.AddComponent<Outline>();
             outline.effectColor = borderColor;
             outline.effectDistance = new Vector2(borderWidth, -borderWidth);

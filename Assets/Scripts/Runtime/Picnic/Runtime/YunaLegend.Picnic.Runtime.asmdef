@@ -1,7 +1,20 @@
 {
     "name": "YunaLegend.Picnic.Runtime",
     "rootNamespace": "YunaLegend.Picnic.Runtime",
-    "references": ["YunaLegend.Picnic.Core"],
+    "references": [
+        "YunaLegend.Picnic.Core",
+        "YunaLegend.Qa.Core",
+        "YunaLegend.Qa.Runtime",
+        "YunaLegend.Presentation",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
     "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
     "noEngineReferences": false
 }

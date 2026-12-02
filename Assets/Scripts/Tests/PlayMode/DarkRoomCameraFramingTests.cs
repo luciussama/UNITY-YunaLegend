@@ -39,6 +39,84 @@ namespace YunaLegend.RoutePhysics.Tests
         }
 
         [UnityTest]
+        public IEnumerator CardCollapseKeepsSceneryLightingAndCameraAnchorOnDesktopAndMobile()
+        {
+            const string scene = "Assets/Art/Illustrated25D/Environment/Stage2Runtime/Fase-Jogavel-Completa.unity";
+#if UNITY_EDITOR
+            yield return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(scene, new LoadSceneParameters(LoadSceneMode.Single));
+#else
+            yield return SceneManager.LoadSceneAsync("Fase-Jogavel-Completa");
+#endif
+            yield return null;
+            yield return null;
+            var flow = Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None)
+                .Single(component => component.GetType().Name == "LegacyPlayableStageFlow");
+            for (int beat = 0; beat < 4; beat++)
+            {
+                flow.GetType().GetMethod("AdvanceStepForAutomation").Invoke(flow, null);
+            }
+            flow.enabled = false;
+            var platformController = Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None)
+                .Single(component => component.GetType().Name == "StagePlatformController");
+            platformController.GetType().GetMethod("SetStage3PlatformsActive").Invoke(platformController, new object[] { true });
+            Physics.SyncTransforms();
+            var player = Object.FindFirstObjectByType<Yuna25DPlayerController>();
+            player.enabled = false;
+            player.GetComponent<CharacterController>().enabled = false;
+            player.AutoRunActive = true;
+            player.SetRunDirection(-1f);
+            var fairy = Object.FindFirstObjectByType<NandaFairyGuide>();
+            fairy.enabled = false;
+            var side = Camera.main.GetComponent<SideScroll25DCamera>();
+            side.AutoScrollActive = false;
+            side.ScreenCrushActive = false;
+            var card = Marker(30);
+            var collapse = card.GetComponents<MonoBehaviour>()
+                .Single(component => component.GetType().Name == "CardCastleCollapseView");
+            var collapseType = collapse.GetType();
+            var applyPenumbra = collapseType.GetMethod("ApplyMobilePenumbra");
+            var properties = new MaterialPropertyBlock();
+
+            foreach (bool mobile in new[] { false, true })
+            {
+                side.MobilePresentationOverride = mobile;
+                collapseType.GetProperty("MobilePresentationOverride").SetValue(collapse, mobile);
+                collapseType.GetMethod("ResetCollapseState").Invoke(collapse, null);
+                player.RestoreRouteSupport(30);
+                player.transform.position = card.GetTopCenterWorld();
+                side.SnapToTargetX(player.transform.position.x);
+                Vector3 cameraBefore = side.transform.position;
+                applyPenumbra.Invoke(collapse, null);
+
+                collapseType.GetMethod("TriggerCollapseNow").Invoke(collapse, null);
+                foreach (float time in new[] { 0f, .2f, .7f, 1.2f })
+                {
+                    collapseType.GetMethod("EvaluateAtCollapseTime").Invoke(collapse, new object[] { time });
+                    applyPenumbra.Invoke(collapse, null);
+                    side.SnapToTargetX(player.transform.position.x);
+                    Assert.Less(Vector3.Distance(cameraBefore, side.transform.position), .001f,
+                        $"Falling cards moved the camera (mobile={mobile}, time={time})");
+                    foreach (var renderer in card.GetComponentsInChildren<SpriteRenderer>(true))
+                    {
+                        if (renderer.sharedMaterial != null && renderer.sharedMaterial.shader.name == "YunaLegend/RoomPenumbraT054")
+                        {
+                            Assert.AreEqual(1f, renderer.sharedMaterial.GetFloat("_Role"), "Platform 30 and collapsing cards must receive role-1 Nanda/room lighting");
+                            Assert.AreEqual(0f, renderer.sharedMaterial.GetFloat("_SceneryPenumbra"), "Collapsing cards must be illuminated by Nanda's fairy light");
+                        }
+                    }
+                }
+
+                player.RestoreRouteSupport(31);
+                player.transform.position = Marker(31).GetTopCenterWorld();
+                side.SnapToTargetX(player.transform.position.x);
+                Assert.Greater(Mathf.Abs(side.transform.position.x - cameraBefore.x), .5f,
+                    "Camera stayed locked to cards after the next landing");
+                Debug.Log($"CARD_COLLAPSE_BACKGROUND_OK mobile={mobile} cameraDelta=0 lighting=fixed");
+                yield return null;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator IllustratedPilotKeepsScaleAndDoesNotTrackJumpHeight()
         {
             yield return Load();

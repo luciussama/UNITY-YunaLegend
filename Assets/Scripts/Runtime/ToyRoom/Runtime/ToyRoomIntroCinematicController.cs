@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.UI;
+using YunaLegend.Presentation;
 using YunaLegend.ToyRoom.Core;
 
 namespace YunaLegend.ToyRoom.Runtime
@@ -47,8 +48,6 @@ namespace YunaLegend.ToyRoom.Runtime
         private RectTransform flowerRightRect;
         private Text narrationHeadingText;
         private Text narrationBodyText;
-        private Text narrationAutoHintText;
-        private Text narrationClickHintText;
 
         private Sprite roomSprite;
         private readonly Sprite[] girlPoseSprites = new Sprite[4];
@@ -402,10 +401,6 @@ namespace YunaLegend.ToyRoom.Runtime
             int bodyFontPx = isMobile
                 ? Mathf.RoundToInt(16f * pxScale)
                 : Mathf.Max(13, Mathf.RoundToInt(Mathf.Min(25f * cssScale, canvasSize.x * 0.061f)));
-            int hintFontPx = isMobile
-                ? Mathf.RoundToInt(14f * pxScale)
-                : Mathf.Max(10, Mathf.RoundToInt(11f * cssScale));
-
             float width = isMobile
                 ? Mathf.Min(560f * pxScale, canvasSize.x - (24f * pxScale))
                 : Mathf.Min(680f * cssScale, canvasSize.x - (32f * cssScale));
@@ -415,9 +410,8 @@ namespace YunaLegend.ToyRoom.Runtime
             int lineCount = Mathf.Max(1, rawLines.Length);
             bool hasHeading = !string.IsNullOrEmpty(sample.DialogueHeading);
             float headingHeight = hasHeading ? (isMobile ? 24f * pxScale : 30f * cssScale) : 0f;
-            float controlsHeight = isMobile ? 42f * pxScale : 30f * cssScale;
             float verticalPad = isMobile ? 32f * pxScale : 38f * cssScale;
-            float height = (lineCount * lineHeight) + verticalPad + headingHeight + controlsHeight;
+            float height = (lineCount * lineHeight) + verticalPad + headingHeight;
 
             float xCenter = canvasSize.x * 0.5f;
             float yTop = (isMobile ? 10f : 16f) * pxScale;
@@ -450,23 +444,11 @@ namespace YunaLegend.ToyRoom.Runtime
             float bodyTop = ((isMobile ? 13f : 19f) * pxScale) + headingHeight;
             float bodyHeight = lineCount * lineHeight;
             narrationBodyText.rectTransform.anchoredPosition = new Vector2(16f * pxScale, -bodyTop);
-            narrationBodyText.rectTransform.sizeDelta = new Vector2(width - (32f * pxScale), bodyHeight + (6f * pxScale));
+            narrationBodyText.rectTransform.sizeDelta = new Vector2(width - (56f * pxScale), bodyHeight + (6f * pxScale));
 
-            float controlsTop = height - controlsHeight - (10f * pxScale);
-            float hintRowH = isMobile ? 18f * pxScale : 16f * pxScale;
-            float hintRowGap = isMobile ? 16f * pxScale : 13f * pxScale;
+            HudTheme.EnsureCornerTapCue(narrationCardRoot.transform, 18f * pxScale,
+                12f * pxScale, 10f * pxScale, HudTheme.Plum);
 
-            Color softHintCol = new Color(122f / 255f, 92f / 255f, 95f / 255f, isMobile ? 0.68f : 0.85f);
-            narrationAutoHintText.fontStyle = FontStyle.Normal;
-            narrationAutoHintText.color = softHintCol;
-            narrationAutoHintText.fontSize = hintFontPx;
-            narrationAutoHintText.rectTransform.anchoredPosition = new Vector2(0f, -controlsTop);
-            narrationAutoHintText.rectTransform.sizeDelta = new Vector2(width, hintRowH);
-
-            narrationClickHintText.color = softHintCol;
-            narrationClickHintText.fontSize = hintFontPx;
-            narrationClickHintText.rectTransform.anchoredPosition = new Vector2(0f, -(controlsTop + hintRowGap));
-            narrationClickHintText.rectTransform.sizeDelta = new Vector2(width, hintRowH);
         }
 
         private void EnsureBuilt()
@@ -479,13 +461,8 @@ namespace YunaLegend.ToyRoom.Runtime
             built = true;
             LoadOfficialSprites();
 
-            Font uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            if (poeticFont == null)
-            {
-                poeticFont = Resources.Load<Font>("dark-room/caveat");
-            }
-
-            Font caveat = poeticFont != null ? poeticFont : uiFont;
+            Font uiFont = HudTheme.DefaultFont;
+            Font caveat = uiFont;
 
             var canvasGo = new GameObject(
                 "ToyRoom_IntroStopMotion_Canvas",
@@ -684,24 +661,7 @@ namespace YunaLegend.ToyRoom.Runtime
                 FontStyle.Normal,
                 new Color(81f / 255f, 62f / 255f, 56f / 255f, 1f));
 
-            Color hintCol = new Color(122f / 255f, 92f / 255f, 95f / 255f, 1f);
-            narrationAutoHintText = CreateTopLeftText(
-                "AutoHintText",
-                narrationCardRoot.transform,
-                sansFont,
-                11,
-                FontStyle.Bold,
-                hintCol);
-            narrationAutoHintText.text = "Avança sozinho";
-
-            narrationClickHintText = CreateTopLeftText(
-                "ClickHintText",
-                narrationCardRoot.transform,
-                sansFont,
-                11,
-                FontStyle.Normal,
-                hintCol);
-            narrationClickHintText.text = "Clique/toque no quadro adianta";
+            HudTheme.EnsureCornerTapCue(narrationCardRoot.transform, 18f, 12f, 10f, HudTheme.Plum);
 
             var clickBtn = narrationCardRoot.AddComponent<Button>();
             clickBtn.transition = Selectable.Transition.None;

@@ -65,11 +65,15 @@ namespace YunaLegend.DarkRoom
         public event Action OnCinematicFallLanded;
 
         private float stumbleDelay,stumblePose,stumblePoseDuration;
+        private float landingStabilizeRemaining;
+        private bool hadAirborneJump;
+        private const float LandingStabilizeDuration = 0.145f;
         private Transform stumbleVisual;
         private YunaCharacterView characterView;
         private Vector3 visualRestPosition;
         private Quaternion visualRestRotation;
         public int CurrentSupportIndex => lastLandedPlatformIndex;
+        public bool IsLandingStabilizing => landingStabilizeRemaining > 0f;
         public bool IsStumbling => stumbleDelay>0f||stumblePose>0f;
         public float StumbleDelayRemaining => stumbleDelay;
         public float StumblePoseAmount => stumbleDelay > 0f || stumblePoseDuration <= 0f || stumblePose <= 0f
@@ -114,11 +118,13 @@ namespace YunaLegend.DarkRoom
                     jumpBufferCounter = 0f;
                     jumpHeld = false;
                     requireJumpRelease = true;
+                    autoRunChangedFrame = Time.frameCount;
                 }
                 autoRunActive = value;
             }
         }
         private bool requireJumpRelease = true;
+        private int autoRunChangedFrame = -1;
 
         public void PrepareForOpening(Vector3 position)
         {
@@ -243,7 +249,7 @@ namespace YunaLegend.DarkRoom
         private void UpdateFootsteps(float deltaTime)
         {
             if (deltaTime <= 0f) return;
-            if (!autoRunActive || isDead || isCinematicFalling || !controller.isGrounded) return;
+            if (!autoRunActive || isDead || isCinematicFalling || !controller.isGrounded || landingStabilizeRemaining > 0f) return;
 
             footstepTimer -= deltaTime;
             if (footstepTimer <= 0f)
@@ -298,6 +304,10 @@ namespace YunaLegend.DarkRoom
             stumbleDelay=Mathf.Max(0f,stumbleDelay-delayed);
             float activeTime=deltaTime-delayed;
             stumblePose=Mathf.Max(0f,stumblePose-activeTime);
+            if (landingStabilizeRemaining > 0f)
+            {
+                landingStabilizeRemaining = Mathf.Max(0f, landingStabilizeRemaining - activeTime);
+            }
             UpdateTimers(activeTime);
             UpdateFootsteps(activeTime);
             ApplyForwardRun();
@@ -508,14 +518,65 @@ namespace YunaLegend.DarkRoom
                 }
             }
 
-            // Regra 4.1: comando que avanca o dialogo/abertura nao pode vazar como pulo no frame seguinte
+#if ENABLE_LEGACY_INPUT_MANAGER
+            if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W) || Input.GetMouseButtonDown(0))
+            {
+                rawJumpPressed = true;
+            }
+            if (Input.GetKey(KeyCode.Space) || Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.W) || Input.GetMouseButton(0))
+            {
+                rawJumpHeld = true;
+            }
+            if (Input.touchCount > 0)
+            {
+                var touch = Input.GetTouch(0);
+                if (touch.phase == UnityEngine.TouchPhase.Began)
+                {
+                    rawJumpPressed = true;
+                }
+                if (touch.phase != UnityEngine.TouchPhase.Ended && touch.phase != UnityEngine.TouchPhase.Canceled)
+                {
+                    rawJumpHeld = true;
+                }
+            }
+#endif
+
+#if ENABLE_LEGACY_INPUT_MANAGER
+            if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W))
+            {
+                rawJumpPressed = true;
+            }
+            if (Input.GetKey(KeyCode.Space) || Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.W))
+            {
+                rawJumpHeld = true;
+            }
+            if (Input.GetMouseButtonDown(0))
+            {
+                rawJumpPressed = true;
+            }
+            if (Input.GetMouseButton(0))
+            {
+                rawJumpHeld = true;
+            }
+#endif
+
+            // Regra 4.1: comando que avanca o dialogo/abertura nao pode vazar como pulo no mesmo frame,
+            // mas qualquer novo toque/pressionamento em frame posterior libera o pulo imediatamente.
             if (requireJumpRelease)
             {
                 if (!rawJumpHeld)
                 {
                     requireJumpRelease = false;
+                    return;
                 }
-                return;
+                if (rawJumpPressed && Time.frameCount > autoRunChangedFrame)
+                {
+                    requireJumpRelease = false;
+                }
+                else
+                {
+                    return;
+                }
             }
 
             jumpHeld = rawJumpHeld;
@@ -550,6 +611,16 @@ namespace YunaLegend.DarkRoom
             if (controller.isGrounded && velocity.y <= 0f)
             {
                 airborneHorizontalSpeed = -1f;
+            }
+
+            // Interrupt forward sliding during the brief landing crouch stabilization so Yuna stays planted
+            // until she rises and resumes stepping.
+            if (controller.isGrounded && landingStabilizeRemaining > 0f)
+            {
+                velocity.x = 0f;
+                float holdRotationY = runDirection >= 0 ? 90f : -90f;
+                transform.rotation = Quaternion.Euler(0f, holdRotationY, 0f);
+                return;
             }
 
             // Corrida constante no chao/plataforma; no ar usa a velocidade horizontal calibrada para encaixar no proximo objeto
@@ -646,6 +717,8 @@ namespace YunaLegend.DarkRoom
             // A press commits the whole arc; releasing never cuts its height.
             if (stumbleDelay <= 0f && jumpBufferCounter > 0f && coyoteCounter > 0f)
             {
+                landingStabilizeRemaining = 0f;
+                hadAirborneJump = true;
                 velocity.y = Mathf.Sqrt(2f * gravity * jumpHeight);
                 airborneHorizontalSpeed = ComputeJumpHorizontalSpeed();
                 velocity.x = runDirection * airborneHorizontalSpeed;
@@ -675,8 +748,18 @@ namespace YunaLegend.DarkRoom
 
         private void DetectLanding()
         {
+            if (!controller.isGrounded && velocity.y < -2.5f)
+            {
+                hadAirborneJump = true;
+            }
+
             if (!wasGrounded && controller.isGrounded)
             {
+                if (hadAirborneJump && autoRunActive && !isDead && !isCinematicFalling)
+                {
+                    landingStabilizeRemaining = LandingStabilizeDuration;
+                    hadAirborneJump = false;
+                }
                 footstepCount++;
                 footstepTimer = FootstepInterval * 0.65f;
                 PlaySurfaceStepAudio(lastLandedPlatformIndex, footstepCount, isLanding: true);
@@ -740,6 +823,8 @@ namespace YunaLegend.DarkRoom
         public void ResetPlayer(Vector3 startPosition, float dir = 1f)
         {
             EndStumble();
+            landingStabilizeRemaining = 0f;
+            hadAirborneJump = false;
             if (controller == null) controller = GetComponent<CharacterController>();
             bool wasEnabled = controller.enabled;
             controller.enabled = false;
@@ -763,6 +848,7 @@ namespace YunaLegend.DarkRoom
             hasRouteSupport = false;
             routePlatforms = null;
             requireJumpRelease = true;
+            autoRunChangedFrame = Time.frameCount;
             autoRunActive = true;
         }
 
