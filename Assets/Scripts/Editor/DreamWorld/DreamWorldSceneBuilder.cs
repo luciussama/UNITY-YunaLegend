@@ -951,7 +951,7 @@ namespace YunaLegend.Editor.DreamWorld
                 }
                 else
                 {
-                    GameObject go = InstantiateHunyuanAsset("dw_rest_leaf", p.Id, group, meshCache, matCache);
+                    GameObject go = InstantiateHunyuanAsset("dw_rest_leaf_hq", p.Id, group, meshCache, matCache);
                     if (p.Kind == DreamWorldPlatformKind.Ground)
                     {
                         // The leaf blade meets the gameplay support at the opening handoff.
@@ -1320,9 +1320,9 @@ namespace YunaLegend.Editor.DreamWorld
             for (int i = 0; i < layout.Thorns.Count; i++)
             {
                 DreamWorldThornPairSpec t = layout.Thorns[i];
-                GameObject upper = InstantiateHunyuanAsset("dw_thorn_branch", t.Id + "_Upper", group, meshCache, matCache);
+                GameObject upper = InstantiateHunyuanAsset("dw_thorn_branch_hq", t.Id + "_Upper", group, meshCache, matCache);
                 SetThornVisual(upper.transform, t, upper: true, yawDeg: (i * 67f) % 360f);
-                GameObject lower = InstantiateHunyuanAsset("dw_thorn_branch", t.Id + "_Lower", group, meshCache, matCache);
+                GameObject lower = InstantiateHunyuanAsset("dw_thorn_branch_hq", t.Id + "_Lower", group, meshCache, matCache);
                 SetThornVisual(lower.transform, t, upper: false, yawDeg: ((i * 113f) + 45f) % 360f);
             }
         }
