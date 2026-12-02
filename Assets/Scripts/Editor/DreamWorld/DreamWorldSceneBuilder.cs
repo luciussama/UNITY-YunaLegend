@@ -673,6 +673,46 @@ namespace YunaLegend.Editor.DreamWorld
             lr.endColor = color;
         }
 
+        public static void CaptureCentipedeRootEndsBatch()
+        {
+            if (!File.Exists(ScenePath))
+            {
+                BuildDreamWorldScene();
+            }
+
+            EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            Directory.CreateDirectory(EvidenceDir);
+
+            Camera cam = Camera.main;
+            var presenter = Object.FindFirstObjectByType<DreamWorldWorldPresenter>();
+            if (cam == null || presenter == null)
+            {
+                Debug.LogError("[DreamWorldSceneBuilder] Camera ou presenter ausente na captura da raiz da centopeia.");
+                return;
+            }
+
+            var sim = new DreamWorldSimulation(false, true);
+            presenter.UpdateWorld(sim);
+
+            DreamWorldPlatformSpec entrance = sim.Layout.FindCheckpoint(0);
+            DreamWorldPlatformSpec exit = sim.Layout.FindCheckpoint(1);
+            float startX = DreamWorldCoordinates.ToWorldX(entrance.Right);
+            float endX = DreamWorldCoordinates.ToWorldX(exit.CenterX);
+
+            float prevFov = cam.fieldOfView;
+            cam.fieldOfView = 56f;
+
+            // Retrato mobile (540x1200, 9:20) mostrando inicio esquerdo e fim direito da raiz da centopeia.
+            cam.transform.SetPositionAndRotation(new Vector3(startX - 0.8f, -1.6f, -15.5f), Quaternion.identity);
+            CaptureShotSized(cam, "centipede_root_entry_portrait.png", 540, 1200);
+
+            cam.transform.SetPositionAndRotation(new Vector3(endX + 0.8f, -0.4f, -15.5f), Quaternion.identity);
+            CaptureShotSized(cam, "centipede_root_exit_portrait.png", 540, 1200);
+
+            cam.fieldOfView = prevFov;
+            Debug.Log("[DreamWorldSceneBuilder] Capturas de inicio e fim da raiz da centopeia concluidas.");
+        }
+
         [MenuItem("YunaLegend/Fase 5 - DreamWorld/Capturar Evidencias Visuais", false, 30)]
         public static void CaptureVerificationScreenshots()
         {
@@ -911,9 +951,11 @@ namespace YunaLegend.Editor.DreamWorld
 
         private static void CaptureShot(Camera cam, string fileName)
         {
-            const int width = 1280;
-            const int height = 720;
+            CaptureShotSized(cam, fileName, 1280, 720);
+        }
 
+        private static void CaptureShotSized(Camera cam, string fileName, int width, int height)
+        {
             var rt = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32);
             RenderTexture prevActive = RenderTexture.active;
             RenderTexture prevTarget = cam.targetTexture;

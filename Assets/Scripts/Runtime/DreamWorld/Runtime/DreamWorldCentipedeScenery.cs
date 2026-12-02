@@ -21,36 +21,49 @@ namespace YunaLegend.DreamWorld.Runtime
         private readonly Vector3 strawTip;
 
         private DreamWorldCentipedeScenery(Transform parent, float startX, float endX,
-            Sprite root, Sprite elbow, Sprite shell, Sprite head, Sprite shoe, Sprite bubble)
+            Sprite root, Sprite shell, Sprite head, Sprite shoe, Sprite bubble)
         {
             var backdrop = new GameObject("Mossy Root and Bubble Centipede").transform;
             backdrop.SetParent(parent, false);
 
-            // Entrada esquerda: joelho conectado ao trecho central + prolongamento curvo ate o subsolo profundo
-            // (abaixo de y = -18m, fora do enquadramento mais baixo em retrato/paisagem mesmo no inicio de queda).
-            Paint(backdrop, "Root emerging from the ground", elbow,
-                new Vector3(startX + 0.4f, -3.5f, BackdropDepth), 8.8f, 0);
-            BuildBuriedRootDescent(backdrop, root, startX - 1.35f, -5.0f, goingLeft: true);
-
             int rootCount = Mathf.CeilToInt((endX - startX) / 6.5f);
             float step = (endX - startX) / rootCount;
+            float baseWidth = step * 1.36f;
+            float rootHeight = baseWidth * root.bounds.size.y / root.bounds.size.x;
+
+            // Trecho central continuo sob os segmentos da centopeia.
             for (int i = 0; i < rootCount; i++)
             {
                 float x = startX + (i + 0.5f) * step;
-                float width = step * 1.36f;
-                float rootHeight = width * root.bounds.size.y / root.bounds.size.x;
                 SpriteRenderer bark = Paint(backdrop, "Moss-covered root", root,
-                    new Vector3(x, RootRidge(x, startX) - rootHeight * 0.32f, BackdropDepth), width, 0);
+                    new Vector3(x, RootRidge(x, startX) - rootHeight * 0.32f, BackdropDepth), baseWidth, 0);
                 bark.flipX = i % 2 == 1;
                 bark.transform.localRotation = Quaternion.Euler(0f, 0f, RidgeAngle(x, startX));
             }
 
-            // Saida direita: joelho espelhado conectado a crista final + prolongamento curvo descendo ao subsolo profundo.
-            float exitRidgeY = RootRidge(endX, startX);
-            SpriteRenderer exitElbow = Paint(backdrop, "Root plunging into the ground", elbow,
-                new Vector3(endX - 0.1f, exitRidgeY - 1.65f, BackdropDepth), 8.8f, 0);
-            exitElbow.flipX = true;
-            BuildBuriedRootDescent(backdrop, root, endX + 1.65f, exitRidgeY - 3.15f, goingLeft: false);
+            // Inicio esquerdo e fim direito: arco organico continuo de Root.png saindo da tangente real
+            // da crista central ate o subsolo profundo (y < -22m), sem base de terra suspensa no meio da tela.
+            float entryJoinY = RootRidge(startX, startX) - rootHeight * 0.32f;
+            float entryAngle = RidgeAngle(startX, startX);
+            BuildContinuousRootDescent(
+                backdrop,
+                root,
+                startX,
+                entryJoinY,
+                entryAngle,
+                baseWidth,
+                goingLeft: true);
+
+            float exitJoinY = RootRidge(endX, startX) - rootHeight * 0.32f;
+            float exitAngle = RidgeAngle(endX, startX);
+            BuildContinuousRootDescent(
+                backdrop,
+                root,
+                endX,
+                exitJoinY,
+                exitAngle,
+                baseWidth,
+                goingLeft: false);
 
             float firstSegmentX = startX + 2.1f;
             float lastSegmentX = endX - 3f;
@@ -89,18 +102,17 @@ namespace YunaLegend.DreamWorld.Runtime
             RemoveExistingBackdrops(parent, "Mossy Root and Bubble Centipede");
 
             Sprite root = Resources.Load<Sprite>(ArtPath + "Root");
-            Sprite elbow = Resources.Load<Sprite>(ArtPath + "RootElbow");
             Sprite shell = Resources.Load<Sprite>(ArtPath + "Shell");
             Sprite head = Resources.Load<Sprite>(ArtPath + "Head");
             Sprite shoe = Resources.Load<Sprite>(ArtPath + "SneakerLeg");
             Sprite bubble = Resources.Load<Sprite>(ArtPath + "Bubble");
-            if (root == null || elbow == null || shell == null || head == null || shoe == null || bubble == null)
+            if (root == null || shell == null || head == null || shoe == null || bubble == null)
             {
                 Debug.LogWarning("A arte da centopeia do Jardim dos Sonhos está incompleta.");
                 return null;
             }
 
-            return new DreamWorldCentipedeScenery(parent, startX, endX, root, elbow, shell, head, shoe, bubble);
+            return new DreamWorldCentipedeScenery(parent, startX, endX, root, shell, head, shoe, bubble);
         }
 
         public void Update(float time)
@@ -137,43 +149,53 @@ namespace YunaLegend.DreamWorld.Runtime
             legs[index] = pivot;
         }
 
-        private static void BuildBuriedRootDescent(
+        private static void BuildContinuousRootDescent(
             Transform parent,
             Sprite root,
             float joinX,
             float joinY,
+            float startAngleDeg,
+            float baseWidth,
             bool goingLeft)
         {
-            // Curva continua de 4 trechos sobrepostos descendo abaixo de y = -20m (bem alem do limite inferior
-            // revelado pela camera em retrato/paisagem, mesmo com deslocamento vertical ou inicio de queda).
-            const int segments = 4;
-            const float segmentWidth = 9.4f;
-            float sign = goingLeft ? -1f : 1f;
+            // Curva continua C1 saindo diretamente da tangente da crista central (startAngleDeg)
+            // com curvatura imediata (ease-out) para mergulhar de forma natural logo apos o inicio/fim
+            // da centopeia ate abaixo de y = -24m, fora do enquadramento de retrato/paisagem.
+            const int segments = 8;
+            float targetAngleDeg = goingLeft ? 84f : -84f;
             float x = joinX;
             float y = joinY;
 
             for (int i = 0; i < segments; i++)
             {
-                float t = i / (float)(segments - 1);
-                float angleDeg = Mathf.Lerp(56f, 82f, t);
-                float rad = angleDeg * Mathf.Deg2Rad;
-                float dx = Mathf.Cos(rad) * 4.5f * sign;
-                float dy = -Mathf.Sin(rad) * 4.5f;
+                float tStart = i / (float)segments;
+                float tMid = (i + 0.5f) / segments;
+                float bend = 1f - Mathf.Pow(1f - tMid, 2.6f);
 
-                float cx = x + dx * 0.5f;
-                float cy = y + dy * 0.5f;
+                float angleMid = Mathf.Lerp(startAngleDeg, targetAngleDeg, bend);
+                float segWidth = baseWidth * Mathf.Lerp(0.98f, 1.22f, tStart);
+                float advance = segWidth * 0.36f;
+
+                // Ao descer para a esquerda, o vetor de avanco segue a direcao -localX (rad + pi).
+                // Ao descer para a direita, segue a direcao +localX (rad).
+                float rad = angleMid * Mathf.Deg2Rad;
+                float dirX = goingLeft ? -Mathf.Cos(rad) : Mathf.Cos(rad);
+                float dirY = goingLeft ? -Mathf.Sin(rad) : Mathf.Sin(rad);
+
+                float cx = x + dirX * (advance * 0.5f);
+                float cy = y + dirY * (advance * 0.5f);
                 SpriteRenderer trunk = Paint(
                     parent,
-                    goingLeft ? "Root entry underground" : "Root exit underground",
+                    goingLeft ? "Root entry curve" : "Root exit curve",
                     root,
-                    new Vector3(cx, cy, BackdropDepth + 0.04f + i * 0.01f),
-                    segmentWidth,
-                    -1);
-                trunk.flipX = !goingLeft;
-                trunk.transform.localRotation = Quaternion.Euler(0f, 0f, goingLeft ? angleDeg : -angleDeg);
+                    new Vector3(cx, cy, BackdropDepth + 0.01f + i * 0.005f),
+                    segWidth,
+                    0);
+                trunk.flipX = (i % 2 == 1) ^ goingLeft;
+                trunk.transform.localRotation = Quaternion.Euler(0f, 0f, angleMid);
 
-                x += dx;
-                y += dy;
+                x += dirX * advance;
+                y += dirY * advance;
             }
         }
 
