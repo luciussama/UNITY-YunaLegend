@@ -122,17 +122,18 @@ namespace YunaLegend.Picnic.Runtime
             var sortingGroup = rootGo.AddComponent<SortingGroup>();
             sortingGroup.sortingOrder = baseSortingOrder;
 
-            // True anatomical waist/hip axis (Y = 0.44 inside the dress waist) so legs pivot from
-            // below the waist underneath the skirt rather than from the skirt hem, with soles at Y = 0.
+            // True anatomical waist/hip axis: torso waistband sits at Y = 0.42 while leg hip sockets
+            // articulate INSIDE the skirt at Y = 0.365 (skirt hem at Y = 0.22 sits ~2 fingers above knee Y = 0.19,
+            // and soles remain planted exactly at Y = 0.00).
             hipsBone = CreateBone("Bone_Hips", rigRoot, new Vector3(0f, BaseHipsY, 0f));
 
-            legBackBone = CreateBone("Bone_LegBack", hipsBone, new Vector3(0.018f, 0f, 0f));
+            legBackBone = CreateBone("Bone_LegBack", hipsBone, new Vector3(0.014f, -0.075f, 0f));
             legBackMesh = CreateDeformablePart("Part_LegBack", legBackBone, legBackTex ?? legFrontTex,
-                new Vector2(0.45f, 0.92f), 0.48f, 1, 4, 16);
+                new Vector2(0.45f, 0.88f), 0.415f, 1, 4, 16);
 
-            legFrontBone = CreateBone("Bone_LegFront", hipsBone, new Vector3(-0.018f, 0f, 0f));
+            legFrontBone = CreateBone("Bone_LegFront", hipsBone, new Vector3(-0.014f, -0.075f, 0f));
             legFrontMesh = CreateDeformablePart("Part_LegFront", legFrontBone, legFrontTex,
-                new Vector2(0.45f, 0.92f), 0.48f, 2, 4, 16);
+                new Vector2(0.45f, 0.88f), 0.415f, 2, 4, 16);
 
             torsoBone = CreateBone("Bone_Torso", hipsBone, new Vector3(0f, -0.17f, 0f));
 
@@ -293,11 +294,16 @@ namespace YunaLegend.Picnic.Runtime
             armBackBone.localRotation = Quaternion.Euler(0f, 0f, pose.BackArmDeg);
 
             // Real 2D mesh skinning for secondary joints (knees, ankles, elbows, flexible torso/skirt, pigtail tips)
-            legFrontMesh.DeformThreeBoneChain(kneeV: 0.48f, kneeDeg: pose.FrontKneeDeg, ankleV: 0.21f, ankleDeg: pose.FrontAnkleDeg);
-            legBackMesh.DeformThreeBoneChain(kneeV: 0.48f, kneeDeg: pose.BackKneeDeg, ankleV: 0.21f, ankleDeg: pose.BackAnkleDeg);
+            legFrontMesh.DeformThreeBoneChain(kneeV: 0.46f, kneeDeg: pose.FrontKneeDeg, ankleV: 0.21f, ankleDeg: pose.FrontAnkleDeg);
+            legBackMesh.DeformThreeBoneChain(kneeV: 0.46f, kneeDeg: pose.BackKneeDeg, ankleV: 0.21f, ankleDeg: pose.BackAnkleDeg);
             armFrontMesh.DeformTwoBoneChain(jointV: 0.48f, bendDeg: pose.FrontElbowDeg);
             armBackMesh.DeformTwoBoneChain(jointV: 0.48f, bendDeg: pose.BackElbowDeg);
-            torsoMesh.DeformTorsoAndSkirt(pose.ChestBendDeg, pose.SkirtSwayDeg, pose.SkirtFlare);
+            torsoMesh.DeformTorsoAndSkirt(
+                pose.ChestBendDeg,
+                pose.SkirtSwayDeg,
+                pose.SkirtFlare,
+                pose.FrontLegDeg,
+                pose.BackLegDeg);
             pigtailBackMesh?.DeformTwoBoneChain(jointV: 0.46f, bendDeg: pose.BackPigtailTipDeg - pose.BackPigtailDeg);
             pigtailFarMesh?.DeformTwoBoneChain(jointV: 0.46f, bendDeg: -(pose.FrontPigtailTipDeg - pose.FrontPigtailDeg) * 0.85f);
 
@@ -689,16 +695,30 @@ namespace YunaLegend.Picnic.Runtime
                 Commit();
             }
 
-            public void DeformTorsoAndSkirt(float chestBendDeg, float skirtSwayDeg, float skirtFlare)
+            public void DeformTorsoAndSkirt(
+                float chestBendDeg,
+                float skirtSwayDeg,
+                float skirtFlare,
+                float frontLegDeg = 0f,
+                float backLegDeg = 0f)
             {
                 float waistV = 0.56f;
                 float waistY = (waistV - pivot.y) * height;
                 float chestRad = chestBendDeg * Mathf.Deg2Rad;
                 float swayRad = skirtSwayDeg * Mathf.Deg2Rad;
 
+                // Drape the skirt fabric smoothly over raised thighs (especially during climbing/high-knee poses)
+                // so the front leg never tears or pokes out through the side of the dress.
+                float frontLiftDeg = Mathf.Clamp(Mathf.Max(0f, frontLegDeg), 0f, 75f);
+                float backSwingDeg = Mathf.Clamp(Mathf.Min(0f, backLegDeg), -45f, 0f);
+                float frontLiftNorm = frontLiftDeg / 60f;
+                float frontDrapeRad = frontLiftDeg * 0.64f * Mathf.Deg2Rad;
+                float backDrapeRad = backSwingDeg * 0.42f * Mathf.Deg2Rad;
+
                 for (int i = 0; i < baseVertices.Length; i++)
                 {
                     Vector3 p = baseVertices[i];
+                    float u = vertexU[i];
                     float v = vertexV[i];
 
                     // Upper chest flexes gently above the waist
@@ -708,12 +728,25 @@ namespace YunaLegend.Picnic.Runtime
                         p = RotateAround2D(p, 0f, waistY, chestRad * wChest);
                     }
 
-                    // Lower skirt ruffles sway and flare organically below the waist
+                    // Lower skirt ruffles sway, flare, and drape organically over the thighs below the waist
                     float wSkirt = SmoothStep(waistV + 0.02f, 0.04f, v);
                     if (wSkirt > 0.0001f)
                     {
-                        p.x *= 1f + skirtFlare * wSkirt;
-                        p = RotateAround2D(p, 0f, waistY, swayRad * wSkirt);
+                        float frontSide = SmoothStep(0.32f, 0.88f, u);
+                        float backSide = SmoothStep(0.68f, 0.12f, u);
+                        float flare = skirtFlare + (frontLiftNorm * 0.14f * frontSide);
+                        p.x *= 1f + flare * wSkirt;
+
+                        float localRot = (swayRad * (1f - frontSide * 0.55f * Mathf.Clamp01(frontLiftNorm)))
+                            + (frontDrapeRad * frontSide)
+                            + (backDrapeRad * backSide);
+                        p = RotateAround2D(p, 0f, waistY, localRot * wSkirt);
+
+                        if (frontLiftNorm > 0.01f)
+                        {
+                            p.x += frontLiftNorm * 0.052f * frontSide * wSkirt;
+                            p.y += frontLiftNorm * 0.022f * frontSide * wSkirt;
+                        }
                     }
 
                     workVertices[i] = p;

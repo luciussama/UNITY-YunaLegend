@@ -35,6 +35,25 @@ namespace YunaLegend.DreamWorld.Runtime
 
         public static DreamWorldButterflyScenery Create(Transform parent, float x)
         {
+            if (parent != null)
+            {
+                for (int i = parent.childCount - 1; i >= 0; i--)
+                {
+                    Transform child = parent.GetChild(i);
+                    if (child.name == "Ancient Trunk and Watchful Butterflies")
+                    {
+                        if (Application.isPlaying)
+                        {
+                            Object.Destroy(child.gameObject);
+                        }
+                        else
+                        {
+                            Object.DestroyImmediate(child.gameObject);
+                        }
+                    }
+                }
+            }
+
             Sprite bark = Resources.Load<Sprite>(ArtPath + "Trunk");
             Sprite butterfly = Resources.Load<Sprite>(ArtPath + "Butterfly");
             Sprite pupil = Resources.Load<Sprite>(ArtPath + "Pupil");

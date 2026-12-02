@@ -75,6 +75,8 @@ namespace YunaLegend.DreamWorld.Runtime
 
         public static DreamWorldCentipedeScenery Create(Transform parent, float startX, float endX)
         {
+            RemoveExistingBackdrops(parent, "Mossy Root and Bubble Centipede");
+
             Sprite root = Resources.Load<Sprite>(ArtPath + "Root");
             Sprite elbow = Resources.Load<Sprite>(ArtPath + "RootElbow");
             Sprite shell = Resources.Load<Sprite>(ArtPath + "Shell");
@@ -134,6 +136,30 @@ namespace YunaLegend.DreamWorld.Runtime
         private static float RidgeAngle(float x, float startX)
         {
             return Mathf.Atan2(RootRidge(x + 0.5f, startX) - RootRidge(x - 0.5f, startX), 1f) * Mathf.Rad2Deg;
+        }
+
+        private static void RemoveExistingBackdrops(Transform parent, string backdropName)
+        {
+            if (parent == null)
+            {
+                return;
+            }
+
+            for (int i = parent.childCount - 1; i >= 0; i--)
+            {
+                Transform child = parent.GetChild(i);
+                if (child.name == backdropName)
+                {
+                    if (Application.isPlaying)
+                    {
+                        Object.Destroy(child.gameObject);
+                    }
+                    else
+                    {
+                        Object.DestroyImmediate(child.gameObject);
+                    }
+                }
+            }
         }
 
         private static SpriteRenderer Paint(Transform parent, string name, Sprite sprite,

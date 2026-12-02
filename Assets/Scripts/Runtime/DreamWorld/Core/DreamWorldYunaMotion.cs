@@ -32,7 +32,7 @@ namespace YunaLegend.DreamWorld.Core
             float backElbow = Math.Min(162f - backArm, 16f + Math.Max(0f, step) * 26f);
 
             return new PicnicYunaRigPose(PicnicYunaMotionKind.Balance,
-                -0.045f + Math.Abs(step) * 0.014f, 13f + step * 2.5f, -5f, -14f, 0.08f, 12f,
+                -0.045f + Math.Abs(step) * 0.014f, 13f + step * 2.5f, -5f, 6f - step * 3f, 0.12f, 12f,
                 10f, 16f, -16f, -22f,
                 66f - step * 18f, -88f + step * 16f, 18f,
                 26f + step * 18f, -44f - step * 18f, 14f,
