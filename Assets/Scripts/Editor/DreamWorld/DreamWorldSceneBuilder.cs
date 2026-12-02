@@ -391,6 +391,11 @@ namespace YunaLegend.Editor.DreamWorld
                         new Vector3(player.transform.position.x + 2.8f, player.transform.position.y + 1.2f, -12.0f),
                         Quaternion.Euler(3.2f, 2.0f, 0f));
                     CaptureShot(cam, "climb_stalk_lower_stem.png");
+
+                    // Temporary edge overlay proving TryGetClimbSurface matches the real 3D stalk pixel-for-pixel
+                    GameObject stalkOverlay = CreateTemporaryStalkEdgeOverlay(simGrass, presenter);
+                    CaptureShot(cam, "climb_stalk_edge_overlay_proof.png");
+                    Object.DestroyImmediate(stalkOverlay);
                 }
 
                 if (step % 3 == 2)
@@ -617,6 +622,35 @@ namespace YunaLegend.Editor.DreamWorld
             AddDebugLine(root.transform, "FootCrossH", new[] { fp + Vector3.left * 0.14f, fp + Vector3.right * 0.14f }, Color.yellow, 0.045f);
             AddDebugLine(root.transform, "FootCrossV", new[] { fp + Vector3.down * 0.14f, fp + Vector3.up * 0.14f }, Color.yellow, 0.045f);
 
+            return root;
+        }
+
+        private static GameObject CreateTemporaryStalkEdgeOverlay(
+            DreamWorldSimulation sim,
+            DreamWorldWorldPresenter presenter)
+        {
+            var root = new GameObject("Temp_StalkEdgeOverlay");
+            var spec = sim.CurrentClimber;
+            if (spec == null)
+            {
+                return root;
+            }
+
+            float minY = DreamWorldCoordinates.ToWorldY(spec.Bottom) + 0.15f;
+            float maxY = DreamWorldCoordinates.ToWorldY(spec.Top) - 0.10f;
+            const int samples = 36;
+            var leftPts = new Vector3[samples];
+            var rightPts = new Vector3[samples];
+            for (int i = 0; i < samples; i++)
+            {
+                float y = Mathf.Lerp(minY, maxY, i / (float)(samples - 1));
+                presenter.TryGetClimbSurface(sim, y, out Vector3 contact, out float halfW);
+                leftPts[i] = new Vector3(contact.x - halfW, y, contact.z - 0.08f);
+                rightPts[i] = new Vector3(contact.x + halfW, y, contact.z - 0.08f);
+            }
+
+            AddDebugLine(root.transform, "StalkLeftEdge", leftPts, new Color(0.15f, 1f, 1f, 1f), 0.032f);
+            AddDebugLine(root.transform, "StalkRightEdge", rightPts, new Color(1f, 0.25f, 0.85f, 1f), 0.032f);
             return root;
         }
 

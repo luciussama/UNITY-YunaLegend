@@ -201,10 +201,12 @@ namespace YunaLegend.DreamWorld.Runtime
                 Transform meshTransform = root.Find(spec.Id + "_Mesh");
                 if (meshTransform != null)
                 {
-                    // Projeta o contorno transversal 3D real da malha dw_grass_stalk.obj (curvatura, nos e espessura)
-                    // no espaco do mundo considerando rotacao em Y, escala e balanco atual da haste.
-                    Vector3 approxWorld = new Vector3(root.position.x, worldY, root.position.z);
-                    float localY = meshTransform.InverseTransformPoint(approxWorld).y;
+                    // Projeta worldY diretamente sobre o eixo local Y inclinado da haste (exato mesmo com balanco)
+                    // e transforma o contorno transversal 3D da malha (unityX = -objX) para coordenadas de mundo.
+                    Vector3 upWorld = meshTransform.TransformVector(Vector3.up);
+                    float localY = Mathf.Abs(upWorld.y) > 0.0001f
+                        ? (worldY - meshTransform.position.y) / upWorld.y
+                        : 0f;
                     DreamWorldStalkSlice slice = DreamWorldStalkProfile.Evaluate(localY);
 
                     Vector3 worldCenter = meshTransform.TransformPoint(new Vector3(slice.CenterX, localY, slice.CenterZ));

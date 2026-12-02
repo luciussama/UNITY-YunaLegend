@@ -11,7 +11,7 @@ namespace YunaLegend.DreamWorld.Runtime
         private const float ClimbKneeProbeHeight = 0.42f;
         private const float ClimbChestProbeHeight = 0.86f;
         private const float DefaultStalkHalfDepth = 0.24f;
-        private const float ClimbSurfaceClearance = 0.17f;
+        private const float ClimbSurfaceClearance = 0.12f;
 
         [SerializeField] private Transform yunaVisualPivot;
         [SerializeField] private Transform contactShadowTransform;
@@ -157,8 +157,9 @@ namespace YunaLegend.DreamWorld.Runtime
             ref Vector3 position, out float halfDepth, out float halfWidthX)
         {
             halfDepth = DefaultStalkHalfDepth;
-            halfWidthX = 0.14f;
-            float surfaceX = position.x - sim.Facing * halfWidthX;
+            halfWidthX = 0.12f;
+            float kneeCenterX = position.x;
+            float extraLeanDeg = 0f;
 
             if (worldPresenter != null)
             {
@@ -169,38 +170,44 @@ namespace YunaLegend.DreamWorld.Runtime
                 {
                     halfDepth = Mathf.Clamp(Mathf.Abs(kneeContact.z), 0.065f, 0.45f);
                     halfWidthX = kneeHalfW;
-                    surfaceX = kneeContact.x - sim.Facing * kneeHalfW;
+                    kneeCenterX = kneeContact.x;
                 }
 
                 if (hasChest)
                 {
-                    float chestSurfaceX = chestContact.x - sim.Facing * chestHalfW;
                     halfDepth = Mathf.Max(halfDepth, Mathf.Clamp(Mathf.Abs(chestContact.z), 0.065f, 0.45f));
                     if (!hasKnee)
                     {
                         halfWidthX = chestHalfW;
-                        surfaceX = chestSurfaceX;
+                        kneeCenterX = chestContact.x;
                     }
                     else
                     {
-                        // Usa a borda externa mais protetora entre joelho e peito para que curvas da lamina
-                        // jamais atravessem o tronco ou o vestido de Yuna.
-                        surfaceX = sim.Facing > 0
-                            ? Mathf.Min(surfaceX, chestSurfaceX)
-                            : Mathf.Max(surfaceX, chestSurfaceX);
+                        // Se a lamina superior curvar em direcao ao peito/rosto de Yuna, inclina suavemente o corpo
+                        // para tras sem arrancar os joelhos da haste (evitando empalamento E evitando flutuar).
+                        float kneeSurfaceX = kneeCenterX - sim.Facing * kneeHalfW;
+                        float chestSurfaceX = chestContact.x - sim.Facing * chestHalfW;
+                        float chestIntrusion = (kneeSurfaceX - chestSurfaceX) * sim.Facing;
+                        if (chestIntrusion > 0.02f)
+                        {
+                            extraLeanDeg = Mathf.Clamp(chestIntrusion * 65f, 0f, 14f) * sim.Facing;
+                        }
                     }
                 }
             }
 
-            // Mantem bacia, barriga, peito e rosto sempre na superficie externa da haste em qualquer altura.
-            position.x = surfaceX - sim.Facing * ClimbSurfaceClearance;
+            // Ancora a bacia exatamente pela superficie externa real nos joelhos, mantendo a haste
+            // fisicamente entre as pernas e o peito/rosto fora da superficie em qualquer altura.
+            float pelvisOffset = Mathf.Clamp(halfWidthX + ClimbSurfaceClearance, 0.20f, 0.30f);
+            position.x = kneeCenterX - sim.Facing * pelvisOffset;
             position.z = 0f;
             rig?.SetClimbDepthSplit(
                 backLimbsWorldZOffset: halfDepth + 0.14f,
                 frontLimbsWorldZOffset: -(halfDepth + 0.12f),
                 torsoWorldZOffset: -(halfDepth + 0.05f));
 
-            return sim.CurrentClimber != null ? -sim.ClimberLean(sim.ClimberIndex) * Mathf.Rad2Deg : 0f;
+            float stalkLean = sim.CurrentClimber != null ? -sim.ClimberLean(sim.ClimberIndex) * Mathf.Rad2Deg : 0f;
+            return stalkLean + extraLeanDeg;
         }
 
         private void SolveClimbArmContacts(

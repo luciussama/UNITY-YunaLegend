@@ -28,13 +28,14 @@ namespace YunaLegend.DreamWorld.Core
         private const float MinY = -2.180f;
         private const float MaxY = 0.980f;
 
+        // Coordenadas X ja convertidas para o sistema left-handed importado pela Unity (unityX = -objX).
         private static readonly float[] CenterXs =
         {
-            -0.0226f, -0.0190f, -0.0194f, -0.0217f, -0.0241f,
-            -0.0255f, -0.0267f, -0.0280f, -0.0292f, -0.0316f,
-            -0.0344f, -0.0364f, -0.0381f, -0.0397f, -0.0417f,
-            -0.0431f, -0.0466f, -0.0510f, -0.0461f, -0.0431f,
-            -0.0383f, -0.0252f,  0.0409f,  0.0528f, -0.0278f,
+             0.0226f,  0.0190f,  0.0194f,  0.0217f,  0.0241f,
+             0.0255f,  0.0267f,  0.0280f,  0.0292f,  0.0316f,
+             0.0344f,  0.0364f,  0.0381f,  0.0397f,  0.0417f,
+             0.0431f,  0.0466f,  0.0510f,  0.0461f,  0.0431f,
+             0.0383f,  0.0252f, -0.0409f, -0.0528f,  0.0278f,
         };
 
         private static readonly float[] CenterZs =
