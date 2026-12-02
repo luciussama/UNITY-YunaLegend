@@ -47,6 +47,8 @@ namespace YunaLegend.DreamWorld.Runtime
                     ?? gameObject.AddComponent<DreamWorldAudioController>();
             }
 
+            hudController?.BindInput(inputAdapter);
+
             bool easy = startInEasyMode || WebQaRuntime.Current.AutoPlay;
             InitializeSimulation(easy, skipOpening: false);
         }

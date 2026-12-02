@@ -5,54 +5,104 @@ using YunaLegend.DreamWorld.Core;
 namespace YunaLegend.DreamWorld.Runtime
 {
     /// <summary>
-    /// Leitura de teclado/controles via New Input System convertida em DreamWorldInput puro.
+    /// Leitura de teclado + controles multitouch mobile via New Input System convertida em DreamWorldInput puro.
+    /// Segurar direcoes horizontais/verticais enquanto toca PULAR nunca cancela o movimento (PADRAO-UNIFICADO §4.2).
     /// </summary>
     public sealed class DreamWorldInputAdapter : MonoBehaviour
     {
+        private bool touchLeft;
+        private bool touchRight;
+        private bool touchUp;
+        private bool touchDown;
+        private bool touchJumpQueued;
+
         public bool ToggleEasyPressed { get; private set; }
         public bool RetryPressed { get; private set; }
+
+        public void SetTouchLeft(bool held) => touchLeft = held;
+        public void SetTouchRight(bool held) => touchRight = held;
+        public void SetTouchUp(bool held) => touchUp = held;
+        public void SetTouchDown(bool held) => touchDown = held;
+        public void TriggerTouchJump() => touchJumpQueued = true;
+        public void TriggerTouchAdvance() => touchJumpQueued = true;
+
+        public void ClearTouchState()
+        {
+            touchLeft = false;
+            touchRight = false;
+            touchUp = false;
+            touchDown = false;
+            touchJumpQueued = false;
+        }
 
         public DreamWorldInput Sample()
         {
             ToggleEasyPressed = false;
             RetryPressed = false;
 
-            Keyboard keyboard = Keyboard.current;
-            if (keyboard == null)
-            {
-                return DreamWorldInput.None;
-            }
-
             float move = 0f;
-            if (keyboard.aKey.isPressed || keyboard.leftArrowKey.isPressed)
+            float vertical = 0f;
+            bool jumpPressed = touchJumpQueued;
+            touchJumpQueued = false;
+
+            if (touchLeft)
             {
                 move -= 1f;
             }
 
-            if (keyboard.dKey.isPressed || keyboard.rightArrowKey.isPressed)
+            if (touchRight)
             {
                 move += 1f;
             }
 
-            float vertical = 0f;
-            if (keyboard.wKey.isPressed || keyboard.upArrowKey.isPressed)
+            if (touchUp)
             {
                 vertical += 1f;
             }
 
-            if (keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed)
+            if (touchDown)
             {
                 vertical -= 1f;
             }
 
-            bool jumpPressed = keyboard.spaceKey.wasPressedThisFrame
-                || keyboard.enterKey.wasPressedThisFrame
-                || keyboard.numpadEnterKey.wasPressedThisFrame;
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard != null)
+            {
+                if (keyboard.aKey.isPressed || keyboard.leftArrowKey.isPressed)
+                {
+                    move -= 1f;
+                }
 
-            ToggleEasyPressed = keyboard.f2Key.wasPressedThisFrame;
-            RetryPressed = keyboard.rKey.wasPressedThisFrame;
+                if (keyboard.dKey.isPressed || keyboard.rightArrowKey.isPressed)
+                {
+                    move += 1f;
+                }
 
-            return new DreamWorldInput(move, vertical, jumpPressed);
+                if (keyboard.wKey.isPressed || keyboard.upArrowKey.isPressed)
+                {
+                    vertical += 1f;
+                }
+
+                if (keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed)
+                {
+                    vertical -= 1f;
+                }
+
+                if (keyboard.spaceKey.wasPressedThisFrame
+                    || keyboard.enterKey.wasPressedThisFrame
+                    || keyboard.numpadEnterKey.wasPressedThisFrame)
+                {
+                    jumpPressed = true;
+                }
+
+                ToggleEasyPressed = keyboard.f2Key.wasPressedThisFrame;
+                RetryPressed = keyboard.rKey.wasPressedThisFrame;
+            }
+
+            return new DreamWorldInput(
+                Mathf.Clamp(move, -1f, 1f),
+                Mathf.Clamp(vertical, -1f, 1f),
+                jumpPressed);
         }
     }
 }

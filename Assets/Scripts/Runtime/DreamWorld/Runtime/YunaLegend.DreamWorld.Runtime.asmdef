@@ -5,6 +5,7 @@
         "YunaLegend.Picnic.Runtime",
         "YunaLegend.Picnic.Core",
         "YunaLegend.DreamWorld.Core",
+        "YunaLegend.Presentation",
         "YunaLegend.Qa.Core",
         "YunaLegend.Qa.Runtime",
         "Unity.InputSystem",

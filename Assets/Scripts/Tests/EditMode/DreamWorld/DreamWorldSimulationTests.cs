@@ -554,5 +554,27 @@ namespace YunaLegend.DreamWorld.Tests
                 Assert.LessOrEqual(edgeGap, maxLevelJump * 0.80f, $"Beetle {i} to {i + 1} gap should remain a fair jump.");
             }
         }
+
+        [Test]
+        public void MobileCameraFraming_PortraitPullsBackToKeepNextSupportVisible()
+        {
+            float portraitAspect = 390f / 844f;
+            float landscapeAspect = 844f / 390f;
+
+            DreamWorldMobileCameraFrame portraitClimb = DreamWorldMobileCameraFraming.Evaluate(
+                DreamWorldPhase.Climbing, 2.8f, 1.2f, -12.0f, portraitAspect);
+            DreamWorldMobileCameraFrame landscapeClimb = DreamWorldMobileCameraFraming.Evaluate(
+                DreamWorldPhase.Climbing, 2.8f, 1.2f, -12.0f, landscapeAspect);
+
+            Assert.Less(portraitClimb.DistanceZ, landscapeClimb.DistanceZ,
+                "Portrait mobile camera should pull further back than landscape to keep next grass stalk visible.");
+            Assert.GreaterOrEqual(portraitClimb.VisibleWorldWidth, 7.2f);
+            Assert.IsTrue(float.IsFinite(portraitClimb.LookAheadX) && float.IsFinite(portraitClimb.OffsetY));
+
+            DreamWorldMobileCameraFrame portraitGlide = DreamWorldMobileCameraFraming.Evaluate(
+                DreamWorldPhase.Gliding, 4.2f, 0.6f, -13.5f, portraitAspect);
+            Assert.Less(portraitGlide.DistanceZ, -13.5f,
+                "Portrait glide framing should widen view for upcoming thorn pairs.");
+        }
     }
 }

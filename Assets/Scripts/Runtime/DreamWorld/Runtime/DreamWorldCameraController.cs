@@ -12,6 +12,7 @@ namespace YunaLegend.DreamWorld.Runtime
         [SerializeField] private Camera targetCamera;
         [SerializeField] private float distanceZ = -11.5f;
         [SerializeField] private float smoothTime = 5.5f;
+        [SerializeField] private bool forceMobileFraming;
 
         private const float FallLookDown = 0.72f;
         private const float FallSettleSeconds = 0.18f;
@@ -139,6 +140,24 @@ namespace YunaLegend.DreamWorld.Runtime
                 lookAheadX = 2.8f;
                 offsetY = 1.2f;
                 z = -12.0f;
+            }
+
+            if (Application.isMobilePlatform || forceMobileFraming)
+            {
+                float aspect = targetCamera != null
+                    ? targetCamera.aspect
+                    : (Screen.height > 0 ? Screen.width / (float)Screen.height : 16f / 9f);
+                float fov = targetCamera != null ? targetCamera.fieldOfView : 42f;
+                DreamWorldMobileCameraFrame mobile = DreamWorldMobileCameraFraming.Evaluate(
+                    sim.Phase,
+                    lookAheadX,
+                    offsetY,
+                    z,
+                    aspect,
+                    fov);
+                lookAheadX = mobile.LookAheadX;
+                offsetY = mobile.OffsetY;
+                z = mobile.DistanceZ;
             }
 
             return new Vector3(yunaPos.x + lookAheadX, yunaPos.y + offsetY, z);
