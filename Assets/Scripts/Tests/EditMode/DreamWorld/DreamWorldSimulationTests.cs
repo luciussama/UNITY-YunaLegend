@@ -56,7 +56,7 @@ namespace YunaLegend.DreamWorld.Tests
             Assert.AreEqual(14f, pose.TorsoLeanDeg, 0.01f);
             Assert.AreEqual(14f, pose.HeadTiltDeg, 0.01f);
             Assert.AreEqual(82f, pose.FrontArmDeg, 0.01f);
-            Assert.AreEqual(152f, pose.BackArmDeg, 0.01f);
+            Assert.AreEqual(156f, pose.BackArmDeg, 0.01f);
             Assert.AreEqual(78f, pose.FrontLegDeg, 0.01f);
             Assert.AreEqual(-104f, pose.FrontKneeDeg, 0.01f);
             Assert.AreEqual(96f, pose.BackLegDeg, 0.01f);
@@ -73,10 +73,10 @@ namespace YunaLegend.DreamWorld.Tests
             var pose = DreamWorldYunaMotion.Evaluate(DreamWorldPhase.Climbing, 0f, velocity, 0f, distance);
 
             Assert.LessOrEqual(pose.FrontArmDeg + pose.FrontElbowDeg, 160f);
-            Assert.LessOrEqual(pose.BackArmDeg, 158f);
+            Assert.LessOrEqual(pose.BackArmDeg, 160f);
             Assert.LessOrEqual(pose.BackArmDeg + pose.BackElbowDeg, 164f);
             Assert.AreEqual(distance == 14f ? 108f : 56f, pose.FrontArmDeg, 0.001f);
-            Assert.AreEqual(distance == 14f ? 132f : 158f, pose.BackArmDeg, 0.001f);
+            Assert.AreEqual(distance == 14f ? 138f : 160f, pose.BackArmDeg, 0.001f);
         }
 
         [TestCase(30)]

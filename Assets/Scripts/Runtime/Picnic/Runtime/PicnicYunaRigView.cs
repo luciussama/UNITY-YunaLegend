@@ -53,6 +53,8 @@ namespace YunaLegend.Picnic.Runtime
         private float climbBackLimbsWorldZ;
         private float climbFrontLimbsWorldZ;
         private float climbTorsoWorldZ;
+        private bool isClimbDepthSplitActive;
+        private Vector3 basePigtailFarLocalPos;
 
         private const float JumpAnticipationDuration = 0.110f;
         private const float LandingCrouchDuration = 0.145f;
@@ -72,6 +74,9 @@ namespace YunaLegend.Picnic.Runtime
             climbBackLimbsWorldZ = backLimbsWorldZOffset;
             climbFrontLimbsWorldZ = frontLimbsWorldZOffset;
             climbTorsoWorldZ = torsoWorldZOffset;
+            isClimbDepthSplitActive = Mathf.Abs(backLimbsWorldZOffset) > 0.0001f
+                || Mathf.Abs(frontLimbsWorldZOffset) > 0.0001f
+                || Mathf.Abs(torsoWorldZOffset) > 0.0001f;
             if (isBuilt)
             {
                 ApplyClimbDepthSplit();
@@ -155,7 +160,8 @@ namespace YunaLegend.Picnic.Runtime
 
             if (!singlePonytail)
             {
-                pigtailFarBone = CreateBone("Bone_PigtailFar", headBone, new Vector3(0.155f, 0.285f, 0f));
+                basePigtailFarLocalPos = new Vector3(0.155f, 0.285f, 0f);
+                pigtailFarBone = CreateBone("Bone_PigtailFar", headBone, basePigtailFarLocalPos);
                 pigtailFarMesh = CreateDeformablePart("Part_PigtailFar", pigtailFarBone, pigtailFarTex ?? pigtailBackTex,
                     new Vector2(0.24f, 0.84f), 0.31f, 0, 4, 12);
             }
@@ -303,7 +309,8 @@ namespace YunaLegend.Picnic.Runtime
                 pose.SkirtSwayDeg,
                 pose.SkirtFlare,
                 pose.FrontLegDeg,
-                pose.BackLegDeg);
+                pose.BackLegDeg,
+                isClimbDepthSplitActive);
             pigtailBackMesh?.DeformTwoBoneChain(jointV: 0.46f, bendDeg: pose.BackPigtailTipDeg - pose.BackPigtailDeg);
             pigtailFarMesh?.DeformTwoBoneChain(jointV: 0.46f, bendDeg: -(pose.FrontPigtailTipDeg - pose.FrontPigtailDeg) * 0.85f);
 
@@ -345,7 +352,16 @@ namespace YunaLegend.Picnic.Runtime
             SetLocalZ(armFrontBone, frontLocalZ - torsoLocalZ);
             if (pigtailFarBone != null)
             {
-                SetLocalZ(pigtailFarBone, backLocalZ - torsoLocalZ);
+                if (isClimbDepthSplitActive)
+                {
+                    // Em perfil voltado para a haste, posiciona a mecha distante atras da cabeca
+                    // para evitar que o laco distante seja fatiado pela borda da haste como um ponto rosado solto.
+                    pigtailFarBone.localPosition = new Vector3(-0.02f, 0.24f, backLocalZ - torsoLocalZ);
+                }
+                else
+                {
+                    pigtailFarBone.localPosition = new Vector3(basePigtailFarLocalPos.x, basePigtailFarLocalPos.y, backLocalZ - torsoLocalZ);
+                }
             }
         }
 
@@ -700,7 +716,8 @@ namespace YunaLegend.Picnic.Runtime
                 float skirtSwayDeg,
                 float skirtFlare,
                 float frontLegDeg = 0f,
-                float backLegDeg = 0f)
+                float backLegDeg = 0f,
+                bool isClimbing = false)
             {
                 float waistV = 0.56f;
                 float waistY = (waistV - pivot.y) * height;
@@ -732,20 +749,42 @@ namespace YunaLegend.Picnic.Runtime
                     float wSkirt = SmoothStep(waistV + 0.02f, 0.04f, v);
                     if (wSkirt > 0.0001f)
                     {
-                        float frontSide = SmoothStep(0.32f, 0.88f, u);
-                        float backSide = SmoothStep(0.68f, 0.12f, u);
-                        float flare = skirtFlare + (frontLiftNorm * 0.14f * frontSide);
-                        p.x *= 1f + flare * wSkirt;
-
-                        float localRot = (swayRad * (1f - frontSide * 0.55f * Mathf.Clamp01(frontLiftNorm)))
-                            + (frontDrapeRad * frontSide)
-                            + (backDrapeRad * backSide);
-                        p = RotateAround2D(p, 0f, waistY, localRot * wSkirt);
-
-                        if (frontLiftNorm > 0.01f)
+                        if (isClimbing)
                         {
-                            p.x += frontLiftNorm * 0.032f * frontSide * wSkirt;
-                            p.y += frontLiftNorm * 0.010f * frontSide * wSkirt;
+                            // Caimento especifico da escalada em DreamWorld:
+                            // - A cintura (v >= waistV) permanece fixa na posicao aprovada.
+                            // - A parte frontal apoiada na coxa proxima sobe localmente (sem esticar a renda).
+                            // - A ponta livre do lado das costas cai por gravidade abaixo da coxa, formando curva suave.
+                            float frontSupport = SmoothStep(0.44f, 0.90f, u);
+                            float backFree = SmoothStep(0.60f, 0.06f, u);
+                            float thighDelta = Mathf.Clamp((frontLegDeg - 78f) / 14f, -1f, 1f);
+
+                            float climbRot = (-26f * backFree + (14f + thighDelta * 4f) * frontSupport) * Mathf.Deg2Rad;
+                            p = RotateAround2D(p, 0f, waistY, climbRot * wSkirt);
+
+                            p.y -= 0.072f * backFree * wSkirt;
+                            p.x += 0.018f * backFree * wSkirt;
+
+                            p.y += (0.018f + thighDelta * 0.006f) * frontSupport * wSkirt;
+                            p.x += 0.012f * frontSupport * wSkirt;
+                        }
+                        else
+                        {
+                            float frontSide = SmoothStep(0.32f, 0.88f, u);
+                            float backSide = SmoothStep(0.68f, 0.12f, u);
+                            float flare = skirtFlare + (frontLiftNorm * 0.14f * frontSide);
+                            p.x *= 1f + flare * wSkirt;
+
+                            float localRot = (swayRad * (1f - frontSide * 0.55f * Mathf.Clamp01(frontLiftNorm)))
+                                + (frontDrapeRad * frontSide)
+                                + (backDrapeRad * backSide);
+                            p = RotateAround2D(p, 0f, waistY, localRot * wSkirt);
+
+                            if (frontLiftNorm > 0.01f)
+                            {
+                                p.x += frontLiftNorm * 0.032f * frontSide * wSkirt;
+                                p.y += frontLiftNorm * 0.010f * frontSide * wSkirt;
+                            }
                         }
                     }
 

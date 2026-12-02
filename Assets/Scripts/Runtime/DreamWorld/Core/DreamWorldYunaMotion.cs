@@ -30,10 +30,10 @@ namespace YunaLegend.DreamWorld.Core
             float step = vy == 0f ? 0f : (float)Math.Sin(cycle);
             float breath = vy == 0f ? (float)Math.Sin(clock * 2.4f) : 0f;
 
-            // Pegada alta (mao distante acima da testa com dedos emergindo na borda oposta da haste)
+            // Pegada alta (mao distante acima da testa com dedos curvados em contato com a borda oposta da haste)
             // e pegada baixa (mao proxima na bochecha com cotovelo abaixo do punho cruzando a frente da haste).
-            float backArm = Math.Min(158f, 152f - step * 20f + breath * 1.2f);
-            float backElbow = Math.Min(164f - backArm, -22f + Math.Max(0f, step) * 20f);
+            float backArm = Math.Min(160f, 156f - step * 18f + breath * 1.2f);
+            float backElbow = Math.Min(164f - backArm, -12f + Math.Max(0f, step) * 18f);
             float frontArm = 82f + step * 26f + breath * 1.0f;
             float frontElbow = 34f - step * 20f;
 

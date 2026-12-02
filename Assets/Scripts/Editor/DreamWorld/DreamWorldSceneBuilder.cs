@@ -251,6 +251,114 @@ namespace YunaLegend.Editor.DreamWorld
                 $"[DreamWorldSceneBuilder] Piloto nao alcancou o trecho de espinhos para captura: phase={sim.Phase}, x={sim.X}, falls={sim.Falls}.");
         }
 
+        public static void CaptureClimbRefinementEvidenceBatch()
+        {
+            if (!File.Exists(ScenePath))
+            {
+                BuildDreamWorldScene();
+            }
+
+            EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            Directory.CreateDirectory(EvidenceDir);
+
+            Camera cam = Camera.main;
+            var player = Object.FindFirstObjectByType<DreamWorldPlayerController>();
+            var presenter = Object.FindFirstObjectByType<DreamWorldWorldPresenter>();
+            if (cam == null || player == null || presenter == null)
+            {
+                throw new System.InvalidOperationException("[DreamWorldSceneBuilder] Componentes ausentes para captura de refino.");
+            }
+
+            string seqDir = Path.Combine(EvidenceDir, "climb_seq");
+            Directory.CreateDirectory(seqDir);
+
+            var simGrass = new DreamWorldSimulation(false, true);
+            const float dt = 1f / 60f;
+            int frameIdx = 0;
+
+            // 1. Approach and grab
+            for (int step = 0; step < 360; step++)
+            {
+                bool jumpNow = simGrass.Phase == DreamWorldPhase.Grounded && simGrass.X >= 360f;
+                simGrass.Step(new DreamWorldInput(1f, 0f, jumpNow), dt);
+                presenter.UpdateWorld(simGrass);
+                player.UpdatePlayer(simGrass, dt, presenter);
+                if (simGrass.Phase == DreamWorldPhase.Climbing)
+                {
+                    cam.transform.position = new Vector3(player.transform.position.x + 2.8f, player.transform.position.y + 1.2f, -12.0f);
+                    cam.transform.rotation = Quaternion.Euler(3.2f, 2.0f, 0f);
+                    CaptureShot(cam, $"climb_seq/frame_{frameIdx++:D3}.png");
+                    break;
+                }
+            }
+
+            // 2. Rest & breathing (exact same 30th step as climb_diag_00_before.png!)
+            for (int step = 0; step < 30; step++)
+            {
+                simGrass.Step(DreamWorldInput.None, dt);
+                presenter.UpdateWorld(simGrass);
+                player.UpdatePlayer(simGrass, dt, presenter);
+                if (step % 5 == 4)
+                {
+                    cam.transform.position = new Vector3(player.transform.position.x + 2.8f, player.transform.position.y + 1.2f, -12.0f);
+                    cam.transform.rotation = Quaternion.Euler(3.2f, 2.0f, 0f);
+                    CaptureShot(cam, $"climb_seq/frame_{frameIdx++:D3}.png");
+                }
+            }
+
+            cam.transform.position = new Vector3(player.transform.position.x + 2.8f, player.transform.position.y + 1.2f, -12.0f);
+            cam.transform.rotation = Quaternion.Euler(3.2f, 2.0f, 0f);
+            CaptureShot(cam, "climb_diag_00_after.png");
+            CaptureShot(cam, "02_grass_stalks.png");
+
+            // 3. Full climb up & down cycle across stalk sway
+            for (int step = 0; step < 20; step++)
+            {
+                simGrass.Step(new DreamWorldInput(0f, 1f, false), dt);
+                presenter.UpdateWorld(simGrass);
+                player.UpdatePlayer(simGrass, dt, presenter);
+                if (step % 4 == 3)
+                {
+                    cam.transform.position = new Vector3(player.transform.position.x + 2.8f, player.transform.position.y + 1.2f, -12.0f);
+                    CaptureShot(cam, $"climb_seq/frame_{frameIdx++:D3}.png");
+                }
+            }
+
+            for (int step = 0; step < 12; step++)
+            {
+                simGrass.Step(new DreamWorldInput(0f, -1f, false), dt);
+                presenter.UpdateWorld(simGrass);
+                player.UpdatePlayer(simGrass, dt, presenter);
+                if (step % 4 == 3)
+                {
+                    cam.transform.position = new Vector3(player.transform.position.x + 2.8f, player.transform.position.y + 1.2f, -12.0f);
+                    CaptureShot(cam, $"climb_seq/frame_{frameIdx++:D3}.png");
+                }
+            }
+
+            // 4. Jump exit (skirt & far pigtail recover aerial pose immediately)
+            simGrass.Step(new DreamWorldInput(1f, 0f, true), dt);
+            presenter.UpdateWorld(simGrass);
+            player.UpdatePlayer(simGrass, dt, presenter);
+            cam.transform.position = new Vector3(player.transform.position.x + 2.8f, player.transform.position.y + 1.2f, -12.0f);
+            CaptureShot(cam, $"climb_seq/frame_{frameIdx++:D3}.png");
+
+            for (int step = 0; step < 16; step++)
+            {
+                simGrass.Step(new DreamWorldInput(1f, 0f, false), dt);
+                presenter.UpdateWorld(simGrass);
+                player.UpdatePlayer(simGrass, dt, presenter);
+                if (step % 4 == 3)
+                {
+                    cam.transform.position = new Vector3(player.transform.position.x + 2.8f, player.transform.position.y + 1.2f, -12.0f);
+                    CaptureShot(cam, $"climb_seq/frame_{frameIdx++:D3}.png");
+                }
+            }
+
+            CaptureShot(cam, "climb_04_jump_exit.png");
+            Debug.Log($"[DreamWorldSceneBuilder] CLIMB_REFINE_OK frames={frameIdx}");
+        }
+
         [MenuItem("YunaLegend/Fase 5 - DreamWorld/Capturar Evidencia Apoio Besouro e Abelha", false, 34)]
         public static void CaptureInsectSupportEvidenceBatch()
         {
