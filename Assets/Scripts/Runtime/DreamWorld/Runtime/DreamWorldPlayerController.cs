@@ -9,8 +9,9 @@ namespace YunaLegend.DreamWorld.Runtime
         private static readonly Vector3 GliderGrip = new Vector3(0.031f, 0.012f, 0.027f);
         private static readonly Color Moonlight = new Color(0.84f, 0.91f, 1f);
         private const float ClimbKneeProbeHeight = 0.42f;
+        private const float ClimbChestProbeHeight = 0.86f;
         private const float DefaultStalkHalfDepth = 0.24f;
-        private const float ClimbBodyClearance = 0.15f;
+        private const float ClimbSurfaceClearance = 0.17f;
 
         [SerializeField] private Transform yunaVisualPivot;
         [SerializeField] private Transform contactShadowTransform;
@@ -157,19 +158,42 @@ namespace YunaLegend.DreamWorld.Runtime
         {
             halfDepth = DefaultStalkHalfDepth;
             halfWidthX = 0.14f;
-            float kneeAnchorX = position.x;
+            float surfaceX = position.x - sim.Facing * halfWidthX;
 
-            if (worldPresenter != null
-                && worldPresenter.TryGetClimbSurface(sim, position.y + ClimbKneeProbeHeight, out Vector3 kneeContact, out float measuredHalfW))
+            if (worldPresenter != null)
             {
-                halfDepth = Mathf.Clamp(Mathf.Abs(kneeContact.z), 0.065f, 0.45f);
-                halfWidthX = measuredHalfW;
-                kneeAnchorX = kneeContact.x;
+                bool hasKnee = worldPresenter.TryGetClimbSurface(sim, position.y + ClimbKneeProbeHeight, out Vector3 kneeContact, out float kneeHalfW);
+                bool hasChest = worldPresenter.TryGetClimbSurface(sim, position.y + ClimbChestProbeHeight, out Vector3 chestContact, out float chestHalfW);
+
+                if (hasKnee)
+                {
+                    halfDepth = Mathf.Clamp(Mathf.Abs(kneeContact.z), 0.065f, 0.45f);
+                    halfWidthX = kneeHalfW;
+                    surfaceX = kneeContact.x - sim.Facing * kneeHalfW;
+                }
+
+                if (hasChest)
+                {
+                    float chestSurfaceX = chestContact.x - sim.Facing * chestHalfW;
+                    halfDepth = Mathf.Max(halfDepth, Mathf.Clamp(Mathf.Abs(chestContact.z), 0.065f, 0.45f));
+                    if (!hasKnee)
+                    {
+                        halfWidthX = chestHalfW;
+                        surfaceX = chestSurfaceX;
+                    }
+                    else
+                    {
+                        // Usa a borda externa mais protetora entre joelho e peito para que curvas da lamina
+                        // jamais atravessem o tronco ou o vestido de Yuna.
+                        surfaceX = sim.Facing > 0
+                            ? Mathf.Min(surfaceX, chestSurfaceX)
+                            : Mathf.Max(surfaceX, chestSurfaceX);
+                    }
+                }
             }
 
-            // Acompanha perfeitamente o relevo, a curvatura e a espessura real da haste na altura dos joelhos:
-            // expande na lamina superior larga e aproxima suavemente no caule inferior fino.
-            position.x = kneeAnchorX - sim.Facing * (halfWidthX * 0.65f + ClimbBodyClearance);
+            // Mantem bacia, barriga, peito e rosto sempre na superficie externa da haste em qualquer altura.
+            position.x = surfaceX - sim.Facing * ClimbSurfaceClearance;
             position.z = 0f;
             rig?.SetClimbDepthSplit(
                 backLimbsWorldZOffset: halfDepth + 0.14f,
@@ -190,7 +214,7 @@ namespace YunaLegend.DreamWorld.Runtime
             float frontY = pelvisWorldPos.y + contacts.FrontHandHeight;
             float backY = pelvisWorldPos.y + contacts.BackHandHeight;
 
-            float frontCenterX = pelvisWorldPos.x + sim.Facing * (fallbackHalfWidth * 0.65f + ClimbBodyClearance);
+            float frontCenterX = pelvisWorldPos.x + sim.Facing * (fallbackHalfWidth + ClimbSurfaceClearance);
             float backCenterX = frontCenterX;
             float frontHalfW = fallbackHalfWidth;
             float backHalfW = fallbackHalfWidth;
