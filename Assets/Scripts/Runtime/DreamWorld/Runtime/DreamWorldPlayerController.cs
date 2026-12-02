@@ -8,12 +8,9 @@ namespace YunaLegend.DreamWorld.Runtime
     {
         private static readonly Vector3 GliderGrip = new Vector3(0.031f, 0.012f, 0.027f);
         private static readonly Color Moonlight = new Color(0.84f, 0.91f, 1f);
-        private const float ClimbHandProbeHeight = 1.05f;
         private const float ClimbKneeProbeHeight = 0.42f;
         private const float DefaultStalkHalfDepth = 0.24f;
         private const float ClimbBodyClearance = 0.15f;
-        private const float MinClimbBodyClearance = 0.14f;
-        private const float MaxGripCorrection = 0.05f;
 
         [SerializeField] private Transform yunaVisualPivot;
         [SerializeField] private Transform contactShadowTransform;
@@ -128,10 +125,10 @@ namespace YunaLegend.DreamWorld.Runtime
             bool onInsect = sim.SupportKind == DreamWorldSupportKind.Beetle || sim.SupportKind == DreamWorldSupportKind.Bee;
             Vector3 position = DreamWorldCoordinates.ToWorldPoint(sim.X, sim.Y, onInsect ? -0.035f : -0.18f);
             float poseTilt = glideTilt;
-            float? gripX = null;
+            float climbHalfDepth = DefaultStalkHalfDepth;
             if (climbing)
             {
-                poseTilt = PositionBesideClimber(sim, worldPresenter, ref position, out gripX);
+                poseTilt = PositionBesideClimber(sim, worldPresenter, ref position, out climbHalfDepth);
             }
             else
             {
@@ -140,9 +137,9 @@ namespace YunaLegend.DreamWorld.Runtime
 
             transform.position = position;
             ApplyPose(sim.Phase, sim.VelocityX, climbing ? climbVelocityY : sim.VelocityY, sim.Facing, poseTilt, dt);
-            if (gripX.HasValue && rig != null && rig.IsBuilt)
+            if (climbing && rig != null && rig.IsBuilt)
             {
-                AlignHandsToClimber(gripX.Value, sim.Facing);
+                SolveClimbArmContacts(sim, worldPresenter, position, climbVelocityY, climbHalfDepth);
             }
 
             UpdateGliderLeaf(sim.Phase, glideTilt, sim.Y);
@@ -155,40 +152,18 @@ namespace YunaLegend.DreamWorld.Runtime
         }
 
         private float PositionBesideClimber(DreamWorldSimulation sim, DreamWorldWorldPresenter worldPresenter,
-            ref Vector3 position, out float? gripX)
+            ref Vector3 position, out float halfDepth)
         {
-            gripX = null;
-            float halfDepth = DefaultStalkHalfDepth;
+            halfDepth = DefaultStalkHalfDepth;
             float kneeAnchorX = position.x;
 
-            if (worldPresenter != null)
+            if (worldPresenter != null && worldPresenter.TryGetClimbSurface(sim, position.y + ClimbKneeProbeHeight, out Vector3 kneeContact))
             {
-                bool hasHand = worldPresenter.TryGetClimbSurface(sim, position.y + ClimbHandProbeHeight, out Vector3 handContact);
-                bool hasKnee = worldPresenter.TryGetClimbSurface(sim, position.y + ClimbKneeProbeHeight, out Vector3 kneeContact);
-                if (hasKnee)
-                {
-                    halfDepth = Mathf.Clamp(Mathf.Abs(kneeContact.z), 0.14f, 0.50f);
-                    kneeAnchorX = kneeContact.x;
-                }
-                else if (hasHand)
-                {
-                    halfDepth = Mathf.Clamp(Mathf.Abs(handContact.z), 0.14f, 0.50f);
-                    kneeAnchorX = handContact.x;
-                }
-
-                if (hasHand)
-                {
-                    gripX = handContact.x;
-                }
-                else if (hasKnee)
-                {
-                    gripX = kneeContact.x;
-                }
+                halfDepth = Mathf.Clamp(Mathf.Abs(kneeContact.z), 0.14f, 0.50f);
+                kneeAnchorX = kneeContact.x;
             }
 
-            // Mantem cabeca, nuca, costas e a maior parte do tronco livres ao lado da haste,
-            // enquanto a bacia assenta perto o bastante para as pernas e bracos abracarem a haste
-            // com a faixa turquesa visivel de cima a baixo e entre os joelhos.
+            // Mantem a bacia registrada no encaixe aprovado (cabeca/costas livres e haste entre os joelhos).
             position.x = kneeAnchorX - sim.Facing * (halfDepth * 0.45f + ClimbBodyClearance);
             position.z = 0f;
             rig?.SetClimbDepthSplit(
@@ -199,15 +174,43 @@ namespace YunaLegend.DreamWorld.Runtime
             return sim.CurrentClimber != null ? -sim.ClimberLean(sim.ClimberIndex) * Mathf.Rad2Deg : 0f;
         }
 
-        private void AlignHandsToClimber(float gripX, int facing)
+        private void SolveClimbArmContacts(
+            DreamWorldSimulation sim,
+            DreamWorldWorldPresenter worldPresenter,
+            Vector3 pelvisWorldPos,
+            float climbVelocityY,
+            float halfDepth)
         {
-            // Ajuste fino das maos sem deslocar a bacia de volta para cima da haste.
-            float handsX = Mathf.Lerp(rig.FrontHandPosition.x, rig.BackHandPosition.x, 0.35f);
-            float correction = Mathf.Clamp(gripX - handsX, -MaxGripCorrection, MaxGripCorrection);
-            Vector3 position = transform.position;
-            float correctedGap = (gripX - (position.x + correction)) * facing;
-            position.x = gripX - facing * Mathf.Max(MinClimbBodyClearance + DefaultStalkHalfDepth * 0.35f, correctedGap);
-            transform.position = position;
+            DreamWorldClimbContactTargets contacts = DreamWorldYunaMotion.EvaluateClimbContacts(climbDistance, climbVelocityY, clock);
+            float frontY = pelvisWorldPos.y + contacts.FrontHandHeight;
+            float backY = pelvisWorldPos.y + contacts.BackHandHeight;
+
+            float frontCenterX = pelvisWorldPos.x + sim.Facing * (halfDepth * 0.45f + ClimbBodyClearance);
+            float backCenterX = frontCenterX;
+
+            if (worldPresenter != null)
+            {
+                if (worldPresenter.TryGetClimbSurface(sim, frontY, out Vector3 frontHit))
+                {
+                    frontCenterX = frontHit.x;
+                }
+
+                if (worldPresenter.TryGetClimbSurface(sim, backY, out Vector3 backHit))
+                {
+                    backCenterX = backHit.x;
+                }
+            }
+
+            // Mao proxima apoia a face da haste voltada para a camera;
+            // mao distante dobra ao redor da planta e os dedos curvados abracam a borda oposta sem vao azul.
+            float stalkEdgeRadius = Mathf.Clamp(halfDepth * 0.44f, 0.06f, 0.11f);
+            float reachClearance = 0.025f;
+            float frontTargetX = frontCenterX - sim.Facing * (stalkEdgeRadius * 0.25f + (contacts.FrontHandPlanted ? 0f : reachClearance));
+            float backTargetX = backCenterX + sim.Facing * (stalkEdgeRadius * 0.22f + (contacts.BackHandPlanted ? 0f : reachClearance));
+
+            Vector3 frontTarget = new Vector3(frontTargetX, frontY, 0f);
+            Vector3 backTarget = new Vector3(backTargetX, backY, 0f);
+            rig.SolveClimbArmsLocalIk(frontTarget, backTarget, sim.Facing);
         }
 
         private void ApplyPose(DreamWorldPhase phase, float vx, float vy, int facing, float tilt, float dt)

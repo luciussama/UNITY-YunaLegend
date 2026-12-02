@@ -3,8 +3,106 @@ using YunaLegend.Picnic.Core;
 
 namespace YunaLegend.DreamWorld.Core
 {
+    public readonly struct DreamWorldClimbContactTargets
+    {
+        public readonly float FrontHandHeight;
+        public readonly float BackHandHeight;
+        public readonly bool FrontHandPlanted;
+        public readonly bool BackHandPlanted;
+
+        public DreamWorldClimbContactTargets(
+            float frontHandHeight,
+            float backHandHeight,
+            bool frontHandPlanted,
+            bool backHandPlanted)
+        {
+            FrontHandHeight = frontHandHeight;
+            BackHandHeight = backHandHeight;
+            FrontHandPlanted = frontHandPlanted;
+            BackHandPlanted = backHandPlanted;
+        }
+    }
+
     public static class DreamWorldYunaMotion
     {
+        public const float ClimbCycleStride = 56f;
+
+        /// <summary>
+        /// Avalia os alvos de contato (altura relativa a bacia em metros) para a mao proxima (baixa)
+        /// e a mao distante (alta) sincronizados com o deslocamento real de escalada:
+        /// enquanto uma mao permanece fixa no mesmo ponto da planta puxando o corpo, a outra
+        /// busca o proximo apoio somente apos dupla sustentacao.
+        /// </summary>
+        public static DreamWorldClimbContactTargets EvaluateClimbContacts(float climbDistance, float vy, float clock)
+        {
+            if (Math.Abs(vy) < 0.01f)
+            {
+                float breath = (float)Math.Sin(clock * 2.4f) * 0.008f;
+                return new DreamWorldClimbContactTargets(
+                    frontHandHeight: 0.78f + breath,
+                    backHandHeight: 1.12f + breath,
+                    frontHandPlanted: true,
+                    backHandPlanted: true);
+            }
+
+            float rawPhase = (climbDistance / ClimbCycleStride) % 1f;
+            if (rawPhase < 0f)
+            {
+                rawPhase += 1f;
+            }
+
+            // Na descida (vy > 0 em Y-down), percorre a fase em sentido inverso buscando apoios abaixo.
+            float phase = vy > 0f ? 1f - rawPhase : rawPhase;
+
+            const float lowMin = 0.72f;
+            const float lowMax = 0.92f;
+            const float highMin = 0.88f;
+            const float highMax = 1.12f;
+
+            if (phase < 0.35f)
+            {
+                // Mao distante plantada sustenta o corpo enquanto a bacia sobe (altura relativa cai);
+                // mao proxima solta e alcanca o apoio seguinte.
+                float t = phase / 0.35f;
+                float s = t * t * (3f - 2f * t);
+                return new DreamWorldClimbContactTargets(
+                    frontHandHeight: lowMin + (lowMax - lowMin) * s,
+                    backHandHeight: highMax - (highMax - highMin) * t,
+                    frontHandPlanted: false,
+                    backHandPlanted: true);
+            }
+
+            if (phase < 0.50f)
+            {
+                // Dupla sustentacao antes da troca de mao.
+                return new DreamWorldClimbContactTargets(
+                    frontHandHeight: lowMax,
+                    backHandHeight: highMin,
+                    frontHandPlanted: true,
+                    backHandPlanted: true);
+            }
+
+            if (phase < 0.85f)
+            {
+                // Mao proxima plantada sustenta o corpo enquanto a bacia sobe;
+                // mao distante solta e busca um ponto mais alto acompanhando a haste.
+                float t = (phase - 0.50f) / 0.35f;
+                float s = t * t * (3f - 2f * t);
+                return new DreamWorldClimbContactTargets(
+                    frontHandHeight: lowMax - (lowMax - lowMin) * t,
+                    backHandHeight: highMin + (highMax - highMin) * s,
+                    frontHandPlanted: true,
+                    backHandPlanted: false);
+            }
+
+            // Dupla sustentacao no topo do ciclo.
+            return new DreamWorldClimbContactTargets(
+                frontHandHeight: lowMin,
+                backHandHeight: highMax,
+                frontHandPlanted: true,
+                backHandPlanted: true);
+        }
+
         public static PicnicYunaRigPose Evaluate(DreamWorldPhase phase, float vx, float vy, float clock, float climbDistance)
         {
             switch (phase)

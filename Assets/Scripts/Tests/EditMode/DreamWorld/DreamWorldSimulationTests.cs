@@ -79,6 +79,29 @@ namespace YunaLegend.DreamWorld.Tests
             Assert.AreEqual(distance == 14f ? 138f : 160f, pose.BackArmDeg, 0.001f);
         }
 
+        [Test]
+        public void ClimbContactsAlternatePlantedSupportWithDoubleSupportBridgeAndClearRestSeparation()
+        {
+            var rest = DreamWorldYunaMotion.EvaluateClimbContacts(14f, 0f, 0f);
+            Assert.IsTrue(rest.FrontHandPlanted && rest.BackHandPlanted);
+            Assert.Greater(rest.BackHandHeight - rest.FrontHandHeight, 0.25f,
+                "High and low hands must have unmistakable vertical separation at rest.");
+
+            // Phase 0.15 (climb up): back hand planted while front hand reaches
+            var phaseA = DreamWorldYunaMotion.EvaluateClimbContacts(DreamWorldYunaMotion.ClimbCycleStride * 0.15f, -200f, 0f);
+            Assert.IsTrue(phaseA.BackHandPlanted);
+            Assert.IsFalse(phaseA.FrontHandPlanted);
+
+            // Phase 0.42 (double support bridge before releasing planted hand)
+            var bridge = DreamWorldYunaMotion.EvaluateClimbContacts(DreamWorldYunaMotion.ClimbCycleStride * 0.42f, -200f, 0f);
+            Assert.IsTrue(bridge.FrontHandPlanted && bridge.BackHandPlanted);
+
+            // Phase 0.65 (climb up): front hand planted while back hand reaches higher
+            var phaseB = DreamWorldYunaMotion.EvaluateClimbContacts(DreamWorldYunaMotion.ClimbCycleStride * 0.65f, -200f, 0f);
+            Assert.IsTrue(phaseB.FrontHandPlanted);
+            Assert.IsFalse(phaseB.BackHandPlanted);
+        }
+
         [TestCase(30)]
         [TestCase(60)]
         [TestCase(120)]

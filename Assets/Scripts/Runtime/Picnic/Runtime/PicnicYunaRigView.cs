@@ -26,6 +26,7 @@ namespace YunaLegend.Picnic.Runtime
         private Transform armBackBone;
         private Transform legFrontBone;
         private Transform legBackBone;
+        private Transform skirtClimbFarBone;
 
         private SpriteRenderer headRenderer;
         private Material headShadowMat;
@@ -34,12 +35,17 @@ namespace YunaLegend.Picnic.Runtime
         private Sprite headStrainSprite;
         private Sprite headScaredSprite;
         private Sprite headPanicSprite;
+        private Texture2D baseTorsoTex;
+        private Texture2D climbTorsoFrontTex;
+        private Texture2D baseArmBackTex;
+        private Texture2D climbArmBackGripTex;
 
         private DeformablePartMesh legFrontMesh;
         private DeformablePartMesh legBackMesh;
         private DeformablePartMesh armFrontMesh;
         private DeformablePartMesh armBackMesh;
         private DeformablePartMesh torsoMesh;
+        private DeformablePartMesh skirtClimbFarMesh;
         private DeformablePartMesh pigtailBackMesh;
         private DeformablePartMesh pigtailFarMesh;
         private DeformablePartMesh[] allMeshes;
@@ -88,6 +94,63 @@ namespace YunaLegend.Picnic.Runtime
             SetClimbDepthSplit(0f, 0f, 0f);
         }
 
+        /// <summary>
+        /// Resolve IK local de 2 ossos (ombro -> cotovelo -> punho) para ambos os bracos durante a escalada
+        /// mantendo a bacia fixa no encaixe aprovado e garantindo contato real de cada mao na haste.
+        /// </summary>
+        public void SolveClimbArmsLocalIk(Vector3 frontTargetWorld, Vector3 backTargetWorld, int facing)
+        {
+            if (!isBuilt || chestBone == null || armFrontBone == null || armBackBone == null)
+            {
+                return;
+            }
+
+            // Comprimentos naturais dos segmentos de yuna_arm_front/back (height=0.30, pivotY=0.84, elbowV=0.48)
+            const float upperLen = 0.118f;
+            const float lowerLen = 0.128f;
+
+            SolveTwoBoneArm(armFrontBone, armFrontMesh, frontTargetWorld, upperLen, lowerLen, bendCcw: true, maxElbowDeg: 112f);
+            SolveTwoBoneArm(armBackBone, armBackMesh, backTargetWorld, upperLen, lowerLen, bendCcw: true, maxElbowDeg: 95f);
+        }
+
+        private void SolveTwoBoneArm(
+            Transform armBone,
+            DeformablePartMesh armMesh,
+            Vector3 targetWorld,
+            float l1,
+            float l2,
+            bool bendCcw,
+            float maxElbowDeg)
+        {
+            if (armBone == null || armMesh == null || chestBone == null)
+            {
+                return;
+            }
+
+            Vector3 shoulderLocal = armBone.localPosition;
+            Vector3 targetLocal = chestBone.InverseTransformPoint(targetWorld);
+            float dx = targetLocal.x - shoulderLocal.x;
+            float dy = targetLocal.y - shoulderLocal.y;
+            float dist = Mathf.Sqrt(dx * dx + dy * dy);
+            float minReach = Mathf.Abs(l1 - l2) + 0.015f;
+            float maxReach = (l1 + l2) - 0.004f;
+            float d = Mathf.Clamp(dist, minReach, maxReach);
+
+            // Direcao de repouso do braco e (0, -1): angulo 0 aponta para baixo, +90 aponta para +X, +180 para +Y.
+            float targetAngleRad = Mathf.Atan2(dx, -dy);
+            float cosShoulder = Mathf.Clamp((l1 * l1 + d * d - l2 * l2) / (2f * l1 * d), -1f, 1f);
+            float cosElbow = Mathf.Clamp((l1 * l1 + l2 * l2 - d * d) / (2f * l1 * l2), -1f, 1f);
+
+            float shoulderOffset = Mathf.Acos(cosShoulder);
+            float elbowBend = Mathf.PI - Mathf.Acos(cosElbow);
+
+            float shoulderRad = bendCcw ? (targetAngleRad - shoulderOffset) : (targetAngleRad + shoulderOffset);
+            float elbowDeg = Mathf.Clamp((bendCcw ? elbowBend : -elbowBend) * Mathf.Rad2Deg, -maxElbowDeg, maxElbowDeg);
+
+            armBone.localRotation = Quaternion.Euler(0f, 0f, shoulderRad * Mathf.Rad2Deg);
+            armMesh.DeformTwoBoneChain(jointV: 0.48f, bendDeg: elbowDeg);
+        }
+
         public bool TryBuild(
             int baseSortingOrder = 12,
             string resourceRoot = ResourceRoot,
@@ -110,6 +173,11 @@ namespace YunaLegend.Picnic.Runtime
             Texture2D armBackTex = LoadPartTexture(root, "yuna_arm_back");
             Texture2D legFrontTex = LoadPartTexture(root, "yuna_leg_front");
             Texture2D legBackTex = LoadPartTexture(root, "yuna_leg_back");
+            baseTorsoTex = torsoTex;
+            climbTorsoFrontTex = LoadPartTexture(root, "yuna_torso_dress_climb_front") ?? torsoTex;
+            baseArmBackTex = armBackTex ?? armFrontTex;
+            climbArmBackGripTex = LoadPartTexture(root, "yuna_arm_back_grip") ?? baseArmBackTex;
+            Texture2D skirtClimbFarTex = LoadPartTexture(root, "yuna_skirt_climb_far");
 
             if (headHappySprite == null || torsoTex == null || legFrontTex == null || armFrontTex == null)
             {
@@ -144,6 +212,14 @@ namespace YunaLegend.Picnic.Runtime
 
             torsoMesh = CreateDeformablePart("Part_TorsoDress", torsoBone, torsoTex,
                 new Vector2(0.52f, 0.14f), 0.36f, 4, 8, 12);
+
+            if (skirtClimbFarTex != null)
+            {
+                skirtClimbFarBone = CreateBone("Bone_SkirtClimbFar", torsoBone, new Vector3(0.14f, 0.03f, 0f));
+                skirtClimbFarMesh = CreateDeformablePart("Part_SkirtClimbFar", skirtClimbFarBone, skirtClimbFarTex,
+                    new Vector2(0.35f, 0.72f), 0.20f, 2, 4, 6);
+                skirtClimbFarMesh.SetVisible(false);
+            }
 
             // Waist-level upper torso articulation (Bone_Chest at dress waistband y = 0.155 inside Bone_Torso)
             // so shoulders, arms, head and pigtails arch naturally together from the waist on jump impulse.
@@ -190,6 +266,7 @@ namespace YunaLegend.Picnic.Runtime
             {
                 pigtailFarMesh,
                 legBackMesh,
+                skirtClimbFarMesh,
                 legFrontMesh,
                 armBackMesh,
                 torsoMesh,
@@ -361,6 +438,25 @@ namespace YunaLegend.Picnic.Runtime
                 else
                 {
                     pigtailFarBone.localPosition = new Vector3(basePigtailFarLocalPos.x, basePigtailFarLocalPos.y, backLocalZ - torsoLocalZ);
+                }
+            }
+
+            if (torsoMesh != null)
+            {
+                torsoMesh.SetTexture(isClimbDepthSplitActive ? climbTorsoFrontTex : baseTorsoTex);
+            }
+
+            if (armBackMesh != null)
+            {
+                armBackMesh.SetTexture(isClimbDepthSplitActive ? climbArmBackGripTex : baseArmBackTex);
+            }
+
+            if (skirtClimbFarBone != null && skirtClimbFarMesh != null)
+            {
+                skirtClimbFarMesh.SetVisible(isClimbDepthSplitActive);
+                if (isClimbDepthSplitActive)
+                {
+                    skirtClimbFarBone.localPosition = new Vector3(0.15f, 0.04f, backLocalZ - torsoLocalZ);
                 }
             }
         }
@@ -555,6 +651,7 @@ namespace YunaLegend.Picnic.Runtime
         /// </summary>
         private sealed class DeformablePartMesh
         {
+            private readonly GameObject owner;
             private readonly Mesh mesh;
             private readonly Material material;
             private readonly Material shadowMaterial;
@@ -579,6 +676,7 @@ namespace YunaLegend.Picnic.Runtime
                 int cols,
                 int rows)
             {
+                owner = go;
                 this.pivot = pivot;
                 height = targetHeight;
                 width = texture != null && texture.height > 0
@@ -751,22 +849,16 @@ namespace YunaLegend.Picnic.Runtime
                     {
                         if (isClimbing)
                         {
-                            // Caimento especifico da escalada em DreamWorld:
-                            // - A cintura (v >= waistV) permanece fixa na posicao aprovada.
-                            // - A parte frontal apoiada na coxa proxima sobe localmente (sem esticar a renda).
-                            // - A ponta livre do lado das costas cai por gravidade abaixo da coxa, formando curva suave.
-                            float frontSupport = SmoothStep(0.44f, 0.90f, u);
-                            float backFree = SmoothStep(0.60f, 0.06f, u);
+                            // A arte yuna_torso_dress_climb_front ja concentra a cintura franzida e o volume no colo;
+                            // aplicamos apenas um caimento sutil acompanhando a pequena troca de apoio entre as coxas.
+                            float frontSupport = SmoothStep(0.45f, 0.90f, u);
+                            float backFree = SmoothStep(0.55f, 0.08f, u);
                             float thighDelta = Mathf.Clamp((frontLegDeg - 78f) / 14f, -1f, 1f);
 
-                            float climbRot = (-26f * backFree + (14f + thighDelta * 4f) * frontSupport) * Mathf.Deg2Rad;
+                            float climbRot = (-10f * backFree + (6f + thighDelta * 4f) * frontSupport) * Mathf.Deg2Rad;
                             p = RotateAround2D(p, 0f, waistY, climbRot * wSkirt);
-
-                            p.y -= 0.072f * backFree * wSkirt;
-                            p.x += 0.018f * backFree * wSkirt;
-
-                            p.y += (0.018f + thighDelta * 0.006f) * frontSupport * wSkirt;
-                            p.x += 0.012f * frontSupport * wSkirt;
+                            p.y -= 0.026f * backFree * wSkirt;
+                            p.y += thighDelta * 0.008f * frontSupport * wSkirt;
                         }
                         else
                         {
@@ -798,6 +890,22 @@ namespace YunaLegend.Picnic.Runtime
                 if (material != null)
                 {
                     material.color = color;
+                }
+            }
+
+            public void SetTexture(Texture2D tex)
+            {
+                if (material != null && tex != null && material.mainTexture != tex)
+                {
+                    material.mainTexture = tex;
+                }
+            }
+
+            public void SetVisible(bool visible)
+            {
+                if (owner != null && owner.activeSelf != visible)
+                {
+                    owner.SetActive(visible);
                 }
             }
 
