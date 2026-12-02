@@ -14,6 +14,7 @@ namespace YunaLegend.DreamWorld.Runtime
         private bool touchRight;
         private bool touchUp;
         private bool touchDown;
+        private Vector2 touchDpadAxis;
         private bool touchJumpQueued;
 
         public bool ToggleEasyPressed { get; private set; }
@@ -23,6 +24,7 @@ namespace YunaLegend.DreamWorld.Runtime
         public void SetTouchRight(bool held) => touchRight = held;
         public void SetTouchUp(bool held) => touchUp = held;
         public void SetTouchDown(bool held) => touchDown = held;
+        public void SetTouchAxis(Vector2 axis) => touchDpadAxis = axis;
         public void TriggerTouchJump() => touchJumpQueued = true;
         public void TriggerTouchAdvance() => touchJumpQueued = true;
 
@@ -32,6 +34,7 @@ namespace YunaLegend.DreamWorld.Runtime
             touchRight = false;
             touchUp = false;
             touchDown = false;
+            touchDpadAxis = Vector2.zero;
             touchJumpQueued = false;
         }
 
@@ -40,8 +43,8 @@ namespace YunaLegend.DreamWorld.Runtime
             ToggleEasyPressed = false;
             RetryPressed = false;
 
-            float move = 0f;
-            float vertical = 0f;
+            float move = touchDpadAxis.x;
+            float vertical = touchDpadAxis.y;
             bool jumpPressed = touchJumpQueued;
             touchJumpQueued = false;
 

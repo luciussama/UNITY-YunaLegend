@@ -41,10 +41,17 @@ namespace YunaLegend.DreamWorld.Runtime
         private GameObject gameOverPanel;
         private Text gameOverTitle;
         private GameObject touchControlsRoot;
+        private DreamWorldVirtualDPad virtualDPad;
+        private RectTransform jumpButtonRect;
+        private Text jumpButtonLabel;
 
         private int lastTutorialTier = -1;
         private int lastSectionIndex = -1;
         private string lastDialogueKey;
+        private int lastScreenWidth = -1;
+        private int lastScreenHeight = -1;
+        private Rect lastSafeArea;
+        private ScreenOrientation lastOrientation;
 
         public void BindInput(DreamWorldInputAdapter adapter)
         {
@@ -68,7 +75,7 @@ namespace YunaLegend.DreamWorld.Runtime
             scaler.matchWidthOrHeight = MatchWidthOrHeight;
 
             gameObject.AddComponent<GraphicRaycaster>();
-            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Font font = HudTheme.DefaultFont ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
             openingView = new DreamWorldOpeningView(transform);
             BuildTopBar(font);
@@ -76,6 +83,7 @@ namespace YunaLegend.DreamWorld.Runtime
             BuildToastPanel(font);
             BuildGameOverPanel(font);
             BuildMobileTouchControls(font);
+            RefreshResponsiveLayout(force: true);
         }
 
         public void UpdateHud(DreamWorldSimulation sim, float dt)
@@ -87,6 +95,7 @@ namespace YunaLegend.DreamWorld.Runtime
             }
 
             EnforceTypographyFloor();
+            bool viewportChanged = RefreshResponsiveLayout(force: false);
 
             if (toastRemaining > 0f)
             {
@@ -116,7 +125,7 @@ namespace YunaLegend.DreamWorld.Runtime
                 touchControlsRoot.SetActive(showTouch);
             }
 
-            UpdateOpeningDialogue(sim);
+            UpdateOpeningDialogue(sim, viewportChanged);
             UpdateContextualTutorials(sim);
 
             bool showGameOver = sim.Phase == DreamWorldPhase.GameOver || sim.Phase == DreamWorldPhase.Finished;
@@ -144,7 +153,7 @@ namespace YunaLegend.DreamWorld.Runtime
             toastPanel.SetActive(true);
         }
 
-        private void UpdateOpeningDialogue(DreamWorldSimulation sim)
+        private void UpdateOpeningDialogue(DreamWorldSimulation sim, bool viewportChanged)
         {
             if (sim.Phase != DreamWorldPhase.Opening || sim.Opening.Current == null || !sim.Opening.Current.HasDialogue)
             {
@@ -154,12 +163,13 @@ namespace YunaLegend.DreamWorld.Runtime
             }
 
             DreamWorldBeat beat = sim.Opening.Current;
+            bool wasHidden = !dialoguePanel.activeSelf;
             dialoguePanel.SetActive(true);
 
             string speaker = beat.Speaker.ToUpperInvariant();
             string body = beat.Text;
             string key = speaker + "|" + body;
-            if (!string.Equals(key, lastDialogueKey, StringComparison.Ordinal))
+            if (wasHidden || viewportChanged || !string.Equals(key, lastDialogueKey, StringComparison.Ordinal))
             {
                 lastDialogueKey = key;
                 speakerText.text = speaker;
@@ -173,6 +183,110 @@ namespace YunaLegend.DreamWorld.Runtime
             }
         }
 
+        private bool RefreshResponsiveLayout(bool force)
+        {
+            int w = Screen.width;
+            int h = Screen.height;
+            Rect safe = Screen.safeArea;
+            ScreenOrientation orientation = Screen.orientation;
+
+            if (!force
+                && w == lastScreenWidth
+                && h == lastScreenHeight
+                && safe == lastSafeArea
+                && orientation == lastOrientation)
+            {
+                return false;
+            }
+
+            lastScreenWidth = w;
+            lastScreenHeight = h;
+            lastSafeArea = safe;
+            lastOrientation = orientation;
+
+            LayoutTouchControls();
+            LayoutTopBar();
+            return true;
+        }
+
+        private void GetSafeAreaCanvasMetrics(
+            out float canvasW,
+            out float canvasH,
+            out float safeLeft,
+            out float safeRight,
+            out float safeBottom,
+            out float safeTop)
+        {
+            RectTransform canvasRt = canvas != null ? (RectTransform)canvas.transform : null;
+            canvasW = canvasRt != null && canvasRt.rect.width > 1f ? canvasRt.rect.width : ReferenceWidth;
+            canvasH = canvasRt != null && canvasRt.rect.height > 1f ? canvasRt.rect.height : ReferenceHeight;
+
+            float sw = Mathf.Max(1f, Screen.width);
+            float sh = Mathf.Max(1f, Screen.height);
+            Rect safe = Screen.safeArea;
+            if (safe.width <= 1f || safe.height <= 1f)
+            {
+                safe = new Rect(0f, 0f, sw, sh);
+            }
+
+            safeLeft = (safe.xMin / sw) * canvasW;
+            safeRight = ((sw - safe.xMax) / sw) * canvasW;
+            safeBottom = (safe.yMin / sh) * canvasH;
+            safeTop = ((sh - safe.yMax) / sh) * canvasH;
+        }
+
+        private void LayoutTopBar()
+        {
+            GetSafeAreaCanvasMetrics(out float canvasW, out _, out float safeLeft, out float safeRight, out _, out float safeTop);
+            float padX = Mathf.Max(24f, canvasW * 0.025f);
+            float padTop = safeTop + 20f;
+            float usableW = Mathf.Max(200f, canvasW - safeLeft - safeRight - padX * 2f);
+
+            if (sectionTitleText != null)
+            {
+                RectTransform rt = sectionTitleText.rectTransform;
+                rt.anchoredPosition = new Vector2(safeLeft + padX, -padTop);
+                rt.sizeDelta = new Vector2(usableW * 0.58f, 48f);
+            }
+
+            if (modeBadgeText != null)
+            {
+                RectTransform rt = modeBadgeText.rectTransform;
+                rt.anchoredPosition = new Vector2(-(safeRight + padX), -padTop);
+                rt.sizeDelta = new Vector2(usableW * 0.42f, 48f);
+            }
+        }
+
+        private void LayoutTouchControls()
+        {
+            if (virtualDPad == null || jumpButtonRect == null)
+            {
+                return;
+            }
+
+            GetSafeAreaCanvasMetrics(out float canvasW, out float canvasH, out float safeLeft, out float safeRight, out float safeBottom, out float safeTop);
+            float safeW = Mathf.Max(240f, canvasW - safeLeft - safeRight);
+            float safeH = Mathf.Max(240f, canvasH - safeBottom - safeTop);
+            float shortSide = Mathf.Min(safeW, safeH);
+            bool isPortrait = canvasH > canvasW;
+
+            // Alvo de usabilidade >= 44x44 px logicos por direcao (cruz 3x -> ~34% do lado menor da area segura).
+            float dpadSize = Mathf.Clamp(shortSide * (isPortrait ? 0.34f : 0.36f), 210f, 340f);
+            float marginX = Mathf.Max(22f, safeW * 0.03f);
+            float marginBottom = Mathf.Max(24f, safeH * 0.03f);
+
+            Vector2 dpadPos = new Vector2(
+                safeLeft + marginX + dpadSize * 0.5f,
+                safeBottom + marginBottom + dpadSize * 0.5f);
+            virtualDPad.ApplySizing(dpadSize, dpadPos);
+
+            float jumpSize = Mathf.Clamp(shortSide * (isPortrait ? 0.21f : 0.22f), 132f, 210f);
+            jumpButtonRect.anchoredPosition = new Vector2(
+                -(safeRight + marginX + jumpSize * 0.5f),
+                safeBottom + marginBottom + dpadSize * 0.5f);
+            jumpButtonRect.sizeDelta = new Vector2(jumpSize, jumpSize);
+        }
+
         private void ResizeDialoguePanelToContent()
         {
             if (dialoguePanelRect == null || speakerText == null || dialogueText == null)
@@ -180,24 +294,85 @@ namespace YunaLegend.DreamWorld.Runtime
                 return;
             }
 
-            Canvas.ForceUpdateCanvases();
-            const float padTop = 20f;
-            const float padBottom = 22f;
-            const float speakerBodyGap = 8f;
+            GetSafeAreaCanvasMetrics(out float canvasW, out float canvasH, out float safeLeft, out float safeRight, out float safeBottom, out float safeTop);
+            float safeW = Mathf.Max(260f, canvasW - safeLeft - safeRight);
+            bool isPortrait = canvasH > canvasW;
 
-            float speakerH = Mathf.Max(speakerText.fontSize * 1.25f, speakerText.preferredHeight);
-            float bodyH = Mathf.Max(dialogueText.fontSize * 1.30f, dialogueText.preferredHeight);
-            float totalH = padTop + speakerH + speakerBodyGap + bodyH + padBottom;
+            // 1. Primeiro resolve a largura util dentro da area segura (com margens laterais).
+            float sideMargin = isPortrait ? Mathf.Max(22f, safeW * 0.035f) : Mathf.Max(44f, safeW * 0.055f);
+            float panelWidth = Mathf.Clamp(safeW - sideMargin * 2f, 260f, 1180f);
+            float padLeft = isPortrait ? 28f : 34f;
+            float padRight = isPortrait ? 64f : 76f;
+            float padTop = 18f;
+            float padBottom = 20f;
+            float speakerBodyGap = 8f;
 
-            dialoguePanelRect.sizeDelta = new Vector2(dialoguePanelRect.sizeDelta.x, Mathf.Ceil(totalH));
+            dialoguePanelRect.anchorMin = new Vector2(0.5f, 0f);
+            dialoguePanelRect.anchorMax = new Vector2(0.5f, 0f);
+            dialoguePanelRect.pivot = new Vector2(0.5f, 0f);
+            dialoguePanelRect.sizeDelta = new Vector2(panelWidth, dialoguePanelRect.sizeDelta.y);
 
             RectTransform speakerRt = speakerText.rectTransform;
-            speakerRt.anchoredPosition = new Vector2(34f, -padTop);
-            speakerRt.sizeDelta = new Vector2(-92f, speakerH);
+            speakerRt.anchorMin = new Vector2(0f, 1f);
+            speakerRt.anchorMax = new Vector2(1f, 1f);
+            speakerRt.pivot = new Vector2(0f, 1f);
+            speakerRt.anchoredPosition = new Vector2(padLeft, -padTop);
+            speakerRt.sizeDelta = new Vector2(-(padLeft + padRight), 40f);
 
             RectTransform bodyRt = dialogueText.rectTransform;
-            bodyRt.anchoredPosition = new Vector2(34f, -(padTop + speakerH + speakerBodyGap));
-            bodyRt.sizeDelta = new Vector2(-92f, bodyH);
+            bodyRt.anchorMin = new Vector2(0f, 1f);
+            bodyRt.anchorMax = new Vector2(1f, 1f);
+            bodyRt.pivot = new Vector2(0f, 1f);
+            bodyRt.anchoredPosition = new Vector2(padLeft, -(padTop + 40f));
+            bodyRt.sizeDelta = new Vector2(-(padLeft + padRight), 80f);
+
+            // 2. Depois mede a quebra de linha e altura real do conteudo renderizado.
+            Canvas.ForceUpdateCanvases();
+            float speakerH = Mathf.Max(speakerText.fontSize * 1.25f, speakerText.preferredHeight);
+            float bodyH = Mathf.Max(dialogueText.fontSize * 1.32f, dialogueText.preferredHeight);
+            float totalH = Mathf.Ceil(padTop + speakerH + speakerBodyGap + bodyH + padBottom);
+
+            dialoguePanelRect.sizeDelta = new Vector2(panelWidth, totalH);
+            speakerRt.sizeDelta = new Vector2(-(padLeft + padRight), speakerH);
+            bodyRt.anchoredPosition = new Vector2(padLeft, -(padTop + speakerH + speakerBodyGap));
+            bodyRt.sizeDelta = new Vector2(-(padLeft + padRight), bodyH);
+
+            // 3. Posiciona junto a borda inferior da ilustracao em retrato (eliminando a faixa preta vazia)
+            //    ou acima da area segura inferior em paisagem, sempre preservando os rostos visiveis.
+            float centerOffsetX = (safeLeft - safeRight) * 0.5f;
+            float targetBottomY = safeBottom + (isPortrait ? 24f : 36f);
+            if (isPortrait && TryGetIllustrationBottomInCanvas(canvasH, out float illustrationBottomY))
+            {
+                float belowIllustrationY = illustrationBottomY - totalH - 18f;
+                if (belowIllustrationY >= safeBottom + 16f)
+                {
+                    targetBottomY = belowIllustrationY;
+                }
+            }
+
+            dialoguePanelRect.anchoredPosition = new Vector2(centerOffsetX, targetBottomY);
+        }
+
+        private bool TryGetIllustrationBottomInCanvas(float canvasH, out float bottomFromCanvasBottom)
+        {
+            bottomFromCanvasBottom = 0f;
+            if (openingView == null || openingView.IllustrationRect == null || canvas == null)
+            {
+                return false;
+            }
+
+            RectTransform illust = openingView.IllustrationRect;
+            RectTransform canvasRt = (RectTransform)canvas.transform;
+            if (illust.rect.height <= 1f || canvasRt.rect.height <= 1f)
+            {
+                return false;
+            }
+
+            Vector3[] corners = new Vector3[4];
+            illust.GetWorldCorners(corners);
+            Vector3 localBottom = canvasRt.InverseTransformPoint(corners[0]);
+            bottomFromCanvasBottom = localBottom.y + canvasH * 0.5f;
+            return true;
         }
 
         private void EnforceTypographyFloor()
@@ -207,10 +382,11 @@ namespace YunaLegend.DreamWorld.Runtime
 
             ApplyMinFont(sectionTitleText, 28, floorPx);
             ApplyMinFont(modeBadgeText, 22, floorPx);
-            ApplyMinFont(speakerText, 24, floorPx);
+            ApplyMinFont(speakerText, 26, floorPx);
             ApplyMinFont(dialogueText, 30, floorPx);
             ApplyMinFont(toastText, 26, floorPx);
             ApplyMinFont(gameOverTitle, 32, floorPx);
+            ApplyMinFont(jumpButtonLabel, 28, floorPx);
         }
 
         private float ComputeEffectiveCanvasScale()
@@ -413,71 +589,83 @@ namespace YunaLegend.DreamWorld.Runtime
             rootRt.offsetMax = Vector2.zero;
             touchControlsRoot = rootGo;
 
-            CreateTouchHoldButton(rootGo.transform, "Touch_Left", "◀", font,
-                new Vector2(0f, 0f), new Vector2(48f, 52f), new Vector2(126f, 126f),
-                held => inputAdapter?.SetTouchLeft(held));
-            CreateTouchHoldButton(rootGo.transform, "Touch_Right", "▶", font,
-                new Vector2(0f, 0f), new Vector2(194f, 52f), new Vector2(126f, 126f),
-                held => inputAdapter?.SetTouchRight(held));
-            CreateTouchHoldButton(rootGo.transform, "Touch_Up", "▲", font,
-                new Vector2(0f, 0f), new Vector2(121f, 194f), new Vector2(118f, 118f),
-                held => inputAdapter?.SetTouchUp(held));
-            CreateTouchHoldButton(rootGo.transform, "Touch_Down", "▼", font,
-                new Vector2(0f, 0f), new Vector2(121f, 326f), new Vector2(118f, 118f),
-                held => inputAdapter?.SetTouchDown(held));
+            virtualDPad = DreamWorldVirtualDPad.Create(rootGo.transform);
+            virtualDPad.Bind(axis => inputAdapter?.SetTouchAxis(axis));
 
-            CreateTouchHoldButton(rootGo.transform, "Touch_Jump", "PULAR", font,
-                new Vector2(1f, 0f), new Vector2(-190f, 64f), new Vector2(150f, 150f),
-                held =>
-                {
-                    if (held)
-                    {
-                        inputAdapter?.TriggerTouchJump();
-                    }
-                });
+            var jumpGo = new GameObject("Touch_Jump", typeof(RectTransform), typeof(Image), typeof(DreamWorldJumpTouchButton));
+            jumpGo.transform.SetParent(rootGo.transform, false);
+            jumpButtonRect = jumpGo.GetComponent<RectTransform>();
+            jumpButtonRect.anchorMin = new Vector2(1f, 0f);
+            jumpButtonRect.anchorMax = new Vector2(1f, 0f);
+            jumpButtonRect.pivot = new Vector2(0.5f, 0.5f);
+            jumpButtonRect.anchoredPosition = new Vector2(-140f, 160f);
+            jumpButtonRect.sizeDelta = new Vector2(160f, 160f);
 
-            touchControlsRoot.SetActive(false);
-        }
+            var jumpImg = jumpGo.GetComponent<Image>();
+            jumpImg.sprite = CreateJumpButtonSprite(160);
+            jumpImg.raycastTarget = true;
 
-        private static void CreateTouchHoldButton(
-            Transform parent,
-            string name,
-            string label,
-            Font font,
-            Vector2 anchor,
-            Vector2 anchoredPos,
-            Vector2 size,
-            Action<bool> onStateChanged)
-        {
-            var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(TouchHoldButton));
-            go.transform.SetParent(parent, false);
-            var rt = go.GetComponent<RectTransform>();
-            rt.anchorMin = anchor;
-            rt.anchorMax = anchor;
-            rt.pivot = anchor;
-            rt.anchoredPosition = anchoredPos;
-            rt.sizeDelta = size;
+            var jumpBtn = jumpGo.GetComponent<DreamWorldJumpTouchButton>();
+            jumpBtn.Configure(jumpImg, () => inputAdapter?.TriggerTouchJump());
 
-            var img = go.GetComponent<Image>();
-            img.color = new Color(0.08f, 0.16f, 0.28f, 0.58f);
-            img.raycastTarget = true;
-
-            var hold = go.GetComponent<TouchHoldButton>();
-            hold.Bind(onStateChanged);
-
-            Text txt = CreateText(
-                go.transform,
+            jumpButtonLabel = CreateText(
+                jumpGo.transform,
                 "Label",
                 font,
-                32,
+                28,
                 TextAnchor.MiddleCenter,
-                new Color(0.92f, 0.97f, 1f, 0.95f),
+                new Color(0.96f, 0.98f, 1f, 0.98f),
                 Vector2.zero,
                 Vector2.one,
                 Vector2.zero,
                 Vector2.zero);
-            txt.fontStyle = FontStyle.Bold;
-            txt.text = label;
+            jumpButtonLabel.fontStyle = FontStyle.Bold;
+            jumpButtonLabel.text = "PULAR";
+            var jumpShadow = jumpButtonLabel.gameObject.AddComponent<Shadow>();
+            jumpShadow.effectColor = new Color(0f, 0f, 0f, 0.85f);
+            jumpShadow.effectDistance = new Vector2(1.5f, -1.5f);
+
+            touchControlsRoot.SetActive(false);
+        }
+
+        private static Sprite CreateJumpButtonSprite(int size)
+        {
+            int s = Mathf.Max(64, size);
+            var tex = new Texture2D(s, s, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            float half = (s - 1) * 0.5f;
+            float invHalf = 1f / half;
+            var pixels = new Color32[s * s];
+            Color fill = new Color(1f, 1f, 1f, 0.94f);
+            Color rim = new Color(0.84f, 0.95f, 1f, 1f);
+
+            for (int y = 0; y < s; y++)
+            {
+                float dy = (y - half) * invHalf;
+                for (int x = 0; x < s; x++)
+                {
+                    float dx = (x - half) * invHalf;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (r > 0.99f)
+                    {
+                        pixels[y * s + x] = new Color32(0, 0, 0, 0);
+                        continue;
+                    }
+
+                    float edgeAlpha = 1f - Mathf.SmoothStep(0.95f, 0.99f, r);
+                    float rimMask = Mathf.SmoothStep(0.86f, 0.91f, r);
+                    Color col = Color.Lerp(fill, rim, rimMask);
+                    col.a *= edgeAlpha;
+                    pixels[y * s + x] = (Color32)col;
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            return Sprite.Create(tex, new Rect(0f, 0f, s, s), new Vector2(0.5f, 0.5f), 100f);
         }
 
         private static GameObject CreatePanel(
@@ -533,36 +721,6 @@ namespace YunaLegend.DreamWorld.Runtime
             rt.anchoredPosition = anchoredPos;
             rt.sizeDelta = sizeDelta;
             return text;
-        }
-
-        private sealed class TouchHoldButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
-        {
-            private Action<bool> callback;
-
-            public void Bind(Action<bool> onStateChanged)
-            {
-                callback = onStateChanged;
-            }
-
-            public void OnPointerDown(PointerEventData eventData)
-            {
-                callback?.Invoke(true);
-            }
-
-            public void OnPointerUp(PointerEventData eventData)
-            {
-                callback?.Invoke(false);
-            }
-
-            public void OnPointerExit(PointerEventData eventData)
-            {
-                callback?.Invoke(false);
-            }
-
-            private void OnDisable()
-            {
-                callback?.Invoke(false);
-            }
         }
     }
 }

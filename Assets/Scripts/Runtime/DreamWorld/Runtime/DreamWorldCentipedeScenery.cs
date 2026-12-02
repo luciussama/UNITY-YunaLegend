@@ -26,8 +26,12 @@ namespace YunaLegend.DreamWorld.Runtime
             var backdrop = new GameObject("Mossy Root and Bubble Centipede").transform;
             backdrop.SetParent(parent, false);
 
+            // Entrada esquerda: joelho conectado ao trecho central + prolongamento curvo ate o subsolo profundo
+            // (abaixo de y = -18m, fora do enquadramento mais baixo em retrato/paisagem mesmo no inicio de queda).
             Paint(backdrop, "Root emerging from the ground", elbow,
                 new Vector3(startX + 0.4f, -3.5f, BackdropDepth), 8.8f, 0);
+            BuildBuriedRootDescent(backdrop, root, startX - 1.35f, -5.0f, goingLeft: true);
+
             int rootCount = Mathf.CeilToInt((endX - startX) / 6.5f);
             float step = (endX - startX) / rootCount;
             for (int i = 0; i < rootCount; i++)
@@ -40,6 +44,13 @@ namespace YunaLegend.DreamWorld.Runtime
                 bark.flipX = i % 2 == 1;
                 bark.transform.localRotation = Quaternion.Euler(0f, 0f, RidgeAngle(x, startX));
             }
+
+            // Saida direita: joelho espelhado conectado a crista final + prolongamento curvo descendo ao subsolo profundo.
+            float exitRidgeY = RootRidge(endX, startX);
+            SpriteRenderer exitElbow = Paint(backdrop, "Root plunging into the ground", elbow,
+                new Vector3(endX - 0.1f, exitRidgeY - 1.65f, BackdropDepth), 8.8f, 0);
+            exitElbow.flipX = true;
+            BuildBuriedRootDescent(backdrop, root, endX + 1.65f, exitRidgeY - 3.15f, goingLeft: false);
 
             float firstSegmentX = startX + 2.1f;
             float lastSegmentX = endX - 3f;
@@ -124,6 +135,46 @@ namespace YunaLegend.DreamWorld.Runtime
             Color tint = Color.HSVToRGB(Mathf.Repeat(index * 0.618034f, 1f), 0.42f, farSide ? 0.75f : 0.98f);
             leg.color = tint;
             legs[index] = pivot;
+        }
+
+        private static void BuildBuriedRootDescent(
+            Transform parent,
+            Sprite root,
+            float joinX,
+            float joinY,
+            bool goingLeft)
+        {
+            // Curva continua de 4 trechos sobrepostos descendo abaixo de y = -20m (bem alem do limite inferior
+            // revelado pela camera em retrato/paisagem, mesmo com deslocamento vertical ou inicio de queda).
+            const int segments = 4;
+            const float segmentWidth = 9.4f;
+            float sign = goingLeft ? -1f : 1f;
+            float x = joinX;
+            float y = joinY;
+
+            for (int i = 0; i < segments; i++)
+            {
+                float t = i / (float)(segments - 1);
+                float angleDeg = Mathf.Lerp(56f, 82f, t);
+                float rad = angleDeg * Mathf.Deg2Rad;
+                float dx = Mathf.Cos(rad) * 4.5f * sign;
+                float dy = -Mathf.Sin(rad) * 4.5f;
+
+                float cx = x + dx * 0.5f;
+                float cy = y + dy * 0.5f;
+                SpriteRenderer trunk = Paint(
+                    parent,
+                    goingLeft ? "Root entry underground" : "Root exit underground",
+                    root,
+                    new Vector3(cx, cy, BackdropDepth + 0.04f + i * 0.01f),
+                    segmentWidth,
+                    -1);
+                trunk.flipX = !goingLeft;
+                trunk.transform.localRotation = Quaternion.Euler(0f, 0f, goingLeft ? angleDeg : -angleDeg);
+
+                x += dx;
+                y += dy;
+            }
         }
 
         private static float RootRidge(float x, float startX)

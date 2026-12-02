@@ -15,9 +15,12 @@ namespace YunaLegend.DreamWorld.Runtime
         private static readonly float[] Heights = { 0.42f, 0.43f, 0.30f, 0.30f, 0.35f, 0.43f, 0.42f };
 
         private readonly RectTransform root;
+        private readonly RectTransform forestRect;
         private readonly RawImage nanda;
         private readonly RawImage yuna;
         private readonly Texture2D[] poses;
+
+        public RectTransform IllustrationRect => forestRect;
 
         public DreamWorldOpeningView(Transform canvas)
         {
@@ -28,6 +31,7 @@ namespace YunaLegend.DreamWorld.Runtime
             matte.color = Color.black;
 
             RawImage forest = CreateImage("OpeningForest", root);
+            forestRect = forest.rectTransform;
             forest.texture = Resources.Load<Texture2D>(ArtPath + "Forest");
             var fit = forest.gameObject.AddComponent<AspectRatioFitter>();
             fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
