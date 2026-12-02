@@ -26,6 +26,7 @@
   <Project Path="YunaLegend.DialoguePreview.Editor.csproj" />
   <Project Path="YunaLegend.Arena.Editor.csproj" />
   <Project Path="YunaLegend.BearChase.Tests.csproj" />
+  <Project Path="YunaLegend.Dialogue.Core.csproj" />
   <Project Path="YunaLegend.Qa.Runtime.csproj" />
   <Project Path="YunaLegend.Arena.Runtime.csproj" />
   <Project Path="YunaLegend.Qa.Core.csproj" />
