@@ -712,8 +712,8 @@ namespace YunaLegend.Picnic.Runtime
                 float frontLiftDeg = Mathf.Clamp(Mathf.Max(0f, frontLegDeg), 0f, 75f);
                 float backSwingDeg = Mathf.Clamp(Mathf.Min(0f, backLegDeg), -45f, 0f);
                 float frontLiftNorm = frontLiftDeg / 60f;
-                float frontDrapeRad = frontLiftDeg * 0.64f * Mathf.Deg2Rad;
-                float backDrapeRad = backSwingDeg * 0.42f * Mathf.Deg2Rad;
+                float frontDrapeRad = frontLiftDeg * 0.36f * Mathf.Deg2Rad;
+                float backDrapeRad = backSwingDeg * 0.38f * Mathf.Deg2Rad;
 
                 for (int i = 0; i < baseVertices.Length; i++)
                 {
@@ -744,8 +744,8 @@ namespace YunaLegend.Picnic.Runtime
 
                         if (frontLiftNorm > 0.01f)
                         {
-                            p.x += frontLiftNorm * 0.052f * frontSide * wSkirt;
-                            p.y += frontLiftNorm * 0.022f * frontSide * wSkirt;
+                            p.x += frontLiftNorm * 0.032f * frontSide * wSkirt;
+                            p.y += frontLiftNorm * 0.010f * frontSide * wSkirt;
                         }
                     }
 

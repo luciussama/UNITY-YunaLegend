@@ -8,11 +8,12 @@ namespace YunaLegend.DreamWorld.Runtime
     {
         private static readonly Vector3 GliderGrip = new Vector3(0.031f, 0.012f, 0.027f);
         private static readonly Color Moonlight = new Color(0.84f, 0.91f, 1f);
-        private const float ClimbProbeHeight = 0.85f;
+        private const float ClimbHandProbeHeight = 1.05f;
+        private const float ClimbKneeProbeHeight = 0.42f;
         private const float DefaultStalkHalfDepth = 0.24f;
-        private const float ClimbBodyClearance = 0.24f;
-        private const float MinClimbBodyClearance = 0.19f;
-        private const float MaxGripCorrection = 0.28f;
+        private const float ClimbBodyClearance = 0.15f;
+        private const float MinClimbBodyClearance = 0.14f;
+        private const float MaxGripCorrection = 0.05f;
 
         [SerializeField] private Transform yunaVisualPivot;
         [SerializeField] private Transform contactShadowTransform;
@@ -158,31 +159,54 @@ namespace YunaLegend.DreamWorld.Runtime
         {
             gripX = null;
             float halfDepth = DefaultStalkHalfDepth;
-            if (worldPresenter != null &&
-                worldPresenter.TryGetClimbSurface(sim, position.y + ClimbProbeHeight, out Vector3 contact))
+            float kneeAnchorX = position.x;
+
+            if (worldPresenter != null)
             {
-                halfDepth = Mathf.Clamp(Mathf.Abs(contact.z), 0.14f, 0.55f);
-                gripX = contact.x;
+                bool hasHand = worldPresenter.TryGetClimbSurface(sim, position.y + ClimbHandProbeHeight, out Vector3 handContact);
+                bool hasKnee = worldPresenter.TryGetClimbSurface(sim, position.y + ClimbKneeProbeHeight, out Vector3 kneeContact);
+                if (hasKnee)
+                {
+                    halfDepth = Mathf.Clamp(Mathf.Abs(kneeContact.z), 0.14f, 0.50f);
+                    kneeAnchorX = kneeContact.x;
+                }
+                else if (hasHand)
+                {
+                    halfDepth = Mathf.Clamp(Mathf.Abs(handContact.z), 0.14f, 0.50f);
+                    kneeAnchorX = handContact.x;
+                }
+
+                if (hasHand)
+                {
+                    gripX = handContact.x;
+                }
+                else if (hasKnee)
+                {
+                    gripX = kneeContact.x;
+                }
             }
 
-            position.x = (gripX ?? position.x) - sim.Facing * (halfDepth + ClimbBodyClearance);
+            // Mantem cabeca, nuca, costas e a maior parte do tronco livres ao lado da haste,
+            // enquanto a bacia assenta perto o bastante para as pernas e bracos abracarem a haste
+            // com a faixa turquesa visivel de cima a baixo e entre os joelhos.
+            position.x = kneeAnchorX - sim.Facing * (halfDepth * 0.45f + ClimbBodyClearance);
             position.z = 0f;
             rig?.SetClimbDepthSplit(
-                backLimbsWorldZOffset: halfDepth + 0.14f,
-                frontLimbsWorldZOffset: -(halfDepth + 0.12f),
-                torsoWorldZOffset: -(halfDepth + 0.05f));
+                backLimbsWorldZOffset: halfDepth + 0.16f,
+                frontLimbsWorldZOffset: -(halfDepth + 0.14f),
+                torsoWorldZOffset: -(halfDepth + 0.06f));
 
             return sim.CurrentClimber != null ? -sim.ClimberLean(sim.ClimberIndex) * Mathf.Rad2Deg : 0f;
         }
 
         private void AlignHandsToClimber(float gripX, int facing)
         {
-            // Favor the visible grip while keeping the far hand wrapped behind the stalk.
-            float handsX = Mathf.Lerp(rig.FrontHandPosition.x, rig.BackHandPosition.x, 0.25f);
+            // Ajuste fino das maos sem deslocar a bacia de volta para cima da haste.
+            float handsX = Mathf.Lerp(rig.FrontHandPosition.x, rig.BackHandPosition.x, 0.35f);
             float correction = Mathf.Clamp(gripX - handsX, -MaxGripCorrection, MaxGripCorrection);
             Vector3 position = transform.position;
             float correctedGap = (gripX - (position.x + correction)) * facing;
-            position.x = gripX - facing * Mathf.Max(MinClimbBodyClearance, correctedGap);
+            position.x = gripX - facing * Mathf.Max(MinClimbBodyClearance + DefaultStalkHalfDepth * 0.35f, correctedGap);
             transform.position = position;
         }
 

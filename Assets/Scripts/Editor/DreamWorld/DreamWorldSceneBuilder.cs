@@ -284,16 +284,68 @@ namespace YunaLegend.Editor.DreamWorld
             if (wind != null) { wind.Clear(); }
             CaptureShot(cam, "01_clearing_opening.png");
 
-            // 2. Section 1: Giant swaying grass stalks + Yuna in climbing pose in front of stalk
+            // 2. Section 1: Real gameplay grab + rest + climb + jump exit on the first grass stalk
             var simGrass = new DreamWorldSimulation(false, true);
-            simGrass.Step(new DreamWorldInput(0f, 0f, false), 1.4f);
-            player.SetPreviewPose(DreamWorldPhase.Climbing);
-            player.transform.position = DreamWorldCoordinates.ToWorldPoint(1510f, 415f, -0.45f);
-            cam.transform.position = new Vector3(17.2f, 2.2f, -12.0f);
-            cam.transform.rotation = Quaternion.Euler(3f, 2f, 0f);
-            presenter.UpdateWorld(simGrass);
-            SimulateParticlesForShot(spores, 3.0f);
+            const float dt = 1f / 60f;
+            bool capturedGrab = false;
+            for (int step = 0; step < 360; step++)
+            {
+                bool jumpNow = simGrass.Phase == DreamWorldPhase.Grounded && simGrass.X >= 360f;
+                simGrass.Step(new DreamWorldInput(1f, 0f, jumpNow), dt);
+                presenter.UpdateWorld(simGrass);
+                player.UpdatePlayer(simGrass, dt, presenter);
+                if (simGrass.Phase == DreamWorldPhase.Climbing)
+                {
+                    if (!capturedGrab)
+                    {
+                        capturedGrab = true;
+                        cam.transform.position = new Vector3(player.transform.position.x + 2.8f, player.transform.position.y + 1.2f, -12.0f);
+                        cam.transform.rotation = Quaternion.Euler(3.2f, 2.0f, 0f);
+                        SimulateParticlesForShot(spores, 1.0f);
+                        CaptureShot(cam, "climb_01_grab.png");
+                    }
+
+                    break;
+                }
+            }
+
+            // Settle into rest pose on the stalk
+            for (int step = 0; step < 30; step++)
+            {
+                simGrass.Step(DreamWorldInput.None, dt);
+                presenter.UpdateWorld(simGrass);
+                player.UpdatePlayer(simGrass, dt, presenter);
+            }
+
+            cam.transform.position = new Vector3(player.transform.position.x + 2.8f, player.transform.position.y + 1.2f, -12.0f);
+            cam.transform.rotation = Quaternion.Euler(3.2f, 2.0f, 0f);
+            SimulateParticlesForShot(spores, 2.0f);
             CaptureShot(cam, "02_grass_stalks.png");
+
+            // Climb up sequence frame (stays on the curved mid-upper body of the stalk)
+            for (int step = 0; step < 14; step++)
+            {
+                simGrass.Step(new DreamWorldInput(0f, 1f, false), dt);
+                presenter.UpdateWorld(simGrass);
+                player.UpdatePlayer(simGrass, dt, presenter);
+            }
+
+            cam.transform.position = new Vector3(player.transform.position.x + 2.8f, player.transform.position.y + 1.2f, -12.0f);
+            CaptureShot(cam, "climb_03_up.png");
+
+            // Jump exit frame (first free airborne frames)
+            simGrass.Step(new DreamWorldInput(1f, 0f, true), dt);
+            presenter.UpdateWorld(simGrass);
+            player.UpdatePlayer(simGrass, dt, presenter);
+            for (int step = 0; step < 5; step++)
+            {
+                simGrass.Step(new DreamWorldInput(1f, 0f, false), dt);
+                presenter.UpdateWorld(simGrass);
+                player.UpdatePlayer(simGrass, dt, presenter);
+            }
+
+            cam.transform.position = new Vector3(player.transform.position.x + 2.6f, player.transform.position.y + 1.4f, -11.5f);
+            CaptureShot(cam, "climb_04_jump_exit.png");
 
             // 3. Section 3: Flying transport beetles with translucent wings + Yuna standing flush on shell
             player.SetPreviewPose(DreamWorldPhase.Grounded);

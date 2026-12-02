@@ -10,7 +10,7 @@ namespace YunaLegend.DreamWorld.Core
             switch (phase)
             {
                 case DreamWorldPhase.Climbing:
-                    return EvaluateClimb(climbDistance, vy);
+                    return EvaluateClimb(climbDistance, vy, clock);
                 case DreamWorldPhase.GlideGust:
                 case DreamWorldPhase.Gliding:
                 case DreamWorldPhase.GlideLanding:
@@ -24,20 +24,39 @@ namespace YunaLegend.DreamWorld.Core
                 PicnicTerrain.Soil, 0f, clock, false, falling, 0f);
         }
 
-        private static PicnicYunaRigPose EvaluateClimb(float climbDistance, float vy)
+        private static PicnicYunaRigPose EvaluateClimb(float climbDistance, float vy, float clock)
         {
             float cycle = climbDistance * (float)Math.PI / 28f;
             float step = vy == 0f ? 0f : (float)Math.Sin(cycle);
-            float backArm = Math.Min(146f, 132f - step * 24f);
-            float backElbow = Math.Min(162f - backArm, 16f + Math.Max(0f, step) * 26f);
+            float breath = vy == 0f ? (float)Math.Sin(clock * 2.4f) : 0f;
+
+            // Pegada alta (mao distante acima da testa com dedos emergindo na borda oposta da haste)
+            // e pegada baixa (mao proxima na bochecha com cotovelo abaixo do punho cruzando a frente da haste).
+            float backArm = Math.Min(158f, 152f - step * 20f + breath * 1.2f);
+            float backElbow = Math.Min(164f - backArm, -22f + Math.Max(0f, step) * 20f);
+            float frontArm = 82f + step * 26f + breath * 1.0f;
+            float frontElbow = 34f - step * 20f;
+
+            // Perna proxima cruza a face visivel da haste com canela em diagonal de volta a planta (sapato apoiado);
+            // perna distante dobra atras da haste (joelho na borda oposta, canela/sapato ocluidos pela haste).
+            float frontLeg = 78f - step * 14f;
+            float frontKnee = -104f + step * 14f;
+            float backLeg = 96f + step * 14f;
+            float backKnee = -124f - step * 14f;
 
             return new PicnicYunaRigPose(PicnicYunaMotionKind.Balance,
-                -0.045f + Math.Abs(step) * 0.014f, 13f + step * 2.5f, -5f, 6f - step * 3f, 0.12f, 12f,
-                10f, 16f, -16f, -22f,
-                66f - step * 18f, -88f + step * 16f, 18f,
-                26f + step * 18f, -44f - step * 18f, 14f,
-                62f + step * 34f, 66f - step * 28f, backArm, backElbow,
-                1f, 1f, PicnicYunaExpression.Strain);
+                -0.055f + Math.Abs(step) * 0.015f,
+                14f + step * 2.5f + breath * 0.8f,
+                -4f + breath * 0.8f,
+                4f - step * 3f,
+                0.08f,
+                14f + breath * 0.6f,
+                12f + breath * 1.6f, 18f + breath * 2.0f,
+                -18f - breath * 1.4f, -24f - breath * 1.8f,
+                frontLeg, frontKnee, 24f,
+                backLeg, backKnee, 18f,
+                frontArm, frontElbow, backArm, backElbow,
+                1f, 1f, PicnicYunaExpression.Happy);
         }
 
         private static PicnicYunaRigPose Reach(float hips, float lean, float frontArm, float backArm,

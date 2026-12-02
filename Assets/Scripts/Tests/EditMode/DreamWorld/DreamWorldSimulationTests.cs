@@ -51,16 +51,17 @@ namespace YunaLegend.DreamWorld.Tests
         [Test]
         public void ClimbRigHoldsTheStalkAsymmetricallyWhenStopped()
         {
-            var pose = DreamWorldYunaMotion.Evaluate(DreamWorldPhase.Climbing, 0f, 0f, 20f, 14f);
+            var pose = DreamWorldYunaMotion.Evaluate(DreamWorldPhase.Climbing, 0f, 0f, 0f, 14f);
 
-            Assert.AreEqual(13f, pose.TorsoLeanDeg);
-            Assert.AreEqual(12f, pose.HeadTiltDeg);
-            Assert.AreEqual(62f, pose.FrontArmDeg);
-            Assert.AreEqual(132f, pose.BackArmDeg);
-            Assert.AreEqual(66f, pose.FrontLegDeg);
-            Assert.AreEqual(-88f, pose.FrontKneeDeg);
-            Assert.AreEqual(26f, pose.BackLegDeg);
-            Assert.AreEqual(PicnicYunaExpression.Strain, pose.Expression);
+            Assert.AreEqual(14f, pose.TorsoLeanDeg, 0.01f);
+            Assert.AreEqual(14f, pose.HeadTiltDeg, 0.01f);
+            Assert.AreEqual(82f, pose.FrontArmDeg, 0.01f);
+            Assert.AreEqual(152f, pose.BackArmDeg, 0.01f);
+            Assert.AreEqual(78f, pose.FrontLegDeg, 0.01f);
+            Assert.AreEqual(-104f, pose.FrontKneeDeg, 0.01f);
+            Assert.AreEqual(96f, pose.BackLegDeg, 0.01f);
+            Assert.AreEqual(-124f, pose.BackKneeDeg, 0.01f);
+            Assert.AreEqual(PicnicYunaExpression.Happy, pose.Expression);
         }
 
         [TestCase(-220f, 14f)]
@@ -72,10 +73,10 @@ namespace YunaLegend.DreamWorld.Tests
             var pose = DreamWorldYunaMotion.Evaluate(DreamWorldPhase.Climbing, 0f, velocity, 0f, distance);
 
             Assert.LessOrEqual(pose.FrontArmDeg + pose.FrontElbowDeg, 160f);
-            Assert.LessOrEqual(pose.BackArmDeg, 146f);
-            Assert.LessOrEqual(pose.BackArmDeg + pose.BackElbowDeg, 162f);
-            Assert.AreEqual(distance == 14f ? 96f : 28f, pose.FrontArmDeg, 0.001f);
-            Assert.AreEqual(distance == 14f ? 108f : 146f, pose.BackArmDeg, 0.001f);
+            Assert.LessOrEqual(pose.BackArmDeg, 158f);
+            Assert.LessOrEqual(pose.BackArmDeg + pose.BackElbowDeg, 164f);
+            Assert.AreEqual(distance == 14f ? 108f : 56f, pose.FrontArmDeg, 0.001f);
+            Assert.AreEqual(distance == 14f ? 132f : 158f, pose.BackArmDeg, 0.001f);
         }
 
         [TestCase(30)]
