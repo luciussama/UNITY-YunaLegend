@@ -3,6 +3,7 @@
     "rootNamespace": "YunaLegend.BearChase.Runtime",
     "references": [
         "YunaLegend.BearChase.Core",
+        "YunaLegend.Progress.Runtime",
         "YunaLegend.Qa.Core",
         "YunaLegend.Qa.Runtime",
         "Unity.InputSystem",

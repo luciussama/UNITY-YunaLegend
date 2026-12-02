@@ -41,6 +41,36 @@ namespace YunaLegend.Picnic.Tests
         }
 
         [Test]
+        public void SavedCheckpoints_ResumeOnTheirGroundWithYunaAndFairy()
+        {
+            var checkpoints = PicnicLevelData.Default.Checkpoints;
+            for (int i = 1; i < checkpoints.Count; i++)
+            {
+                var simulation = new PicnicSimulation(initialCheckpoint: i);
+                Assert.That(simulation.Stage, Is.EqualTo(PicnicStage.Running));
+                Assert.That(simulation.OpeningDone, Is.True);
+                Assert.That(simulation.PlayerX, Is.EqualTo(checkpoints[i]));
+                Assert.That(simulation.FairyX, Is.EqualTo(simulation.PlayerX));
+                var support = simulation.Level.StaticPlatforms.Single(p => p.Id == simulation.SupportId);
+                Assert.That(support.Ground, Is.True);
+                Assert.That(simulation.PlayerX, Is.InRange(support.X, support.X + support.Width));
+                Assert.That(float.IsFinite(simulation.PlayerY), Is.True);
+                simulation.Step(PicnicLevelData.FixedStep, default);
+                Assert.That(simulation.CheckpointIndex, Is.EqualTo(i));
+            }
+        }
+
+        [TestCase(0)]
+        [TestCase(-1)]
+        [TestCase(int.MaxValue)]
+        public void EntranceOrUnknownCheckpoint_StartsWithOpening(int checkpoint)
+        {
+            var simulation = new PicnicSimulation(initialCheckpoint: checkpoint);
+            Assert.That(simulation.Stage, Is.EqualTo(PicnicStage.Intro));
+            Assert.That(simulation.CheckpointIndex, Is.Zero);
+        }
+
+        [Test]
         public void IntroWalksDownStairsAndEntersRunning()
         {
             var sim = new PicnicSimulation();

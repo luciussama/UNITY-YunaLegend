@@ -2,6 +2,7 @@
     "name": "YunaLegend.Runtime",
     "rootNamespace": "YunaLegend",
     "references": [
+        "YunaLegend.Progress.Runtime",
         "YunaLegend.Dialogue.Core",
         "YunaLegend.Qa.Core",
         "YunaLegend.Qa.Runtime",

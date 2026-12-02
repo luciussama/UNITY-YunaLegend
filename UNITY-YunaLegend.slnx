@@ -33,4 +33,7 @@
   <Project Path="YunaLegend.ToyRoom.Editor.csproj" />
   <Project Path="YunaLegend.Arena.Tests.csproj" />
   <Project Path="YunaLegend.DreamWorld.Tests.csproj" />
+  <Project Path="YunaLegend.Progress.Tests.csproj" />
+  <Project Path="YunaLegend.Progress.Runtime.csproj" />
+  <Project Path="YunaLegend.Progress.Core.csproj" />
 </Solution>

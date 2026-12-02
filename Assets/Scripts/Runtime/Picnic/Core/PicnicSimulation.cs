@@ -80,7 +80,8 @@ namespace YunaLegend.Picnic.Core
         public float Age { get; private set; }
         public float Time { get; private set; }
         public int Hp { get; private set; }
-        public float Checkpoint { get; private set; } = 120f;
+        public int CheckpointIndex { get; private set; }
+        public float Checkpoint => Level.Checkpoints[CheckpointIndex];
         public int Defeated { get; private set; }
         public float Immunity { get; private set; }
         public int Jumps { get; private set; }
@@ -129,12 +130,21 @@ namespace YunaLegend.Picnic.Core
         public bool IsReadingStory => (Stage == PicnicStage.Intro && !OpeningDone) || (Stage == PicnicStage.Complete && !EndingDone);
         public bool IsPanic => Encounters.Panic != null;
         public event Action<string> Event;
+        public event Action<int> CheckpointReached;
 
-        public PicnicSimulation(bool easyMode = false, PicnicLevelData level = null)
+        public PicnicSimulation(bool easyMode = false, PicnicLevelData level = null, int initialCheckpoint = 0)
         {
             Level = level ?? PicnicLevelData.Default;
             Difficulty = easyMode ? PicnicDifficulty.Easy : PicnicDifficulty.Normal;
             ResetFreshState();
+            if (initialCheckpoint > 0 && initialCheckpoint < Level.Checkpoints.Count)
+            {
+                CheckpointIndex = initialCheckpoint;
+                OpeningIndex = PicnicNarrativeData.Opening.Length - 1;
+                OpeningDone = true;
+                SeenOpening = true;
+                RespawnAtCheckpoint();
+            }
         }
 
         private void ResetFreshState()
@@ -148,7 +158,7 @@ namespace YunaLegend.Picnic.Core
             Age = 0f;
             Time = 0f;
             Hp = Difficulty == PicnicDifficulty.Easy ? 6 : 3;
-            Checkpoint = 120f;
+            CheckpointIndex = 0;
             Defeated = 0;
             Immunity = 0f;
             Jumps = 0;
@@ -246,6 +256,13 @@ namespace YunaLegend.Picnic.Core
         public bool Retry()
         {
             if (Stage != PicnicStage.GameOver) return false;
+            RespawnAtCheckpoint();
+            Event?.Invoke("retry");
+            return true;
+        }
+
+        private void RespawnAtCheckpoint()
+        {
             Stage = PicnicStage.Running;
             Age = 0f;
             Hp = Difficulty == PicnicDifficulty.Easy ? 6 : 3;
@@ -279,8 +296,6 @@ namespace YunaLegend.Picnic.Core
             FairyX = Checkpoint;
             fairyProgressX = Checkpoint;
             Encounters.ResetPanic(Checkpoint);
-            Event?.Invoke("retry");
-            return true;
         }
 
         public void Step(float seconds, PicnicInput input)
@@ -711,16 +726,17 @@ namespace YunaLegend.Picnic.Core
             // Checkpoints
             if (OnGround)
             {
-                float reached = Checkpoint;
-                for (int i = 0; i < Level.Checkpoints.Count; i++)
+                int reached = CheckpointIndex;
+                for (int i = CheckpointIndex + 1; i < Level.Checkpoints.Count; i++)
                 {
-                    if (PlayerX >= Level.Checkpoints[i]) reached = Level.Checkpoints[i];
+                    if (PlayerX >= Level.Checkpoints[i]) reached = i;
                 }
-                if (reached > Checkpoint)
+                if (reached > CheckpointIndex)
                 {
-                    Checkpoint = reached;
+                    CheckpointIndex = reached;
                     Hp = Difficulty == PicnicDifficulty.Easy ? 6 : 3;
-                    Event?.Invoke("checkpoint:" + reached);
+                    CheckpointReached?.Invoke(CheckpointIndex);
+                    Event?.Invoke("checkpoint:" + Checkpoint);
                 }
             }
 

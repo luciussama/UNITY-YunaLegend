@@ -23,7 +23,7 @@ namespace YunaLegend.DreamWorld.Core
         private float glideTimer;
         private int lastClimberIndex = -1;
 
-        public DreamWorldSimulation(bool easyMode = false, bool skipOpening = false)
+        public DreamWorldSimulation(bool easyMode = false, bool skipOpening = false, int initialCheckpointIndex = -1)
         {
             EasyMode = easyMode;
             Layout = DreamWorldLayout.Build(easyMode);
@@ -37,7 +37,13 @@ namespace YunaLegend.DreamWorld.Core
             CheckpointIndex = -1;
             PlaceOnPlatform(Layout.Platforms[0], 400f);
             Phase = DreamWorldPhase.Opening;
-            if (skipOpening)
+            if (initialCheckpointIndex >= 0 && Layout.FindCheckpoint(initialCheckpointIndex).CheckpointIndex == initialCheckpointIndex)
+            {
+                Opening.Skip();
+                CheckpointIndex = initialCheckpointIndex;
+                RetryFromCheckpoint();
+            }
+            else if (skipOpening)
             {
                 Opening.Skip();
                 Phase = DreamWorldPhase.Grounded;

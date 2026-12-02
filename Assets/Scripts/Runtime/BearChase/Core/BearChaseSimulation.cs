@@ -10,6 +10,7 @@ namespace YunaLegend.BearChase.Core
     /// </summary>
     public sealed class BearChaseSimulation
     {
+        public const int ChaseStartCheckpoint = 1;
         public const float FixedStepSeconds = 1f / 60f;
         private const double FixedStepSecondsDouble = 1.0 / 60.0;
 
@@ -69,13 +70,15 @@ namespace YunaLegend.BearChase.Core
         public BearChaseSimulation(
             BearChaseTuningSpec tuning = null,
             BearChaseTrackSpec track = null,
-            int seed = 42019)
+            int seed = 42019,
+            int initialCheckpoint = 0,
+            bool easyMode = false)
         {
             baseTuning = tuning ?? BearChaseTuningSpec.Default;
             trackSpec = track ?? BearChaseTrackSpec.Default;
             throwSeed = seed;
             throwScheduler = new BearChaseThrowScheduler(throwSeed);
-            ResetFullStage(skipEntrance: false, useEasyMode: false);
+            ResetFullStage(skipEntrance: initialCheckpoint == ChaseStartCheckpoint, useEasyMode: easyMode);
         }
 
         public void ResetFullStage(bool skipEntrance, bool useEasyMode)

@@ -1,6 +1,7 @@
 using UnityEngine;
 using YunaLegend.DreamWorld.Core;
 using YunaLegend.Qa.Runtime;
+using YunaLegend.Progress;
 
 namespace YunaLegend.DreamWorld.Runtime
 {
@@ -50,13 +51,14 @@ namespace YunaLegend.DreamWorld.Runtime
             hudController?.BindInput(inputAdapter);
 
             bool easy = startInEasyMode || WebQaRuntime.Current.AutoPlay;
-            InitializeSimulation(easy, skipOpening: false);
+            int checkpointId = CheckpointSave.InitialCheckpoint(gameObject.scene.name);
+            InitializeSimulation(easy, skipOpening: false, initialCheckpointIndex: checkpointId - 1);
         }
 
-        private void InitializeSimulation(bool easyMode, bool skipOpening)
+        private void InitializeSimulation(bool easyMode, bool skipOpening, int initialCheckpointIndex)
         {
             qaTimeAccumulator = 0f;
-            simulation = new DreamWorldSimulation(easyMode, skipOpening)
+            simulation = new DreamWorldSimulation(easyMode, skipOpening, initialCheckpointIndex)
             {
                 UsesCameraFallBoundary = cameraController != null && cameraController.HasViewport
             };
@@ -89,7 +91,7 @@ namespace YunaLegend.DreamWorld.Runtime
             if (inputAdapter != null && inputAdapter.ToggleEasyPressed)
             {
                 bool nextEasy = !simulation.EasyMode;
-                InitializeSimulation(nextEasy, skipOpening: simulation.Opening.IsFinished);
+                InitializeSimulation(nextEasy, simulation.Opening.IsFinished, simulation.CheckpointIndex);
                 hudController?.ShowToast(nextEasy ? "Modo Fácil ativado." : "Modo Normal ativado.", 2.5f);
                 return;
             }
@@ -170,6 +172,7 @@ namespace YunaLegend.DreamWorld.Runtime
 
         private void HandleCheckpointReached(int checkpointIndex)
         {
+            CheckpointSave.Reach(gameObject.scene.name, checkpointIndex + 1);
             hudController?.ShowToast($"Folha segura alcançada (Checkpoint {checkpointIndex + 1}).", 3.2f);
             WebQaRuntime.LogEvent("dreamworld_checkpoint", $"index={checkpointIndex} x={simulation.X:F1}");
         }

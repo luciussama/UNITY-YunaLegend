@@ -8,6 +8,9 @@ namespace YunaLegend.Illustrated25D.Environment
     /// </summary>
     public sealed class StageFlowStateMachine
     {
+        public const int CastleCheckpoint = 1;
+        public const int FalseDoorCheckpoint = 2;
+
         public enum FlowPhase
         {
             OpeningNandaWake1,
@@ -34,6 +37,8 @@ namespace YunaLegend.Illustrated25D.Environment
         public float StepTimer { get; private set; }
         public bool Stage2CheckpointReached { get; private set; }
         public bool Stage3CheckpointReached { get; private set; }
+        public int CurrentCheckpoint => Stage3CheckpointReached ? FalseDoorCheckpoint :
+            Stage2CheckpointReached ? CastleCheckpoint : 0;
         public bool CastleCutsceneTriggered { get; private set; }
         public bool FalseDoorTriggered { get; private set; }
         public bool ShowIdlePose =>
@@ -177,7 +182,10 @@ namespace YunaLegend.Illustrated25D.Environment
 
         public void RespawnAtStage2Checkpoint()
         {
+            CastleCutsceneTriggered = true;
             Stage2CheckpointReached = true;
+            FalseDoorTriggered = false;
+            Stage3CheckpointReached = false;
             SetPhase(FlowPhase.Stage2Gameplay);
         }
 
@@ -217,7 +225,9 @@ namespace YunaLegend.Illustrated25D.Environment
 
         public void RespawnAtStage3Checkpoint()
         {
+            CastleCutsceneTriggered = true;
             Stage2CheckpointReached = true;
+            FalseDoorTriggered = true;
             Stage3CheckpointReached = true;
             SetPhase(FlowPhase.Stage3Gameplay);
         }

@@ -1,6 +1,6 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
-using UnityEngine.SceneManagement;
+using YunaLegend.Progress;
 using UnityEngine.UI;
 
 namespace YunaLegend.UI
@@ -12,10 +12,10 @@ namespace YunaLegend.UI
     /// </summary>
     public sealed class TitleScreenController : MonoBehaviour
     {
-        public const string SaveKey = "YunaLegend.HasSave";
+        public const string SaveKey = CheckpointSave.LegacyFlag;
         public const string EasyModeKey = "YunaLegend.EasyMode";
         public const string VolumeKey = "YunaLegend.MasterVolume";
-        public const string FirstStageSceneName = "Fase-Jogavel-Completa";
+        public const string FirstStageSceneName = CheckpointSave.FirstStage;
 
         /// <summary>
         /// Regra obrigatoria: toda build WebGL deve iniciar Novo Jogo pela primeira fase (Fase-Jogavel-Completa).
@@ -53,15 +53,10 @@ namespace YunaLegend.UI
         [SerializeField] private Color menuNormalColor = new Color(0.95f, 0.90f, 0.78f);
         [SerializeField] private Color menuDisabledColor = new Color(0.52f, 0.48f, 0.42f);
 
-        /// <summary>Ha uma aventura salva? (o save real ainda nao existe; o flag fica em PlayerPrefs).</summary>
         public static bool HasSave
         {
-            get => PlayerPrefs.GetInt(SaveKey, 0) == 1;
-            set
-            {
-                PlayerPrefs.SetInt(SaveKey, value ? 1 : 0);
-                PlayerPrefs.Save();
-            }
+            get => CheckpointSave.HasSave;
+            set => CheckpointSave.SetAvailable(value);
         }
 
         /// <summary>Modo facil escolhido na tela de entrada, disponivel para o gameplay.</summary>
@@ -189,8 +184,7 @@ namespace YunaLegend.UI
 
         public void ContinueGame()
         {
-            if (!HasSave) return;
-            LoadGameplay();
+            CheckpointSave.Continue();
         }
 
         private void LoadGameplay()
@@ -202,7 +196,7 @@ namespace YunaLegend.UI
                 return;
             }
 
-            SceneManager.LoadScene(phase);
+            CheckpointSave.LoadFresh(phase);
         }
 
         /// <summary>Fase escolhida no seletor (bandeirinha); cai na cena padrao quando vazia.</summary>
