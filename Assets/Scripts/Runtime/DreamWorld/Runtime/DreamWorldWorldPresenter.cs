@@ -190,12 +190,13 @@ namespace YunaLegend.DreamWorld.Runtime
                 return false;
             }
 
-            if (index != gripColliderIndex || gripCollider == null)
+            if (index != gripColliderIndex)
             {
                 string suffix = spec.Kind == DreamWorldClimberKind.Grass ? "_Mesh" : "_Silk";
                 Transform gripMesh = root.Find(spec.Id + suffix);
                 gripCollider = gripMesh != null ? gripMesh.GetComponent<MeshCollider>() : null;
-                if (gripCollider == null && gripMesh != null && gripMesh.TryGetComponent(out MeshFilter filter))
+                if (gripCollider == null && gripMesh != null && gripMesh.TryGetComponent(out MeshFilter filter)
+                    && filter.sharedMesh != null && filter.sharedMesh.isReadable)
                 {
                     gripCollider = gripMesh.gameObject.AddComponent<MeshCollider>();
                     gripCollider.sharedMesh = filter.sharedMesh;
@@ -203,14 +204,22 @@ namespace YunaLegend.DreamWorld.Runtime
                 gripColliderIndex = index;
             }
 
+            float centerX = DreamWorldCoordinates.ToWorldX(sim.ClimberXAt(index,
+                DreamWorldCoordinates.GroundReferenceY - worldY / DreamWorldCoordinates.MetersPerUnit));
+
             if (gripCollider == null)
             {
-                return false;
+                float halfDepth = 0.20f;
+                if (stalkRenderers != null && index >= 0 && index < stalkRenderers.Length && stalkRenderers[index] != null)
+                {
+                    halfDepth = Mathf.Clamp(stalkRenderers[index].bounds.extents.z * 0.45f, 0.14f, 0.24f);
+                }
+
+                contact = new Vector3(centerX, worldY, root.position.z - halfDepth);
+                return true;
             }
 
             Physics.SyncTransforms();
-            float centerX = DreamWorldCoordinates.ToWorldX(sim.ClimberXAt(index,
-                DreamWorldCoordinates.GroundReferenceY - worldY / DreamWorldCoordinates.MetersPerUnit));
             for (int i = 0; i <= 12; i++)
             {
                 float offset = ((i + 1) / 2) * 0.06f * (i % 2 == 0 ? 1f : -1f);
