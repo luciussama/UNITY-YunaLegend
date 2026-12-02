@@ -17,10 +17,11 @@ namespace YunaLegend.DreamWorld.Runtime
     public sealed class DreamWorldVirtualDPad : MonoBehaviour,
         IPointerDownHandler, IDragHandler, IPointerUpHandler, ICancelHandler
     {
-        private const float Deadzone = 0.22f;
-        private const float AxisThreshold = 0.34f;
+        private const float Deadzone = 0.16f;
+        private const float AxisThreshold = 0.30f;
         private const int InvalidPointer = int.MinValue;
 
+        private RectTransform hitArea;
         private RectTransform padArea;
         private RectTransform thumbIndicator;
         private Image upHighlight;
@@ -40,14 +41,47 @@ namespace YunaLegend.DreamWorld.Runtime
 
         public void ApplySizing(float dpadSize, Vector2 anchoredPos)
         {
-            if (padArea == null)
+            float defaultPad = dpadSize * 0.28f;
+            ApplySizing(dpadSize, anchoredPos, new Vector4(defaultPad, defaultPad, defaultPad, defaultPad));
+        }
+
+        public void ApplySizing(float dpadSize, Vector2 visualCenterPos, Vector4 hitMarginLbrt)
+        {
+            if (hitArea == null)
             {
-                padArea = GetComponent<RectTransform>();
+                hitArea = GetComponent<RectTransform>();
             }
 
-            if (padArea != null)
+            if (padArea == null)
             {
-                padArea.anchoredPosition = anchoredPos;
+                padArea = hitArea;
+            }
+
+            float extraLeft = Mathf.Max(0f, hitMarginLbrt.x);
+            float extraBottom = Mathf.Max(0f, hitMarginLbrt.y);
+            float extraRight = Mathf.Max(0f, hitMarginLbrt.z);
+            float extraTop = Mathf.Max(0f, hitMarginLbrt.w);
+
+            if (hitArea != null)
+            {
+                float hitW = dpadSize + extraLeft + extraRight;
+                float hitH = dpadSize + extraBottom + extraTop;
+                hitArea.sizeDelta = new Vector2(hitW, hitH);
+                hitArea.anchoredPosition = new Vector2(
+                    visualCenterPos.x + (extraRight - extraLeft) * 0.5f,
+                    visualCenterPos.y + (extraTop - extraBottom) * 0.5f);
+            }
+
+            if (padArea != null && padArea != hitArea)
+            {
+                padArea.sizeDelta = new Vector2(dpadSize, dpadSize);
+                padArea.anchoredPosition = new Vector2(
+                    (extraLeft - extraRight) * 0.5f,
+                    (extraBottom - extraTop) * 0.5f);
+            }
+            else if (padArea != null)
+            {
+                padArea.anchoredPosition = visualCenterPos;
                 padArea.sizeDelta = new Vector2(dpadSize, dpadSize);
             }
 
@@ -211,41 +245,56 @@ namespace YunaLegend.DreamWorld.Runtime
         {
             var root = new GameObject("DreamWorld_DPad", typeof(RectTransform), typeof(Image), typeof(DreamWorldVirtualDPad));
             root.transform.SetParent(parent, false);
-            var rect = root.GetComponent<RectTransform>();
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.zero;
-            rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.sizeDelta = new Vector2(240f, 240f);
-            rect.anchoredPosition = new Vector2(160f, 160f);
+            var hitRect = root.GetComponent<RectTransform>();
+            hitRect.anchorMin = Vector2.zero;
+            hitRect.anchorMax = Vector2.zero;
+            hitRect.pivot = new Vector2(0.5f, 0.5f);
+            hitRect.sizeDelta = new Vector2(460f, 460f);
+            hitRect.anchoredPosition = new Vector2(230f, 230f);
 
-            var bg = root.GetComponent<Image>();
+            // Zona de toque transparente expandida: captura toques com folga ao redor da cruz visual.
+            var hitImg = root.GetComponent<Image>();
+            hitImg.color = Color.clear;
+            hitImg.raycastTarget = true;
+
+            var visualGo = new GameObject("Visual", typeof(RectTransform), typeof(Image));
+            visualGo.transform.SetParent(root.transform, false);
+            var visualRect = visualGo.GetComponent<RectTransform>();
+            visualRect.anchorMin = new Vector2(0.5f, 0.5f);
+            visualRect.anchorMax = new Vector2(0.5f, 0.5f);
+            visualRect.pivot = new Vector2(0.5f, 0.5f);
+            visualRect.sizeDelta = new Vector2(360f, 360f);
+            visualRect.anchoredPosition = Vector2.zero;
+
+            var bg = visualGo.GetComponent<Image>();
             bg.sprite = CreateCrossDPadSprite(256);
             bg.color = Color.white;
-            bg.raycastTarget = true;
+            bg.raycastTarget = false;
 
             var dpad = root.GetComponent<DreamWorldVirtualDPad>();
-            dpad.padArea = rect;
+            dpad.hitArea = hitRect;
+            dpad.padArea = visualRect;
 
             Sprite glowSprite = CreateCircleSprite(64);
-            dpad.upHighlight = CreateArmHighlight(root.transform, "Highlight_Up", glowSprite);
-            dpad.downHighlight = CreateArmHighlight(root.transform, "Highlight_Down", glowSprite);
-            dpad.leftHighlight = CreateArmHighlight(root.transform, "Highlight_Left", glowSprite);
-            dpad.rightHighlight = CreateArmHighlight(root.transform, "Highlight_Right", glowSprite);
+            dpad.upHighlight = CreateArmHighlight(visualGo.transform, "Highlight_Up", glowSprite);
+            dpad.downHighlight = CreateArmHighlight(visualGo.transform, "Highlight_Down", glowSprite);
+            dpad.leftHighlight = CreateArmHighlight(visualGo.transform, "Highlight_Left", glowSprite);
+            dpad.rightHighlight = CreateArmHighlight(visualGo.transform, "Highlight_Right", glowSprite);
 
             var thumbGo = new GameObject("Thumb", typeof(RectTransform), typeof(Image));
-            thumbGo.transform.SetParent(root.transform, false);
+            thumbGo.transform.SetParent(visualGo.transform, false);
             var thumbRt = thumbGo.GetComponent<RectTransform>();
             thumbRt.anchorMin = new Vector2(0.5f, 0.5f);
             thumbRt.anchorMax = new Vector2(0.5f, 0.5f);
             thumbRt.pivot = new Vector2(0.5f, 0.5f);
-            thumbRt.sizeDelta = new Vector2(44f, 44f);
+            thumbRt.sizeDelta = new Vector2(64f, 64f);
             var thumbImg = thumbGo.GetComponent<Image>();
             thumbImg.sprite = glowSprite;
             thumbImg.color = new Color(0.76f, 0.88f, 1f, 0.28f);
             thumbImg.raycastTarget = false;
             dpad.thumbIndicator = thumbRt;
 
-            dpad.ApplySizing(240f, new Vector2(160f, 160f));
+            dpad.ApplySizing(360f, new Vector2(220f, 220f));
             return dpad;
         }
 

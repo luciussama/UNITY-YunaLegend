@@ -270,21 +270,45 @@ namespace YunaLegend.DreamWorld.Runtime
             float shortSide = Mathf.Min(safeW, safeH);
             bool isPortrait = canvasH > canvasW;
 
-            // Alvo de usabilidade >= 44x44 px logicos por direcao (cruz 3x -> ~34% do lado menor da area segura).
-            float dpadSize = Mathf.Clamp(shortSide * (isPortrait ? 0.34f : 0.36f), 210f, 340f);
-            float marginX = Mathf.Max(22f, safeW * 0.03f);
-            float marginBottom = Mathf.Max(24f, safeH * 0.03f);
+            // D-Pad amplo para agilidade no polegar esquerdo (~40% do lado menor em retrato, ~42% em paisagem)
+            // + zona de toque expandida cobrindo toda a borda esquerda/inferior e halo superior/direito.
+            float dpadSize = Mathf.Clamp(shortSide * (isPortrait ? 0.40f : 0.42f), 300f, 560f);
+            float marginX = Mathf.Max(26f, safeW * 0.032f);
+            float marginBottom = Mathf.Max(30f, safeH * 0.032f);
 
             Vector2 dpadPos = new Vector2(
                 safeLeft + marginX + dpadSize * 0.5f,
                 safeBottom + marginBottom + dpadSize * 0.5f);
-            virtualDPad.ApplySizing(dpadSize, dpadPos);
 
-            float jumpSize = Mathf.Clamp(shortSide * (isPortrait ? 0.21f : 0.22f), 132f, 210f);
+            float visualRightEdge = dpadPos.x + dpadSize * 0.5f;
+            float maxHitRightEdge = canvasW * 0.52f;
+            float extraLeft = Mathf.Max(0f, dpadPos.x - dpadSize * 0.5f);
+            float extraBottom = Mathf.Max(0f, dpadPos.y - dpadSize * 0.5f);
+            float extraRight = Mathf.Clamp(dpadSize * 0.34f, 0f, Mathf.Max(0f, maxHitRightEdge - visualRightEdge));
+            float extraTop = dpadSize * 0.36f;
+            virtualDPad.ApplySizing(dpadSize, dpadPos, new Vector4(extraLeft, extraBottom, extraRight, extraTop));
+
+            float jumpSize = Mathf.Clamp(shortSide * (isPortrait ? 0.25f : 0.27f), 190f, 340f);
             jumpButtonRect.anchoredPosition = new Vector2(
                 -(safeRight + marginX + jumpSize * 0.5f),
                 safeBottom + marginBottom + dpadSize * 0.5f);
             jumpButtonRect.sizeDelta = new Vector2(jumpSize, jumpSize);
+
+            Image jumpImg = jumpButtonRect.GetComponent<Image>();
+            if (jumpImg != null)
+            {
+                float jumpPad = jumpSize * 0.26f;
+                jumpImg.raycastPadding = new Vector4(
+                    -jumpPad,
+                    -(safeBottom + marginBottom),
+                    -(safeRight + marginX),
+                    -jumpPad);
+            }
+
+            if (jumpButtonLabel != null)
+            {
+                jumpButtonLabel.fontSize = Mathf.Max(28, Mathf.RoundToInt(jumpSize * 0.19f));
+            }
         }
 
         private void ResizeDialoguePanelToContent()
