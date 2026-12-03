@@ -11,6 +11,7 @@ namespace YunaLegend.DreamWorld.Tests
         [TestCase(2)]
         [TestCase(3)]
         [TestCase(DreamWorldConfig.GlideCheckpointIndex)]
+        [TestCase(DreamWorldConfig.MudEscapeCheckpointIndex)]
         public void ResumedCheckpointRestoresPlayableSupportAndCanFinish(int index)
         {
             var sim = new DreamWorldSimulation(easyMode: true, initialCheckpointIndex: index);
@@ -18,11 +19,14 @@ namespace YunaLegend.DreamWorld.Tests
             Assert.IsTrue(sim.Opening.IsFinished);
             Assert.AreEqual(index, sim.CheckpointIndex);
             Assert.AreSame(leaf, sim.Layout.Platforms[sim.SupportIndex]);
-            Assert.AreEqual(leaf.Top, sim.Y);
+            float expectedY = leaf.Kind == DreamWorldPlatformKind.MudGround
+                ? DreamWorldLayout.MudTerrainTopAt(sim.X)
+                : leaf.Top;
+            Assert.AreEqual(expectedY, sim.Y, 0.01f);
             Assert.AreEqual(index == DreamWorldConfig.GlideCheckpointIndex
                 ? DreamWorldPhase.GlideApproach : DreamWorldPhase.Grounded, sim.Phase);
 
-            for (int frame = 0; frame < 240f / DreamWorldQaPilot.StepSeconds && sim.Phase != DreamWorldPhase.Finished; frame++)
+            for (int frame = 0; frame < 320f / DreamWorldQaPilot.StepSeconds && sim.Phase != DreamWorldPhase.Finished; frame++)
             {
                 sim.Step(DreamWorldQaPilot.ComputeInput(sim), DreamWorldQaPilot.StepSeconds);
             }
@@ -196,16 +200,20 @@ namespace YunaLegend.DreamWorld.Tests
         public void LayoutMatchesDocument06CountsAndCheckpoints()
         {
             DreamWorldLayoutSpec layout = DreamWorldLayout.Build(false);
-            Assert.AreEqual(8, layout.Sections.Count);
-            Assert.AreEqual(7, layout.Platforms.Count);
+            Assert.AreEqual(9, layout.Sections.Count);
+            Assert.AreEqual(8, layout.Platforms.Count);
             Assert.AreEqual(4, layout.Beetles.Count);
             Assert.AreEqual(6, layout.Spiders.Count);
             Assert.AreEqual(21, layout.Thorns.Count);
+            Assert.AreEqual(8, layout.CoverRocks.Count);
+            Assert.AreEqual(4, layout.MudPools.Count);
             Assert.AreEqual(300f, layout.Thorns[0].Gap, 0.01f);
             Assert.AreEqual(300f, layout.Thorns[7].Gap, 0.01f);
             Assert.AreEqual(340f, layout.Thorns[8].Gap, 0.01f);
             Assert.AreEqual(DreamWorldPlatformKind.TakeoffBranch,
                 layout.FindCheckpoint(DreamWorldConfig.GlideCheckpointIndex).Kind);
+            Assert.AreEqual(DreamWorldPlatformKind.MudGround,
+                layout.FindCheckpoint(DreamWorldConfig.MudEscapeCheckpointIndex).Kind);
 
             DreamWorldLayoutSpec easy = DreamWorldLayout.Build(true);
             Assert.AreEqual(370f, easy.Thorns[0].Gap, 0.01f);
@@ -312,14 +320,14 @@ namespace YunaLegend.DreamWorld.Tests
         {
             var sim = new DreamWorldSimulation(easyMode: true);
             const float dt = DreamWorldQaPilot.StepSeconds;
-            for (int i = 0; i < 240f / dt && sim.Falls == 0 && sim.Phase != DreamWorldPhase.Finished; i++)
+            for (int i = 0; i < 320f / dt && sim.Falls == 0 && sim.Phase != DreamWorldPhase.Finished; i++)
             {
                 sim.Step(DreamWorldQaPilot.ComputeInput(sim), dt);
             }
 
             Assert.AreEqual(0, sim.Falls, $"Fall at X={sim.X}, Y={sim.Y}.");
             Assert.AreEqual(DreamWorldPhase.Finished, sim.Phase);
-            Assert.AreEqual(DreamWorldConfig.GlideCheckpointIndex, sim.CheckpointIndex);
+            Assert.AreEqual(DreamWorldConfig.MudEscapeCheckpointIndex, sim.CheckpointIndex);
         }
 
         [Test]
@@ -531,7 +539,7 @@ namespace YunaLegend.DreamWorld.Tests
         public void QaCrossesRetractingSilkAndFinishesTheGlide(int rate, bool easy, float initialTime)
         {
             var sim = StartAtCheckpoint(DreamWorldConfig.GlideCheckpointIndex - 1, easy, initialTime);
-            for (int i = 0; i < rate * 90 && sim.Falls == 0 && sim.Phase != DreamWorldPhase.Finished; i++)
+            for (int i = 0; i < rate * 160 && sim.Falls == 0 && sim.Phase != DreamWorldPhase.Finished; i++)
             {
                 sim.Step(DreamWorldQaPilot.ComputeInput(sim), 1f / rate);
             }
@@ -853,6 +861,175 @@ namespace YunaLegend.DreamWorld.Tests
             }
 
             Assert.GreaterOrEqual(sim.X - pose.X, targetOffset);
+        }
+
+        [Test]
+        public void CockroachEscape_RockCoverProtectsYunaFromSpotlight()
+        {
+            var sim = new DreamWorldSimulation(easyMode: false, skipOpening: true, initialCheckpointIndex: DreamWorldConfig.MudEscapeCheckpointIndex);
+            DreamWorldCoverRockSpec firstRock = sim.Layout.CoverRocks[0];
+            const float dt = 1f / 60f;
+
+            // Walk to the center of the first boulder.
+            for (int i = 0; i < 300 && sim.X < firstRock.CenterX; i++)
+            {
+                sim.Step(new DreamWorldInput(1f, 0f, false), dt);
+            }
+
+            Assert.IsTrue(sim.IsHiddenBehindRock, "Yuna should be hidden behind the first boulder.");
+
+            // Wait through two full spotlight sweeps behind the boulder: must never be spotted.
+            bool beamPassedOverRock = false;
+            for (int i = 0; i < 60 * 12; i++)
+            {
+                sim.Step(DreamWorldInput.None, dt);
+                if (System.Math.Abs(sim.X - sim.CockroachBeamX) <= sim.CockroachBeamHalfWidth)
+                {
+                    beamPassedOverRock = true;
+                }
+
+                Assert.AreEqual(0f, sim.CockroachDetectionLevel, "Rock cover must block cockroach detection.");
+                Assert.AreEqual(0, sim.Falls);
+            }
+
+            Assert.IsTrue(beamPassedOverRock, "Spotlight must sweep across the boulder position.");
+        }
+
+        [Test]
+        public void CockroachEscape_ExposedYunaInSpotlightGetsSpottedAndTriggersGameOver()
+        {
+            var sim = new DreamWorldSimulation(easyMode: false, skipOpening: true, initialCheckpointIndex: DreamWorldConfig.MudEscapeCheckpointIndex);
+            float exposedGapX = sim.Layout.CoverRocks[0].Right + 110f;
+            const float dt = 1f / 60f;
+
+            for (int i = 0; i < 600 && sim.X < exposedGapX && sim.Phase != DreamWorldPhase.GameOver; i++)
+            {
+                sim.Step(new DreamWorldInput(1f, 0f, false), dt);
+            }
+
+            for (int i = 0; i < 60 * 10 && sim.Phase != DreamWorldPhase.GameOver; i++)
+            {
+                sim.Step(DreamWorldInput.None, dt);
+            }
+
+            Assert.AreEqual(DreamWorldPhase.GameOver, sim.Phase, "Standing exposed in the mud gap should be spotted by the cockroach.");
+            Assert.GreaterOrEqual(sim.Falls, 1);
+        }
+
+        [Test]
+        public void CockroachEscape_MudPoolDiveProtectsFromSpotlightAndConsumesBreath()
+        {
+            var sim = new DreamWorldSimulation(easyMode: false, skipOpening: true, initialCheckpointIndex: DreamWorldConfig.MudEscapeCheckpointIndex);
+            DreamWorldMudPoolSpec firstPool = sim.Layout.MudPools[0];
+            const float dt = 1f / 60f;
+
+            // Use QA pilot to reach the first mud pool safely.
+            for (int i = 0; i < 60 * 45 && sim.X < firstPool.CenterX; i++)
+            {
+                sim.Step(DreamWorldQaPilot.ComputeInput(sim), dt);
+            }
+
+            Assert.AreEqual(0, sim.ActiveMudPoolIndex, "Yuna should be positioned over the first mud pool.");
+
+            // Hold Down to leap into the mud pool (MudEnter -> splash -> MudSubmerged).
+            float initialBreath = sim.MudBreathNormalized;
+            int splashesBefore = sim.MudSplashCount;
+            bool sawMudEnter = false;
+            bool sawSubmerged = false;
+            for (int i = 0; i < 120; i++)
+            {
+                sim.Step(new DreamWorldInput(0f, -1f, false), dt);
+                if (sim.Phase == DreamWorldPhase.MudEnter)
+                {
+                    sawMudEnter = true;
+                }
+                else if (sim.Phase == DreamWorldPhase.MudSubmerged)
+                {
+                    sawSubmerged = true;
+                    Assert.IsTrue(sim.IsHiddenFromCockroach);
+                    Assert.AreEqual(0f, sim.CockroachDetectionLevel);
+                }
+            }
+
+            Assert.IsTrue(sawMudEnter, "Entering mud pool should play MudEnter leap animation.");
+            Assert.IsTrue(sawSubmerged, "Holding Down in mud pool should transition to MudSubmerged.");
+            Assert.Greater(sim.MudSplashCount, splashesBefore, "Entering mud pool should trigger a mud splash.");
+            Assert.Less(sim.MudBreathNormalized, initialBreath, "Submerging in mud should consume breath.");
+
+            // Wait submerged until the spotlight sweeps clear, then release Down to climb out (MudExit -> Grounded).
+            for (int i = 0; i < 180 && System.Math.Abs(sim.X - sim.CockroachBeamX) <= sim.CockroachBeamHalfWidth + 120f; i++)
+            {
+                sim.Step(new DreamWorldInput(0f, -1f, false), dt);
+            }
+
+            sim.Step(DreamWorldInput.None, dt);
+            Assert.AreEqual(DreamWorldPhase.MudExit, sim.Phase);
+            for (int i = 0; i < 40 && sim.Phase == DreamWorldPhase.MudExit; i++)
+            {
+                sim.Step(new DreamWorldInput(1f, 0f, false), dt);
+            }
+
+            Assert.AreEqual(DreamWorldPhase.Grounded, sim.Phase);
+        }
+
+        [Test]
+        public void CockroachEscape_IrregularTerrainFootstepsAndFearAnimationsWork()
+        {
+            var sim = new DreamWorldSimulation(easyMode: false, skipOpening: true, initialCheckpointIndex: DreamWorldConfig.MudEscapeCheckpointIndex);
+            const float dt = 1f / 60f;
+
+            // Terrain has real elevations and mud pool depressions (not flat).
+            float yEntry = DreamWorldLayout.MudTerrainTopAt(DreamWorldConfig.MudEscapeStartX + 20f);
+            float yMid = DreamWorldLayout.MudTerrainTopAt(40500f);
+            float yPool = DreamWorldLayout.MudTerrainTopAt(sim.Layout.MudPools[1].CenterX);
+            Assert.AreNotEqual(yEntry, yMid, "Mud terrain should have irregular undulations.");
+            Assert.Greater(yPool, yEntry, "Mud pool should sit in a natural depression (larger Y-down).");
+
+            // Cockroach footsteps trigger periodic impact impulses and patrol laterally.
+            float startRoachX = sim.CockroachX;
+            bool sawImpact = false;
+            for (int i = 0; i < 150; i++)
+            {
+                sim.Step(DreamWorldInput.None, dt);
+                if (sim.CockroachFootstepImpact > 0.5f)
+                {
+                    sawImpact = true;
+                }
+            }
+
+            Assert.GreaterOrEqual(sim.CockroachFootstepCount, 2, "Colossal cockroach should take heavy footsteps.");
+            Assert.IsTrue(sawImpact, "Cockroach footsteps should produce screen-shake impact.");
+            Assert.AreNotEqual(startRoachX, sim.CockroachX, "Cockroach should patrol continuously across the background.");
+
+            // Verify crouched fear walk and ear-covering hiding pose.
+            var fearWalk = DreamWorldYunaMotion.Evaluate(DreamWorldPhase.Grounded, 150f, 0f, 1f, 0f, inCockroachZone: true, hidingBehindRock: false);
+            var hidingPose = DreamWorldYunaMotion.Evaluate(DreamWorldPhase.Grounded, 0f, 0f, 1f, 0f, inCockroachZone: true, hidingBehindRock: true);
+            Assert.AreEqual(YunaLegend.Picnic.Core.PicnicYunaExpression.Scared, fearWalk.Expression);
+            Assert.AreEqual(YunaLegend.Picnic.Core.PicnicYunaExpression.Panic, hidingPose.Expression);
+            Assert.Greater(hidingPose.FrontArmDeg, 110f, "Hiding behind rock should raise hands to cover ears.");
+            Assert.Greater(hidingPose.BackArmDeg, 110f, "Hiding behind rock should raise both hands to cover ears.");
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void CockroachEscape_QaPilotCompletesMudAndRocksSectionWithoutDetection(bool easyMode)
+        {
+            var sim = new DreamWorldSimulation(easyMode: easyMode, skipOpening: true, initialCheckpointIndex: DreamWorldConfig.MudEscapeCheckpointIndex);
+            const float dt = DreamWorldQaPilot.StepSeconds;
+            bool sawSubmerged = false;
+
+            for (int i = 0; i < 140f / dt && sim.Falls == 0 && sim.Phase != DreamWorldPhase.Finished; i++)
+            {
+                sim.Step(DreamWorldQaPilot.ComputeInput(sim), dt);
+                if (sim.Phase == DreamWorldPhase.MudSubmerged)
+                {
+                    sawSubmerged = true;
+                }
+            }
+
+            Assert.AreEqual(0, sim.Falls, $"Spotted at X={sim.X}, BeamX={sim.CockroachBeamX}.");
+            Assert.AreEqual(DreamWorldPhase.Finished, sim.Phase);
+            Assert.IsTrue(sawSubmerged, "QA pilot should dive into mud pools during the mud section.");
         }
     }
 }

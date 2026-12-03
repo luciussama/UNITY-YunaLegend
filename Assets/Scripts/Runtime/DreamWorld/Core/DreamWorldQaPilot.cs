@@ -32,6 +32,12 @@ namespace YunaLegend.DreamWorld.Core
                     return new DreamWorldInput(Math.Sign(distance), 0f, Math.Abs(distance) <= 10f);
                 case DreamWorldPhase.Gliding:
                     return ComputeGlidingInput(simulation);
+                case DreamWorldPhase.MudEnter:
+                    return new DreamWorldInput(0f, -1f, false);
+                case DreamWorldPhase.MudSubmerged:
+                    return ComputeMudSubmergedInput(simulation);
+                case DreamWorldPhase.MudExit:
+                    return new DreamWorldInput(1f, 0f, false);
                 case DreamWorldPhase.GameOver:
                     return new DreamWorldInput(0f, 0f, simulation.PhaseTimer > 0.6f);
                 default:
@@ -41,6 +47,11 @@ namespace YunaLegend.DreamWorld.Core
 
         private static DreamWorldInput ComputeGroundedInput(DreamWorldSimulation sim)
         {
+            if (sim.IsInCockroachZone)
+            {
+                return ComputeCockroachEscapeInput(sim);
+            }
+
             if (sim.SupportKind == DreamWorldSupportKind.Beetle && sim.SupportIndex >= 0)
             {
                 DreamWorldPoint pos = sim.BeetlePosition(sim.SupportIndex);
@@ -156,6 +167,69 @@ namespace YunaLegend.DreamWorld.Core
             float accelError = desiredVelY - sim.VelocityY;
             float vertical = DreamWorldMath.Clamp(-accelError / 140f, -1f, 1f);
             return new DreamWorldInput(0f, vertical, false);
+        }
+
+        private static DreamWorldInput ComputeMudSubmergedInput(DreamWorldSimulation sim)
+        {
+            bool safeWindow = IsGapAheadSafeToCross(sim);
+            if (!safeWindow && sim.MudBreathNormalized > 0.16f)
+            {
+                return new DreamWorldInput(0f, -1f, false);
+            }
+
+            return new DreamWorldInput(1f, 0f, false);
+        }
+
+        private static DreamWorldInput ComputeCockroachEscapeInput(DreamWorldSimulation sim)
+        {
+            if (sim.ActiveMudPoolIndex >= 0)
+            {
+                if (!IsGapAheadSafeToCross(sim))
+                {
+                    return new DreamWorldInput(0f, -1f, false);
+                }
+
+                return new DreamWorldInput(1f, 0f, false);
+            }
+
+            if (sim.ActiveCoverRockIndex >= 0)
+            {
+                if (!IsGapAheadSafeToCross(sim))
+                {
+                    return DreamWorldInput.None;
+                }
+
+                return new DreamWorldInput(1f, 0f, false);
+            }
+
+            return new DreamWorldInput(1f, 0f, false);
+        }
+
+        private static bool IsGapAheadSafeToCross(DreamWorldSimulation sim)
+        {
+            float beamX = sim.CockroachBeamX;
+            float beamVel = sim.CockroachBeamVelocityX;
+            float clearance = sim.CockroachBeamHalfWidth + 30f;
+
+            // Never leave cover while the beam overlaps Yuna.
+            if (Math.Abs(beamX - sim.X) <= clearance)
+            {
+                return false;
+            }
+
+            // Ideal window: beam just swept LEFT past Yuna, giving the full left-turnaround window.
+            if (beamVel < -20f && beamX < sim.X - clearance)
+            {
+                return true;
+            }
+
+            // Also safe when the beam is far ahead to the right and still sweeping right.
+            if (beamVel > 20f && beamX > sim.X + 430f)
+            {
+                return true;
+            }
+
+            return false;
         }
     }
 }

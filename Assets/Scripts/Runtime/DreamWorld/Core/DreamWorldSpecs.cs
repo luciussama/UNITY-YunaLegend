@@ -12,7 +12,8 @@ namespace YunaLegend.DreamWorld.Core
         Bee,
         Web,
         Branch,
-        Glide
+        Glide,
+        CockroachEscape
     }
 
     public enum DreamWorldClimberKind
@@ -26,6 +27,7 @@ namespace YunaLegend.DreamWorld.Core
         Ground,
         RestLeaf,
         TakeoffBranch,
+        MudGround,
         Finish
     }
 
@@ -323,6 +325,58 @@ namespace YunaLegend.DreamWorld.Core
         public float Y { get; }
     }
 
+    /// <summary>Pedra grande no terreno lamacento que oculta Yuna dos holofotes da barata.</summary>
+    public sealed class DreamWorldCoverRockSpec
+    {
+        public DreamWorldCoverRockSpec(string id, float left, float width, float height, float groundTop)
+        {
+            Id = id;
+            Left = left;
+            Width = width;
+            Height = height;
+            GroundTop = groundTop;
+        }
+
+        public string Id { get; }
+        public float Left { get; }
+        public float Width { get; }
+        public float Height { get; }
+        public float GroundTop { get; }
+        public float Right => Left + Width;
+        public float CenterX => Left + (Width * 0.5f);
+
+        public bool CoversX(float x)
+        {
+            return x >= Left + DreamWorldConfig.RockCoverInset
+                && x <= Right - DreamWorldConfig.RockCoverInset;
+        }
+    }
+
+    /// <summary>Poca de lama funda onde Yuna pode mergulhar para nao ser vista pela barata.</summary>
+    public sealed class DreamWorldMudPoolSpec
+    {
+        public DreamWorldMudPoolSpec(string id, float left, float width, float groundTop)
+        {
+            Id = id;
+            Left = left;
+            Width = width;
+            GroundTop = groundTop;
+        }
+
+        public string Id { get; }
+        public float Left { get; }
+        public float Width { get; }
+        public float GroundTop { get; }
+        public float Right => Left + Width;
+        public float CenterX => Left + (Width * 0.5f);
+
+        public bool ContainsX(float x)
+        {
+            return x >= Left + DreamWorldConfig.MudPoolCoverInset
+                && x <= Right - DreamWorldConfig.MudPoolCoverInset;
+        }
+    }
+
     public sealed class DreamWorldLayoutSpec
     {
         public List<DreamWorldSectionSpec> Sections { get; } = new List<DreamWorldSectionSpec>();
@@ -332,6 +386,8 @@ namespace YunaLegend.DreamWorld.Core
         public List<DreamWorldBeeSpec> Bees { get; } = new List<DreamWorldBeeSpec>();
         public List<DreamWorldSpiderSpec> Spiders { get; } = new List<DreamWorldSpiderSpec>();
         public List<DreamWorldThornPairSpec> Thorns { get; } = new List<DreamWorldThornPairSpec>();
+        public List<DreamWorldCoverRockSpec> CoverRocks { get; } = new List<DreamWorldCoverRockSpec>();
+        public List<DreamWorldMudPoolSpec> MudPools { get; } = new List<DreamWorldMudPoolSpec>();
 
         public DreamWorldPlatformSpec FindCheckpoint(int index)
         {

@@ -8,6 +8,8 @@ namespace YunaLegend.DreamWorld.Runtime
     {
         private static readonly Vector3 GliderGrip = new Vector3(0.031f, 0.012f, 0.027f);
         private static readonly Color Moonlight = new Color(0.84f, 0.91f, 1f);
+        private static readonly Color NightmareShadowTint = new Color(0.42f, 0.24f, 0.26f);
+        private static readonly Color NightmareRedRimTint = new Color(1.0f, 0.42f, 0.36f);
         private const float ClimbKneeProbeHeight = 0.42f;
         private const float ClimbChestProbeHeight = 0.86f;
         private const float DefaultStalkHalfDepth = 0.24f;
@@ -125,6 +127,33 @@ namespace YunaLegend.DreamWorld.Runtime
             float glideTilt = -sim.GlidePitch * Mathf.Rad2Deg * 1.4f;
             bool onInsect = sim.SupportKind == DreamWorldSupportKind.Beetle || sim.SupportKind == DreamWorldSupportKind.Bee;
             Vector3 position = DreamWorldCoordinates.ToWorldPoint(sim.X, sim.Y, onInsect ? -0.035f : -0.18f);
+            if (sim.Phase == DreamWorldPhase.MudEnter)
+            {
+                float t = sim.MudTransitionProgress;
+                if (t < 0.55f)
+                {
+                    position.y += Mathf.Sin((t / 0.55f) * Mathf.PI) * 0.42f;
+                }
+                else
+                {
+                    float sink = (t - 0.55f) / 0.45f;
+                    position.y -= Mathf.SmoothStep(0f, 0.72f, sink);
+                }
+            }
+            else if (sim.IsSubmergedInMud)
+            {
+                position.y -= 0.72f;
+            }
+            else if (sim.Phase == DreamWorldPhase.MudExit)
+            {
+                float t = sim.MudTransitionProgress;
+                position.y -= Mathf.SmoothStep(0.72f, 0f, t);
+            }
+            else if (sim.IsHiddenBehindRock)
+            {
+                position.y -= 0.10f;
+            }
+
             float poseTilt = glideTilt;
             float climbHalfDepth = DefaultStalkHalfDepth;
             float climbHalfWidth = 0.14f;
@@ -138,7 +167,17 @@ namespace YunaLegend.DreamWorld.Runtime
             }
 
             transform.position = position;
-            ApplyPose(sim.Phase, sim.VelocityX, climbing ? climbVelocityY : sim.VelocityY, sim.Facing, poseTilt, dt);
+            ApplyPose(
+                sim.Phase,
+                sim.VelocityX,
+                climbing ? climbVelocityY : sim.VelocityY,
+                sim.Facing,
+                poseTilt,
+                dt,
+                sim.IsInCockroachZone,
+                sim.IsHiddenBehindRock,
+                sim.MudTransitionProgress,
+                sim.CockroachDetectionLevel);
             if (climbing && rig != null && rig.IsBuilt)
             {
                 SolveClimbArmContacts(sim, worldPresenter, position, climbVelocityY, climbHalfWidth);
@@ -252,7 +291,17 @@ namespace YunaLegend.DreamWorld.Runtime
             rig.SolveClimbArmsLocalIk(frontTarget, backTarget, sim.Facing);
         }
 
-        private void ApplyPose(DreamWorldPhase phase, float vx, float vy, int facing, float tilt, float dt)
+        private void ApplyPose(
+            DreamWorldPhase phase,
+            float vx,
+            float vy,
+            int facing,
+            float tilt,
+            float dt,
+            bool inCockroachZone = false,
+            bool hidingBehindRock = false,
+            float mudTransition = 0f,
+            float alertLevel = 0f)
         {
             bool grounded = phase == DreamWorldPhase.Grounded || phase == DreamWorldPhase.GlideApproach
                 || phase == DreamWorldPhase.Opening || phase == DreamWorldPhase.Finished;
@@ -266,8 +315,17 @@ namespace YunaLegend.DreamWorld.Runtime
                 return;
             }
 
-            var pose = DreamWorldYunaMotion.Evaluate(phase, vx, vy, clock, climbDistance);
-            rig.ApplyPose(pose, facing, 1f, dt, extraTiltDeg: tilt, onGround: grounded, lighting: Moonlight);
+            var pose = DreamWorldYunaMotion.Evaluate(
+                phase, vx, vy, clock, climbDistance,
+                inCockroachZone, hidingBehindRock, mudTransition, alertLevel);
+            Color lighting = Moonlight;
+            if (inCockroachZone)
+            {
+                float exposure = hidingBehindRock || phase == DreamWorldPhase.MudSubmerged ? 0f : (0.35f + alertLevel * 0.65f);
+                lighting = Color.Lerp(NightmareShadowTint, NightmareRedRimTint, exposure);
+            }
+
+            rig.ApplyPose(pose, facing, 1f, dt, extraTiltDeg: tilt, onGround: grounded, lighting: lighting);
         }
 
         private void UpdateGliderLeaf(DreamWorldPhase phase, float pitch, float supportY)
@@ -286,8 +344,7 @@ namespace YunaLegend.DreamWorld.Runtime
                 return;
             }
 
-            bool show = phase == DreamWorldPhase.GlideGust || phase == DreamWorldPhase.Gliding
-                || phase == DreamWorldPhase.GlideLanding;
+            bool show = phase == DreamWorldPhase.GlideGust || phase == DreamWorldPhase.Gliding;
             gliderLeafTransform.gameObject.SetActive(show);
             if (show)
             {
