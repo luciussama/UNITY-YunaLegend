@@ -109,7 +109,33 @@ namespace YunaLegend.DreamWorld.Runtime
             }
 
             int secIdx = sim.SectionIndex;
-            if (secIdx != lastSectionIndex && secIdx >= 0 && secIdx < sim.Layout.Sections.Count)
+            if (sim.IsInCockroachZone && sectionTitleText != null)
+            {
+                lastSectionIndex = secIdx;
+                if (sim.CockroachDetectionLevel > 0.05f)
+                {
+                    int alertPct = Mathf.RoundToInt(sim.CockroachDetectionLevel * 100f);
+                    sectionTitleText.text = $"CUIDADO! HOLOFOTE ({alertPct}%)";
+                }
+                else if (sim.IsSubmergedInMud)
+                {
+                    int breathPct = Mathf.RoundToInt(sim.MudBreathNormalized * 100f);
+                    sectionTitleText.text = $"Mergulhada na lama — Fôlego {breathPct}%";
+                }
+                else if (sim.IsHiddenBehindRock)
+                {
+                    sectionTitleText.text = "Escondida atrás da pedra";
+                }
+                else if (sim.ActiveMudPoolIndex >= 0)
+                {
+                    sectionTitleText.text = "Poça de lama — segure S / ↓ para mergulhar";
+                }
+                else if (secIdx >= 0 && secIdx < sim.Layout.Sections.Count)
+                {
+                    sectionTitleText.text = sim.Layout.Sections[secIdx].Title;
+                }
+            }
+            else if (secIdx != lastSectionIndex && secIdx >= 0 && secIdx < sim.Layout.Sections.Count)
             {
                 lastSectionIndex = secIdx;
                 sectionTitleText.text = sim.Layout.Sections[secIdx].Title;

@@ -66,6 +66,7 @@ namespace YunaLegend.DreamWorld.Runtime
         [SerializeField] private Transform abyssFogRoot;
         [SerializeField] private Transform cameraTransform;
         [SerializeField] private ParticleSystem windRibbons;
+        [SerializeField] private DreamWorldCockroachEscapePresenter cockroachEscapePresenter;
 
         public void Configure(
             ClimberBinding[] climberBindings,
@@ -78,7 +79,8 @@ namespace YunaLegend.DreamWorld.Runtime
             Transform cloudRoot,
             Transform fogRoot,
             Transform camTransform,
-            ParticleSystem windParticles)
+            ParticleSystem windParticles,
+            DreamWorldCockroachEscapePresenter cockroachEscape = null)
         {
             climbers = climberBindings;
             climberRoots = null;
@@ -95,6 +97,7 @@ namespace YunaLegend.DreamWorld.Runtime
             abyssFogRoot = fogRoot;
             cameraTransform = camTransform;
             windRibbons = windParticles;
+            cockroachEscapePresenter = cockroachEscape;
         }
 
         public void UpdateWorld(DreamWorldSimulation sim)
@@ -115,6 +118,7 @@ namespace YunaLegend.DreamWorld.Runtime
             UpdateWindVfx(sim);
             UpdateCentipedeScenery(sim, t);
             UpdateButterflyScenery(sim);
+            cockroachEscapePresenter?.UpdateEscape(sim);
         }
 
         private void UpdateCentipedeScenery(DreamWorldSimulation sim, float time)

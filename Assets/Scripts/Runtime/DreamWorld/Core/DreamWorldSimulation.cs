@@ -13,6 +13,9 @@ namespace YunaLegend.DreamWorld.Core
         public const string ThornMessage = "Os espinhos rasgaram o voo da folha...";
         public const string LeafHint = "Aproxime-se da folha e aperte pulo para agarrá-la.";
         public const string GlideHint = "O vento levou Yuna na folha! Use W/S ou ▲/▼ para desviar dos espinhos.";
+        public const string MudEscapeHint = "Uma barata gigante espreita atrás das pedras! Esconda-se atrás das pedras e segure S/↓ na lama para mergulhar.";
+        public const string CockroachSpottedMessage = "Os olhos da barata gigante encontraram Yuna na lama!";
+        public const string MudBreathMessage = "Yuna precisou subir da lama para respirar!";
 
         private readonly float[] climberBreakTimes;
         private readonly float[] beetleFlightTime;
@@ -22,6 +25,13 @@ namespace YunaLegend.DreamWorld.Core
         private float regrabCooldown;
         private float glideTimer;
         private int lastClimberIndex = -1;
+        private float cockroachClock;
+        private float cockroachAnchorX;
+        private float cockroachFootstepTimer;
+        private float cockroachFootstepDecay;
+        private float mudBreath;
+        private float mudEnterStartX;
+        private bool mudSplashTriggered;
 
         public DreamWorldSimulation(bool easyMode = false, bool skipOpening = false, int initialCheckpointIndex = -1)
         {
@@ -35,6 +45,7 @@ namespace YunaLegend.DreamWorld.Core
             beetleWait = new float[Layout.Beetles.Count];
             beetleArrived = new bool[Layout.Beetles.Count];
             CheckpointIndex = -1;
+            ResetCockroachEscape();
             PlaceOnPlatform(Layout.Platforms[0], 400f);
             Phase = DreamWorldPhase.Opening;
             if (initialCheckpointIndex >= 0 && Layout.FindCheckpoint(initialCheckpointIndex).CheckpointIndex == initialCheckpointIndex)
@@ -86,6 +97,37 @@ namespace YunaLegend.DreamWorld.Core
         public int Falls { get; private set; }
         public float GlidePitch { get; private set; }
         public bool IsWalking { get; private set; }
+        public bool IsHiddenBehindRock { get; private set; }
+        public bool IsSubmergedInMud => Phase == DreamWorldPhase.MudSubmerged;
+        public bool IsHiddenFromCockroach => IsHiddenBehindRock
+            || Phase == DreamWorldPhase.MudSubmerged
+            || (Phase == DreamWorldPhase.MudEnter && MudTransitionProgress >= 0.35f);
+        public int ActiveCoverRockIndex { get; private set; } = -1;
+        public int ActiveMudPoolIndex { get; private set; } = -1;
+        public float CockroachX { get; private set; }
+        public float CockroachBeamX { get; private set; }
+        public float CockroachBeamVelocityX { get; private set; }
+        public float CockroachWalkPhase { get; private set; }
+        public int CockroachFootstepCount { get; private set; }
+        public float CockroachFootstepImpact { get; private set; }
+        public float CockroachEyePulse { get; private set; } = 1f;
+        public float MudTransitionProgress { get; private set; }
+        public int MudSplashCount { get; private set; }
+        public float CockroachBeamHalfWidth => EasyMode
+            ? DreamWorldConfig.CockroachBeamHalfWidthEasy
+            : DreamWorldConfig.CockroachBeamHalfWidthNormal;
+        public float CockroachDetectionLevel { get; private set; }
+        public bool IsCockroachBeamBlockedByRock { get; private set; }
+        public float MudBreathNormalized => DreamWorldMath.Clamp01(mudBreath / MaxMudBreath);
+        public bool IsInCockroachZone => X >= DreamWorldConfig.MudEscapeStartX
+            && X < DreamWorldConfig.MudEscapeFinishX
+            && (Phase == DreamWorldPhase.Grounded
+                || Phase == DreamWorldPhase.Airborne
+                || Phase == DreamWorldPhase.MudEnter
+                || Phase == DreamWorldPhase.MudSubmerged
+                || Phase == DreamWorldPhase.MudExit);
+
+        private float MaxMudBreath => EasyMode ? DreamWorldConfig.MudMaxBreathEasy : DreamWorldConfig.MudMaxBreathNormal;
 
         public DreamWorldClimberSpec CurrentClimber => ClimberIndex >= 0 ? Layout.Climbers[ClimberIndex] : null;
 
@@ -214,6 +256,15 @@ namespace YunaLegend.DreamWorld.Core
                 case DreamWorldPhase.GlideLanding:
                     StepGlideLanding();
                     break;
+                case DreamWorldPhase.MudEnter:
+                    StepMudEnter(dt);
+                    break;
+                case DreamWorldPhase.MudSubmerged:
+                    StepMudSubmerged(input, dt);
+                    break;
+                case DreamWorldPhase.MudExit:
+                    StepMudExit(input, dt);
+                    break;
                 case DreamWorldPhase.GameOver:
                     if (input.JumpPressed && PhaseTimer > 0.5f)
                     {
@@ -222,6 +273,8 @@ namespace YunaLegend.DreamWorld.Core
 
                     break;
             }
+
+            UpdateCockroachEscape(dt);
         }
 
         public void RetryFromCheckpoint()
@@ -231,8 +284,12 @@ namespace YunaLegend.DreamWorld.Core
                 : Layout.Platforms[0];
             ResetBeetles();
             ResetClimbers();
+            ResetCockroachEscape();
             regrabCooldown = 0f;
-            PlaceOnPlatform(checkpoint, Math.Min(80f, checkpoint.Width * 0.3f));
+            float spawnOffset = checkpoint.CheckpointIndex == DreamWorldConfig.MudEscapeCheckpointIndex
+                ? 138f
+                : Math.Min(80f, checkpoint.Width * 0.3f);
+            PlaceOnPlatform(checkpoint, spawnOffset);
             SetPhase(DreamWorldPhase.Grounded);
             if (checkpoint.CheckpointIndex == DreamWorldConfig.GlideCheckpointIndex)
             {
@@ -265,7 +322,14 @@ namespace YunaLegend.DreamWorld.Core
                 IsWalking = true;
             }
 
-            VelocityX = move * DreamWorldConfig.WalkSpeed;
+            float speed = DreamWorldConfig.WalkSpeed;
+            if (SupportKind == DreamWorldSupportKind.Platform && SupportIndex >= 0
+                && Layout.Platforms[SupportIndex].Kind == DreamWorldPlatformKind.MudGround)
+            {
+                speed *= DreamWorldConfig.MudWalkSpeedMultiplier;
+            }
+
+            VelocityX = move * speed;
             X += VelocityX * dt;
             if (!TryGetSupportSurface(out float supportTop))
             {
@@ -275,6 +339,27 @@ namespace YunaLegend.DreamWorld.Core
 
             Y = supportTop;
             VelocityY = 0f;
+
+            if (X >= DreamWorldConfig.MudEscapeFinishX)
+            {
+                IsWalking = false;
+                VelocityX = 0f;
+                SetPhase(DreamWorldPhase.Finished);
+                return;
+            }
+
+            int mudPoolIndex = FindMudPoolAt(X);
+            if (mudPoolIndex >= 0 && input.Vertical <= DreamWorldConfig.MudDiveInputThreshold && mudBreath > 0.35f)
+            {
+                ActiveMudPoolIndex = mudPoolIndex;
+                IsWalking = false;
+                VelocityX = 0f;
+                mudEnterStartX = X;
+                mudSplashTriggered = false;
+                MudTransitionProgress = 0f;
+                SetPhase(DreamWorldPhase.MudEnter);
+                return;
+            }
 
             if (input.JumpPressed)
             {
@@ -310,7 +395,10 @@ namespace YunaLegend.DreamWorld.Core
                 return;
             }
 
-            if (!UsesCameraFallBoundary && Y > DreamWorldConfig.FallLimit)
+            float fallLimit = X >= DreamWorldConfig.MudEscapeStartX
+                ? DreamWorldConfig.MudEscapeGroundTop + 450f
+                : DreamWorldConfig.FallLimit;
+            if (!UsesCameraFallBoundary && Y > fallLimit)
             {
                 Fail(RescueMessage);
             }
@@ -461,13 +549,226 @@ namespace YunaLegend.DreamWorld.Core
             }
 
             float t = DreamWorldMath.Clamp01(PhaseTimer / DreamWorldConfig.GlideLandingDuration);
-            DreamWorldPlatformSpec finish = Layout.Platforms[Layout.Platforms.Count - 1];
-            X = DreamWorldMath.Lerp(landingStartX, DreamWorldConfig.GlideFinishX, t);
-            Y = DreamWorldMath.Lerp(landingStartY, finish.Top, t * t);
+            DreamWorldPlatformSpec mudStart = Layout.FindCheckpoint(DreamWorldConfig.MudEscapeCheckpointIndex);
+            float targetX = DreamWorldConfig.GlideFinishX;
+            float targetY = DreamWorldLayout.MudTerrainTopAt(targetX);
+            // O vento cessa: movimento horizontal desacelera enquanto Yuna despenca verticalmente do ceu.
+            float horizEase = 1f - ((1f - t) * (1f - t));
+            X = DreamWorldMath.Lerp(landingStartX, targetX, horizEase);
+            Y = DreamWorldMath.Lerp(landingStartY, targetY, t * t);
+            GlidePitch = DreamWorldMath.Lerp(0.05f, 0.52f, t);
             if (t >= 1f)
             {
-                SetPhase(DreamWorldPhase.Finished);
+                int mudIndex = Layout.Platforms.IndexOf(mudStart);
+                ResetCockroachEscape();
+                MudSplashCount++;
+                LandOn(DreamWorldSupportKind.Platform, mudIndex, targetY);
+                MessageRaised?.Invoke(MudEscapeHint);
             }
+        }
+
+        private void StepMudEnter(float dt)
+        {
+            VelocityX = 0f;
+            VelocityY = 0f;
+            MudTransitionProgress = DreamWorldMath.Clamp01(PhaseTimer / DreamWorldConfig.MudEnterDuration);
+            Y = DreamWorldLayout.MudTerrainTopAt(X);
+
+            if (!mudSplashTriggered && MudTransitionProgress >= 0.55f)
+            {
+                mudSplashTriggered = true;
+                MudSplashCount++;
+            }
+
+            if (MudTransitionProgress >= 1f)
+            {
+                MudTransitionProgress = 1f;
+                SetPhase(DreamWorldPhase.MudSubmerged);
+            }
+        }
+
+        private void StepMudSubmerged(DreamWorldInput input, float dt)
+        {
+            VelocityX = 0f;
+            VelocityY = 0f;
+            Y = DreamWorldLayout.MudTerrainTopAt(X);
+            mudBreath = Math.Max(0f, mudBreath - dt);
+            ActiveMudPoolIndex = FindMudPoolAt(X);
+
+            if (ActiveMudPoolIndex < 0 || input.Vertical > DreamWorldConfig.MudDiveInputThreshold || input.JumpPressed)
+            {
+                MudTransitionProgress = 0f;
+                SetPhase(DreamWorldPhase.MudExit);
+                return;
+            }
+
+            if (mudBreath <= 0f)
+            {
+                MessageRaised?.Invoke(MudBreathMessage);
+                MudTransitionProgress = 0f;
+                SetPhase(DreamWorldPhase.MudExit);
+            }
+        }
+
+        private void StepMudExit(DreamWorldInput input, float dt)
+        {
+            float move = DreamWorldMath.Clamp(input.Move, -1f, 1f);
+            if (Math.Abs(move) > 0.05f)
+            {
+                Facing = move > 0f ? 1 : -1;
+            }
+
+            // Slow effortful climb out of the mud bank.
+            VelocityX = move * DreamWorldConfig.WalkSpeed * 0.38f;
+            X += VelocityX * dt;
+            Y = DreamWorldLayout.MudTerrainTopAt(X);
+            VelocityY = 0f;
+            MudTransitionProgress = DreamWorldMath.Clamp01(PhaseTimer / DreamWorldConfig.MudExitDuration);
+
+            if (MudTransitionProgress >= 1f)
+            {
+                MudTransitionProgress = 0f;
+                SetPhase(DreamWorldPhase.Grounded);
+            }
+        }
+
+        private void ResetCockroachEscape()
+        {
+            cockroachClock = 0f;
+            cockroachFootstepTimer = 0f;
+            cockroachFootstepDecay = 0f;
+            CockroachFootstepImpact = 0f;
+            CockroachWalkPhase = 0f;
+            CockroachEyePulse = 1f;
+            MudTransitionProgress = 0f;
+            mudBreath = MaxMudBreath;
+            cockroachAnchorX = DreamWorldConfig.MudEscapeStartX + 680f;
+            CockroachX = cockroachAnchorX;
+            CockroachBeamX = CockroachX;
+            CockroachBeamVelocityX = 0f;
+            CockroachDetectionLevel = 0f;
+            IsHiddenBehindRock = false;
+            ActiveCoverRockIndex = -1;
+            ActiveMudPoolIndex = -1;
+            IsCockroachBeamBlockedByRock = false;
+        }
+
+        private void UpdateCockroachEscape(float dt)
+        {
+            bool activeScenery = IsInCockroachZone || Phase == DreamWorldPhase.GlideLanding;
+            if (!activeScenery)
+            {
+                IsHiddenBehindRock = false;
+                ActiveCoverRockIndex = -1;
+                ActiveMudPoolIndex = -1;
+                CockroachDetectionLevel = 0f;
+                CockroachFootstepImpact = 0f;
+                return;
+            }
+
+            cockroachClock += dt;
+            float desiredAnchorX = DreamWorldMath.Clamp(
+                X + 180f,
+                DreamWorldConfig.MudEscapeStartX + 420f,
+                DreamWorldConfig.MudEscapeFinishX - 240f);
+            cockroachAnchorX = DreamWorldMath.MoveTowards(cockroachAnchorX, desiredAnchorX, DreamWorldConfig.CockroachTrackSpeed * dt);
+
+            float patrolOmega = (float)(2.0 * Math.PI / DreamWorldConfig.CockroachPatrolPeriod);
+            float patrolOffset = DreamWorldConfig.CockroachPatrolAmplitude * (float)Math.Sin(patrolOmega * cockroachClock);
+            CockroachX = cockroachAnchorX + patrolOffset;
+            CockroachWalkPhase = cockroachClock * 3.1f;
+            CockroachEyePulse = 1f + (0.14f * (float)Math.Sin(cockroachClock * 4.2f));
+
+            // Heavy colossal footsteps trigger screen shake, dust, vegetation tremor, and puddle ripples.
+            cockroachFootstepTimer += dt;
+            if (cockroachFootstepTimer >= DreamWorldConfig.CockroachFootstepInterval)
+            {
+                cockroachFootstepTimer -= DreamWorldConfig.CockroachFootstepInterval;
+                CockroachFootstepCount++;
+                cockroachFootstepDecay = DreamWorldConfig.CockroachFootstepShakeDuration;
+            }
+
+            if (cockroachFootstepDecay > 0f)
+            {
+                cockroachFootstepDecay = Math.Max(0f, cockroachFootstepDecay - dt);
+                float norm = cockroachFootstepDecay / DreamWorldConfig.CockroachFootstepShakeDuration;
+                CockroachFootstepImpact = norm * norm;
+            }
+            else
+            {
+                CockroachFootstepImpact = 0f;
+            }
+
+            float period = EasyMode ? DreamWorldConfig.CockroachSweepPeriodEasy : DreamWorldConfig.CockroachSweepPeriodNormal;
+            float omega = (float)(2.0 * Math.PI / period);
+            float sweepPhase = omega * cockroachClock;
+            CockroachBeamX = cockroachAnchorX + (DreamWorldConfig.CockroachSweepAmplitude * (float)Math.Sin(sweepPhase));
+            CockroachBeamVelocityX = DreamWorldConfig.CockroachSweepAmplitude * omega * (float)Math.Cos(sweepPhase);
+            IsCockroachBeamBlockedByRock = FindCoverRockAt(CockroachBeamX) >= 0;
+
+            ActiveCoverRockIndex = FindCoverRockAt(X);
+            ActiveMudPoolIndex = FindMudPoolAt(X);
+            IsHiddenBehindRock = Phase == DreamWorldPhase.Grounded && ActiveCoverRockIndex >= 0;
+
+            if (!IsInCockroachZone)
+            {
+                CockroachDetectionLevel = 0f;
+                return;
+            }
+
+            if (Phase != DreamWorldPhase.MudSubmerged)
+            {
+                mudBreath = Math.Min(MaxMudBreath, mudBreath + (DreamWorldConfig.MudBreathRecoveryRate * dt));
+            }
+
+            if (X < DreamWorldConfig.MudEscapeSafeEntryX)
+            {
+                CockroachDetectionLevel = 0f;
+                return;
+            }
+
+            bool inBeam = Math.Abs(X - CockroachBeamX) <= CockroachBeamHalfWidth;
+            if (inBeam && !IsHiddenFromCockroach)
+            {
+                float detectSeconds = EasyMode
+                    ? DreamWorldConfig.CockroachDetectSecondsEasy
+                    : DreamWorldConfig.CockroachDetectSecondsNormal;
+                CockroachDetectionLevel = DreamWorldMath.Clamp01(CockroachDetectionLevel + (dt / detectSeconds));
+                if (CockroachDetectionLevel >= 1f)
+                {
+                    Fail(CockroachSpottedMessage);
+                }
+            }
+            else
+            {
+                CockroachDetectionLevel = Math.Max(0f, CockroachDetectionLevel - (DreamWorldConfig.CockroachDetectDecayRate * dt));
+            }
+        }
+
+        private int FindCoverRockAt(float x)
+        {
+            for (int i = 0; i < Layout.CoverRocks.Count; i++)
+            {
+                if (Layout.CoverRocks[i].CoversX(x))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        private int FindMudPoolAt(float x)
+        {
+            for (int i = 0; i < Layout.MudPools.Count; i++)
+            {
+                if (Layout.MudPools[i].ContainsX(x))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
         }
 
         public float GliderCenterY => Y - (DreamWorldConfig.YunaBodyHeight * 0.5f);
@@ -529,9 +830,12 @@ namespace YunaLegend.DreamWorld.Core
             for (int i = 0; i < Layout.Platforms.Count; i++)
             {
                 DreamWorldPlatformSpec platform = Layout.Platforms[i];
-                if (Crosses(previousY, platform.Top, 0f) && Within(X, platform.Left - extra, platform.Right + extra))
+                float platformTop = platform.Kind == DreamWorldPlatformKind.MudGround
+                    ? DreamWorldLayout.MudTerrainTopAt(X)
+                    : platform.Top;
+                if (Crosses(previousY, platformTop, 0f) && Within(X, platform.Left - extra, platform.Right + extra))
                 {
-                    LandOn(DreamWorldSupportKind.Platform, i, platform.Top);
+                    LandOn(DreamWorldSupportKind.Platform, i, platformTop);
                     return true;
                 }
             }
@@ -682,7 +986,9 @@ namespace YunaLegend.DreamWorld.Core
             {
                 case DreamWorldSupportKind.Platform:
                     DreamWorldPlatformSpec platform = Layout.Platforms[SupportIndex];
-                    top = platform.Top;
+                    top = platform.Kind == DreamWorldPlatformKind.MudGround
+                        ? DreamWorldLayout.MudTerrainTopAt(X)
+                        : platform.Top;
                     float margin = DreamWorldConfig.YunaHalfWidth;
                     if (EasyMode)
                     {
@@ -775,7 +1081,9 @@ namespace YunaLegend.DreamWorld.Core
         private void PlaceOnPlatform(DreamWorldPlatformSpec platform, float offsetFromLeft)
         {
             X = platform.Left + offsetFromLeft;
-            Y = platform.Top;
+            Y = platform.Kind == DreamWorldPlatformKind.MudGround
+                ? DreamWorldLayout.MudTerrainTopAt(X)
+                : platform.Top;
             VelocityX = 0f;
             VelocityY = 0f;
             ClimberIndex = -1;

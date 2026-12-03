@@ -11,6 +11,9 @@ namespace YunaLegend.DreamWorld.Core
         Gliding,
         GlideFalling,
         GlideLanding,
+        MudEnter,
+        MudSubmerged,
+        MudExit,
         GameOver,
         Finished
     }

@@ -54,10 +54,38 @@ namespace YunaLegend.DreamWorld.Core
         public const float GlideSink = 35f;
         public const float GlideMaxPitchRadians = 0.18f;
         public const float GlideFallingDuration = 1.35f;
-        public const float GlideLandingDuration = 3.6f;
+        public const float GlideLandingDuration = 2.4f;
         public const float GliderHalfHeight = 30f;
         public const float EasyThornGapBonus = 70f;
         public const float CorridorEscapeDistance = 600f;
+
+        public const int MudEscapeCheckpointIndex = 5;
+        public const float MudEscapeGroundTop = 1850f;
+        public const float MudEscapeStartX = 39420f;
+        public const float MudEscapeSafeEntryX = 39640f;
+        public const float MudEscapeFinishX = 45320f;
+        public const float MudWalkSpeedMultiplier = 0.88f;
+        public const float MudDiveInputThreshold = -0.35f;
+        public const float MudEnterDuration = 0.30f;
+        public const float MudExitDuration = 0.38f;
+        public const float MudMaxBreathNormal = 6.0f;
+        public const float MudMaxBreathEasy = 9.0f;
+        public const float MudBreathRecoveryRate = 3.2f;
+        public const float RockCoverInset = 18f;
+        public const float MudPoolCoverInset = 18f;
+        public const float CockroachSweepPeriodNormal = 6.4f;
+        public const float CockroachSweepPeriodEasy = 8.0f;
+        public const float CockroachSweepAmplitude = 560f;
+        public const float CockroachPatrolAmplitude = 340f;
+        public const float CockroachPatrolPeriod = 8.6f;
+        public const float CockroachFootstepInterval = 1.05f;
+        public const float CockroachFootstepShakeDuration = 0.42f;
+        public const float CockroachBeamHalfWidthNormal = 110f;
+        public const float CockroachBeamHalfWidthEasy = 88f;
+        public const float CockroachDetectSecondsNormal = 0.32f;
+        public const float CockroachDetectSecondsEasy = 0.65f;
+        public const float CockroachDetectDecayRate = 2.4f;
+        public const float CockroachTrackSpeed = 190f;
 
         public static float GlideForwardSpeed => (GlideEndX - GlideStartX) / GlideDurationSeconds;
     }

@@ -95,6 +95,8 @@ namespace YunaLegend.Editor.DreamWorld
             BuildBees(envRoot.transform, layout, matCache, beeBindings);
             BuildSpiders(envRoot.transform, layout, matCache, spiderBindings);
             BuildThornCorridor(envRoot.transform, layout, meshCache, matCache);
+            DreamWorldCockroachEscapePresenter cockroachEscape = BuildCockroachMudEscape(
+                envRoot.transform, layout, matCache, skyRoot, moonRoot, cloudRoot, fogRoot);
             BuildParallaxForestDecor(envRoot.transform, meshCache, matCache);
 
             DreamWorldPlayerController playerCtrl = CreatePlayerAndSleepingNanda(meshCache, matCache);
@@ -112,7 +114,8 @@ namespace YunaLegend.Editor.DreamWorld
                 cloudRoot,
                 fogRoot,
                 mainCam.transform,
-                windRibbons);
+                windRibbons,
+                cockroachEscape);
 
             var hudGo = new GameObject("DreamWorld_HUD");
             var hudCtrl = hudGo.AddComponent<DreamWorldHudController>();
@@ -1229,6 +1232,10 @@ namespace YunaLegend.Editor.DreamWorld
                 {
                     BuildTakeoffTree(group, p);
                 }
+                else if (p.Kind == DreamWorldPlatformKind.MudGround)
+                {
+                    // Built with hand-painted mud terrain, boulders and mud pools in BuildCockroachMudEscape.
+                }
                 else
                 {
                     GameObject go = InstantiateHunyuanAsset("dw_rest_leaf_hq", p.Id, group, meshCache, matCache);
@@ -1248,10 +1255,13 @@ namespace YunaLegend.Editor.DreamWorld
 
                 if (p.CheckpointIndex >= 0)
                 {
+                    float dewX = p.Kind == DreamWorldPlatformKind.MudGround
+                        ? DreamWorldCoordinates.ToWorldX(p.Left + 138f)
+                        : centerX;
                     var dew = GameObject.CreatePrimitive(PrimitiveType.Sphere);
                     dew.name = "CheckpointDew_" + p.CheckpointIndex;
                     dew.transform.SetParent(group, false);
-                    dew.transform.position = new Vector3(centerX, topY + 0.18f, -0.35f);
+                    dew.transform.position = new Vector3(dewX, topY + 0.18f, -0.35f);
                     dew.transform.localScale = new Vector3(0.22f, 0.28f, 0.22f);
                     Object.DestroyImmediate(dew.GetComponent<Collider>());
                     dew.GetComponent<Renderer>().sharedMaterial = dewMat;
@@ -1585,6 +1595,1056 @@ namespace YunaLegend.Editor.DreamWorld
                     Root = go.transform
                 });
             }
+        }
+
+        private static DreamWorldCockroachEscapePresenter BuildCockroachMudEscape(
+            Transform parent,
+            DreamWorldLayoutSpec layout,
+            Dictionary<string, Material> matCache,
+            Transform skyRoot,
+            Transform moonRoot,
+            Transform cloudRoot,
+            Transform fogRoot)
+        {
+            var group = new GameObject("Cockroach_Mud_Escape").transform;
+            group.SetParent(parent, false);
+            var presenter = group.gameObject.AddComponent<DreamWorldCockroachEscapePresenter>();
+
+            float startScriptX = DreamWorldConfig.MudEscapeStartX - 240f;
+            float endScriptX = DreamWorldConfig.MudEscapeFinishX + 460f;
+            float baseFloorWorldY = DreamWorldCoordinates.ToWorldY(DreamWorldConfig.MudEscapeGroundTop);
+
+            // 1. TRUE 3D SCULPTED NATURAL CLAY-MUD TERRAIN MESH (240x12 with rock relief mounds, 3 hills & 4 carved mud basins)
+            EnsureNormalMapImporter("T_dw_mud_clay_Normal.png");
+            EnsureNormalMapImporter("T_dw_rotting_bark_Normal.png");
+            EnsureNormalMapImporter("T_dw_mud_boulder_Normal.png");
+
+            Material mudGroundMat = CreateTexturedLitMaterial(
+                matCache,
+                "M_DreamMudGround",
+                "T_dw_mud_clay_Albedo.png",
+                new Color(0.95f, 0.84f, 0.78f, 1f),
+                new Vector2(1f, 1f),
+                smoothness: 0.64f,
+                normalMapFileName: "T_dw_mud_clay_Normal.png",
+                bumpScale: 1.35f);
+
+            Mesh terrainMesh = DreamWorldNightmare3DMeshFactory.CreateNaturalMudTerrainMesh(layout, startScriptX, endScriptX);
+            var terrainGo = new GameObject("Sculpted_3D_MudTerrain");
+            terrainGo.transform.SetParent(group, false);
+            terrainGo.AddComponent<MeshFilter>().sharedMesh = terrainMesh;
+            var terrainRend = terrainGo.AddComponent<MeshRenderer>();
+            terrainRend.sharedMaterial = mudGroundMat;
+            terrainRend.receiveShadows = true;
+
+            // 2. TRUE 3D SCULPTED ROTTING DEAD TREES & HALF-SUNK MUD DEBRIS (ZERO PRIMITIVE CYLINDERS!)
+            Material deadWoodMat = CreateTexturedLitMaterial(
+                matCache,
+                "M_DreamDeadWood",
+                "T_dw_rotting_bark_Albedo.png",
+                new Color(0.76f, 0.64f, 0.56f, 1f),
+                new Vector2(1f, 1f),
+                smoothness: 0.24f,
+                normalMapFileName: "T_dw_rotting_bark_Normal.png",
+                bumpScale: 1.55f);
+            Material deepWoodMat = CreateTexturedLitMaterial(
+                matCache,
+                "M_DreamDeepDeadWood",
+                "T_dw_rotting_bark_Albedo.png",
+                new Color(0.42f, 0.34f, 0.32f, 1f),
+                new Vector2(1f, 1f),
+                smoothness: 0.16f,
+                normalMapFileName: "T_dw_rotting_bark_Normal.png",
+                bumpScale: 1.35f);
+            Material darkMossMat = CreateTexturedLitMaterial(
+                matCache,
+                "M_DreamNearBlackMoss",
+                "T_dw_mud_boulder_Albedo.png",
+                new Color(0.22f, 0.24f, 0.18f, 1f),
+                new Vector2(1.6f, 1.6f),
+                smoothness: 0.18f,
+                normalMapFileName: "T_dw_mud_boulder_Normal.png",
+                bumpScale: 1.1f);
+            Material mudClumpMat = CreateTexturedLitMaterial(
+                matCache,
+                "M_DreamMudClump",
+                "T_dw_mud_clay_Albedo.png",
+                new Color(0.68f, 0.52f, 0.44f, 1f),
+                new Vector2(1.2f, 1.2f),
+                smoothness: 0.72f,
+                normalMapFileName: "T_dw_mud_clay_Normal.png",
+                bumpScale: 1.25f);
+
+            Mesh[] rottingTrees =
+            {
+                DreamWorldNightmare3DMeshFactory.CreateSculptedRottingTreeMesh(0),
+                DreamWorldNightmare3DMeshFactory.CreateSculptedRottingTreeMesh(1),
+                DreamWorldNightmare3DMeshFactory.CreateSculptedRottingTreeMesh(2)
+            };
+            Mesh[] fallenLogs =
+            {
+                DreamWorldNightmare3DMeshFactory.CreateSculptedFallenLogMesh(0),
+                DreamWorldNightmare3DMeshFactory.CreateSculptedFallenLogMesh(1)
+            };
+            Mesh[] sculptedRocks =
+            {
+                DreamWorldNightmare3DMeshFactory.CreateSculptedBoulderMesh(0),
+                DreamWorldNightmare3DMeshFactory.CreateSculptedBoulderMesh(1),
+                DreamWorldNightmare3DMeshFactory.CreateSculptedBoulderMesh(2)
+            };
+            Mesh hollowStumpMesh = DreamWorldNightmare3DMeshFactory.CreateSculptedHollowStumpMesh();
+            Mesh[] organicPuddles =
+            {
+                DreamWorldNightmare3DMeshFactory.CreateOrganicMudPuddleMesh(0),
+                DreamWorldNightmare3DMeshFactory.CreateOrganicMudPuddleMesh(1),
+                DreamWorldNightmare3DMeshFactory.CreateOrganicMudPuddleMesh(2),
+                DreamWorldNightmare3DMeshFactory.CreateOrganicMudPuddleMesh(3)
+            };
+
+            // Muddy ground debris: half-sunk rotting logs & clay clumps (never blocking the front view of any mud puddle!)
+            var debrisRoot = new GameObject("MudTerrain_3D_Debris").transform;
+            debrisRoot.SetParent(group, false);
+            for (int i = 0; i < 24; i++)
+            {
+                float dx = DreamWorldConfig.MudEscapeStartX + 90f + (i * 235f);
+                bool nearMudPool = false;
+                for (int p = 0; p < layout.MudPools.Count; p++)
+                {
+                    if (dx >= layout.MudPools[p].Left - 60f && dx <= layout.MudPools[p].Right + 60f)
+                    {
+                        nearMudPool = true;
+                        break;
+                    }
+                }
+
+                float dy = DreamWorldCoordinates.ToWorldY(DreamWorldLayout.MudTerrainTopAt(dx));
+                float wx = DreamWorldCoordinates.ToWorldX(dx);
+
+                // Half-sunk rotting logs & splintered branches sticking out of the clay mud
+                if (i % 2 == 0)
+                {
+                    var sunkLog = new GameObject("HalfSunkLog_" + i);
+                    sunkLog.transform.SetParent(debrisRoot, false);
+                    float zPos = (!nearMudPool && i % 4 == 0) ? -0.68f : (1.32f + ((i % 3) * 0.35f));
+                    sunkLog.transform.position = new Vector3(wx, dy - 0.06f, zPos);
+                    sunkLog.transform.rotation = Quaternion.Euler(8f + (i % 11), (i * 37f) % 180f, ((i % 2 == 0) ? 1 : -1) * (6f + (i % 12)));
+                    sunkLog.transform.localScale = Vector3.one * (0.52f + ((i % 3) * 0.22f));
+                    sunkLog.AddComponent<MeshFilter>().sharedMesh = fallenLogs[i % fallenLogs.Length];
+                    sunkLog.AddComponent<MeshRenderer>().sharedMaterial = deadWoodMat;
+                }
+
+                // Wet clay mud clumps & small half-buried pebbles along dry muddy banks
+                if (!nearMudPool)
+                {
+                    var clump = new GameObject("MudClump_" + i);
+                    clump.transform.SetParent(debrisRoot, false);
+                    clump.transform.position = new Vector3(wx + 0.45f, dy - 0.04f, (i % 2 == 0) ? -0.82f : 0.95f);
+                    clump.transform.rotation = Quaternion.Euler(0f, i * 41f, 0f);
+                    clump.transform.localScale = new Vector3(0.45f + (i % 3) * 0.18f, 0.16f + (i % 2) * 0.08f, 0.38f + (i % 2) * 0.15f);
+                    clump.AddComponent<MeshFilter>().sharedMesh = sculptedRocks[i % sculptedRocks.Length];
+                    clump.AddComponent<MeshRenderer>().sharedMaterial = mudClumpMat;
+                }
+            }
+
+            var tremorProps = new List<Transform>();
+            var deadForestRoot = new GameObject("DeadForest_3D_Layers").transform;
+            deadForestRoot.SetParent(group, false);
+
+            // Layer A (Midground Z = +2.3..+3.6m): sculpted rotting dead trees & fallen rotting logs (tremble on footsteps!)
+            for (int i = 0; i < 24; i++)
+            {
+                float propScriptX = DreamWorldConfig.MudEscapeStartX - 60f + (i * 255f);
+                float propY = DreamWorldCoordinates.ToWorldY(DreamWorldLayout.MudTerrainTopAt(propScriptX));
+                float propX = DreamWorldCoordinates.ToWorldX(propScriptX);
+                bool fallen = i % 5 == 3;
+                float zDepth = fallen ? 1.85f : (2.45f + ((i % 3) * 0.62f));
+
+                var treeGo = new GameObject(fallen ? "FallenRottingLog_" + i : "MidRottingTree_" + i);
+                treeGo.transform.SetParent(deadForestRoot, false);
+                treeGo.AddComponent<MeshFilter>().sharedMesh = fallen ? fallenLogs[i % fallenLogs.Length] : rottingTrees[i % rottingTrees.Length];
+                treeGo.AddComponent<MeshRenderer>().sharedMaterial = deadWoodMat;
+
+                if (fallen)
+                {
+                    treeGo.transform.position = new Vector3(propX, propY + 0.14f, zDepth);
+                    treeGo.transform.rotation = Quaternion.Euler(6f, (i * 23f) % 35f - 17f, ((i % 2 == 0) ? 1f : -1f) * 8f);
+                    treeGo.transform.localScale = Vector3.one * (1.55f + ((i % 2) * 0.45f));
+                }
+                else
+                {
+                    float h = 6.2f + ((i % 3) * 1.65f);
+                    treeGo.transform.position = new Vector3(propX, propY - 0.18f, zDepth);
+                    treeGo.transform.rotation = Quaternion.Euler(0f, (i * 53f) % 360f, 0f);
+                    treeGo.transform.localScale = new Vector3(h * 0.92f, h, h * 0.92f);
+                }
+
+                tremorProps.Add(treeGo.transform);
+            }
+
+            // Layer B (Deep Background Z = +6.6..+13.4m): dense towering sculpted dead trees behind the colossal cockroach
+            for (int i = 0; i < 42; i++)
+            {
+                float propScriptX = DreamWorldConfig.MudEscapeStartX - 240f + (i * 158f);
+                float propX = DreamWorldCoordinates.ToWorldX(propScriptX);
+                float zDepth = 6.8f + ((i % 4) * 2.15f);
+                float h = 10.5f + ((i % 5) * 2.6f);
+
+                var deepTree = new GameObject("DeepRottingTree_" + i);
+                deepTree.transform.SetParent(deadForestRoot, false);
+                deepTree.transform.position = new Vector3(propX, baseFloorWorldY - 0.7f, zDepth);
+                deepTree.transform.rotation = Quaternion.Euler(0f, (i * 71f) % 360f, 0f);
+                deepTree.transform.localScale = new Vector3(h * 0.85f, h, h * 0.85f);
+                deepTree.AddComponent<MeshFilter>().sharedMesh = rottingTrees[i % rottingTrees.Length];
+                deepTree.AddComponent<MeshRenderer>().sharedMaterial = deepWoodMat;
+            }
+
+            // Layer C (Foreground framing silhouettes Z = -2.45m): rotting fallen roots passing close to camera for 3D parallax
+            for (int i = 0; i < 8; i++)
+            {
+                float propScriptX = DreamWorldConfig.MudEscapeStartX + 160f + (i * 510f);
+                float propY = DreamWorldCoordinates.ToWorldY(DreamWorldLayout.MudTerrainTopAt(propScriptX));
+                float propX = DreamWorldCoordinates.ToWorldX(propScriptX);
+
+                var fgLog = new GameObject("ForegroundRottingRoot_" + i);
+                fgLog.transform.SetParent(deadForestRoot, false);
+                fgLog.transform.position = new Vector3(propX, propY - 0.55f, -2.45f);
+                fgLog.transform.rotation = Quaternion.Euler(14f, (i * 31f) % 50f - 25f, 16f);
+                fgLog.transform.localScale = Vector3.one * 1.15f;
+                fgLog.AddComponent<MeshFilter>().sharedMesh = fallenLogs[i % fallenLogs.Length];
+                fgLog.AddComponent<MeshRenderer>().sharedMaterial = deepWoodMat;
+            }
+
+            // Layer D (Overhead dead canopy branches Y = baseFloor + 6.2m..8.8m): Yuna plummets THROUGH these gnarled logs from the sky!
+            for (int i = 0; i < 12; i++)
+            {
+                float bx = DreamWorldCoordinates.ToWorldX(DreamWorldConfig.MudEscapeStartX - 80f + (i * 390f));
+                var canopyBranch = new GameObject("OverheadCanopyBranch_" + i);
+                canopyBranch.transform.SetParent(deadForestRoot, false);
+                canopyBranch.transform.position = new Vector3(bx, baseFloorWorldY + 6.6f + ((i % 3) * 1.1f), 1.4f + ((i % 2) * 2.8f));
+                canopyBranch.transform.rotation = Quaternion.Euler(0f, (i * 19f) % 30f, ((i % 2 == 0 ? 1 : -1) * 14f));
+                canopyBranch.transform.localScale = new Vector3(2.8f, 1.4f, 1.4f);
+                canopyBranch.AddComponent<MeshFilter>().sharedMesh = fallenLogs[i % fallenLogs.Length];
+                canopyBranch.AddComponent<MeshRenderer>().sharedMaterial = deepWoodMat;
+            }
+
+            // 3. TRUE 3D SCULPTED NATURAL ROCKS & ROTTING STUMPS EMBEDDED IN EARTHEN RELIEF MOUNDS
+            Material boulderMat = CreateTexturedLitMaterial(
+                matCache,
+                "M_DreamMudBoulder",
+                "T_dw_mud_boulder_Albedo.png",
+                new Color(0.62f, 0.56f, 0.54f, 1f),
+                new Vector2(1.4f, 1.2f),
+                smoothness: 0.28f,
+                normalMapFileName: "T_dw_mud_boulder_Normal.png",
+                bumpScale: 1.45f);
+
+            for (int i = 0; i < layout.CoverRocks.Count; i++)
+            {
+                DreamWorldCoverRockSpec rock = layout.CoverRocks[i];
+                float rx = DreamWorldCoordinates.ToWorldX(rock.CenterX);
+                float ry = DreamWorldCoordinates.ToWorldY(DreamWorldLayout.MudTerrainTopAt(rock.CenterX));
+                float rw = DreamWorldCoordinates.ToWorldLength(rock.Width);
+                float rh = DreamWorldCoordinates.ToWorldLength(rock.Height);
+
+                var coverRoot = new GameObject("Cover3D_" + i + "_" + rock.Id).transform;
+                coverRoot.SetParent(group, false);
+                coverRoot.position = new Vector3(rx, ry - 0.16f, 0.72f);
+
+                Mesh primaryMesh = sculptedRocks[i % sculptedRocks.Length];
+                Mesh secondaryMesh = sculptedRocks[(i + 1) % sculptedRocks.Length];
+
+                if (rock.Id.StartsWith("trunk"))
+                {
+                    // Massive gnarled hollow rotting tree stump cover with root buttresses
+                    var stumpGo = new GameObject("RottingHollowStump");
+                    stumpGo.transform.SetParent(coverRoot, false);
+                    stumpGo.transform.localPosition = new Vector3(0f, -0.04f, 0f);
+                    stumpGo.transform.localScale = new Vector3(rw * 0.96f, rh * 0.96f, 1.35f);
+                    stumpGo.transform.localRotation = Quaternion.Euler(0f, i * 47f, (i % 2 == 0 ? 4f : -5f));
+                    stumpGo.AddComponent<MeshFilter>().sharedMesh = hollowStumpMesh;
+                    stumpGo.AddComponent<MeshRenderer>().sharedMaterial = deadWoodMat;
+                }
+                else
+                {
+                    // Sculpted irregular rock cluster (3 distinct craggy rock variants!) embedded into the raised mud mound
+                    var mainRock = new GameObject("SculptedBoulder_Main");
+                    mainRock.transform.SetParent(coverRoot, false);
+                    mainRock.transform.localPosition = new Vector3(0f, rh * 0.45f, 0f);
+                    mainRock.transform.localScale = new Vector3(rw * 0.62f, rh * 0.58f, 0.88f);
+                    mainRock.transform.localRotation = Quaternion.Euler(0f, i * 67f, (i % 2 == 0 ? 7f : -6f));
+                    mainRock.AddComponent<MeshFilter>().sharedMesh = primaryMesh;
+                    mainRock.AddComponent<MeshRenderer>().sharedMaterial = boulderMat;
+
+                    var shoulderLeft = new GameObject("SculptedBoulder_Left");
+                    shoulderLeft.transform.SetParent(coverRoot, false);
+                    shoulderLeft.transform.localPosition = new Vector3(-rw * 0.34f, rh * 0.26f, -0.08f);
+                    shoulderLeft.transform.localScale = new Vector3(rw * 0.38f, rh * 0.36f, 0.68f);
+                    shoulderLeft.transform.localRotation = Quaternion.Euler(10f, 120f + i * 25f, 14f);
+                    shoulderLeft.AddComponent<MeshFilter>().sharedMesh = secondaryMesh;
+                    shoulderLeft.AddComponent<MeshRenderer>().sharedMaterial = boulderMat;
+
+                    var shoulderRight = new GameObject("SculptedBoulder_Right");
+                    shoulderRight.transform.SetParent(coverRoot, false);
+                    shoulderRight.transform.localPosition = new Vector3(rw * 0.32f, rh * 0.22f, 0.12f);
+                    shoulderRight.transform.localScale = new Vector3(rw * 0.35f, rh * 0.32f, 0.64f);
+                    shoulderRight.transform.localRotation = Quaternion.Euler(-8f, 210f + i * 33f, -12f);
+                    shoulderRight.AddComponent<MeshFilter>().sharedMesh = sculptedRocks[(i + 2) % sculptedRocks.Length];
+                    shoulderRight.AddComponent<MeshRenderer>().sharedMaterial = boulderMat;
+                }
+
+                // Natural dark moss mantle seated snugly onto the cover
+                var mossTop = new GameObject("DarkMossMantle");
+                mossTop.transform.SetParent(coverRoot, false);
+                mossTop.transform.localPosition = new Vector3(0f, rh * (rock.Id.StartsWith("trunk") ? 0.78f : 0.64f), -0.04f);
+                mossTop.transform.localScale = new Vector3(rw * 0.42f, rh * 0.14f, 0.56f);
+                mossTop.AddComponent<MeshFilter>().sharedMesh = secondaryMesh;
+                mossTop.AddComponent<MeshRenderer>().sharedMaterial = darkMossMat;
+            }
+
+            // 4. TRUE 3D EXPOSED ORGANIC MUD PUDDLES (open front view of glistening dark liquid mud + mossy back/side margins!)
+            Material mudPoolMat = CreateTexturedLitMaterial(
+                matCache,
+                "M_DreamMudPool",
+                "T_dw_mud_clay_Albedo.png",
+                new Color(0.42f, 0.22f, 0.11f, 1f),
+                new Vector2(2.8f, 1.5f),
+                smoothness: 0.92f,
+                normalMapFileName: "T_dw_mud_clay_Normal.png",
+                bumpScale: 1.05f);
+            Material mushroomMat = CreateTexturedLitMaterial(
+                matCache,
+                "M_DreamNightmareMushroom",
+                "T_dw_mud_boulder_Albedo.png",
+                new Color(0.58f, 0.42f, 0.38f, 1f),
+                new Vector2(1f, 1f),
+                smoothness: 0.25f);
+            Material wormMat = CreateTexturedLitMaterial(
+                matCache,
+                "M_DreamWoodWorm",
+                "T_dw_mud_ground_Albedo.png",
+                new Color(0.48f, 0.36f, 0.30f, 1f),
+                new Vector2(1f, 1f),
+                smoothness: 0.68f);
+
+            var puddleRipples = new List<Transform>();
+
+            for (int i = 0; i < layout.MudPools.Count; i++)
+            {
+                DreamWorldMudPoolSpec pool = layout.MudPools[i];
+                float px = DreamWorldCoordinates.ToWorldX(pool.CenterX);
+                float leftBankY = DreamWorldCoordinates.ToWorldY(DreamWorldLayout.MudTerrainTopAt(pool.Left));
+                float rightBankY = DreamWorldCoordinates.ToWorldY(DreamWorldLayout.MudTerrainTopAt(pool.Right));
+                float centerPitY = DreamWorldCoordinates.ToWorldY(DreamWorldLayout.MudTerrainTopAt(pool.CenterX));
+                // Clearly exposed liquid mud surface nestled right below the side/back banks with unobstructed front view!
+                float liquidY = Mathf.Min(leftBankY, rightBankY) - 0.20f;
+                liquidY = Mathf.Max(liquidY, centerPitY - 0.32f);
+                float pw = DreamWorldCoordinates.ToWorldLength(pool.Width);
+
+                var poolRoot = new GameObject("MudLake3D_" + i).transform;
+                poolRoot.SetParent(group, false);
+                poolRoot.position = new Vector3(px, liquidY, -0.05f);
+
+                // Irregular wavy organic puddle mesh clearly visible from the front
+                var liquidSurface = new GameObject("OrganicMudSurface");
+                liquidSurface.transform.SetParent(poolRoot, false);
+                liquidSurface.transform.localPosition = Vector3.zero;
+                liquidSurface.transform.localScale = new Vector3(pw * 1.04f, 1f, 2.25f);
+                liquidSurface.AddComponent<MeshFilter>().sharedMesh = organicPuddles[i % organicPuddles.Length];
+                var liquidRend = liquidSurface.AddComponent<MeshRenderer>();
+                liquidRend.sharedMaterial = mudPoolMat;
+                liquidRend.receiveShadows = true;
+                puddleRipples.Add(liquidSurface.transform);
+
+                // Dense irregular moss cushions along the BACK margin & LEFT/RIGHT corners (never blocking the front view!)
+                int mossCount = Mathf.Clamp(Mathf.RoundToInt(pw * 2.0f), 6, 11);
+                for (int mc = 0; mc < mossCount; mc++)
+                {
+                    float frac = (mc / (float)(mossCount - 1)) - 0.5f;
+                    float mx = frac * pw * 0.96f;
+                    bool isCorner = mc == 0 || mc == mossCount - 1;
+                    float mz = isCorner ? 0.12f : (0.88f + ((mc % 3) * 0.16f));
+                    var mossChunk = new GameObject("MarginMoss_" + mc);
+                    mossChunk.transform.SetParent(poolRoot, false);
+                    mossChunk.transform.localPosition = new Vector3(mx, 0.16f + ((mc % 3) * 0.04f), mz);
+                    mossChunk.transform.localRotation = Quaternion.Euler(0f, mc * 53f, 0f);
+                    mossChunk.transform.localScale = new Vector3(0.55f + (mc % 3) * 0.24f, 0.18f + (mc % 2) * 0.08f, 0.42f + (mc % 2) * 0.18f);
+                    mossChunk.AddComponent<MeshFilter>().sharedMesh = sculptedRocks[(mc + i) % sculptedRocks.Length];
+                    mossChunk.AddComponent<MeshRenderer>().sharedMaterial = darkMossMat;
+                }
+
+                // Half-submerged rotting dead tree logs dipping from the back/side margins into the mud!
+                var rotLogLeft = new GameObject("SubmergedDeadLog_Left");
+                rotLogLeft.transform.SetParent(poolRoot, false);
+                rotLogLeft.transform.localPosition = new Vector3(-pw * 0.38f, 0.12f, 0.72f);
+                rotLogLeft.transform.localScale = Vector3.one * (0.72f + (i % 2) * 0.22f);
+                rotLogLeft.transform.localRotation = Quaternion.Euler(14f, 28f, -16f);
+                rotLogLeft.AddComponent<MeshFilter>().sharedMesh = fallenLogs[i % fallenLogs.Length];
+                rotLogLeft.AddComponent<MeshRenderer>().sharedMaterial = deadWoodMat;
+
+                var rotLogRight = new GameObject("SubmergedDeadLog_Right");
+                rotLogRight.transform.SetParent(poolRoot, false);
+                rotLogRight.transform.localPosition = new Vector3(pw * 0.36f, 0.10f, 0.64f);
+                rotLogRight.transform.localScale = Vector3.one * 0.62f;
+                rotLogRight.transform.localRotation = Quaternion.Euler(-12f, 152f, 12f);
+                rotLogRight.AddComponent<MeshFilter>().sharedMesh = fallenLogs[(i + 1) % fallenLogs.Length];
+                rotLogRight.AddComponent<MeshRenderer>().sharedMaterial = deadWoodMat;
+
+                // Small 3D mushrooms & woodworms along the muddy bank
+                for (int m = 0; m < 3; m++)
+                {
+                    var stem = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                    stem.name = "MushroomStem_" + m;
+                    stem.transform.SetParent(poolRoot, false);
+                    stem.transform.localPosition = new Vector3((pw * 0.46f) - (m * 0.16f), 0.18f, 0.45f + (m * 0.08f));
+                    stem.transform.localScale = new Vector3(0.04f, 0.08f, 0.04f);
+                    Object.DestroyImmediate(stem.GetComponent<Collider>());
+                    stem.GetComponent<Renderer>().sharedMaterial = mushroomMat;
+
+                    var cap = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                    cap.name = "MushroomCap_" + m;
+                    cap.transform.SetParent(poolRoot, false);
+                    cap.transform.localPosition = new Vector3((pw * 0.46f) - (m * 0.16f), 0.25f + (m * 0.02f), 0.45f + (m * 0.08f));
+                    cap.transform.localScale = new Vector3(0.15f, 0.07f, 0.15f);
+                    Object.DestroyImmediate(cap.GetComponent<Collider>());
+                    cap.GetComponent<Renderer>().sharedMaterial = mushroomMat;
+                }
+
+                var worm = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                worm.name = "WoodWorm";
+                worm.transform.SetParent(poolRoot, false);
+                worm.transform.localPosition = new Vector3(-pw * 0.40f, 0.24f, 0.52f);
+                worm.transform.localScale = new Vector3(0.05f, 0.13f, 0.05f);
+                worm.transform.localRotation = Quaternion.Euler(0f, 0f, 74f);
+                Object.DestroyImmediate(worm.GetComponent<Collider>());
+                worm.GetComponent<Renderer>().sharedMaterial = wormMat;
+            }
+
+            // 5. PRESERVED Colossal Grotesque Cockroach lurking among the 3D dead trees + intense crimson-red eyes
+            var cockroachRoot = new GameObject("GiantCockroach_Root").transform;
+            cockroachRoot.SetParent(group, false);
+            cockroachRoot.position = new Vector3(DreamWorldCoordinates.ToWorldX(DreamWorldConfig.MudEscapeStartX + 680f), baseFloorWorldY + 4.45f, 4.65f);
+
+            Material cockroachMat = CreateUnlitQuadMaterial(
+                matCache,
+                "M_DreamGiantCockroach",
+                "T_dw_giant_cockroach_Albedo.png",
+                new Color(0.95f, 0.88f, 0.88f, 1f),
+                transparent: true,
+                additive: false);
+
+            var roachQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            roachQuad.name = "Cockroach_Body";
+            roachQuad.transform.SetParent(cockroachRoot, false);
+            roachQuad.transform.localScale = new Vector3(16.5f, 11.8f, 1f);
+            Object.DestroyImmediate(roachQuad.GetComponent<Collider>());
+            roachQuad.GetComponent<Renderer>().sharedMaterial = cockroachMat;
+
+            Material eyeMat = GetOrCreateEmissiveMaterial(
+                matCache,
+                "M_DreamCockroachEye",
+                new Color(1f, 0.08f, 0.06f, 1f),
+                new Color(1f, 0.05f, 0.04f, 1f) * 5.2f);
+
+            Renderer leftEyeRend = CreateCockroachEye(cockroachRoot, "Cockroach_Eye_L", new Vector3(-0.84f, 0.56f, -0.14f), eyeMat, out Transform leftEyeAnchor);
+            Renderer rightEyeRend = CreateCockroachEye(cockroachRoot, "Cockroach_Eye_R", new Vector3(0.84f, 0.56f, -0.14f), eyeMat, out Transform rightEyeAnchor);
+
+            Mesh coneMesh = DreamWorldNightmare3DMeshFactory.CreateVolumetricGodRayConeMesh();
+            Material beamMat = CreateUnlitQuadMaterial(
+                matCache,
+                "M_DreamCockroachBeam",
+                "T_dw_godray_Beam.png",
+                new Color(1f, 0.08f, 0.06f, 0.52f),
+                transparent: true,
+                additive: true);
+
+            Renderer leftBeamRend = CreateSearchlightBeam(group, "Cockroach_Beam_L", coneMesh, beamMat, out Transform leftBeamRoot);
+            Renderer rightBeamRend = CreateSearchlightBeam(group, "Cockroach_Beam_R", coneMesh, beamMat, out Transform rightBeamRoot);
+
+            Material spotMat = CreateUnlitQuadMaterial(
+                matCache,
+                "M_DreamCockroachGroundSpot",
+                "T_DreamMoonHalo.png",
+                new Color(1f, 0.10f, 0.07f, 0.62f),
+                transparent: true,
+                additive: true);
+
+            var groundSpot = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            groundSpot.name = "Cockroach_GroundSpot";
+            groundSpot.transform.SetParent(group, false);
+            Object.DestroyImmediate(groundSpot.GetComponent<Collider>());
+            Renderer groundSpotRend = groundSpot.GetComponent<Renderer>();
+            groundSpotRend.sharedMaterial = spotMat;
+
+            // Two ULTRA-POWERFUL shadow-casting URP SpotLights mounted on the cockroach's glowing red eyes!
+            Light leftSpot = CreateEyeShadowSpotLight(group, "Cockroach_SpotLight_L");
+            Light rightSpot = CreateEyeShadowSpotLight(group, "Cockroach_SpotLight_R");
+
+            Light moonLight = null;
+            foreach (Light candidate in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+            {
+                if (candidate.type == LightType.Directional)
+                {
+                    moonLight = candidate;
+                    break;
+                }
+            }
+
+            Material rippleMat = CreateUnlitQuadMaterial(
+                matCache,
+                "M_DreamMudRipple",
+                "T_DreamContactShadow.png",
+                new Color(0.18f, 0.11f, 0.12f, 0.88f),
+                transparent: true,
+                additive: false);
+
+            var mudRipple = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            mudRipple.name = "Mud_Submerge_Ripple";
+            mudRipple.transform.SetParent(group, false);
+            Object.DestroyImmediate(mudRipple.GetComponent<Collider>());
+            mudRipple.GetComponent<Renderer>().sharedMaterial = rippleMat;
+            mudRipple.SetActive(false);
+
+            // 6. Footstep Dust & Mud Splash ParticleSystems
+            Material dustParticleMat = CreateUnlitQuadMaterial(
+                matCache,
+                "M_DreamFootstepDust",
+                "T_DreamSpore_Soft.png",
+                new Color(0.32f, 0.22f, 0.22f, 0.55f),
+                transparent: true,
+                additive: false);
+            ParticleSystem footstepDust = CreateNightmareBurstParticles(group, "Cockroach_FootstepDust", dustParticleMat, new Color(0.34f, 0.22f, 0.22f, 0.52f), 0.35f, 1.05f, 1.8f);
+
+            Material splashParticleMat = CreateUnlitQuadMaterial(
+                matCache,
+                "M_DreamMudSplash",
+                "T_DreamSpore_Soft.png",
+                new Color(0.20f, 0.12f, 0.12f, 0.85f),
+                transparent: true,
+                additive: false);
+            ParticleSystem mudSplash = CreateNightmareBurstParticles(group, "Mud_EntrySplash", splashParticleMat, new Color(0.22f, 0.13f, 0.12f, 0.88f), 0.14f, 0.38f, 3.6f);
+
+            presenter.Configure(
+                cockroachRoot,
+                leftEyeAnchor,
+                rightEyeAnchor,
+                leftEyeRend,
+                rightEyeRend,
+                leftBeamRoot,
+                rightBeamRoot,
+                leftBeamRend,
+                rightBeamRend,
+                groundSpot.transform,
+                groundSpotRend,
+                leftSpot,
+                rightSpot,
+                moonLight,
+                skyRoot,
+                moonRoot,
+                cloudRoot,
+                fogRoot,
+                mudRipple.transform,
+                puddleRipples.ToArray(),
+                tremorProps.ToArray(),
+                footstepDust,
+                mudSplash);
+
+            return presenter;
+        }
+
+        private static Mesh CreateSculptedMudTerrainMesh(DreamWorldLayoutSpec layout, float startScriptX, float endScriptX)
+        {
+            string meshPath = MeshesDir + "/dw_sculpted_mud_terrain.asset";
+            EnsureDirectory(MeshesDir);
+            Mesh existing = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
+            if (existing != null)
+            {
+                AssetDatabase.DeleteAsset(meshPath);
+            }
+
+            const int xSteps = 180;
+            float[] zProfile = { -2.4f, -1.2f, -0.45f, 0.45f, 1.8f, 4.2f, 8.2f, 14.0f };
+            int zSteps = zProfile.Length;
+
+            var verts = new Vector3[(xSteps + 1) * zSteps];
+            var uvs = new Vector2[(xSteps + 1) * zSteps];
+            var tris = new List<int>(xSteps * (zSteps - 1) * 6);
+
+            for (int ix = 0; ix <= xSteps; ix++)
+            {
+                float u = ix / (float)xSteps;
+                float scriptX = Mathf.Lerp(startScriptX, endScriptX, u);
+                float wx = DreamWorldCoordinates.ToWorldX(scriptX);
+                float playY = DreamWorldCoordinates.ToWorldY(DreamWorldLayout.MudTerrainTopAt(scriptX));
+
+                // Carve deep 3D mud basins directly into the terrain mesh inside each mud pool!
+                float basinCarve = 0f;
+                for (int p = 0; p < layout.MudPools.Count; p++)
+                {
+                    DreamWorldMudPoolSpec pool = layout.MudPools[p];
+                    float halfW = pool.Width * 0.5f;
+                    float dist = Mathf.Abs(scriptX - pool.CenterX);
+                    if (dist < halfW)
+                    {
+                        float k = 1f - (dist / halfW);
+                        basinCarve = Mathf.Max(basinCarve, 1.35f * k * k * (3f - (2f * k)));
+                    }
+                }
+
+                for (int iz = 0; iz < zSteps; iz++)
+                {
+                    float wz = zProfile[iz];
+                    float wy = playY;
+                    if (iz == 0)
+                    {
+                        wy = playY - 3.6f; // Front cliff skirt
+                    }
+                    else if (iz == 1)
+                    {
+                        wy = playY - 0.12f - (basinCarve * 0.55f);
+                    }
+                    else if (iz == 2 || iz == 3)
+                    {
+                        wy = playY - basinCarve; // Playable lane + carved mud pit
+                    }
+                    else if (iz == 4)
+                    {
+                        wy = playY + 0.14f - (basinCarve * 0.65f) + (Mathf.Sin(wx * 0.42f) * 0.18f);
+                    }
+                    else
+                    {
+                        // Background forest floor undulates gently upward into the dark woods
+                        float backLift = (wz - 2.0f) * 0.08f;
+                        wy = playY + backLift + (Mathf.Sin(wx * 0.31f + wz * 0.7f) * 0.32f);
+                    }
+
+                    int idx = (ix * zSteps) + iz;
+                    verts[idx] = new Vector3(wx, wy, wz);
+                    uvs[idx] = new Vector2(wx * 0.28f, wz * 0.28f);
+                }
+            }
+
+            for (int ix = 0; ix < xSteps; ix++)
+            {
+                for (int iz = 0; iz < zSteps - 1; iz++)
+                {
+                    int a = (ix * zSteps) + iz;
+                    int b = ((ix + 1) * zSteps) + iz;
+                    int c = ((ix + 1) * zSteps) + iz + 1;
+                    int d = (ix * zSteps) + iz + 1;
+                    tris.Add(a);
+                    tris.Add(d);
+                    tris.Add(c);
+                    tris.Add(a);
+                    tris.Add(c);
+                    tris.Add(b);
+                }
+            }
+
+            var mesh = new Mesh { name = "dw_sculpted_mud_terrain" };
+            mesh.vertices = verts;
+            mesh.uv = uvs;
+            mesh.triangles = tris.ToArray();
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            AssetDatabase.CreateAsset(mesh, meshPath);
+            return mesh;
+        }
+
+        private static Mesh CreateSculptedRockMesh()
+        {
+            string meshPath = MeshesDir + "/dw_sculpted_boulder_3d.asset";
+            EnsureDirectory(MeshesDir);
+            Mesh existing = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
+            if (existing != null)
+            {
+                return existing;
+            }
+
+            var temp = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            Mesh src = temp.GetComponent<MeshFilter>().sharedMesh;
+            var mesh = new Mesh { name = "dw_sculpted_boulder_3d" };
+            Vector3[] verts = src.vertices;
+            for (int i = 0; i < verts.Length; i++)
+            {
+                Vector3 v = verts[i];
+                float n1 = Mathf.Sin(v.x * 5.2f + v.y * 3.7f) * Mathf.Cos(v.z * 4.8f);
+                float n2 = Mathf.Sin(v.y * 9.1f - v.z * 7.3f) * 0.5f;
+                float disp = 1f + (0.20f * n1) + (0.11f * n2);
+                v *= disp;
+                // Flatten bottom slightly so boulders sit naturally in mud
+                if (v.y < -0.25f)
+                {
+                    v.y = -0.25f + ((v.y + 0.25f) * 0.35f);
+                }
+
+                verts[i] = v;
+            }
+
+            mesh.vertices = verts;
+            mesh.uv = src.uv;
+            mesh.triangles = src.triangles;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            Object.DestroyImmediate(temp);
+            AssetDatabase.CreateAsset(mesh, meshPath);
+            return mesh;
+        }
+
+        private static Transform CreateGnarledDeadTree3D(
+            Transform parent,
+            string name,
+            Vector3 worldPos,
+            float height,
+            float radius,
+            int seed,
+            bool fallen,
+            Material mat)
+        {
+            var root = new GameObject(name).transform;
+            root.SetParent(parent, false);
+            root.position = worldPos;
+
+            var trunk = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            trunk.name = "Trunk";
+            trunk.transform.SetParent(root, false);
+            Object.DestroyImmediate(trunk.GetComponent<Collider>());
+            trunk.GetComponent<Renderer>().sharedMaterial = mat;
+
+            if (fallen)
+            {
+                trunk.transform.localPosition = new Vector3(0f, radius * 1.1f, 0f);
+                trunk.transform.localScale = new Vector3(radius * 2f, height * 0.5f, radius * 2f);
+                trunk.transform.localRotation = Quaternion.Euler(0f, (seed * 17f) % 28f - 14f, 78f + ((seed % 3) * 5f));
+                return root;
+            }
+
+            float lean = ((seed % 2 == 0) ? 1f : -1f) * (4f + (seed % 7));
+            trunk.transform.localPosition = new Vector3(0f, height * 0.48f, 0f);
+            trunk.transform.localScale = new Vector3(radius * 2f, height * 0.5f, radius * 2f);
+            trunk.transform.localRotation = Quaternion.Euler(0f, 0f, lean);
+
+            // 2-3 dead branching limbs protruding in 3D
+            int branches = 2 + (seed % 2);
+            for (int b = 0; b < branches; b++)
+            {
+                var limb = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                limb.name = "DeadLimb_" + b;
+                limb.transform.SetParent(root, false);
+                float side = (b % 2 == 0) ? 1f : -1f;
+                float bh = height * (0.48f + (b * 0.18f));
+                limb.transform.localPosition = new Vector3(side * (radius * 2.4f), bh, (b - 1) * 0.25f);
+                limb.transform.localScale = new Vector3(radius * 0.9f, height * 0.22f, radius * 0.9f);
+                limb.transform.localRotation = Quaternion.Euler((b - 1) * 14f, 0f, -side * (42f + (b * 11f)));
+                Object.DestroyImmediate(limb.GetComponent<Collider>());
+                limb.GetComponent<Renderer>().sharedMaterial = mat;
+            }
+
+            // Exposed gnarled roots gripping the mud
+            for (int r = -1; r <= 1; r += 2)
+            {
+                var rootLimb = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                rootLimb.name = "ExposedRoot_" + r;
+                rootLimb.transform.SetParent(root, false);
+                rootLimb.transform.localPosition = new Vector3(r * radius * 1.9f, 0.24f, -0.18f);
+                rootLimb.transform.localScale = new Vector3(radius * 0.95f, 0.55f, radius * 0.95f);
+                rootLimb.transform.localRotation = Quaternion.Euler(14f, 0f, -r * 46f);
+                Object.DestroyImmediate(rootLimb.GetComponent<Collider>());
+                rootLimb.GetComponent<Renderer>().sharedMaterial = mat;
+            }
+
+            return root;
+        }
+
+        private static Light CreateEyeShadowSpotLight(Transform parent, string name)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var spot = go.AddComponent<Light>();
+            spot.type = LightType.Spot;
+            spot.color = new Color(1f, 0.12f, 0.08f, 1f);
+            spot.intensity = 88f;
+            spot.range = 34f;
+            spot.spotAngle = 38f;
+            spot.innerSpotAngle = 14f;
+            spot.shadows = LightShadows.Soft;
+            spot.shadowStrength = 1.0f;
+            spot.shadowBias = 0.03f;
+            spot.shadowNormalBias = 0.25f;
+            return spot;
+        }
+
+        private static ParticleSystem CreateNightmareBurstParticles(
+            Transform parent,
+            string name,
+            Material mat,
+            Color startColor,
+            float minSize,
+            float maxSize,
+            float speed)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var ps = go.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.playOnAwake = false;
+            main.loop = false;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.95f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(speed * 0.45f, speed);
+            main.startSize = new ParticleSystem.MinMaxCurve(minSize, maxSize);
+            main.startColor = startColor;
+            main.gravityModifier = 0.85f;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+
+            var emission = ps.emission;
+            emission.rateOverTime = 0f;
+
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 48f;
+            shape.radius = 0.85f;
+
+            var rend = go.GetComponent<ParticleSystemRenderer>();
+            rend.sharedMaterial = mat;
+            rend.renderMode = ParticleSystemRenderMode.Billboard;
+            return ps;
+        }
+
+        private static void CreateBoulderLobe(Transform parent, string name, Vector3 localPos, Vector3 scale, Vector3 euler, Material mat)
+        {
+            var lobe = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            lobe.name = name;
+            lobe.transform.SetParent(parent, false);
+            lobe.transform.localPosition = localPos;
+            lobe.transform.localScale = scale;
+            lobe.transform.localRotation = Quaternion.Euler(euler);
+            Object.DestroyImmediate(lobe.GetComponent<Collider>());
+            lobe.GetComponent<Renderer>().sharedMaterial = mat;
+        }
+
+        private static Renderer CreateCockroachEye(Transform parent, string name, Vector3 localPos, Material mat, out Transform anchor)
+        {
+            var eye = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            eye.name = name;
+            eye.transform.SetParent(parent, false);
+            eye.transform.localPosition = localPos;
+            eye.transform.localScale = new Vector3(0.32f, 0.24f, 0.18f);
+            Object.DestroyImmediate(eye.GetComponent<Collider>());
+            Renderer rend = eye.GetComponent<Renderer>();
+            rend.sharedMaterial = mat;
+            anchor = eye.transform;
+            return rend;
+        }
+
+        private static Renderer CreateSearchlightBeam(Transform parent, string name, Mesh mesh, Material mat, out Transform root)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var rend = go.AddComponent<MeshRenderer>();
+            rend.sharedMaterial = mat;
+            rend.shadowCastingMode = ShadowCastingMode.Off;
+            rend.receiveShadows = false;
+            root = go.transform;
+            return rend;
+        }
+
+        private static Mesh CreateSearchlightConeMesh()
+        {
+            string meshPath = MeshesDir + "/dw_cockroach_beam_cone.asset";
+            EnsureDirectory(MeshesDir);
+            Mesh existing = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
+            if (existing != null)
+            {
+                return existing;
+            }
+
+            var mesh = new Mesh { name = "dw_cockroach_beam_cone" };
+            mesh.vertices = new[]
+            {
+                new Vector3(-0.08f, 0f, 0f),
+                new Vector3(0.08f, 0f, 0f),
+                new Vector3(0.62f, -1f, 0f),
+                new Vector3(-0.62f, -1f, 0f)
+            };
+            mesh.uv = new[]
+            {
+                new Vector2(0.45f, 0.55f),
+                new Vector2(0.55f, 0.55f),
+                new Vector2(0.85f, 0.15f),
+                new Vector2(0.15f, 0.15f)
+            };
+            mesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            AssetDatabase.CreateAsset(mesh, meshPath);
+            return mesh;
+        }
+
+        private static void EnsureNormalMapImporter(string fileName)
+        {
+            string assetPath = TexturesDir + "/" + fileName;
+            var importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+            if (importer == null)
+            {
+                return;
+            }
+
+            if (importer.textureType != TextureImporterType.NormalMap || importer.wrapMode != TextureWrapMode.Repeat)
+            {
+                importer.textureType = TextureImporterType.NormalMap;
+                importer.wrapMode = TextureWrapMode.Repeat;
+                importer.SaveAndReimport();
+            }
+        }
+
+        private static Material CreateTexturedLitMaterial(
+            Dictionary<string, Material> cache,
+            string matName,
+            string textureFileName,
+            Color tint,
+            Vector2 tiling,
+            float smoothness,
+            string normalMapFileName = null,
+            float bumpScale = 1.0f)
+        {
+            if (cache.TryGetValue(matName, out Material cached) && cached != null)
+            {
+                return cached;
+            }
+
+            string matPath = MaterialsDir + "/" + matName + ".mat";
+            Shader urpLit = ResolveShaderOrThrow("Universal Render Pipeline/Lit", "Standard", matPath);
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+            if (mat == null)
+            {
+                mat = new Material(urpLit);
+                AssetDatabase.CreateAsset(mat, matPath);
+            }
+            else if (mat.shader != urpLit)
+            {
+                mat.shader = urpLit;
+            }
+
+            Texture2D tex = AssetDatabase.LoadAssetAtPath<Texture2D>(TexturesDir + "/" + textureFileName);
+            if (tex != null)
+            {
+                mat.SetTexture("_BaseMap", tex);
+                mat.SetTextureScale("_BaseMap", tiling);
+            }
+
+            if (!string.IsNullOrEmpty(normalMapFileName))
+            {
+                Texture2D normalTex = AssetDatabase.LoadAssetAtPath<Texture2D>(TexturesDir + "/" + normalMapFileName);
+                if (normalTex != null)
+                {
+                    mat.EnableKeyword("_NORMALMAP");
+                    mat.SetTexture("_BumpMap", normalTex);
+                    mat.SetTextureScale("_BumpMap", tiling);
+                    mat.SetFloat("_BumpScale", bumpScale);
+                }
+            }
+
+            mat.SetColor("_BaseColor", tint);
+            mat.SetFloat("_Smoothness", smoothness);
+            EditorUtility.SetDirty(mat);
+            cache[matName] = mat;
+            return mat;
+        }
+
+        public static void CaptureNightmareTerrainGifFramesBatch()
+        {
+            BuildDreamWorldScene();
+            string outDir = Path.Combine(EvidenceDir, "NightmareGifFrames");
+            Directory.CreateDirectory(outDir);
+
+            Camera cam = Camera.main;
+            var worldPresenter = Object.FindFirstObjectByType<DreamWorldWorldPresenter>();
+            var playerCtrl = Object.FindFirstObjectByType<DreamWorldPlayerController>();
+            var sim = new DreamWorldSimulation(easyMode: false, skipOpening: true, initialCheckpointIndex: DreamWorldConfig.MudEscapeCheckpointIndex);
+
+            int width = 800;
+            int height = 450;
+            var rt = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32);
+            var tex = new Texture2D(width, height, TextureFormat.RGB24, false);
+            cam.targetTexture = rt;
+
+            // Pan across the mud terrain, sculpted rotting trees, natural relief rocks, carved mud lakes & colossal cockroach!
+            const int frameCount = 28;
+            for (int f = 0; f < frameCount; f++)
+            {
+                float progress = f / (float)(frameCount - 1);
+                float scriptX = Mathf.Lerp(DreamWorldConfig.MudEscapeStartX + 180f, DreamWorldConfig.MudEscapeFinishX - 280f, progress);
+                float scriptY = DreamWorldLayout.MudTerrainTopAt(scriptX);
+
+                // Step simulation so cockroach patrols, eyes pulse and spotlight sweeps across the terrain
+                for (int s = 0; s < 14; s++)
+                {
+                    sim.Step(DreamWorldInput.None, 1f / 60f);
+                }
+
+                worldPresenter?.UpdateWorld(sim);
+                playerCtrl?.UpdatePlayer(sim, 1f / 60f, worldPresenter);
+
+                // Keep cockroach & its blazing crimson God Ray SpotLights sweeping across the camera pan!
+                var roachRoot = GameObject.Find("GiantCockroach_Root");
+                float wx = DreamWorldCoordinates.ToWorldX(scriptX);
+                float wy = DreamWorldCoordinates.ToWorldY(scriptY);
+                if (roachRoot != null)
+                {
+                    roachRoot.transform.position = new Vector3(wx + 2.0f + Mathf.Sin(progress * Mathf.PI * 2f) * 1.1f, DreamWorldCoordinates.ToWorldY(DreamWorldConfig.MudEscapeGroundTop) + 4.45f, 4.65f);
+                }
+
+                float sweepX = wx + 1.2f + Mathf.Sin(progress * Mathf.PI * 6f) * 3.8f;
+                Vector3 sweepTargetL = new Vector3(sweepX - 0.35f, wy + 0.05f, 0f);
+                Vector3 sweepTargetR = new Vector3(sweepX + 0.35f, wy + 0.05f, 0f);
+                var eyeL = GameObject.Find("Cockroach_Eye_L");
+                var eyeR = GameObject.Find("Cockroach_Eye_R");
+                var spotL = GameObject.Find("Cockroach_SpotLight_L");
+                var spotR = GameObject.Find("Cockroach_SpotLight_R");
+                var beamL = GameObject.Find("Cockroach_Beam_L");
+                var beamR = GameObject.Find("Cockroach_Beam_R");
+                if (eyeL != null && spotL != null)
+                {
+                    spotL.transform.position = eyeL.transform.position + new Vector3(0f, 0.15f, -0.55f);
+                    spotL.transform.LookAt(sweepTargetL);
+                }
+                if (eyeR != null && spotR != null)
+                {
+                    spotR.transform.position = eyeR.transform.position + new Vector3(0f, 0.15f, -0.55f);
+                    spotR.transform.LookAt(sweepTargetR);
+                }
+                if (eyeL != null && beamL != null)
+                {
+                    Vector3 orig = eyeL.transform.position + new Vector3(0f, 0f, -0.25f);
+                    Vector3 delta = sweepTargetL - orig;
+                    beamL.transform.position = orig;
+                    beamL.transform.rotation = Quaternion.FromToRotation(Vector3.down, delta.normalized);
+                    beamL.transform.localScale = new Vector3(1.55f, delta.magnitude * 1.08f, 1.55f);
+                }
+                if (eyeR != null && beamR != null)
+                {
+                    Vector3 orig = eyeR.transform.position + new Vector3(0f, 0f, -0.25f);
+                    Vector3 delta = sweepTargetR - orig;
+                    beamR.transform.position = orig;
+                    beamR.transform.rotation = Quaternion.FromToRotation(Vector3.down, delta.normalized);
+                    beamR.transform.localScale = new Vector3(1.55f, delta.magnitude * 1.08f, 1.55f);
+                }
+
+                cam.transform.position = new Vector3(wx + 1.6f, wy + 1.95f, -12.2f);
+                cam.transform.rotation = Quaternion.Euler(4f, 0f, 0f);
+                cam.Render();
+
+                RenderTexture.active = rt;
+                tex.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+                tex.Apply();
+                File.WriteAllBytes(Path.Combine(outDir, $"frame_{f:00}.png"), tex.EncodeToPNG());
+            }
+
+            RenderTexture.active = null;
+            cam.targetTexture = null;
+            Object.DestroyImmediate(rt);
+            Object.DestroyImmediate(tex);
+            Debug.Log($"NIGHTMARE_GIF_FRAMES_OK: {Path.GetFullPath(outDir)} ({frameCount} frames)");
         }
 
         private static void BuildThornCorridor(

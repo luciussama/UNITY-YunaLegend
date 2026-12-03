@@ -108,7 +108,16 @@ namespace YunaLegend.DreamWorld.Runtime
             holdingFall = false;
             Vector3 desired = ComputeDesiredPosition(sim);
             float t = 1f - Mathf.Exp(-smoothTime * Mathf.Max(0.001f, dt));
-            transform.position = Vector3.Lerp(transform.position, desired, t);
+            Vector3 nextPos = Vector3.Lerp(transform.position, desired, t);
+            if (sim.CockroachFootstepImpact > 0.001f)
+            {
+                float amp = 0.24f * sim.CockroachFootstepImpact;
+                float shakeX = Mathf.Sin(sim.Time * 47f) * amp * 0.7f;
+                float shakeY = Mathf.Cos(sim.Time * 61f) * amp;
+                nextPos += new Vector3(shakeX, shakeY, 0f);
+            }
+
+            transform.position = nextPos;
             transform.rotation = Quaternion.Slerp(transform.rotation, ComputeDesiredRotation(sim), t);
         }
 
@@ -134,6 +143,12 @@ namespace YunaLegend.DreamWorld.Runtime
             else if (IsAtWebCrossing(sim))
             {
                 return new Vector3(yunaPos.x + 1.1f, WebCameraHeight, WebCameraDistance);
+            }
+            else if (sim.IsInCockroachZone)
+            {
+                lookAheadX = 2.6f;
+                offsetY = 1.95f;
+                z = -13.4f;
             }
             else if (sim.Phase == DreamWorldPhase.Climbing)
             {
