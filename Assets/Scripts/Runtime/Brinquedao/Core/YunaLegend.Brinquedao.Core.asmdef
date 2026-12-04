@@ -1,0 +1,8 @@
+{
+    "name": "YunaLegend.Brinquedao.Core",
+    "references": [
+        "YunaLegend.Picnic.Core",
+        "YunaLegend.Dialogue.Core"
+    ],
+    "noEngineReferences": true
+}

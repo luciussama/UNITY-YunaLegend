@@ -21,10 +21,11 @@ namespace YunaLegend.Tests
             "Assets/Scenes/BearChase_Gameplay.unity",
             "Assets/Scenes/Picnic_Gameplay.unity",
             "Assets/Scenes/DreamWorld_Gameplay.unity",
+            "Assets/Scenes/Brinquedao_Gameplay.unity",
         };
 
         [UnityTest]
-        public IEnumerator AllSixStagesAndTitleScreen_LoadCleanlyInPlayModeWithZeroMissingScripts()
+        public IEnumerator AllStagesAndTitleScreen_LoadCleanlyInPlayModeWithZeroMissingScripts()
         {
             for (int i = 0; i < ScenePaths.Length; i++)
             {

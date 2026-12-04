@@ -26,5 +26,8 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/DreamWorld_Gameplay.unity
     guid: 95db243dc37754ad7a0c945b6355aa2d
+  - enabled: 1
+    path: Assets/Scenes/Brinquedao_Gameplay.unity
+    guid: 26d05cbb2c634e5197bab39d041615a4
   m_configObjects: {}
   m_UseUCBPForAssetBundles: 0

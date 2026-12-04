@@ -25,7 +25,7 @@ Skill de engenharia: [agent-coordination](skills/agent-coordination/SKILL.md).
 
 ## 2. Skills e Estado Canônico (Carregamento Seletivo)
 1. Rode `python tools/cold_start.py` (substitui chamadas separadas e evita despejar os 220 KB do JSON completo). Consulte [ESTADO-ATUAL-25D.md](docs/ia/ESTADO-ATUAL-25D.md) (~2 KB) se precisar do mapa das fases.
-2. Consulte [SKILLS.md](SKILLS.md) e [yuna-project](skills/yuna-project/SKILL.md) carregando **apenas** a skill pertinente ao pedido (arte, validação visual ou WebGL). IAs sem suporte nativo a skills devem ler os arquivos como Markdown.
+2. **Roteamento obrigatório a cada prompt.** Aplique [yuna-request-routing](skills/yuna-request-routing/SKILL.md) após o cold start e revalide a seleção em cada mensagem de ajuste. Consulte [SKILLS.md](SKILLS.md) e [ROLES.md](ROLES.md), infira as skills e os papéis omitidos pelo objetivo da tarefa e aplique as correspondências claras. Quando a escolha estiver ambígua, apresente as opções ao usuário e aguarde sua decisão na parte afetada. Carregue apenas as instruções pertinentes e avise sobre entradas exigidas que estejam ausentes. IAs sem suporte nativo a skills devem ler os documentos como Markdown.
 3. Leia [PLANO-25D-OBRIGATORIO.md](docs/ia/PLANO-25D-OBRIGATORIO.md) ou `python tools/plan_25d.py status --summary` apenas quando trabalhar em uma tarefa 2,5D reservada (nunca despejar o JSON bruto completo no cold start).
 4. Caminhos antigos devem ser resolvidos com `python tools/archive_history.py resolve CAMINHO` (não reescrever registros históricos).
 

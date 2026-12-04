@@ -3,6 +3,7 @@
     "rootNamespace": "YunaLegend.DreamWorld.Runtime",
     "references": [
         "YunaLegend.Dialogue.Core",
+        "YunaLegend.Brinquedao.Runtime",
         "YunaLegend.Picnic.Runtime",
         "YunaLegend.Picnic.Core",
         "YunaLegend.DreamWorld.Core",

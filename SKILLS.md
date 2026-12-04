@@ -8,7 +8,7 @@ enquanto uma skill descreve como executar uma atividade.
 
 ## Como consultar
 
-1. Leia [AGENTS.md](AGENTS.md) e a skill [yuna-project](skills/yuna-project/SKILL.md).
+1. Leia [AGENTS.md](AGENTS.md) quando estiver no checkout e aplique [yuna-request-routing](skills/yuna-request-routing/SKILL.md) a cada pedido. Para atuar no checkout, siga também [yuna-project](skills/yuna-project/SKILL.md).
 2. Consulte o estado e o diário no checkout; escolha somente as skills necessárias
    ao pedido atual na tabela abaixo. Skills descrevem procedimentos, não aprovam
    tarefas, imagens ou mudanças por conta própria.
@@ -19,6 +19,7 @@ enquanto uma skill descreve como executar uma atividade.
 
 | Skill incluída | Quando consultar | Requisitos de execução |
 | --- | --- | --- |
+| [yuna-request-routing](skills/yuna-request-routing/SKILL.md) | Resolver skills e papéis a cada pedido e avisar quando faltar uma entrada exigida | Acesso a SKILLS.md, ROLES.md e aos documentos apontados |
 | [agent-coordination](skills/agent-coordination/SKILL.md) | Engenharia do registro de agentes, reservas idempotentes e concorrência por assunto | Python 3; banco central do diário; sem dependências externas |
 | [yuna-project](skills/yuna-project/SKILL.md) | Entrada no projeto, C#/Unity, coordenação, diário, implementação e retomada | Checkout do projeto; Python 3 ou cliente SQLite; Unity quando a tarefa exigir |
 | [imagegen](skills/imagegen/SKILL.md) | Criar/editar pinturas, personagens, poses, sprites e conceitos raster | Ferramenta de geração/edição de imagens disponível no ambiente; fallback de API somente conforme a própria skill |
@@ -30,13 +31,20 @@ As três skills `yuna-*` são instruções próprias deste projeto. `imagegen` �
 cópia integral da skill de autoria fornecida pelo ambiente, com licença e recursos
 preservados. [SOURCES.json](skills/SOURCES.json) registra origem, data e hashes.
 
+## Manter as skills disponíveis
+
+Cadastre cada skill na tabela acima e vincule seu `SKILL.md`. Para nomes
+alternativos aprovados, registre-os na descrição da entrada. A lista é a fonte
+de verdade para o roteamento. A pasta da skill pode existir mesmo quando sua
+entrada estiver fora do catálogo.
+
 ## Usar em outra IA
 
 Forneça este arquivo como entrada, junto de [ROLES.md](ROLES.md), `skills/` e
 `roles/`. Uma mensagem de encaminhamento suficiente é:
 
 > Neste checkout de UNITY-YunaLegend, leia AGENTS.md, SKILLS.md, ROLES.md e a
-> skill yuna-project. Consulte o estado e o diário antes de atuar. Carregue
+> skill yuna-project. Aplique yuna-request-routing a cada pedido. Consulte o estado e o diário antes de atuar. Carregue
 > somente as skills pertinentes e consulte os papéis aplicáveis à tarefa.
 
 Os caminhos de projeto mencionados nas skills são relativos à raiz do checkout,

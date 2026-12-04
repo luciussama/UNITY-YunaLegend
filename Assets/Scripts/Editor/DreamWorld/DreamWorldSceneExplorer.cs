@@ -9,7 +9,7 @@ namespace YunaLegend.Editor.DreamWorld
 {
     public sealed class DreamWorldSceneExplorer : EditorWindow
     {
-        private const string MenuPath = "YunaLegend/Fase 5 - DreamWorld/Abrir Cena e Explorar #&j";
+        private const string MenuPath = "YunaLegend/Fase 6 - DreamWorld/Abrir Cena e Explorar #&j";
         private static readonly Quaternion SideView = Quaternion.identity;
         private static readonly DreamWorldLayoutSpec Layout = DreamWorldLayout.Build();
 

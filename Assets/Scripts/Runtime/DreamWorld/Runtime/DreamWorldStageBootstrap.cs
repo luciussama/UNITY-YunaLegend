@@ -1,3 +1,4 @@
+using YunaLegend.Brinquedao.Runtime;
 using UnityEngine;
 using YunaLegend.DreamWorld.Core;
 using YunaLegend.Qa.Runtime;
@@ -82,6 +83,14 @@ namespace YunaLegend.DreamWorld.Runtime
         {
             if (simulation == null)
             {
+                return;
+            }
+
+            if (simulation.Phase == DreamWorldPhase.Finished &&
+                Application.CanStreamedLevelBeLoaded("Brinquedao_Gameplay"))
+            {
+                enabled = false;
+                PlaygroundStage.ContinueFromNightmare();
                 return;
             }
 

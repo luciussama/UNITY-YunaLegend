@@ -12,3 +12,11 @@ atividades específicas, consulte o catálogo [SKILLS.md](SKILLS.md).
 Papéis podem orientar quem assume uma responsabilidade ou revisa uma entrega.
 Eles não substituem skills, aprovação humana, reservas do registro de agentes
 ou os contratos vigentes do projeto.
+
+## Manter os papéis disponíveis
+
+Cadastre papéis neste catálogo ou nos documentos de papéis vinculados pela
+tabela. Para cada papel, defina o nome oficial, a responsabilidade e, quando
+houver, aliases aprovados. Para retirar um papel do roteamento, remova sua
+entrada individual ou o vínculo do documento que a contém. A seleção a cada
+pedido segue [yuna-request-routing](skills/yuna-request-routing/SKILL.md).
