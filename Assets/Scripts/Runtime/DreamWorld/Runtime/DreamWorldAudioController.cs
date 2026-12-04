@@ -18,6 +18,8 @@ namespace YunaLegend.DreamWorld.Runtime
         private const float MusicFadeOutRate = 0.28f;
 
         [SerializeField] private AudioClip mistyBluesMusic;
+        [SerializeField] private AudioClip bugAttackMusic;
+        [SerializeField] private AudioClip picnicBluesMusic;
         [SerializeField] private AudioClip jumpGirlClip;
         [SerializeField] private AudioClip beetleWingsClip;
         [SerializeField] private AudioClip beeWingsClip;
@@ -32,13 +34,21 @@ namespace YunaLegend.DreamWorld.Runtime
         private AudioSource sfxSource;
 
         private AudioClip proceduralColdWindClip;
+        private AudioClip proceduralWindGustLoopClip;
+        private AudioClip proceduralWindBurstClip;
         private AudioClip proceduralGrassGrabClip;
         private AudioClip proceduralWebGrabClip;
+        private AudioClip proceduralCockroachStompClip;
+        private AudioClip proceduralCockroachStrikeClip;
+        private AudioClip proceduralYunaWakeScreamClip;
 
         private DreamWorldPhase lastPhase = DreamWorldPhase.Opening;
         private int lastClimberIndex = -1;
         private int lastFalls;
         private int lastCheckpointIndex = -1;
+        private int lastCockroachFootstepCount;
+        private int lastCockroachStrikeCount;
+        private int lastWakeScreamCount;
         private bool musicStarted;
         private bool hasInitializedState;
 
@@ -83,6 +93,9 @@ namespace YunaLegend.DreamWorld.Runtime
             lastCheckpointIndex = sim != null ? sim.CheckpointIndex : -1;
             lastFalls = sim != null ? sim.Falls : 0;
             lastPhase = sim != null ? sim.Phase : DreamWorldPhase.Opening;
+            lastCockroachFootstepCount = sim != null ? sim.CockroachFootstepCount : 0;
+            lastCockroachStrikeCount = sim != null ? sim.CockroachStrikeCount : 0;
+            lastWakeScreamCount = sim != null ? sim.WakeScreamCount : 0;
 
             if (musicSource != null)
             {
@@ -121,6 +134,8 @@ namespace YunaLegend.DreamWorld.Runtime
                 lastClimberIndex = sim.ClimberIndex;
                 lastFalls = sim.Falls;
                 lastCheckpointIndex = sim.CheckpointIndex;
+                lastCockroachFootstepCount = sim.CockroachFootstepCount;
+                lastCockroachStrikeCount = sim.CockroachStrikeCount;
             }
 
             UpdateMusic(sim, dt);
@@ -151,48 +166,70 @@ namespace YunaLegend.DreamWorld.Runtime
 
         private void UpdateMusic(DreamWorldSimulation sim, float dt)
         {
-            if (musicSource == null || mistyBluesMusic == null)
+            if (musicSource == null)
             {
                 return;
             }
 
-            bool shouldStart = sim.Phase != DreamWorldPhase.Opening || sim.Opening.MusicStarted;
-            bool shouldFadeOut = sim.Phase == DreamWorldPhase.GlideLanding || sim.Phase == DreamWorldPhase.Finished;
+            // 1. Silencio abrupto quando o vento para (GlideLanding) e durante o dialogo escuro (NightmareIntro)
+            bool forceSilence = sim.Phase == DreamWorldPhase.GlideLanding
+                || sim.Phase == DreamWorldPhase.NightmareIntro;
 
-            if (shouldStart && !musicStarted)
+            if (forceSilence)
             {
-                musicStarted = true;
-                musicSource.clip = mistyBluesMusic;
-                musicSource.volume = 0f;
-                musicSource.Play();
-            }
-
-            if (!musicStarted)
-            {
-                return;
-            }
-
-            if (shouldFadeOut)
-            {
-                musicSource.volume = Mathf.MoveTowards(musicSource.volume, 0f, MusicFadeOutRate * dt);
+                musicSource.volume = Mathf.MoveTowards(musicSource.volume, 0f, 1.85f * dt);
                 if (musicSource.volume <= 0.001f && musicSource.isPlaying)
                 {
                     musicSource.Stop();
                 }
-            }
-            else if (sim.Phase == DreamWorldPhase.GameOver)
-            {
-                musicSource.volume = Mathf.MoveTowards(musicSource.volume, MusicTargetVolume * 0.25f, 0.45f * dt);
-            }
-            else
-            {
-                if (!musicSource.isPlaying)
-                {
-                    musicSource.Play();
-                }
 
-                musicSource.volume = Mathf.MoveTowards(musicSource.volume, MusicTargetVolume, MusicFadeInRate * dt);
+                return;
             }
+
+            // 2. Despertar no piquenique (NightmareWake e Finished): entra "Blues Shuffle Loop.mp3" do projeto legado!
+            bool usePicnicTrack = sim.Phase == DreamWorldPhase.NightmareWake
+                || sim.Phase == DreamWorldPhase.Finished;
+
+            // 3. A partir da revelacao gradual da barata (NightmareReveal) e durante toda a fuga/captura final, entra "Bug attack"
+            bool useNightmareTrack = !usePicnicTrack && (sim.Phase == DreamWorldPhase.NightmareReveal
+                || sim.Phase == DreamWorldPhase.CockroachAttack
+                || sim.Phase == DreamWorldPhase.NightmareFinalCapture
+                || sim.IsInCockroachZone
+                || (sim.Phase == DreamWorldPhase.GameOver && sim.X >= DreamWorldConfig.MudEscapeStartX - 200f));
+
+            AudioClip desiredClip = usePicnicTrack
+                ? (picnicBluesMusic ?? mistyBluesMusic)
+                : (useNightmareTrack ? bugAttackMusic : mistyBluesMusic);
+            if (desiredClip == null)
+            {
+                return;
+            }
+
+            bool shouldStart = usePicnicTrack || useNightmareTrack || sim.Phase != DreamWorldPhase.Opening || sim.Opening.MusicStarted;
+            if (!shouldStart)
+            {
+                return;
+            }
+
+            if (musicSource.clip != desiredClip)
+            {
+                musicSource.Stop();
+                musicSource.clip = desiredClip;
+                musicSource.volume = 0f;
+                musicSource.Play();
+                musicStarted = true;
+            }
+            else if (!musicSource.isPlaying)
+            {
+                musicSource.Play();
+                musicStarted = true;
+            }
+
+            float targetVol = sim.Phase == DreamWorldPhase.GameOver
+                ? MusicTargetVolume * 0.25f
+                : (useNightmareTrack ? 0.48f : MusicTargetVolume);
+            float fadeRate = useNightmareTrack ? 0.42f : MusicFadeInRate;
+            musicSource.volume = Mathf.MoveTowards(musicSource.volume, targetVol, fadeRate * dt);
         }
 
         private void UpdateAmbienceAndWind(DreamWorldSimulation sim, float dt)
@@ -203,7 +240,7 @@ namespace YunaLegend.DreamWorld.Runtime
             }
 
             bool gliding = sim.Phase == DreamWorldPhase.GlideGust || sim.Phase == DreamWorldPhase.Gliding;
-            AudioClip desiredClip = (gliding && glideWindClip != null) ? glideWindClip : proceduralColdWindClip;
+            AudioClip desiredClip = (gliding && proceduralWindGustLoopClip != null) ? proceduralWindGustLoopClip : proceduralColdWindClip;
             if (desiredClip == null)
             {
                 return;
@@ -221,7 +258,7 @@ namespace YunaLegend.DreamWorld.Runtime
 
             float targetVol = sim.Phase == DreamWorldPhase.Opening
                 ? 0.09f
-                : (gliding ? 0.34f : 0.045f);
+                : (gliding ? 0.34f : (sim.Phase == DreamWorldPhase.GlideLanding || sim.Phase == DreamWorldPhase.NightmareIntro ? 0.025f : 0.045f));
             ambienceSource.volume = Mathf.MoveTowards(ambienceSource.volume, targetVol, 0.35f * dt);
         }
 
@@ -312,9 +349,9 @@ namespace YunaLegend.DreamWorld.Runtime
                 {
                     PlaySfx(landSoftClip ?? proceduralGrassGrabClip, 0.36f, Random.Range(0.95f, 1.05f));
                 }
-                else if (sim.Phase == DreamWorldPhase.GlideGust && glideWindClip != null)
+                else if (sim.Phase == DreamWorldPhase.GlideGust)
                 {
-                    PlaySfx(glideWindClip, 0.45f, 1.05f);
+                    PlaySfx(proceduralWindBurstClip ?? proceduralWindGustLoopClip, 0.72f, 1.0f);
                 }
 
                 lastPhase = sim.Phase;
@@ -323,6 +360,39 @@ namespace YunaLegend.DreamWorld.Runtime
             {
                 bool isWeb = sim.CurrentClimber != null && sim.CurrentClimber.Kind == DreamWorldClimberKind.Web;
                 PlaySfx(isWeb ? proceduralWebGrabClip : proceduralGrassGrabClip, 0.42f, Random.Range(0.94f, 1.08f));
+            }
+
+            if (sim.CockroachFootstepCount != lastCockroachFootstepCount)
+            {
+                lastCockroachFootstepCount = sim.CockroachFootstepCount;
+                if (sim.IsInCockroachZone
+                    || sim.Phase == DreamWorldPhase.CockroachAttack
+                    || sim.Phase == DreamWorldPhase.NightmareReveal
+                    || sim.Phase == DreamWorldPhase.NightmareFinalCapture)
+                {
+                    float advance = sim.Phase == DreamWorldPhase.CockroachAttack
+                        ? sim.CockroachAttackAdvance
+                        : (sim.Phase == DreamWorldPhase.NightmareFinalCapture ? sim.NightmareFinalCaptureProgress : 0f);
+                    float stompVol = (sim.Phase == DreamWorldPhase.CockroachAttack || sim.Phase == DreamWorldPhase.NightmareFinalCapture)
+                        ? Mathf.Lerp(0.68f, 0.94f, advance)
+                        : 0.42f;
+                    float stompPitch = (sim.Phase == DreamWorldPhase.CockroachAttack || sim.Phase == DreamWorldPhase.NightmareFinalCapture)
+                        ? Mathf.Lerp(0.98f, 0.88f, advance)
+                        : Random.Range(0.94f, 1.04f);
+                    PlaySfx(proceduralCockroachStompClip, stompVol, stompPitch);
+                }
+            }
+
+            if (sim.CockroachStrikeCount != lastCockroachStrikeCount)
+            {
+                lastCockroachStrikeCount = sim.CockroachStrikeCount;
+                PlaySfx(proceduralCockroachStrikeClip, 1.0f, 1.0f);
+            }
+
+            if (sim.WakeScreamCount != lastWakeScreamCount)
+            {
+                lastWakeScreamCount = sim.WakeScreamCount;
+                PlaySfx(proceduralYunaWakeScreamClip, 0.95f, 1.0f);
             }
 
             if (sim.Falls > lastFalls)
@@ -353,17 +423,206 @@ namespace YunaLegend.DreamWorld.Runtime
         private void LoadMissingClips()
         {
             if (mistyBluesMusic == null) mistyBluesMusic = Resources.Load<AudioClip>("Misty Blues");
+            if (bugAttackMusic == null) bugAttackMusic = Resources.Load<AudioClip>("Bug attack");
+            if (picnicBluesMusic == null) picnicBluesMusic = Resources.Load<AudioClip>("Blues Shuffle Loop");
             if (jumpGirlClip == null) jumpGirlClip = Resources.Load<AudioClip>("jump-girl");
             if (beetleWingsClip == null) beetleWingsClip = Resources.Load<AudioClip>("wings-beetle");
             if (beeWingsClip == null) beeWingsClip = Resources.Load<AudioClip>("wings-bee-v2");
-            if (glideWindClip == null) glideWindClip = Resources.Load<AudioClip>("wings-dive");
+            // Nao usar wings-dive (asa de inseto) como vento: o vento aereo usa sintese dedicada de rajada.
+            glideWindClip = null;
         }
 
         private void BuildProceduralClips()
         {
             proceduralColdWindClip = CreateColdWindClip();
+            proceduralWindGustLoopClip = CreateWindGustLoopClip();
+            proceduralWindBurstClip = CreateWindBurstClip();
             proceduralGrassGrabClip = CreateGrassRustleClip();
             proceduralWebGrabClip = CreateSilkTwangClip();
+            proceduralCockroachStompClip = CreateCockroachStompClip();
+            proceduralCockroachStrikeClip = CreateCockroachStrikeClip();
+            proceduralYunaWakeScreamClip = CreateYunaWakeScreamClip();
+        }
+
+        /// <summary>
+        /// Vento aereo continuo em loop usando Paul Kellet Pink Noise + filtro bandpass ressonante
+        /// modulado por LFO lento (som natural de vento cortando o ar, zero zumbido de asa de inseto).
+        /// </summary>
+        private static AudioClip CreateWindGustLoopClip()
+        {
+            const int sampleRate = 22050;
+            const float duration = 3.2f;
+            int samples = Mathf.RoundToInt(sampleRate * duration);
+            float[] data = new float[samples];
+            var rng = new System.Random(7123);
+
+            float b0 = 0f, b1 = 0f, b2 = 0f, b3 = 0f, b4 = 0f, b5 = 0f, b6 = 0f;
+            float low = 0f, band = 0f;
+            float low2 = 0f, band2 = 0f;
+
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)sampleRate;
+                float loopPhase = (t / duration) * 2f * Mathf.PI;
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+
+                // Paul Kellet pink noise approximation (-3 dB/oct)
+                b0 = 0.99886f * b0 + white * 0.0555179f;
+                b1 = 0.99332f * b1 + white * 0.0750759f;
+                b2 = 0.96900f * b2 + white * 0.1538520f;
+                b3 = 0.86650f * b3 + white * 0.3104856f;
+                b4 = 0.55000f * b4 + white * 0.5329522f;
+                b5 = -0.7616f * b5 - white * 0.0168980f;
+                float pink = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362f) * 0.11f;
+                b6 = white * 0.115926f;
+
+                // Sweeping resonant SVF bandpass 1 (body wind 280..540 Hz)
+                float fc1 = 380f + 135f * Mathf.Sin(loopPhase) + 55f * Mathf.Sin(loopPhase * 2f + 0.9f);
+                float f1 = Mathf.Clamp(2f * Mathf.Sin(Mathf.PI * fc1 / sampleRate), 0.01f, 0.85f);
+                const float q1 = 0.24f;
+                float high1 = pink - low - q1 * band;
+                band += f1 * high1;
+                low += f1 * band;
+
+                // Sweeping resonant SVF bandpass 2 (soft airy whistle 780..1240 Hz)
+                float fc2 = 960f + 240f * Mathf.Sin(loopPhase + 1.4f);
+                float f2 = Mathf.Clamp(2f * Mathf.Sin(Mathf.PI * fc2 / sampleRate), 0.01f, 0.85f);
+                const float q2 = 0.18f;
+                float high2 = pink - low2 - q2 * band2;
+                band2 += f2 * high2;
+                low2 += f2 * band2;
+
+                float gustEnv = 0.72f + 0.28f * Mathf.Sin(loopPhase - 0.5f);
+                float sample = (band * 0.72f + band2 * 0.22f + low * 0.20f) * gustEnv;
+                data[i] = Mathf.Clamp((float)System.Math.Tanh(sample * 1.45f) * 0.65f, -1f, 1f);
+            }
+
+            // Crossfade loop seam cleanly
+            int seam = Mathf.Min(1024, samples / 8);
+            for (int i = 0; i < seam; i++)
+            {
+                float a = i / (float)seam;
+                data[i] = Mathf.Lerp(data[samples - seam + i], data[i], a);
+            }
+
+            AudioClip clip = AudioClip.Create("DreamWorld_WindGustLoop", samples, 1, sampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        /// <summary>
+        /// Rajada de vento instantanea (whoosh) ao levantar voo na folha: varredura rapida de bandpass 220 -> 960 -> 300 Hz.
+        /// </summary>
+        private static AudioClip CreateWindBurstClip()
+        {
+            const int sampleRate = 22050;
+            const float duration = 1.15f;
+            int samples = Mathf.RoundToInt(sampleRate * duration);
+            float[] data = new float[samples];
+            var rng = new System.Random(8841);
+
+            float b0 = 0f, b1 = 0f, b2 = 0f, b3 = 0f, b4 = 0f, b5 = 0f, b6 = 0f;
+            float low = 0f, band = 0f;
+
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)sampleRate;
+                float u = t / duration;
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+
+                b0 = 0.99886f * b0 + white * 0.0555179f;
+                b1 = 0.99332f * b1 + white * 0.0750759f;
+                b2 = 0.96900f * b2 + white * 0.1538520f;
+                b3 = 0.86650f * b3 + white * 0.3104856f;
+                b4 = 0.55000f * b4 + white * 0.5329522f;
+                b5 = -0.7616f * b5 - white * 0.0168980f;
+                float pink = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362f) * 0.12f;
+                b6 = white * 0.115926f;
+
+                float peak = Mathf.Sin(Mathf.Pow(u, 0.72f) * Mathf.PI);
+                float fc = 220f + 740f * peak;
+                float f = Mathf.Clamp(2f * Mathf.Sin(Mathf.PI * fc / sampleRate), 0.01f, 0.85f);
+                const float q = 0.22f;
+                float high = pink - low - q * band;
+                band += f * high;
+                low += f * band;
+
+                float env = Mathf.Pow(Mathf.Sin(u * Mathf.PI), 0.85f);
+                float sample = (band * 0.85f + low * 0.25f) * env;
+                data[i] = Mathf.Clamp((float)System.Math.Tanh(sample * 1.8f) * 0.85f, -1f, 1f);
+            }
+
+            AudioClip clip = AudioClip.Create("DreamWorld_WindBurst", samples, 1, sampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        /// <summary>
+        /// Grito sintetizado com paridade exata a DreamAudio.scream() do projeto legado:
+        /// sawtooth 670 -> 920 Hz (0.10s) -> decaimento exponencial ate 430 Hz (0.70s),
+        /// filtrado por 2 formantes vocais bandpass (1050 Hz e 2450 Hz, Q = 2.4).
+        /// </summary>
+        private static AudioClip CreateYunaWakeScreamClip()
+        {
+            const int sampleRate = 22050;
+            const float duration = 0.76f;
+            int samples = Mathf.RoundToInt(sampleRate * duration);
+            float[] data = new float[samples];
+
+            float phase = 0f;
+            // SVF bandpass states for formants 1050 Hz and 2450 Hz
+            float low1 = 0f, band1 = 0f;
+            float low2 = 0f, band2 = 0f;
+            float f1 = Mathf.Clamp(2f * Mathf.Sin(Mathf.PI * 1050f / sampleRate), 0.01f, 0.9f);
+            float f2 = Mathf.Clamp(2f * Mathf.Sin(Mathf.PI * 2450f / sampleRate), 0.01f, 0.9f);
+            const float damp = 1f / 2.4f;
+
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)sampleRate;
+                float freq;
+                if (t < 0.10f)
+                {
+                    freq = Mathf.Lerp(670f, 920f, t / 0.10f);
+                }
+                else
+                {
+                    float u = Mathf.Clamp01((t - 0.10f) / 0.60f);
+                    freq = 920f * Mathf.Pow(430f / 920f, u);
+                }
+
+                phase = Mathf.Repeat(phase + freq / sampleRate, 1f);
+                float saw = (phase * 2f) - 1f;
+
+                float h1 = saw - low1 - damp * band1;
+                band1 += f1 * h1;
+                low1 += f1 * band1;
+
+                float h2 = saw - low2 - damp * band2;
+                band2 += f2 * h2;
+                low2 += f2 * band2;
+
+                float env;
+                if (t < 0.035f)
+                {
+                    env = t / 0.035f;
+                }
+                else if (t < 0.30f)
+                {
+                    env = Mathf.Lerp(1.0f, 0.65f, (t - 0.035f) / 0.265f);
+                }
+                else
+                {
+                    float u = Mathf.Clamp01((t - 0.30f) / 0.44f);
+                    env = 0.65f * Mathf.Exp(-5.5f * u);
+                }
+
+                data[i] = Mathf.Clamp((band1 + band2 * 0.72f) * env * 0.78f, -1f, 1f);
+            }
+
+            AudioClip clip = AudioClip.Create("DreamWorld_YunaWakeScream", samples, 1, sampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
         }
 
         private AudioSource CreateSource(bool loop, float volume)
@@ -437,11 +696,84 @@ namespace YunaLegend.DreamWorld.Runtime
             return clip;
         }
 
+        private static AudioClip CreateCockroachStompClip()
+        {
+            const int sampleRate = 22050;
+            const float duration = 0.34f;
+            int length = (int)(sampleRate * duration);
+            float[] data = new float[length];
+            float phase = 0f;
+            float lpNoise = 0f;
+            var rng = new System.Random(51907);
+
+            for (int i = 0; i < length; i++)
+            {
+                float t = i / (float)sampleRate;
+                float u = t / duration;
+                float freq = Mathf.Lerp(60f, 24f, Mathf.Pow(u, 0.55f));
+                phase += (2f * Mathf.PI * freq) / sampleRate;
+
+                float attack = Mathf.Clamp01(t / 0.008f);
+                float subEnv = attack * Mathf.Exp(-t * 9.5f);
+                float sub = Mathf.Sin(phase) * 0.78f + Mathf.Sin(phase * 1.98f) * 0.28f;
+
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lpNoise += (white - lpNoise) * 0.14f;
+                float mudBurst = lpNoise * Mathf.Exp(-t * 24f) * 0.55f;
+
+                float sample = (sub * subEnv) + mudBurst;
+                data[i] = Mathf.Clamp((float)System.Math.Tanh(sample * 1.35f), -1f, 1f);
+            }
+
+            AudioClip clip = AudioClip.Create("DW_CockroachStomp", length, 1, sampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private static AudioClip CreateCockroachStrikeClip()
+        {
+            const int sampleRate = 22050;
+            const float duration = 0.68f;
+            int length = (int)(sampleRate * duration);
+            float[] data = new float[length];
+            float phase = 0f;
+            float rumblePhase = 0f;
+            float lpNoise = 0f;
+            var rng = new System.Random(88421);
+
+            for (int i = 0; i < length; i++)
+            {
+                float t = i / (float)sampleRate;
+                float u = t / duration;
+                float freq = Mathf.Lerp(74f, 18f, Mathf.Pow(u, 0.42f));
+                phase += (2f * Mathf.PI * freq) / sampleRate;
+                rumblePhase += (2f * Mathf.PI * 31f) / sampleRate;
+
+                float attack = Mathf.Clamp01(t / 0.004f);
+                float subEnv = attack * Mathf.Exp(-t * 4.4f);
+                float subSlam = (Mathf.Sin(phase) * 0.92f) + (Mathf.Sin(phase * 2.03f) * 0.34f);
+
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lpNoise += (white - lpNoise) * 0.12f;
+                float crack = white * Mathf.Exp(-t * 68f) * 0.72f;
+                float rumbleTail = ((lpNoise * 0.55f) + (Mathf.Sin(rumblePhase) * 0.38f)) * Mathf.Exp(-t * 3.1f) * 0.48f;
+
+                float sample = (subSlam * subEnv) + crack + rumbleTail;
+                data[i] = Mathf.Clamp((float)System.Math.Tanh(sample * 1.55f), -1f, 1f);
+            }
+
+            AudioClip clip = AudioClip.Create("DW_CockroachStrike", length, 1, sampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
         private void OnDestroy()
         {
             if (proceduralColdWindClip != null) Destroy(proceduralColdWindClip);
             if (proceduralGrassGrabClip != null) Destroy(proceduralGrassGrabClip);
             if (proceduralWebGrabClip != null) Destroy(proceduralWebGrabClip);
+            if (proceduralCockroachStompClip != null) Destroy(proceduralCockroachStompClip);
+            if (proceduralCockroachStrikeClip != null) Destroy(proceduralCockroachStrikeClip);
         }
     }
 }

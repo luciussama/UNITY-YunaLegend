@@ -36,6 +36,11 @@ namespace YunaLegend.Picnic.Core
         public float AttackAge { get; set; }
         public int RetreatDirection { get; set; } = 1;
 
+        internal float RouteLegDuration(PicnicDifficulty difficulty)
+        {
+            return Spec.Period * 0.85f * (difficulty == PicnicDifficulty.Easy ? 1.2f : 1f);
+        }
+
         public PicnicEnemyRuntime(PicnicEnemySpec spec)
         {
             Spec = spec;
@@ -132,9 +137,12 @@ namespace YunaLegend.Picnic.Core
         public event Action<string> Event;
         public event Action<int> CheckpointReached;
 
-        public PicnicSimulation(bool easyMode = false, PicnicLevelData level = null, int initialCheckpoint = 0)
+        private readonly bool qaInvulnerable;
+
+        public PicnicSimulation(bool easyMode = false, PicnicLevelData level = null, int initialCheckpoint = 0, bool qaInvulnerable = false)
         {
             Level = level ?? PicnicLevelData.Default;
+            this.qaInvulnerable = qaInvulnerable;
             Difficulty = easyMode ? PicnicDifficulty.Easy : PicnicDifficulty.Normal;
             ResetFreshState();
             if (initialCheckpoint > 0 && initialCheckpoint < Level.Checkpoints.Count)
@@ -759,6 +767,8 @@ namespace YunaLegend.Picnic.Core
 
         private bool HurtPlayer(float sourceX, string sourceId)
         {
+            if (qaInvulnerable) return false;
+
             Hp--;
             Immunity = 2f;
             PlayerVy = -280f;
@@ -777,7 +787,7 @@ namespace YunaLegend.Picnic.Core
 
         private void Defeat(string kind)
         {
-            if (Difficulty == PicnicDifficulty.Easy)
+            if (qaInvulnerable || Difficulty == PicnicDifficulty.Easy)
             {
                 BeginRecovery(kind);
                 return;
@@ -846,7 +856,7 @@ namespace YunaLegend.Picnic.Core
 
             if (e.Spec.Route != null && e.Spec.Route.Length >= 2)
             {
-                float period = e.Spec.Period * 0.85f * (Difficulty == PicnicDifficulty.Easy ? 1.2f : 1f);
+                float period = e.RouteLegDuration(Difficulty);
                 float a = ((e.HopAge + e.Spec.Phase) % period) / period;
                 int count = e.Spec.Route.Length;
                 int cycle = (int)Math.Floor((e.HopAge + e.Spec.Phase) / period) % (2 * (count - 1));

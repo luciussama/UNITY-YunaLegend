@@ -24,6 +24,7 @@ namespace YunaLegend.DreamWorld.Runtime
 
         private Canvas canvas;
         private DreamWorldOpeningView openingView;
+        private DreamWorldNightmareCinematicView nightmareCinematicView;
         private DreamWorldInputAdapter inputAdapter;
 
         private GameObject dialoguePanel;
@@ -78,6 +79,7 @@ namespace YunaLegend.DreamWorld.Runtime
             Font font = HudTheme.DefaultFont ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
             openingView = new DreamWorldOpeningView(transform);
+            nightmareCinematicView = new DreamWorldNightmareCinematicView(transform);
             BuildTopBar(font);
             BuildDialoguePanel(font);
             BuildToastPanel(font);
@@ -109,10 +111,14 @@ namespace YunaLegend.DreamWorld.Runtime
             }
 
             int secIdx = sim.SectionIndex;
-            if (sim.IsInCockroachZone && sectionTitleText != null)
+            if ((sim.IsInCockroachZone || sim.Phase == DreamWorldPhase.CockroachAttack) && sectionTitleText != null)
             {
                 lastSectionIndex = secIdx;
-                if (sim.CockroachDetectionLevel > 0.05f)
+                if (sim.Phase == DreamWorldPhase.CockroachAttack)
+                {
+                    sectionTitleText.text = "A BARATA ENCONTROU YUNA!";
+                }
+                else if (sim.CockroachDetectionLevel > 0.05f)
                 {
                     int alertPct = Mathf.RoundToInt(sim.CockroachDetectionLevel * 100f);
                     sectionTitleText.text = $"CUIDADO! HOLOFOTE ({alertPct}%)";
@@ -142,7 +148,13 @@ namespace YunaLegend.DreamWorld.Runtime
             }
 
             openingView.Update(sim);
-            bool showGameHud = sim.Phase != DreamWorldPhase.Opening;
+            nightmareCinematicView.Update(sim);
+            bool cockroachStrikeGameOver = (sim.Phase == DreamWorldPhase.CockroachAttack && sim.CockroachStrikeCount > 0)
+                || (sim.Phase == DreamWorldPhase.GameOver && sim.X >= DreamWorldConfig.MudEscapeStartX - 200f);
+            bool inCinematic = sim.Phase == DreamWorldPhase.Opening
+                || sim.IsInNightmareCinematic
+                || sim.Phase == DreamWorldPhase.Finished;
+            bool showGameHud = !inCinematic && !cockroachStrikeGameOver;
             sectionTitleText.gameObject.SetActive(showGameHud);
             modeBadgeText.gameObject.SetActive(showGameHud);
             if (touchControlsRoot != null)
@@ -154,15 +166,45 @@ namespace YunaLegend.DreamWorld.Runtime
             UpdateOpeningDialogue(sim, viewportChanged);
             UpdateContextualTutorials(sim);
 
-            bool showGameOver = sim.Phase == DreamWorldPhase.GameOver || sim.Phase == DreamWorldPhase.Finished;
+            bool showGameOver = sim.Phase == DreamWorldPhase.GameOver
+                || sim.Phase == DreamWorldPhase.Finished
+                || cockroachStrikeGameOver;
             gameOverPanel.SetActive(showGameOver);
-            if (sim.Phase == DreamWorldPhase.GameOver)
+            if (cockroachStrikeGameOver)
             {
+                toastRemaining = 0f;
+                if (toastPanel != null)
+                {
+                    toastPanel.SetActive(false);
+                }
+
+                var panelBg = gameOverPanel.GetComponent<Image>();
+                if (panelBg != null)
+                {
+                    panelBg.color = new Color(0.10f, 0.02f, 0.03f, 0.78f);
+                }
+
+                gameOverTitle.text = "GAME OVER\nA barata alcançou Yuna...\nPressione ESPAÇO ou R para tentar do último checkpoint";
+            }
+            else if (sim.Phase == DreamWorldPhase.GameOver)
+            {
+                var panelBg = gameOverPanel.GetComponent<Image>();
+                if (panelBg != null)
+                {
+                    panelBg.color = new Color(0.03f, 0.05f, 0.12f, 0.88f);
+                }
+
                 gameOverTitle.text = "O SONHO SE DESFEZ\nPressione ESPAÇO ou R para tentar do último checkpoint";
             }
             else if (sim.Phase == DreamWorldPhase.Finished)
             {
-                gameOverTitle.text = "O VENTO CESSOU...\nYuna cai nas profundezas do sonho (Capítulo 2 — Parte 3)";
+                var panelBg = gameOverPanel.GetComponent<Image>();
+                if (panelBg != null)
+                {
+                    panelBg.color = new Color(0.05f, 0.12f, 0.22f, 0.84f);
+                }
+
+                gameOverTitle.text = "ERA APENAS UM SONHO...\nYuna acordou segura no piquenique ao lado de Nanda";
             }
         }
 
@@ -181,19 +223,47 @@ namespace YunaLegend.DreamWorld.Runtime
 
         private void UpdateOpeningDialogue(DreamWorldSimulation sim, bool viewportChanged)
         {
-            if (sim.Phase != DreamWorldPhase.Opening || sim.Opening.Current == null || !sim.Opening.Current.HasDialogue)
+            DreamWorldBeat beat = null;
+            bool canAdvance = false;
+            if (sim.Phase == DreamWorldPhase.Opening)
+            {
+                beat = sim.Opening.Current;
+                canAdvance = sim.Opening.CanAdvance;
+            }
+            else if (sim.Phase == DreamWorldPhase.NightmareIntro)
+            {
+                beat = sim.NightmareIntro.Current;
+                canAdvance = sim.NightmareIntro.CanAdvance;
+            }
+            else if (sim.IsNightmareWakeDialogueVisible)
+            {
+                DreamWorldNightmareWakeTimeline.Beat wakeBeat = sim.NightmareWake.CurrentBeat;
+                bool canAdvanceWake = sim.NightmareWake.BeatIndex > 0
+                    || sim.NightmareWake.BeatElapsed >= DreamWorldNightmareWakeTimeline.MandatoryScreamHoldSeconds;
+                ApplyDialogueContent(wakeBeat.Voice, wakeBeat.Text, canAdvanceWake, viewportChanged);
+                return;
+            }
+
+            if (beat == null || !beat.HasDialogue)
             {
                 dialoguePanel.SetActive(false);
                 lastDialogueKey = null;
                 return;
             }
 
-            DreamWorldBeat beat = sim.Opening.Current;
+            ApplyDialogueContent(beat.Voice, beat.Text, canAdvance, viewportChanged);
+        }
+
+        private void ApplyDialogueContent(
+            YunaLegend.Dialogue.Core.DialogueVoice voice,
+            string body,
+            bool canAdvance,
+            bool viewportChanged)
+        {
             bool wasHidden = !dialoguePanel.activeSelf;
             dialoguePanel.SetActive(true);
 
-            string speaker = YunaLegend.Dialogue.Core.DialogueVoicePolicy.GetDisplayName(beat.Voice);
-            string body = beat.Text;
+            string speaker = YunaLegend.Dialogue.Core.DialogueVoicePolicy.GetDisplayName(voice);
             string key = speaker + "|" + body;
             if (wasHidden || viewportChanged || !string.Equals(key, lastDialogueKey, StringComparison.Ordinal))
             {
@@ -206,7 +276,7 @@ namespace YunaLegend.DreamWorld.Runtime
 
             if (tapCueIcon != null)
             {
-                tapCueIcon.gameObject.SetActive(sim.Opening.CanAdvance);
+                tapCueIcon.gameObject.SetActive(canAdvance);
             }
         }
 
@@ -297,22 +367,23 @@ namespace YunaLegend.DreamWorld.Runtime
             float shortSide = Mathf.Min(safeW, safeH);
             bool isPortrait = canvasH > canvasW;
 
-            // D-Pad amplo para agilidade no polegar esquerdo (~40% do lado menor em retrato, ~42% em paisagem)
-            // + zona de toque expandida cobrindo toda a borda esquerda/inferior e halo superior/direito.
-            float dpadSize = Mathf.Clamp(shortSide * (isPortrait ? 0.40f : 0.42f), 300f, 560f);
-            float marginX = Mathf.Max(26f, safeW * 0.032f);
-            float marginBottom = Mathf.Max(30f, safeH * 0.032f);
+            // D-Pad amplo (+43% conforme feedback de QA mobile: ~57% do lado menor em retrato, ~60% em paisagem)
+            // + zona de toque proporcionalmente expandida cobrindo toda a borda esquerda/inferior e halo superior/direito.
+            float maxDpadForViewport = isPortrait ? (safeW * 0.56f) : (safeH * 0.62f);
+            float dpadSize = Mathf.Clamp(shortSide * (isPortrait ? 0.57f : 0.60f), 425f, Mathf.Max(425f, Mathf.Min(780f, maxDpadForViewport)));
+            float marginX = Mathf.Max(22f, safeW * 0.026f);
+            float marginBottom = Mathf.Max(24f, safeH * 0.026f);
 
             Vector2 dpadPos = new Vector2(
                 safeLeft + marginX + dpadSize * 0.5f,
                 safeBottom + marginBottom + dpadSize * 0.5f);
 
             float visualRightEdge = dpadPos.x + dpadSize * 0.5f;
-            float maxHitRightEdge = canvasW * 0.52f;
+            float maxHitRightEdge = canvasW * 0.58f;
             float extraLeft = Mathf.Max(0f, dpadPos.x - dpadSize * 0.5f);
             float extraBottom = Mathf.Max(0f, dpadPos.y - dpadSize * 0.5f);
-            float extraRight = Mathf.Clamp(dpadSize * 0.34f, 0f, Mathf.Max(0f, maxHitRightEdge - visualRightEdge));
-            float extraTop = dpadSize * 0.36f;
+            float extraRight = Mathf.Clamp(dpadSize * 0.36f, 0f, Mathf.Max(0f, maxHitRightEdge - visualRightEdge));
+            float extraTop = dpadSize * 0.38f;
             virtualDPad.ApplySizing(dpadSize, dpadPos, new Vector4(extraLeft, extraBottom, extraRight, extraTop));
 
             float jumpSize = Mathf.Clamp(shortSide * (isPortrait ? 0.25f : 0.27f), 190f, 340f);
@@ -474,8 +545,13 @@ namespace YunaLegend.DreamWorld.Runtime
 
         private void UpdateContextualTutorials(DreamWorldSimulation sim)
         {
-            if (sim.Phase == DreamWorldPhase.Opening)
+            if (sim.Phase == DreamWorldPhase.Opening || sim.IsInNightmareCinematic)
             {
+                if (toastPanel != null && sim.IsInNightmareCinematic)
+                {
+                    toastPanel.SetActive(false);
+                }
+
                 return;
             }
 

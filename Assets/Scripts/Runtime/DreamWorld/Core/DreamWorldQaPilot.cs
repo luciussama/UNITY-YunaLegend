@@ -21,6 +21,16 @@ namespace YunaLegend.DreamWorld.Core
             {
                 case DreamWorldPhase.Opening:
                     return new DreamWorldInput(0f, 0f, simulation.Opening.CanAdvance);
+                case DreamWorldPhase.NightmareIntro:
+                    return new DreamWorldInput(0f, 0f, simulation.NightmareIntro.CanAdvance);
+                case DreamWorldPhase.NightmareReveal:
+                case DreamWorldPhase.NightmareFinalCapture:
+                    return DreamWorldInput.None;
+                case DreamWorldPhase.NightmareWake:
+                    bool canAdvanceWake = simulation.IsNightmareWakeDialogueVisible
+                        && (simulation.NightmareWake.BeatIndex > 0
+                            || simulation.NightmareWake.BeatElapsed >= DreamWorldNightmareWakeTimeline.MandatoryScreamHoldSeconds);
+                    return new DreamWorldInput(0f, 0f, canAdvanceWake);
                 case DreamWorldPhase.Grounded:
                     return ComputeGroundedInput(simulation);
                 case DreamWorldPhase.Airborne:

@@ -17,6 +17,9 @@ namespace YunaLegend.DreamWorld.Core
         public const string CockroachSpottedMessage = "Os olhos da barata gigante encontraram Yuna na lama!";
         public const string MudBreathMessage = "Yuna precisou subir da lama para respirar!";
 
+        private static readonly float[] CockroachAttackFootstepTimes = { 0.34f, 0.86f, 1.28f };
+        private static readonly float[] NightmareFinalCaptureFootstepTimes = { 3.35f, 4.35f, 5.10f };
+
         private readonly float[] climberBreakTimes;
         private readonly float[] beetleFlightTime;
         private readonly float[] previousBeetleFlightTime;
@@ -29,8 +32,15 @@ namespace YunaLegend.DreamWorld.Core
         private float cockroachAnchorX;
         private float cockroachFootstepTimer;
         private float cockroachFootstepDecay;
+        private float cockroachAttackStartX;
+        private int cockroachAttackStepsFired;
+        private bool cockroachAttackStrikeTriggered;
+        private float cockroachStrikeDecay;
         private float mudBreath;
         private float mudEnterStartX;
+        private float mudEnterTargetX;
+        private float mudExitStartX;
+        private float mudExitTargetX;
         private bool mudSplashTriggered;
 
         public DreamWorldSimulation(bool easyMode = false, bool skipOpening = false, int initialCheckpointIndex = -1)
@@ -38,6 +48,8 @@ namespace YunaLegend.DreamWorld.Core
             EasyMode = easyMode;
             Layout = DreamWorldLayout.Build(easyMode);
             Opening = new DreamWorldOpeningTimeline();
+            NightmareIntro = new DreamWorldNightmareIntroTimeline();
+            NightmareWake = new DreamWorldNightmareWakeTimeline();
             climberBreakTimes = new float[Layout.Climbers.Count];
             ResetClimbers();
             beetleFlightTime = new float[Layout.Beetles.Count];
@@ -68,7 +80,15 @@ namespace YunaLegend.DreamWorld.Core
         public bool EasyMode { get; }
         public DreamWorldLayoutSpec Layout { get; }
         public DreamWorldOpeningTimeline Opening { get; }
+        public DreamWorldNightmareIntroTimeline NightmareIntro { get; }
+        public DreamWorldNightmareWakeTimeline NightmareWake { get; }
         public DreamWorldPhase Phase { get; private set; }
+        public float NightmareRevealProgress { get; private set; } = 1f;
+        public float NightmareFinalCaptureProgress { get; private set; }
+        public int WakeScreamCount { get; private set; }
+        public bool IsNightmareWakeDialogueVisible => Phase == DreamWorldPhase.NightmareWake
+            && PhaseTimer >= DreamWorldConfig.NightmareWakeDialogueDelay
+            && !NightmareWake.IsFinished;
         public float Time { get; private set; }
         public float PhaseTimer { get; private set; }
         public float X { get; private set; }
@@ -99,9 +119,10 @@ namespace YunaLegend.DreamWorld.Core
         public bool IsWalking { get; private set; }
         public bool IsHiddenBehindRock { get; private set; }
         public bool IsSubmergedInMud => Phase == DreamWorldPhase.MudSubmerged;
+        public bool IsDivingUnderMud { get; private set; }
         public bool IsHiddenFromCockroach => IsHiddenBehindRock
-            || Phase == DreamWorldPhase.MudSubmerged
-            || (Phase == DreamWorldPhase.MudEnter && MudTransitionProgress >= 0.35f);
+            || (Phase == DreamWorldPhase.MudSubmerged && IsDivingUnderMud)
+            || (Phase == DreamWorldPhase.MudEnter && MudTransitionProgress >= 0.45f);
         public int ActiveCoverRockIndex { get; private set; } = -1;
         public int ActiveMudPoolIndex { get; private set; } = -1;
         public float CockroachX { get; private set; }
@@ -111,6 +132,11 @@ namespace YunaLegend.DreamWorld.Core
         public int CockroachFootstepCount { get; private set; }
         public float CockroachFootstepImpact { get; private set; }
         public float CockroachEyePulse { get; private set; } = 1f;
+        public float CockroachAttackProgress { get; private set; }
+        public float CockroachAttackAdvance { get; private set; }
+        public float CockroachStrikeImpact { get; private set; }
+        public int CockroachStrikeCount { get; private set; }
+        public bool IsYunaInCockroachPanic => Phase == DreamWorldPhase.CockroachAttack;
         public float MudTransitionProgress { get; private set; }
         public int MudSplashCount { get; private set; }
         public float CockroachBeamHalfWidth => EasyMode
@@ -119,6 +145,10 @@ namespace YunaLegend.DreamWorld.Core
         public float CockroachDetectionLevel { get; private set; }
         public bool IsCockroachBeamBlockedByRock { get; private set; }
         public float MudBreathNormalized => DreamWorldMath.Clamp01(mudBreath / MaxMudBreath);
+        public bool IsInNightmareCinematic => Phase == DreamWorldPhase.NightmareIntro
+            || Phase == DreamWorldPhase.NightmareReveal
+            || Phase == DreamWorldPhase.NightmareFinalCapture
+            || Phase == DreamWorldPhase.NightmareWake;
         public bool IsInCockroachZone => X >= DreamWorldConfig.MudEscapeStartX
             && X < DreamWorldConfig.MudEscapeFinishX
             && (Phase == DreamWorldPhase.Grounded
@@ -256,6 +286,12 @@ namespace YunaLegend.DreamWorld.Core
                 case DreamWorldPhase.GlideLanding:
                     StepGlideLanding();
                     break;
+                case DreamWorldPhase.NightmareIntro:
+                    StepNightmareIntro(input, dt);
+                    break;
+                case DreamWorldPhase.NightmareReveal:
+                    StepNightmareReveal(dt);
+                    break;
                 case DreamWorldPhase.MudEnter:
                     StepMudEnter(dt);
                     break;
@@ -264,6 +300,15 @@ namespace YunaLegend.DreamWorld.Core
                     break;
                 case DreamWorldPhase.MudExit:
                     StepMudExit(input, dt);
+                    break;
+                case DreamWorldPhase.CockroachAttack:
+                    StepCockroachAttack(dt);
+                    break;
+                case DreamWorldPhase.NightmareFinalCapture:
+                    StepNightmareFinalCapture(dt);
+                    break;
+                case DreamWorldPhase.NightmareWake:
+                    StepNightmareWake(input, dt);
                     break;
                 case DreamWorldPhase.GameOver:
                     if (input.JumpPressed && PhaseTimer > 0.5f)
@@ -285,6 +330,8 @@ namespace YunaLegend.DreamWorld.Core
             ResetBeetles();
             ResetClimbers();
             ResetCockroachEscape();
+            NightmareIntro.Skip();
+            NightmareRevealProgress = 1f;
             regrabCooldown = 0f;
             float spawnOffset = checkpoint.CheckpointIndex == DreamWorldConfig.MudEscapeCheckpointIndex
                 ? 138f
@@ -342,22 +389,15 @@ namespace YunaLegend.DreamWorld.Core
 
             if (X >= DreamWorldConfig.MudEscapeFinishX)
             {
-                IsWalking = false;
-                VelocityX = 0f;
-                SetPhase(DreamWorldPhase.Finished);
+                StartNightmareFinalCapture();
                 return;
             }
 
             int mudPoolIndex = FindMudPoolAt(X);
-            if (mudPoolIndex >= 0 && input.Vertical <= DreamWorldConfig.MudDiveInputThreshold && mudBreath > 0.35f)
+            if (mudPoolIndex >= 0)
             {
-                ActiveMudPoolIndex = mudPoolIndex;
-                IsWalking = false;
-                VelocityX = 0f;
-                mudEnterStartX = X;
-                mudSplashTriggered = false;
-                MudTransitionProgress = 0f;
-                SetPhase(DreamWorldPhase.MudEnter);
+                // Colisao obrigatoria na poca de lama: impossivel andar sobre a agua ("efeito Jesus").
+                BeginMudEnter(mudPoolIndex);
                 return;
             }
 
@@ -563,8 +603,63 @@ namespace YunaLegend.DreamWorld.Core
                 ResetCockroachEscape();
                 MudSplashCount++;
                 LandOn(DreamWorldSupportKind.Platform, mudIndex, targetY);
+                NightmareIntro.Reset();
+                NightmareRevealProgress = 0f;
+                SetPhase(DreamWorldPhase.NightmareIntro);
+            }
+        }
+
+        private void StepNightmareIntro(DreamWorldInput input, float dt)
+        {
+            VelocityX = 0f;
+            VelocityY = 0f;
+            Y = DreamWorldLayout.MudTerrainTopAt(X);
+            // Yuna olha ao redor na penumbra escura procurando sinais dos bichos do jardim.
+            Facing = (PhaseTimer % 4.2f) < 2.1f ? 1 : -1;
+            NightmareIntro.Tick(dt, input.JumpPressed);
+            if (NightmareIntro.IsFinished)
+            {
+                ResetCockroachEscape();
+                NightmareRevealProgress = 0f;
+                SetPhase(DreamWorldPhase.NightmareReveal);
+            }
+        }
+
+        private void StepNightmareReveal(float dt)
+        {
+            VelocityX = 0f;
+            VelocityY = 0f;
+            Y = DreamWorldLayout.MudTerrainTopAt(X);
+            // Yuna sente um arrepio e se vira para olhar a barata colossal emergindo atras dela.
+            Facing = PhaseTimer < 1.2f ? 1 : -1;
+            NightmareRevealProgress = DreamWorldMath.Clamp01(PhaseTimer / DreamWorldConfig.NightmareRevealDuration);
+            if (NightmareRevealProgress >= 1f)
+            {
+                Facing = 1;
+                SetPhase(DreamWorldPhase.Grounded);
                 MessageRaised?.Invoke(MudEscapeHint);
             }
+        }
+
+        private void BeginMudEnter(int mudPoolIndex)
+        {
+            DreamWorldMudPoolSpec pool = Layout.MudPools[mudPoolIndex];
+            ActiveMudPoolIndex = mudPoolIndex;
+            IsWalking = false;
+            IsDivingUnderMud = false;
+            VelocityX = 0f;
+            VelocityY = 0f;
+            mudEnterStartX = X;
+            // Impulso curto para dentro da poca para cair claramente na agua e nao na borda seca.
+            float insideLeft = pool.Left + 34f;
+            float insideRight = pool.Right - 34f;
+            float target = X + Facing * 36f;
+            mudEnterTargetX = insideLeft <= insideRight
+                ? DreamWorldMath.Clamp(target, insideLeft, insideRight)
+                : (pool.Left + pool.Right) * 0.5f;
+            mudSplashTriggered = false;
+            MudTransitionProgress = 0f;
+            SetPhase(DreamWorldPhase.MudEnter);
         }
 
         private void StepMudEnter(float dt)
@@ -572,6 +667,8 @@ namespace YunaLegend.DreamWorld.Core
             VelocityX = 0f;
             VelocityY = 0f;
             MudTransitionProgress = DreamWorldMath.Clamp01(PhaseTimer / DreamWorldConfig.MudEnterDuration);
+            float ease = MudTransitionProgress * MudTransitionProgress * (3f - 2f * MudTransitionProgress);
+            X = DreamWorldMath.Lerp(mudEnterStartX, mudEnterTargetX, ease);
             Y = DreamWorldLayout.MudTerrainTopAt(X);
 
             if (!mudSplashTriggered && MudTransitionProgress >= 0.55f)
@@ -589,46 +686,284 @@ namespace YunaLegend.DreamWorld.Core
 
         private void StepMudSubmerged(DreamWorldInput input, float dt)
         {
-            VelocityX = 0f;
-            VelocityY = 0f;
-            Y = DreamWorldLayout.MudTerrainTopAt(X);
-            mudBreath = Math.Max(0f, mudBreath - dt);
             ActiveMudPoolIndex = FindMudPoolAt(X);
-
-            if (ActiveMudPoolIndex < 0 || input.Vertical > DreamWorldConfig.MudDiveInputThreshold || input.JumpPressed)
+            if (ActiveMudPoolIndex < 0)
             {
-                MudTransitionProgress = 0f;
-                SetPhase(DreamWorldPhase.MudExit);
+                BeginMudExit(Facing >= 0, X);
                 return;
             }
 
-            if (mudBreath <= 0f)
-            {
-                MessageRaised?.Invoke(MudBreathMessage);
-                MudTransitionProgress = 0f;
-                SetPhase(DreamWorldPhase.MudExit);
-            }
-        }
-
-        private void StepMudExit(DreamWorldInput input, float dt)
-        {
+            DreamWorldMudPoolSpec pool = Layout.MudPools[ActiveMudPoolIndex];
             float move = DreamWorldMath.Clamp(input.Move, -1f, 1f);
             if (Math.Abs(move) > 0.05f)
             {
                 Facing = move > 0f ? 1 : -1;
             }
 
-            // Slow effortful climb out of the mud bank.
-            VelocityX = move * DreamWorldConfig.WalkSpeed * 0.38f;
+            bool wantsDive = input.Vertical <= DreamWorldConfig.MudDiveInputThreshold && mudBreath > 0.05f;
+            IsDivingUnderMud = wantsDive;
+            if (IsDivingUnderMud)
+            {
+                mudBreath = Math.Max(0f, mudBreath - dt);
+                if (mudBreath <= 0f)
+                {
+                    IsDivingUnderMud = false;
+                    MessageRaised?.Invoke(MudBreathMessage);
+                }
+            }
+            else
+            {
+                mudBreath = Math.Min(MaxMudBreath, mudBreath + (DreamWorldConfig.MudBreathRecoveryRate * dt));
+            }
+
+            // Nado obrigatorio dentro da poca: nunca caminha sobre a superficie.
+            float swimSpeed = DreamWorldConfig.WalkSpeed * (IsDivingUnderMud ? 0.44f : 0.62f);
+            VelocityX = move * swimSpeed;
+            IsWalking = Math.Abs(move) > 0.05f;
             X += VelocityX * dt;
             Y = DreamWorldLayout.MudTerrainTopAt(X);
             VelocityY = 0f;
+
+            // So sai da poca ao alcancar a margem esquerda ou direita (escalando o barranco via MudExit!).
+            const float bankEdgeMargin = 26f;
+            if (X >= pool.Right - bankEdgeMargin && (move > 0.05f || input.JumpPressed))
+            {
+                BeginMudExit(exitRight: true, pool.Right + 32f);
+                return;
+            }
+
+            if (X <= pool.Left + bankEdgeMargin && (move < -0.05f || input.JumpPressed))
+            {
+                BeginMudExit(exitRight: false, pool.Left - 32f);
+                return;
+            }
+
+            X = DreamWorldMath.Clamp(X, pool.Left + 18f, pool.Right - 18f);
+        }
+
+        private void BeginMudExit(bool exitRight, float targetBankX)
+        {
+            Facing = exitRight ? 1 : -1;
+            IsDivingUnderMud = false;
+            IsWalking = false;
+            VelocityX = 0f;
+            VelocityY = 0f;
+            mudExitStartX = X;
+            mudExitTargetX = targetBankX;
+            MudTransitionProgress = 0f;
+            SetPhase(DreamWorldPhase.MudExit);
+        }
+
+        private void StepMudExit(DreamWorldInput input, float dt)
+        {
             MudTransitionProgress = DreamWorldMath.Clamp01(PhaseTimer / DreamWorldConfig.MudExitDuration);
+            float ease = MudTransitionProgress * MudTransitionProgress * (3f - 2f * MudTransitionProgress);
+            float prevX = X;
+            X = DreamWorldMath.Lerp(mudExitStartX, mudExitTargetX, ease);
+            VelocityX = dt > 0f ? (X - prevX) / dt : 0f;
+            Y = DreamWorldLayout.MudTerrainTopAt(X);
+            VelocityY = 0f;
 
             if (MudTransitionProgress >= 1f)
             {
                 MudTransitionProgress = 0f;
+                X = mudExitTargetX;
+                Y = DreamWorldLayout.MudTerrainTopAt(X);
+                VelocityX = 0f;
                 SetPhase(DreamWorldPhase.Grounded);
+            }
+        }
+
+        private void StartCockroachAttack()
+        {
+            VelocityX = 0f;
+            VelocityY = 0f;
+            IsWalking = false;
+            CockroachDetectionLevel = 1f;
+            cockroachAttackStartX = CockroachX;
+            cockroachAttackStepsFired = 0;
+            cockroachAttackStrikeTriggered = false;
+            cockroachStrikeDecay = 0f;
+            CockroachAttackProgress = 0f;
+            CockroachAttackAdvance = 0f;
+            CockroachStrikeImpact = 0f;
+            CockroachBeamX = X;
+            CockroachBeamVelocityX = 0f;
+            IsCockroachBeamBlockedByRock = false;
+            Facing = CockroachX >= X ? 1 : -1;
+            SetPhase(DreamWorldPhase.CockroachAttack);
+        }
+
+        private void StepCockroachAttack(float dt)
+        {
+            VelocityX = 0f;
+            VelocityY = 0f;
+            IsWalking = false;
+            Y = DreamWorldLayout.MudTerrainTopAt(X);
+            CockroachDetectionLevel = 1f;
+            CockroachBeamX = X;
+            CockroachBeamVelocityX = 0f;
+            IsCockroachBeamBlockedByRock = false;
+
+            cockroachClock += dt;
+            CockroachAttackProgress = DreamWorldMath.Clamp01(PhaseTimer / DreamWorldConfig.CockroachAttackDuration);
+            float marchSpan = DreamWorldConfig.CockroachAttackMarchEnd - DreamWorldConfig.CockroachAttackMarchStart;
+            CockroachAttackAdvance = DreamWorldMath.Clamp01((PhaseTimer - DreamWorldConfig.CockroachAttackMarchStart) / marchSpan);
+            float easedAdvance = CockroachAttackAdvance * CockroachAttackAdvance * (3f - (2f * CockroachAttackAdvance));
+            CockroachX = DreamWorldMath.Lerp(cockroachAttackStartX, X, easedAdvance);
+            CockroachWalkPhase += dt * (4.5f + (CockroachAttackAdvance * 4.5f));
+            CockroachEyePulse = 1.18f + (0.24f * (float)Math.Sin(cockroachClock * 11f));
+
+            if (cockroachFootstepDecay > 0f)
+            {
+                cockroachFootstepDecay = Math.Max(0f, cockroachFootstepDecay - dt);
+                float norm = cockroachFootstepDecay / DreamWorldConfig.CockroachFootstepShakeDuration;
+                CockroachFootstepImpact = norm * norm;
+            }
+            else
+            {
+                CockroachFootstepImpact = 0f;
+            }
+
+            if (cockroachStrikeDecay > 0f)
+            {
+                cockroachStrikeDecay = Math.Max(0f, cockroachStrikeDecay - dt);
+                float norm = cockroachStrikeDecay / DreamWorldConfig.CockroachStrikeShakeDuration;
+                CockroachStrikeImpact = norm * norm;
+            }
+            else
+            {
+                CockroachStrikeImpact = 0f;
+            }
+
+            while (cockroachAttackStepsFired < CockroachAttackFootstepTimes.Length
+                && PhaseTimer >= CockroachAttackFootstepTimes[cockroachAttackStepsFired])
+            {
+                cockroachAttackStepsFired++;
+                CockroachFootstepCount++;
+                cockroachFootstepDecay = DreamWorldConfig.CockroachFootstepShakeDuration;
+                CockroachFootstepImpact = 1f;
+            }
+
+            if (!cockroachAttackStrikeTriggered && PhaseTimer >= DreamWorldConfig.CockroachAttackStrikeTime)
+            {
+                cockroachAttackStrikeTriggered = true;
+                CockroachStrikeCount++;
+                cockroachStrikeDecay = DreamWorldConfig.CockroachStrikeShakeDuration;
+                CockroachStrikeImpact = 1f;
+            }
+
+            if (PhaseTimer >= DreamWorldConfig.CockroachAttackDuration)
+            {
+                Fail(CockroachSpottedMessage);
+            }
+        }
+
+        private void StartNightmareFinalCapture()
+        {
+            IsWalking = false;
+            VelocityX = 0f;
+            VelocityY = 0f;
+            Facing = 1;
+            IsHiddenBehindRock = false;
+            CockroachDetectionLevel = 1f;
+            CockroachBeamX = X;
+            CockroachBeamVelocityX = 0f;
+            NightmareFinalCaptureProgress = 0f;
+            cockroachAttackStepsFired = 0;
+            cockroachAttackStrikeTriggered = false;
+            cockroachStrikeDecay = 0f;
+            CockroachStrikeImpact = 0f;
+            SetPhase(DreamWorldPhase.NightmareFinalCapture);
+        }
+
+        private void StepNightmareFinalCapture(float dt)
+        {
+            VelocityX = 0f;
+            VelocityY = 0f;
+            IsWalking = false;
+            IsHiddenBehindRock = false;
+            CockroachDetectionLevel = 1f;
+            CockroachBeamX = X;
+            CockroachBeamVelocityX = 0f;
+            NightmareFinalCaptureProgress = DreamWorldMath.Clamp01(PhaseTimer / DreamWorldConfig.NightmareFinalCaptureDuration);
+            CockroachEyePulse = 1.0f + (0.28f * (float)Math.Sin(Time * 11.5f));
+
+            if (cockroachFootstepDecay > 0f)
+            {
+                cockroachFootstepDecay = Math.Max(0f, cockroachFootstepDecay - dt);
+                float norm = cockroachFootstepDecay / DreamWorldConfig.CockroachFootstepShakeDuration;
+                CockroachFootstepImpact = norm * norm;
+            }
+            else
+            {
+                CockroachFootstepImpact = 0f;
+            }
+
+            if (cockroachStrikeDecay > 0f)
+            {
+                cockroachStrikeDecay = Math.Max(0f, cockroachStrikeDecay - dt);
+                float norm = cockroachStrikeDecay / DreamWorldConfig.CockroachStrikeShakeDuration;
+                CockroachStrikeImpact = norm * norm;
+            }
+            else
+            {
+                CockroachStrikeImpact = 0f;
+            }
+
+            while (cockroachAttackStepsFired < NightmareFinalCaptureFootstepTimes.Length
+                && PhaseTimer >= NightmareFinalCaptureFootstepTimes[cockroachAttackStepsFired])
+            {
+                cockroachAttackStepsFired++;
+                CockroachFootstepCount++;
+                cockroachFootstepDecay = DreamWorldConfig.CockroachFootstepShakeDuration;
+                CockroachFootstepImpact = 1f;
+            }
+
+            if (!cockroachAttackStrikeTriggered && PhaseTimer >= DreamWorldConfig.NightmareFinalStrikeTime)
+            {
+                cockroachAttackStrikeTriggered = true;
+                CockroachStrikeCount++;
+                cockroachStrikeDecay = DreamWorldConfig.CockroachStrikeShakeDuration;
+                CockroachStrikeImpact = 1f;
+            }
+
+            if (PhaseTimer >= DreamWorldConfig.NightmareFinalCaptureDuration)
+            {
+                CockroachFootstepImpact = 0f;
+                CockroachStrikeImpact = 0f;
+                WakeScreamCount++;
+                NightmareWake.Reset();
+                SetPhase(DreamWorldPhase.NightmareWake);
+            }
+        }
+
+        private void StepNightmareWake(DreamWorldInput input, float dt)
+        {
+            VelocityX = 0f;
+            VelocityY = 0f;
+            IsWalking = false;
+            CockroachFootstepImpact = 0f;
+            CockroachStrikeImpact = 0f;
+
+            // Acao pura nos primeiros 1.50s (grito de susto + Nanda acordando em 0.55s) antes do Beat 0.
+            if (PhaseTimer < DreamWorldConfig.NightmareWakeDialogueDelay)
+            {
+                return;
+            }
+
+            if (input.JumpPressed)
+            {
+                NightmareWake.Advance();
+            }
+            else
+            {
+                NightmareWake.Step(dt);
+            }
+
+            if (NightmareWake.IsFinished)
+            {
+                SetPhase(DreamWorldPhase.Finished);
             }
         }
 
@@ -640,6 +975,14 @@ namespace YunaLegend.DreamWorld.Core
             CockroachFootstepImpact = 0f;
             CockroachWalkPhase = 0f;
             CockroachEyePulse = 1f;
+            cockroachAttackStartX = 0f;
+            cockroachAttackStepsFired = 0;
+            cockroachAttackStrikeTriggered = false;
+            cockroachStrikeDecay = 0f;
+            CockroachAttackProgress = 0f;
+            CockroachAttackAdvance = 0f;
+            CockroachStrikeImpact = 0f;
+            CockroachStrikeCount = 0;
             MudTransitionProgress = 0f;
             mudBreath = MaxMudBreath;
             cockroachAnchorX = DreamWorldConfig.MudEscapeStartX + 680f;
@@ -655,7 +998,14 @@ namespace YunaLegend.DreamWorld.Core
 
         private void UpdateCockroachEscape(float dt)
         {
-            bool activeScenery = IsInCockroachZone || Phase == DreamWorldPhase.GlideLanding;
+            if (Phase == DreamWorldPhase.CockroachAttack
+                || Phase == DreamWorldPhase.NightmareFinalCapture
+                || Phase == DreamWorldPhase.NightmareWake)
+            {
+                return;
+            }
+
+            bool activeScenery = IsInCockroachZone || Phase == DreamWorldPhase.NightmareReveal;
             if (!activeScenery)
             {
                 IsHiddenBehindRock = false;
@@ -736,7 +1086,7 @@ namespace YunaLegend.DreamWorld.Core
                 CockroachDetectionLevel = DreamWorldMath.Clamp01(CockroachDetectionLevel + (dt / detectSeconds));
                 if (CockroachDetectionLevel >= 1f)
                 {
-                    Fail(CockroachSpottedMessage);
+                    StartCockroachAttack();
                 }
             }
             else
@@ -900,6 +1250,16 @@ namespace YunaLegend.DreamWorld.Core
             VelocityY = 0f;
             lastClimberIndex = -1;
             SetPhase(DreamWorldPhase.Grounded);
+
+            if (kind == DreamWorldSupportKind.Platform && X >= DreamWorldConfig.MudEscapeStartX)
+            {
+                int landingMudPool = FindMudPoolAt(X);
+                if (landingMudPool >= 0)
+                {
+                    BeginMudEnter(landingMudPool);
+                    return;
+                }
+            }
 
             if (kind == DreamWorldSupportKind.Beetle)
             {

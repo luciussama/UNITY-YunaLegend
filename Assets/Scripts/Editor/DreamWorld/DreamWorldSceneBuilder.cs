@@ -1832,9 +1832,9 @@ namespace YunaLegend.Editor.DreamWorld
                 matCache,
                 "M_DreamMudBoulder",
                 "T_dw_mud_boulder_Albedo.png",
-                new Color(0.62f, 0.56f, 0.54f, 1f),
+                new Color(0.76f, 0.80f, 0.86f, 1f),
                 new Vector2(1.4f, 1.2f),
-                smoothness: 0.28f,
+                smoothness: 0.30f,
                 normalMapFileName: "T_dw_mud_boulder_Normal.png",
                 bumpScale: 1.45f);
 
@@ -1842,61 +1842,89 @@ namespace YunaLegend.Editor.DreamWorld
             {
                 DreamWorldCoverRockSpec rock = layout.CoverRocks[i];
                 float rx = DreamWorldCoordinates.ToWorldX(rock.CenterX);
-                float ry = DreamWorldCoordinates.ToWorldY(DreamWorldLayout.MudTerrainTopAt(rock.CenterX));
-                float rw = DreamWorldCoordinates.ToWorldLength(rock.Width);
-                float rh = DreamWorldCoordinates.ToWorldLength(rock.Height);
+                // Usa o ponto mais baixo do terreno sob a largura da pedra para garantir ZERO flutuacao em declives.
+                float groundCenter = DreamWorldCoordinates.ToWorldY(DreamWorldLayout.MudTerrainTopAt(rock.CenterX));
+                float groundLeft = DreamWorldCoordinates.ToWorldY(DreamWorldLayout.MudTerrainTopAt(rock.Left));
+                float groundRight = DreamWorldCoordinates.ToWorldY(DreamWorldLayout.MudTerrainTopAt(rock.Right));
+                float baseGroundY = Mathf.Min(groundCenter, Mathf.Min(groundLeft, groundRight));
+
+                // Proporcao coerente com Yuna agachada (~0.92m): pedras ~1.35m-1.65m de altura, firmemente enterradas na lama!
+                float rw = DreamWorldCoordinates.ToWorldLength(rock.Width) * 1.36f;
+                float rh = DreamWorldCoordinates.ToWorldLength(rock.Height) * 1.42f;
+                const float sinkIntoMud = 0.34f;
 
                 var coverRoot = new GameObject("Cover3D_" + i + "_" + rock.Id).transform;
                 coverRoot.SetParent(group, false);
-                coverRoot.position = new Vector3(rx, ry - 0.16f, 0.72f);
+                // Plano estritamente ATRAS da Yuna (Yuna caminha em Z = -0.18m); face frontal minima garantida em Z >= +0.22m
+                // para ela encostar-se nos objetos sem nunca atravessar o meio deles!
+                coverRoot.position = new Vector3(rx, baseGroundY, 0.22f);
 
                 Mesh primaryMesh = sculptedRocks[i % sculptedRocks.Length];
                 Mesh secondaryMesh = sculptedRocks[(i + 1) % sculptedRocks.Length];
+                Mesh tertiaryMesh = sculptedRocks[(i + 2) % sculptedRocks.Length];
 
+                void GroundMeshChild(GameObject go, Mesh mesh, Vector3 scale, float localX, float localZ, float extraSink, Quaternion rot)
+                {
+                    go.transform.SetParent(coverRoot, false);
+                    go.transform.localScale = scale;
+                    go.transform.localRotation = rot;
+                    float minLocalY = mesh != null ? mesh.bounds.min.y : -0.5f;
+                    // Calcula o raio maximo no plano XZ para garantir que mesmo rotacionado o objeto fique 100% atras de coverRoot.z (+0.22m).
+                    float maxHalfDepthZ = mesh != null
+                        ? Mathf.Max(
+                            Mathf.Abs(mesh.bounds.min.x) * scale.x,
+                            Mathf.Abs(mesh.bounds.max.x) * scale.x,
+                            Mathf.Abs(mesh.bounds.min.z) * scale.z,
+                            Mathf.Abs(mesh.bounds.max.z) * scale.z)
+                        : (0.5f * Mathf.Max(scale.x, scale.z));
+                    // Coloca a base real da malha enterrada em -(sinkIntoMud + extraSink) abaixo da linha da lama
+                    // e a face frontal mais proxima atras de Z = +0.22m (0.40m atras da Yuna em Z = -0.18m)!
+                    float anchoredY = (-minLocalY * scale.y) - (sinkIntoMud + extraSink);
+                    float safeBackZ = maxHalfDepthZ + Mathf.Max(0f, localZ);
+                    go.transform.localPosition = new Vector3(localX, anchoredY, safeBackZ);
+                    go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                }
+
+                float topSurfaceY;
                 if (rock.Id.StartsWith("trunk"))
                 {
-                    // Massive gnarled hollow rotting tree stump cover with root buttresses
                     var stumpGo = new GameObject("RottingHollowStump");
-                    stumpGo.transform.SetParent(coverRoot, false);
-                    stumpGo.transform.localPosition = new Vector3(0f, -0.04f, 0f);
-                    stumpGo.transform.localScale = new Vector3(rw * 0.96f, rh * 0.96f, 1.35f);
-                    stumpGo.transform.localRotation = Quaternion.Euler(0f, i * 47f, (i % 2 == 0 ? 4f : -5f));
-                    stumpGo.AddComponent<MeshFilter>().sharedMesh = hollowStumpMesh;
+                    Vector3 stumpScale = new Vector3(rw * 0.96f, rh * 0.98f, 1.35f);
+                    GroundMeshChild(stumpGo, hollowStumpMesh, stumpScale, 0f, 0f, 0.06f,
+                        Quaternion.Euler(0f, i * 47f, (i % 2 == 0 ? 3f : -4f)));
                     stumpGo.AddComponent<MeshRenderer>().sharedMaterial = deadWoodMat;
+                    float maxY = hollowStumpMesh != null ? hollowStumpMesh.bounds.max.y : 1f;
+                    topSurfaceY = stumpGo.transform.localPosition.y + maxY * stumpScale.y;
                 }
                 else
                 {
-                    // Sculpted irregular rock cluster (3 distinct craggy rock variants!) embedded into the raised mud mound
                     var mainRock = new GameObject("SculptedBoulder_Main");
-                    mainRock.transform.SetParent(coverRoot, false);
-                    mainRock.transform.localPosition = new Vector3(0f, rh * 0.45f, 0f);
-                    mainRock.transform.localScale = new Vector3(rw * 0.62f, rh * 0.58f, 0.88f);
-                    mainRock.transform.localRotation = Quaternion.Euler(0f, i * 67f, (i % 2 == 0 ? 7f : -6f));
-                    mainRock.AddComponent<MeshFilter>().sharedMesh = primaryMesh;
+                    Vector3 mainScale = new Vector3(rw * 0.68f, rh * 0.82f, 1.05f);
+                    GroundMeshChild(mainRock, primaryMesh, mainScale, 0f, 0f, 0.04f,
+                        Quaternion.Euler(0f, i * 67f, (i % 2 == 0 ? 5f : -5f)));
                     mainRock.AddComponent<MeshRenderer>().sharedMaterial = boulderMat;
 
                     var shoulderLeft = new GameObject("SculptedBoulder_Left");
-                    shoulderLeft.transform.SetParent(coverRoot, false);
-                    shoulderLeft.transform.localPosition = new Vector3(-rw * 0.34f, rh * 0.26f, -0.08f);
-                    shoulderLeft.transform.localScale = new Vector3(rw * 0.38f, rh * 0.36f, 0.68f);
-                    shoulderLeft.transform.localRotation = Quaternion.Euler(10f, 120f + i * 25f, 14f);
-                    shoulderLeft.AddComponent<MeshFilter>().sharedMesh = secondaryMesh;
+                    Vector3 leftScale = new Vector3(rw * 0.44f, rh * 0.56f, 0.84f);
+                    GroundMeshChild(shoulderLeft, secondaryMesh, leftScale, -rw * 0.30f, -0.06f, 0.08f,
+                        Quaternion.Euler(6f, 120f + i * 25f, 8f));
                     shoulderLeft.AddComponent<MeshRenderer>().sharedMaterial = boulderMat;
 
                     var shoulderRight = new GameObject("SculptedBoulder_Right");
-                    shoulderRight.transform.SetParent(coverRoot, false);
-                    shoulderRight.transform.localPosition = new Vector3(rw * 0.32f, rh * 0.22f, 0.12f);
-                    shoulderRight.transform.localScale = new Vector3(rw * 0.35f, rh * 0.32f, 0.64f);
-                    shoulderRight.transform.localRotation = Quaternion.Euler(-8f, 210f + i * 33f, -12f);
-                    shoulderRight.AddComponent<MeshFilter>().sharedMesh = sculptedRocks[(i + 2) % sculptedRocks.Length];
+                    Vector3 rightScale = new Vector3(rw * 0.40f, rh * 0.50f, 0.80f);
+                    GroundMeshChild(shoulderRight, tertiaryMesh, rightScale, rw * 0.28f, 0.08f, 0.08f,
+                        Quaternion.Euler(-5f, 210f + i * 33f, -8f));
                     shoulderRight.AddComponent<MeshRenderer>().sharedMaterial = boulderMat;
+
+                    float maxY = primaryMesh != null ? primaryMesh.bounds.max.y : 0.5f;
+                    topSurfaceY = mainRock.transform.localPosition.y + maxY * mainScale.y;
                 }
 
-                // Natural dark moss mantle seated snugly onto the cover
+                // Natural moonlit moss mantle seated directly on the real top surface of the boulder/stump
                 var mossTop = new GameObject("DarkMossMantle");
                 mossTop.transform.SetParent(coverRoot, false);
-                mossTop.transform.localPosition = new Vector3(0f, rh * (rock.Id.StartsWith("trunk") ? 0.78f : 0.64f), -0.04f);
-                mossTop.transform.localScale = new Vector3(rw * 0.42f, rh * 0.14f, 0.56f);
+                mossTop.transform.localPosition = new Vector3(0f, topSurfaceY - 0.06f, -0.04f);
+                mossTop.transform.localScale = new Vector3(rw * 0.44f, rh * 0.14f, 0.62f);
                 mossTop.AddComponent<MeshFilter>().sharedMesh = secondaryMesh;
                 mossTop.AddComponent<MeshRenderer>().sharedMaterial = darkMossMat;
             }
@@ -2647,6 +2675,119 @@ namespace YunaLegend.Editor.DreamWorld
             Debug.Log($"NIGHTMARE_GIF_FRAMES_OK: {Path.GetFullPath(outDir)} ({frameCount} frames)");
         }
 
+        public static void CaptureTransitionCinematicFramesBatch()
+        {
+            BuildDreamWorldScene();
+            string outDir = Path.Combine(EvidenceDir, "TransitionCinematicFrames");
+            if (Directory.Exists(outDir))
+            {
+                Directory.Delete(outDir, true);
+            }
+
+            Directory.CreateDirectory(outDir);
+
+            Camera cam = Camera.main;
+            var worldPresenter = Object.FindFirstObjectByType<DreamWorldWorldPresenter>();
+            var playerCtrl = Object.FindFirstObjectByType<DreamWorldPlayerController>();
+            var camCtrl = Object.FindFirstObjectByType<DreamWorldCameraController>();
+            var hudCtrl = Object.FindFirstObjectByType<DreamWorldHudController>();
+
+            // Fast-forward simulation cleanly via QA pilot to 1.8s before the end of the thorn corridor!
+            var sim = new DreamWorldSimulation(easyMode: true, initialCheckpointIndex: DreamWorldConfig.GlideCheckpointIndex);
+            const float simDt = DreamWorldQaPilot.StepSeconds;
+            for (int i = 0; i < 4000 && sim.X < DreamWorldConfig.GlideEndX - 380f; i++)
+            {
+                sim.Step(DreamWorldQaPilot.ComputeInput(sim), simDt);
+            }
+
+            // Initialize HUD & switch Canvas to ScreenSpaceCamera so the dialogue box renders into our RenderTexture!
+            hudCtrl?.EnsureBuilt();
+            var canvas = hudCtrl != null ? hudCtrl.GetComponent<Canvas>() : null;
+            if (canvas != null)
+            {
+                canvas.renderMode = RenderMode.ScreenSpaceCamera;
+                canvas.worldCamera = cam;
+                canvas.planeDistance = 1.2f;
+            }
+
+            camCtrl?.SnapTo(sim);
+
+            const int width = 960;
+            const int height = 540;
+            const int fps = 15;
+            const float captureDt = 1f / fps;
+            var rt = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32);
+            var tex = new Texture2D(width, height, TextureFormat.RGB24, false);
+            cam.targetTexture = rt;
+
+            int frameIdx = 0;
+            float revealStartTime = -1f;
+            float glideLandingStartTime = -1f;
+            float gameplayStartTime = -1f;
+            float elapsedCapture = 0f;
+
+            // Capture ~18 seconds: final glide (1.8s) -> sky plummet (2.4s) -> Beat 1 (2.5s) -> Beat 2 (4.0s) -> Reveal (6.5s) -> Stealth (1.5s)
+            while (frameIdx < fps * 22)
+            {
+                DreamWorldInput input = DreamWorldQaPilot.ComputeInput(sim);
+                // Keep beats readable on video (2.6s on Beat 0, 4.2s on Beat 1)
+                if (sim.Phase == DreamWorldPhase.NightmareIntro)
+                {
+                    float minRead = sim.NightmareIntro.BeatIndex == 0 ? 2.6f : 4.2f;
+                    input = new DreamWorldInput(0f, 0f, sim.NightmareIntro.BeatElapsed >= minRead);
+                }
+
+                // Step simulation in 30Hz substeps matching captureDt
+                sim.Step(input, captureDt * 0.5f);
+                sim.Step(DreamWorldInput.None, captureDt * 0.5f);
+
+                if (glideLandingStartTime < 0f && sim.Phase == DreamWorldPhase.GlideLanding)
+                {
+                    glideLandingStartTime = elapsedCapture;
+                }
+
+                if (revealStartTime < 0f && sim.Phase == DreamWorldPhase.NightmareReveal)
+                {
+                    revealStartTime = elapsedCapture;
+                }
+
+                if (revealStartTime >= 0f && gameplayStartTime < 0f && sim.Phase == DreamWorldPhase.Grounded)
+                {
+                    gameplayStartTime = elapsedCapture;
+                }
+
+                camCtrl?.UpdateCamera(sim, captureDt);
+                worldPresenter?.UpdateWorld(sim);
+                playerCtrl?.UpdatePlayer(sim, captureDt, worldPresenter);
+                hudCtrl?.UpdateHud(sim, captureDt);
+                Canvas.ForceUpdateCanvases();
+
+                cam.Render();
+                RenderTexture.active = rt;
+                tex.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+                tex.Apply();
+                File.WriteAllBytes(Path.Combine(outDir, $"frame_{frameIdx:0000}.png"), tex.EncodeToPNG());
+
+                frameIdx++;
+                elapsedCapture += captureDt;
+
+                if (gameplayStartTime >= 0f && elapsedCapture >= gameplayStartTime + 1.8f)
+                {
+                    break;
+                }
+            }
+
+            File.WriteAllText(
+                Path.Combine(outDir, "timing.json"),
+                $"{{\"fps\":{fps},\"frames\":{frameIdx},\"glideLanding\":{glideLandingStartTime.ToString(System.Globalization.CultureInfo.InvariantCulture)},\"revealStart\":{revealStartTime.ToString(System.Globalization.CultureInfo.InvariantCulture)},\"gameplayStart\":{gameplayStartTime.ToString(System.Globalization.CultureInfo.InvariantCulture)}}}");
+
+            RenderTexture.active = null;
+            cam.targetTexture = null;
+            Object.DestroyImmediate(rt);
+            Object.DestroyImmediate(tex);
+            Debug.Log($"TRANSITION_CINEMATIC_FRAMES_OK: {frameIdx} frames, glideLanding={glideLandingStartTime:F2}s, revealStart={revealStartTime:F2}s");
+        }
+
         private static void BuildThornCorridor(
             Transform parent,
             DreamWorldLayoutSpec layout,
@@ -3257,6 +3398,445 @@ namespace YunaLegend.Editor.DreamWorld
             }
 
             Debug.Log("[DreamWorldSceneBuilder] TRIAGE_ACCEPTANCE_OK");
+        }
+
+        [MenuItem("YunaLegend/Fase 5 - DreamWorld/Capturar Revisao Pose Agachada", false, 39)]
+        public static void CaptureCrouchPoseReviewBatch()
+        {
+            string reviewDir = Path.Combine(EvidenceDir, "CrouchPoseReview");
+            string gifFramesDir = Path.Combine(reviewDir, "gif_frames");
+            Directory.CreateDirectory(reviewDir);
+            Directory.CreateDirectory(gifFramesDir);
+
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            var camGo = new GameObject("ReviewCamera", typeof(Camera));
+            var cam = camGo.GetComponent<Camera>();
+            cam.orthographic = true;
+            cam.orthographicSize = 0.82f;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.20f, 0.24f, 0.31f, 1f);
+            cam.transform.position = new Vector3(0.05f, 0.62f, -5f);
+            cam.transform.rotation = Quaternion.identity;
+
+            // Contrasting floor strip with top surface EXACTLY at Y = 0.00
+            var floorGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            floorGo.name = "GroundSurface";
+            floorGo.transform.position = new Vector3(0f, -0.45f, 0.5f);
+            floorGo.transform.localScale = new Vector3(6f, 0.90f, 1f);
+            var floorMat = new Material(Shader.Find("Sprites/Default")) { color = new Color(0.11f, 0.13f, 0.18f, 1f) };
+            floorGo.GetComponent<MeshRenderer>().sharedMaterial = floorMat;
+
+            // Crisp reference line right at Y = 0.00 so foot grounding is pixel-verifiable
+            var lineGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            lineGo.name = "GroundLine";
+            lineGo.transform.position = new Vector3(0f, 0f, -0.30f);
+            lineGo.transform.localScale = new Vector3(6f, 0.012f, 1f);
+            var lineMat = new Material(Shader.Find("Sprites/Default")) { color = new Color(0.95f, 0.82f, 0.28f, 1f) };
+            lineGo.GetComponent<MeshRenderer>().sharedMaterial = lineMat;
+
+            var yunaRoot = new GameObject("YunaCrouchReview");
+            yunaRoot.transform.position = Vector3.zero;
+            var visualPivot = new GameObject("YunaVisualPivot").transform;
+            visualPivot.SetParent(yunaRoot.transform, false);
+            var playerCtrl = yunaRoot.AddComponent<DreamWorldPlayerController>();
+            playerCtrl.Configure(visualPivot, null, null, null, null, null, null);
+
+            void RenderPose(float vx, float clock, string relativePath, bool hiding = false)
+            {
+                playerCtrl.SetCrouchReviewPose(vx, clock, alertLevel: 0.05f, lightingOverride: Color.white, hidingBehindRock: hiding);
+                CaptureShotSized(cam, relativePath, 768, 768);
+            }
+
+            const float cyclePeriod = (2f * Mathf.PI) / 7.8f;
+            RenderPose(0f, 0f, "CrouchPoseReview/crouch_idle.png");
+            RenderPose(0f, 0f, "CrouchPoseReview/crouch_hide.png", hiding: true);
+
+            const int gifFrameCount = 7;
+            for (int i = 0; i < gifFrameCount; i++)
+            {
+                float t = cyclePeriod * ((i + 0.1f) / (float)gifFrameCount);
+                RenderPose(140f, t, $"CrouchPoseReview/gif_frames/frame_{i:D2}.png");
+            }
+
+            RenderPose(140f, cyclePeriod * (1.1f / 7f), "CrouchPoseReview/crouch_step_1.png");
+            RenderPose(140f, cyclePeriod * (2.1f / 7f), "CrouchPoseReview/crouch_step_2.png");
+            RenderPose(140f, cyclePeriod * (4.1f / 7f), "CrouchPoseReview/crouch_step_3.png");
+            RenderPose(140f, cyclePeriod * (5.1f / 7f), "CrouchPoseReview/crouch_step_4.png");
+
+            Object.DestroyImmediate(floorMat);
+            Object.DestroyImmediate(lineMat);
+            Debug.Log("[DreamWorldSceneBuilder] Captura de revisao da pose agachada concluida em: " + reviewDir);
+        }
+
+        [MenuItem("YunaLegend/Fase 5 - DreamWorld/Capturar Revisao Ataque da Barata", false, 40)]
+        public static void CaptureCockroachAttackReviewBatch()
+        {
+            if (File.Exists(ScenePath))
+            {
+                EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            }
+            else
+            {
+                BuildDreamWorldScene();
+            }
+
+            string reviewDir = Path.Combine(EvidenceDir, "CockroachAttackReview");
+            string framesDir = Path.Combine(reviewDir, "frames");
+            Directory.CreateDirectory(reviewDir);
+            Directory.CreateDirectory(framesDir);
+
+            Camera cam = Camera.main;
+            var worldPresenter = Object.FindFirstObjectByType<DreamWorldWorldPresenter>();
+            var playerCtrl = Object.FindFirstObjectByType<DreamWorldPlayerController>();
+            var cameraCtrl = Object.FindFirstObjectByType<DreamWorldCameraController>();
+            var hudCtrl = Object.FindFirstObjectByType<DreamWorldHudController>();
+
+            var sim = new DreamWorldSimulation(
+                easyMode: false,
+                skipOpening: true,
+                initialCheckpointIndex: DreamWorldConfig.MudEscapeCheckpointIndex);
+
+            // Walk Yuna just past the first cover rock so the rock sits right next to her while exposed.
+            float exposedX = sim.Layout.CoverRocks[0].Right + 95f;
+            const float simDt = 1f / 60f;
+            for (int i = 0; i < 600 && sim.X < exposedX && sim.Phase == DreamWorldPhase.Grounded; i++)
+            {
+                sim.Step(new DreamWorldInput(1f, 0f, false), simDt);
+            }
+
+            // Wait until the spotlight naturally detects Yuna and triggers CockroachAttack.
+            for (int i = 0; i < 60 * 10 && sim.Phase != DreamWorldPhase.CockroachAttack; i++)
+            {
+                sim.Step(DreamWorldInput.None, simDt);
+            }
+
+            if (sim.Phase != DreamWorldPhase.CockroachAttack)
+            {
+                throw new System.InvalidOperationException($"Expected CockroachAttack phase, got {sim.Phase} at X={sim.X}.");
+            }
+
+            // Sync camera & presenters cleanly at the start of the attack.
+            worldPresenter?.UpdateWorld(sim);
+            playerCtrl?.UpdatePlayer(sim, simDt, worldPresenter);
+            cameraCtrl?.SnapTo(sim);
+
+            const int width = 960;
+            const int height = 540;
+            const int frameCount = 44;
+            const int subStepsPerFrame = 4; // 4 * (1/60s) = 1/15s -> 15 FPS, 44 frames = 2.93s
+
+            var rt = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32);
+            var uiRt = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32);
+            var tex = new Texture2D(width, height, TextureFormat.RGB24, false);
+            var uiTex = new Texture2D(width, height, TextureFormat.RGBA32, false);
+            cam.targetTexture = rt;
+
+            // Render HUD to a transparent UI RenderTexture (no post-processing) and alpha-composite over the blurred scene,
+            // matching ScreenSpaceOverlay in real gameplay pixel-for-pixel.
+            Canvas hudCanvas = null;
+            RenderMode prevRenderMode = RenderMode.ScreenSpaceOverlay;
+            Camera uiCam = null;
+            if (hudCtrl != null)
+            {
+                hudCtrl.UpdateHud(sim, simDt);
+                hudCanvas = hudCtrl.GetComponent<Canvas>();
+                if (hudCanvas != null)
+                {
+                    var uiCamGo = new GameObject("ReviewUiOverlayCam", typeof(Camera));
+                    uiCam = uiCamGo.GetComponent<Camera>();
+                    uiCam.clearFlags = CameraClearFlags.SolidColor;
+                    uiCam.backgroundColor = new Color(0f, 0f, 0f, 0f);
+                    uiCam.cullingMask = 1 << 5; // UI layer only
+                    uiCam.orthographic = true;
+                    uiCam.targetTexture = uiRt;
+                    var uiUrp = uiCamGo.AddComponent<UniversalAdditionalCameraData>();
+                    uiUrp.renderPostProcessing = false;
+
+                    prevRenderMode = hudCanvas.renderMode;
+                    hudCanvas.renderMode = RenderMode.ScreenSpaceCamera;
+                    hudCanvas.worldCamera = uiCam;
+                    hudCanvas.planeDistance = 1f;
+                    SetLayerRecursively(hudCanvas.gameObject, 5);
+                }
+            }
+
+            for (int f = 0; f < frameCount; f++)
+            {
+                if (f > 0)
+                {
+                    for (int s = 0; s < subStepsPerFrame; s++)
+                    {
+                        sim.Step(DreamWorldInput.None, simDt);
+                        worldPresenter?.UpdateWorld(sim);
+                        playerCtrl?.UpdatePlayer(sim, simDt, worldPresenter);
+                        cameraCtrl?.UpdateCamera(sim, simDt);
+                    }
+                }
+                else
+                {
+                    worldPresenter?.UpdateWorld(sim);
+                    playerCtrl?.UpdatePlayer(sim, simDt, worldPresenter);
+                    cameraCtrl?.UpdateCamera(sim, simDt);
+                }
+
+                if (hudCtrl != null)
+                {
+                    hudCtrl.UpdateHud(sim, subStepsPerFrame * simDt);
+                    Canvas.ForceUpdateCanvases();
+                }
+
+                cam.Render();
+                RenderTexture.active = rt;
+                tex.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+
+                if (uiCam != null)
+                {
+                    uiCam.Render();
+                    RenderTexture.active = uiRt;
+                    uiTex.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+                    Color32[] basePx = tex.GetPixels32();
+                    Color32[] uiPx = uiTex.GetPixels32();
+                    for (int p = 0; p < basePx.Length; p++)
+                    {
+                        byte a = uiPx[p].a;
+                        if (a == 0)
+                        {
+                            continue;
+                        }
+
+                        float af = a / 255f;
+                        float inv = 1f - af;
+                        basePx[p] = new Color32(
+                            (byte)Mathf.Clamp(Mathf.RoundToInt(uiPx[p].r * af + basePx[p].r * inv), 0, 255),
+                            (byte)Mathf.Clamp(Mathf.RoundToInt(uiPx[p].g * af + basePx[p].g * inv), 0, 255),
+                            (byte)Mathf.Clamp(Mathf.RoundToInt(uiPx[p].b * af + basePx[p].b * inv), 0, 255),
+                            255);
+                    }
+
+                    tex.SetPixels32(basePx);
+                }
+
+                tex.Apply();
+                byte[] png = tex.EncodeToPNG();
+
+                string framePath = Path.Combine(framesDir, $"frame_{f:00}.png");
+                File.WriteAllBytes(framePath, png);
+
+                if (f == 3)
+                {
+                    File.WriteAllBytes(Path.Combine(reviewDir, "attack_01_spotted_panic.png"), png);
+                }
+                else if (f == 14)
+                {
+                    File.WriteAllBytes(Path.Combine(reviewDir, "attack_02_march_over_rocks.png"), png);
+                }
+                else if (f == 28)
+                {
+                    File.WriteAllBytes(Path.Combine(reviewDir, "attack_03_strike_impact.png"), png);
+                }
+            }
+
+            if (hudCanvas != null)
+            {
+                hudCanvas.renderMode = prevRenderMode;
+                hudCanvas.worldCamera = null;
+            }
+
+            if (uiCam != null)
+            {
+                uiCam.targetTexture = null;
+                Object.DestroyImmediate(uiCam.gameObject);
+            }
+
+            uiRt.Release();
+            Object.DestroyImmediate(uiRt);
+            Object.DestroyImmediate(uiTex);
+
+            void SetLayerRecursively(GameObject root, int layer)
+            {
+                root.layer = layer;
+                foreach (Transform child in root.transform)
+                {
+                    SetLayerRecursively(child.gameObject, layer);
+                }
+            }
+
+            RenderTexture.active = null;
+            cam.targetTexture = null;
+            Object.DestroyImmediate(rt);
+            Object.DestroyImmediate(tex);
+            Debug.Log($"COCKROACH_ATTACK_REVIEW_OK: {Path.GetFullPath(reviewDir)} ({frameCount} frames, finalPhase={sim.Phase}, strikes={sim.CockroachStrikeCount})");
+        }
+
+        [MenuItem("YunaLegend/Fase 5 - DreamWorld/Capturar Revisao Cinematica Final e Camera", false, 41)]
+        public static void CaptureEndingCinematicReviewBatch()
+        {
+            if (File.Exists(ScenePath))
+            {
+                EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            }
+            else
+            {
+                BuildDreamWorldScene();
+            }
+
+            string reviewDir = Path.Combine(EvidenceDir, "EndingCinematicReview");
+            string framesDir = Path.Combine(reviewDir, "frames");
+            Directory.CreateDirectory(reviewDir);
+            Directory.CreateDirectory(framesDir);
+
+            Camera cam = Camera.main;
+            var worldPresenter = Object.FindFirstObjectByType<DreamWorldWorldPresenter>();
+            var playerCtrl = Object.FindFirstObjectByType<DreamWorldPlayerController>();
+            var cameraCtrl = Object.FindFirstObjectByType<DreamWorldCameraController>();
+            var hudCtrl = Object.FindFirstObjectByType<DreamWorldHudController>();
+
+            var sim = new DreamWorldSimulation(
+                easyMode: true,
+                skipOpening: true,
+                initialCheckpointIndex: DreamWorldConfig.MudEscapeCheckpointIndex);
+
+            const float simDt = 1f / 60f;
+            // 1. Capture tight claustrophobic gameplay camera right beside rock 0 facing the first mud puddle.
+            float previewX = sim.Layout.CoverRocks[0].Right - 10f;
+            for (int i = 0; i < 600 && sim.X < previewX && sim.Phase == DreamWorldPhase.Grounded; i++)
+            {
+                sim.Step(new DreamWorldInput(1f, 0f, false), simDt);
+            }
+
+            worldPresenter?.UpdateWorld(sim);
+            playerCtrl?.UpdatePlayer(sim, simDt, worldPresenter);
+            cameraCtrl?.SnapTo(sim);
+
+            const int width = 960;
+            const int height = 540;
+            var rt = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32);
+            var tex = new Texture2D(width, height, TextureFormat.RGB24, false);
+            cam.targetTexture = rt;
+            cam.Render();
+            RenderTexture.active = rt;
+            tex.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+            tex.Apply();
+            File.WriteAllBytes(Path.Combine(reviewDir, "tight_camera_check.png"), tex.EncodeToPNG());
+
+            // 2. Advance with QA pilot until Yuna passes the final cover rock and triggers NightmareFinalCapture.
+            for (int i = 0; i < 60 * 90 && sim.Phase != DreamWorldPhase.NightmareFinalCapture; i++)
+            {
+                DreamWorldInput inp = DreamWorldQaPilot.ComputeInput(sim);
+                sim.Step(inp, simDt);
+            }
+
+            if (sim.Phase != DreamWorldPhase.NightmareFinalCapture)
+            {
+                throw new System.InvalidOperationException($"Expected NightmareFinalCapture, got {sim.Phase} at X={sim.X}.");
+            }
+
+            // Switch HUD Canvas to ScreenSpaceCamera on cam (with post-processing disabled on cam during 2D cinematic)
+            Canvas hudCanvas = null;
+            RenderMode prevMode = RenderMode.ScreenSpaceOverlay;
+            UniversalAdditionalCameraData camUrp = cam.GetUniversalAdditionalCameraData();
+            bool prevPost = camUrp != null && camUrp.renderPostProcessing;
+            if (camUrp != null)
+            {
+                camUrp.renderPostProcessing = false;
+            }
+
+            if (hudCtrl != null)
+            {
+                hudCtrl.UpdateHud(sim, simDt);
+                hudCanvas = hudCtrl.GetComponent<Canvas>();
+                if (hudCanvas != null)
+                {
+                    prevMode = hudCanvas.renderMode;
+                    hudCanvas.renderMode = RenderMode.ScreenSpaceCamera;
+                    hudCanvas.worldCamera = cam;
+                    hudCanvas.planeDistance = 2f;
+                }
+            }
+
+            // Capture 15 FPS sequence: 3.2s NightmareFinalCapture + ~7.6s NightmareWake (advancing beats cleanly for preview) = 162 frames (10.8s)
+            const int frameCount = 162;
+            const int subStepsPerFrame = 4;
+            bool savedTrapped = false;
+            bool savedLunge = false;
+            bool savedWakeScream = false;
+            bool savedWakeRelief = false;
+            bool advancedBeat0 = false;
+            bool advancedBeat1 = false;
+
+            for (int f = 0; f < frameCount; f++)
+            {
+                for (int s = 0; s < subStepsPerFrame; s++)
+                {
+                    DreamWorldInput stepInp = DreamWorldInput.None;
+                    if (sim.Phase == DreamWorldPhase.NightmareWake)
+                    {
+                        if (!advancedBeat0 && sim.NightmareWake.BeatIndex == 0 && sim.NightmareWake.BeatElapsed >= 2.5f)
+                        {
+                            stepInp = new DreamWorldInput(0f, 0f, true);
+                            advancedBeat0 = true;
+                        }
+                        else if (!advancedBeat1 && sim.NightmareWake.BeatIndex == 1 && sim.NightmareWake.BeatElapsed >= 2.4f)
+                        {
+                            stepInp = new DreamWorldInput(0f, 0f, true);
+                            advancedBeat1 = true;
+                        }
+                    }
+
+                    sim.Step(stepInp, simDt);
+                }
+
+                worldPresenter?.UpdateWorld(sim);
+                hudCtrl?.UpdateHud(sim, subStepsPerFrame * simDt);
+                Canvas.ForceUpdateCanvases();
+
+                cam.Render();
+                RenderTexture.active = rt;
+                tex.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+                tex.Apply();
+                byte[] png = tex.EncodeToPNG();
+
+                File.WriteAllBytes(Path.Combine(framesDir, $"frame_{f:000}.png"), png);
+
+                if (!savedTrapped && sim.Phase == DreamWorldPhase.NightmareFinalCapture && sim.NightmareFinalCaptureProgress >= 0.45f)
+                {
+                    File.WriteAllBytes(Path.Combine(reviewDir, "ending_01_trapped_panic.png"), png);
+                    savedTrapped = true;
+                }
+                else if (!savedLunge && sim.Phase == DreamWorldPhase.NightmareFinalCapture && sim.NightmareFinalCaptureProgress >= 0.88f)
+                {
+                    File.WriteAllBytes(Path.Combine(reviewDir, "ending_02_final_lunge.png"), png);
+                    savedLunge = true;
+                }
+                else if (!savedWakeScream && sim.Phase == DreamWorldPhase.NightmareWake && sim.NightmareWake.BeatIndex == 0 && sim.NightmareWake.BeatElapsed >= 0.75f)
+                {
+                    File.WriteAllBytes(Path.Combine(reviewDir, "ending_03_wake_scream.png"), png);
+                    savedWakeScream = true;
+                }
+                else if (!savedWakeRelief && sim.Phase == DreamWorldPhase.NightmareWake && sim.NightmareWake.BeatIndex == 1 && sim.NightmareWake.BeatElapsed >= 1.1f)
+                {
+                    File.WriteAllBytes(Path.Combine(reviewDir, "ending_04_wake_relief.png"), png);
+                    savedWakeRelief = true;
+                }
+            }
+
+            if (hudCanvas != null)
+            {
+                hudCanvas.renderMode = prevMode;
+                hudCanvas.worldCamera = null;
+            }
+
+            if (camUrp != null)
+            {
+                camUrp.renderPostProcessing = prevPost;
+            }
+
+            RenderTexture.active = null;
+            cam.targetTexture = null;
+            Object.DestroyImmediate(rt);
+            Object.DestroyImmediate(tex);
+            Debug.Log($"ENDING_CINEMATIC_REVIEW_OK: {Path.GetFullPath(reviewDir)} ({frameCount} frames, finalPhase={sim.Phase}, screams={sim.WakeScreamCount})");
         }
 
         private static void EnsureDirectory(string assetRelativePath)

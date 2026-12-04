@@ -55,6 +55,7 @@ namespace YunaLegend.DreamWorld.Core
         public const float GlideMaxPitchRadians = 0.18f;
         public const float GlideFallingDuration = 1.35f;
         public const float GlideLandingDuration = 2.4f;
+        public const float NightmareRevealDuration = 6.5f;
         public const float GliderHalfHeight = 30f;
         public const float EasyThornGapBonus = 70f;
         public const float CorridorEscapeDistance = 600f;
@@ -86,6 +87,15 @@ namespace YunaLegend.DreamWorld.Core
         public const float CockroachDetectSecondsEasy = 0.65f;
         public const float CockroachDetectDecayRate = 2.4f;
         public const float CockroachTrackSpeed = 190f;
+        public const float CockroachAttackDuration = 2.10f;
+        public const float CockroachAttackMarchStart = 0.25f;
+        public const float CockroachAttackMarchEnd = 1.52f;
+        public const float CockroachAttackStrikeTime = 1.62f;
+        public const float CockroachStrikeShakeDuration = 0.48f;
+        public const float NightmareFinalCaptureDuration = 6.00f;
+        public const float NightmareFinalStrikeTime = 5.65f;
+        public const float NightmareWakeDialogueDelay = 1.50f;
+        public const float NightmareWakeFairyAwakeTime = 0.55f;
 
         public static float GlideForwardSpeed => (GlideEndX - GlideStartX) / GlideDurationSeconds;
     }

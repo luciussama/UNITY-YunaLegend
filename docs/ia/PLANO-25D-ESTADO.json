@@ -8,7 +8,7 @@
     "session": "2026-11-12-codex-execute-25d-d28a",
     "agent": "Codex (GPT-6)"
   },
-  "updated_at": "2026-11-29T00:32:06.762276+00:00",
+  "updated_at": "2026-12-04T02:09:00.923986+00:00",
   "tasks": [
     {
       "id": "T00",
@@ -803,21 +803,34 @@
         "picnic-stage"
       ],
       "human_gate": false,
-      "status": "active",
-      "owner": {
-        "session": "antigravity-20261124-picnic-a032",
-        "agent": "Antigravity"
-      },
+      "status": "accepted",
+      "owner": null,
       "checkpoint": {
-        "done": "Aceite humano24/11: Perfeito! para A03.1 apoio/escala inicial e simbolos/rotulos HUD apresentados.25EditMode3PlayModeWebGL e evidencias preservados. Roteiro de retomada detalhado no README.",
-        "next": "Aguardar pedido humano de retomada; depois iniciar A03.2 movimento/saida da abertura, poses0/1/2 nos9beats, aproximacaoNanda, passo/descida, fade0.45s e transicao para corpo fisico; microentrega separada antes de ending.",
-        "validation": "Validacoes existentes:25/25EditMode3/3PlayModeUI, WebGLexit0 IAB4aspectos console0erros. Nenhum teste/build repetido agora: somente documentacao e registro de aceite. Versao SHA256 em Evidence/Picnic/PlanExecution/validation-manifest.json.",
-        "pending": "Parada solicitada pelo usuario para continuacao posterior. A03.2 e final14beats; A04 mensagens por motivo de resgate, dica adaptada, foco/navegacao e capturas3/2/1Facil; A05-A13; A12 ergonomia320px/aparelho; desempenho/audio e novo longrunWebGL. Aceite nao encerra fase/plano.",
-        "files": "Evidence/Picnic/PlanExecution/README.md; Evidence/Picnic/PlanExecution/reviews/A03.1-A04-v1.md; Evidence/Picnic/PlanExecution/validation-manifest.json; Evidence/PicnicVisualAudit/PLANO-DE-ACAO.md; docs/ia/diario.sqlite3",
-        "processes": "Job155/PIC01 preservados abertos na sessao codex-20261124-picnic-plan-execution;163concluido. Sem Unity ou servidor proprio deixado aberto; sem continuacao automatica criada; sem commit/push.",
-        "updated_at": "2026-11-24T10:52:44.473994+00:00"
+        "done": "Ajustes do Piquenique e correção da duplicação no quadro de sono entregues e aprovados pelo usuário",
+        "next": "Nenhuma ação nesta tarefa",
+        "validation": "26 testes de domínio via .NET passaram; conferência no Unity/WebGL não executada",
+        "pending": "Nenhuma ação para o encerramento aprovado",
+        "files": "Assets/Scripts/Runtime/Picnic e Assets/Scripts/Tests/EditMode/Picnic",
+        "processes": "Nenhum",
+        "updated_at": "2026-12-04T02:09:00.856028+00:00"
       },
-      "evidence": []
+      "evidence": [
+        {
+          "path": "Assets/Scripts/Runtime/Picnic/Runtime/PicnicNarrativeAndHudController.cs",
+          "sha256": "93574800ddaf99e28eea089430f0f5c5f0142a9cfa68ad37fc33d19b96728067"
+        },
+        {
+          "path": "Assets/Scripts/Runtime/Picnic/Runtime/PicnicAtlasCatalog.cs",
+          "sha256": "9946c13930d02d193d1af9f642e29f9e523b714f5bfb1f299e988281b85558ec"
+        }
+      ],
+      "validation": "Código da correção entregue; 26 testes de domínio passaram conforme diário #2395, sem conferência Unity/WebGL",
+      "acceptance": {
+        "session": "codex-20261203-picnic",
+        "reference": "Usuário respondeu: Boa. Aprovado. Por favor, pode liberar essa tarefa e marcar como concluída.",
+        "at": "2026-12-04T02:09:00.923986+00:00",
+        "human_required": false
+      }
     }
   ],
   "history": [
@@ -3323,6 +3336,130 @@
       "session": "codex-20261128-moon-bounce-study",
       "reason": "Ajustes pontuaisde luz aprovadoscomodirecao e implementados, haloGPU2/2 e cartas1/1desktop/mobile; usuarioautorizourelease. PendenciasglobaisantigasT06/T07decontato preservadas; naoaceiteglobal. Evidencias Evidence/Stage1MoonBounce.",
       "at": "2026-11-29T00:32:06.762276+00:00"
+    },
+    {
+      "command": "handover",
+      "task": "PIC01",
+      "session": "codex-20261203-picnic",
+      "agent": "Codex",
+      "reason": "Transferência autorizada pelo usuário, diário #2365; implementação anterior #174 encerrada",
+      "from_session": "antigravity-20261124-picnic-a032",
+      "at": "2026-12-03T20:57:47.409396+00:00"
+    },
+    {
+      "command": "checkpoint",
+      "task": "PIC01",
+      "session": "codex-20261203-picnic",
+      "done": "Avaliação crítica e plano de ação para o final do Piquenique entregues para revisão; diário #2370",
+      "next": "Após revisão, medir baseline e prototipar em blocos a travessia final e a chegada à árvore",
+      "validation": "Inspeção estática do layout, piloto, saves e gatilho narrativo, cruzada com o relato de QA do usuário",
+      "pending": "Revisão do plano, implementação e teste jogável",
+      "files": "Sem alterações em Assets",
+      "processes": "Nenhum processo ativo",
+      "at": "2026-12-03T21:02:36.506713+00:00"
+    },
+    {
+      "command": "checkpoint",
+      "task": "PIC01",
+      "session": "codex-20261203-picnic",
+      "done": "Final implementado com recorte de 26,33%, novo riacho, duas nuvens, saves e transição",
+      "next": "Validar visualmente desktop e mobile e confirmar transição no Unity em ambiente com UPM/licença operacionais",
+      "validation": "15 testes NUnit Core e compilação do bootstrap; baseline do autoplay integral falha antes do final",
+      "pending": "Execução Unity/WebGL e playtest manual; UPM EPERM e IPC da licença indisponível",
+      "files": "Assets/Scripts/Runtime/Picnic e Assets/Scripts/Tests/EditMode/Picnic/PicnicCoreTests.cs",
+      "processes": "Nenhum ativo",
+      "at": "2026-12-03T21:22:48.905316+00:00"
+    },
+    {
+      "command": "checkpoint",
+      "task": "PIC01",
+      "session": "codex-20261203-picnic",
+      "done": "Final reduzido em 26,33% e botões de direção e pulo com 30% a mais de área visual e de toque",
+      "next": "Validar a fase e os alvos de toque em retrato e paisagem na Unity e confirmar transição",
+      "validation": "15 testes Core no final, compilação do bootstrap e do HUD com teste atualizado, geometria verificada nas três resoluções",
+      "pending": "EditMode, teste visual e de toque e WebGL devido a bloqueio de IPC no UPM e licença",
+      "files": "Assets/Scripts/Runtime/Picnic e Assets/Scripts/Tests/EditMode/Picnic",
+      "processes": "Nenhum",
+      "at": "2026-12-03T21:26:01.981892+00:00"
+    },
+    {
+      "command": "checkpoint",
+      "task": "PIC01",
+      "session": "codex-20261203-picnic",
+      "done": "Final condensado, touch ampliado e salto do autoplay da roda para a nuvem corrigido",
+      "next": "Validar no Unity/WebGL e investigar a falha posterior do piloto integral",
+      "validation": "21 testes NUnit Core via .NET incluindo duas transições para nuvem a 30/60/120 Hz",
+      "pending": "Unity/WebGL, revisão visual mobile e autoplay integral",
+      "files": "PicnicQaPilot.cs, PicnicStageBootstrap.cs, PicnicCoreTests.cs",
+      "processes": "Nenhum",
+      "at": "2026-12-03T22:00:16.208624+00:00"
+    },
+    {
+      "command": "checkpoint",
+      "task": "PIC01",
+      "session": "codex-20261203-picnic",
+      "done": "Abelhas com rasantes no gramado tardio e grama recuada das bordas arredondadas, além dos ajustes anteriores",
+      "next": "Revisar encontro e continuidade da grama em desktop e mobile na Unity",
+      "validation": "22 testes Core via .NET e compilação do renderizador",
+      "pending": "Validação visual Unity/WebGL e autoplay integral",
+      "files": "PicnicEncounters.cs, PicnicPlatformController.cs, PicnicCoreTests.cs",
+      "processes": "Nenhum",
+      "at": "2026-12-03T23:55:20.009642+00:00"
+    },
+    {
+      "command": "checkpoint",
+      "task": "PIC01",
+      "session": "codex-20261203-picnic",
+      "done": "Final condensado, touch ampliado, salto do piloto ajustado, abelhas no gramado, grama apoiada e rosto estabilizado no salto",
+      "next": "Validar visualmente no Unity",
+      "validation": "Rig compilado com DLLs Unity, zero avisos e erros",
+      "pending": "Revisão visual desktop/mobile, WebGL e autoplay integral",
+      "files": "Assets/Scripts/Runtime/Picnic",
+      "processes": "Nenhum",
+      "at": "2026-12-04T00:08:08.986013+00:00"
+    },
+    {
+      "command": "checkpoint",
+      "task": "PIC01",
+      "session": "codex-20261203-picnic",
+      "done": "Autoplay imune a inimigos e recuperável em quedas, com percurso integral validado em Core",
+      "next": "Validar Unity e WebGL",
+      "validation": "26 testes Core via .NET e git diff --check",
+      "pending": "Unity, WebGL e conferência visual",
+      "files": "PicnicSimulation.cs, PicnicStageBootstrap.cs, PicnicCoreTests.cs",
+      "processes": "Nenhum",
+      "at": "2026-12-04T01:07:04.386774+00:00"
+    },
+    {
+      "command": "checkpoint",
+      "task": "PIC01",
+      "session": "codex-20261203-picnic",
+      "done": "Ajustes do Piquenique e correção da duplicação no quadro de sono entregues e aprovados pelo usuário",
+      "next": "Nenhuma ação nesta tarefa",
+      "validation": "26 testes de domínio via .NET passaram; conferência no Unity/WebGL não executada",
+      "pending": "Nenhuma ação para o encerramento aprovado",
+      "files": "Assets/Scripts/Runtime/Picnic e Assets/Scripts/Tests/EditMode/Picnic",
+      "processes": "Nenhum",
+      "at": "2026-12-04T02:09:00.856028+00:00"
+    },
+    {
+      "command": "submit",
+      "task": "PIC01",
+      "session": "codex-20261203-picnic",
+      "evidence": [
+        "Assets/Scripts/Runtime/Picnic/Runtime/PicnicNarrativeAndHudController.cs",
+        "Assets/Scripts/Runtime/Picnic/Runtime/PicnicAtlasCatalog.cs"
+      ],
+      "validation": "Código da correção entregue; 26 testes de domínio passaram conforme diário #2395, sem conferência Unity/WebGL",
+      "at": "2026-12-04T02:09:00.889948+00:00"
+    },
+    {
+      "command": "accept",
+      "task": "PIC01",
+      "session": "codex-20261203-picnic",
+      "reference": "Usuário respondeu: Boa. Aprovado. Por favor, pode liberar essa tarefa e marcar como concluída.",
+      "human_approval": true,
+      "at": "2026-12-04T02:09:00.923986+00:00"
     }
   ]
 }

@@ -500,14 +500,20 @@ namespace YunaLegend.Picnic.Runtime
                 BuildExtrudedHill3DMesh(parent, p, startPx, totalWidthPx, faceMat, topMat);
             }
 
-            // Multi-Z high-resolution surface layers (780x390) on top of the 3D cap
-            BuildMultiZSurfaceLayers(parent, p, p.Terrain, p.X, p.Width);
+            // The cap supplies continuous turf through the rounded shoulder.
+            // Root the taller blades inside it, beyond the rounded edges.
+            float grassLeft = p.X + (leftExposed && p.Hill <= 0f ? 45f : 0f);
+            float grassRight = p.X + p.Width - (rightExposed && p.Hill <= 0f ? 45f : 0f);
+            if (p.Terrain == PicnicTerrain.Grass)
+            {
+                BuildGrassBlades(parent, p, grassLeft, grassRight - grassLeft);
+            }
 
             foreach (var patch in p.GrassPatches)
             {
-                float px = p.X + p.Width * patch.Start;
-                float pw = p.Width * (patch.End - patch.Start);
-                BuildMultiZSurfaceLayers(parent, p, PicnicTerrain.Grass, px, pw);
+                float left = Mathf.Max(grassLeft, p.X + p.Width * patch.Start);
+                float right = Mathf.Min(grassRight, p.X + p.Width * patch.End);
+                BuildGrassBlades(parent, p, left, right - left);
             }
         }
 
@@ -619,47 +625,33 @@ namespace YunaLegend.Picnic.Runtime
             capGo.GetComponent<MeshRenderer>().sharedMaterial = topMat;
         }
 
-        private void BuildMultiZSurfaceLayers(Transform parent, PicnicPlatformSpec p, PicnicTerrain terrain,
-            float startX, float width)
+        private void BuildGrassBlades(Transform parent, PicnicPlatformSpec p, float startX, float width)
         {
-            if (terrain == PicnicTerrain.Grass)
+            if (tileGrass == null || width <= 0f) return;
+            // Keep every row inside the cap; each blade strip follows the ground along its full width.
+            float[] zRows = { 1.15f, 0.42f, FrontZ + 0.12f };
+            float[] alphas = { 0.98f, 0.92f, 0.56f };
+            int[] orders = { 3, 5, 15 };
+            int chunks = Mathf.Max(1, Mathf.RoundToInt(width / 196f));
+            float chunkW = width / chunks;
+            for (int c = 0; c < chunks; c++)
             {
-                if (tileGrass == null) return;
-                // Keep every row inside the cap; each blade strip follows the ground along its full width.
-                float[] zRows = { 1.15f, 0.42f, FrontZ + 0.02f };
-                float[] alphas = { 0.98f, 0.92f, 0.56f };
-                int[] orders = { 3, 5, 15 };
-                int chunks = Mathf.Max(1, Mathf.RoundToInt(width / 196f));
-                float chunkW = width / chunks;
-                for (int c = 0; c < chunks; c++)
+                for (int r = 0; r < zRows.Length; r++)
                 {
-                    for (int r = 0; r < zRows.Length; r++)
-                    {
-                        var tuft = new GameObject($"Grass3DRow_{c}_{r}", typeof(MeshFilter), typeof(MeshRenderer));
-                        tuft.transform.SetParent(parent, false);
-                        Color tint = r == 0
-                            ? new Color(0.88f, 0.96f, 0.85f, alphas[r])
-                            : new Color(1f, 1f, 1f, alphas[r]);
-                        Mesh mesh = CreateGroundedGrassMesh(p, startX + c * chunkW, chunkW, tint);
-                        grassSurfaceMeshes.Add(mesh);
-                        tuft.GetComponent<MeshFilter>().sharedMesh = mesh;
-                        var renderer = tuft.GetComponent<MeshRenderer>();
-                        renderer.sharedMaterial = grassSurfaceMat;
-                        renderer.sortingOrder = orders[r];
-                        tuft.transform.localPosition = new Vector3(0f, 0f, zRows[r]);
-                    }
+                    var tuft = new GameObject($"Grass3DRow_{c}_{r}", typeof(MeshFilter), typeof(MeshRenderer));
+                    tuft.transform.SetParent(parent, false);
+                    Color tint = r == 0
+                        ? new Color(0.88f, 0.96f, 0.85f, alphas[r])
+                        : new Color(1f, 1f, 1f, alphas[r]);
+                    Mesh mesh = CreateGroundedGrassMesh(p, startX + c * chunkW, chunkW, tint);
+                    grassSurfaceMeshes.Add(mesh);
+                    tuft.GetComponent<MeshFilter>().sharedMesh = mesh;
+                    var renderer = tuft.GetComponent<MeshRenderer>();
+                    renderer.sharedMaterial = grassSurfaceMat;
+                    renderer.sortingOrder = orders[r];
+                    tuft.transform.localPosition = new Vector3(0f, 0f, zRows[r]);
                 }
-                return;
             }
-
-            if (terrain == PicnicTerrain.Gravel)
-            {
-                // 3D sculpted pebbles already cover the entire 3D top surface
-                return;
-            }
-
-            // Soil (meadow turf) and Wood (house deck) are 100% 3D blocks (TopCap3D / HillCap3D);
-            // do not place 2D vertical strip cutouts (tile-soil / tile-wood) on top of them.
         }
 
         private static Mesh CreateGroundedGrassMesh(PicnicPlatformSpec platform, float startX, float width, Color tint)
@@ -676,8 +668,8 @@ namespace YunaLegend.Picnic.Runtime
                 float x = startX + width * u;
                 Vector3 surface = PicnicAtlasCatalog.ToUnity(x, PicnicLevelData.SurfaceY(platform, x));
                 // The texture has 48px of transparent padding below its roots (390px canvas).
-                // Embed that padding in the cap, keeping the visible roots at ground level.
-                vertices[i * 2] = new Vector3(surface.x, surface.y - 0.14f, 0f);
+                // Sink the visible roots slightly into the turf so the blades grow out of it.
+                vertices[i * 2] = new Vector3(surface.x, surface.y - 0.19f, 0f);
                 vertices[i * 2 + 1] = vertices[i * 2] + Vector3.up * 1.06f;
                 uvs[i * 2] = new Vector2(u, 0f);
                 uvs[i * 2 + 1] = new Vector2(u, 1f);
@@ -754,7 +746,6 @@ namespace YunaLegend.Picnic.Runtime
             BuildCornerOrnament(parent, xMin, topY, FrontZ, false, PicnicTerrain.Gravel, p.Id.GetHashCode() ^ 17);
             BuildCornerOrnament(parent, xMin + w, topY, FrontZ, true, PicnicTerrain.Gravel, p.Id.GetHashCode() ^ 53);
 
-            BuildMultiZSurfaceLayers(parent, p, PicnicTerrain.Gravel, p.X, p.Width);
         }
 
         private void Build3DRiverStonePlatform(Transform parent, PicnicPlatformSpec p)

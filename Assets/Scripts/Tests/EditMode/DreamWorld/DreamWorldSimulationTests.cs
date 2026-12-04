@@ -923,52 +923,53 @@ namespace YunaLegend.DreamWorld.Tests
             DreamWorldMudPoolSpec firstPool = sim.Layout.MudPools[0];
             const float dt = 1f / 60f;
 
-            // Use QA pilot to reach the first mud pool safely.
-            for (int i = 0; i < 60 * 45 && sim.X < firstPool.CenterX; i++)
-            {
-                sim.Step(DreamWorldQaPilot.ComputeInput(sim), dt);
-            }
-
-            Assert.AreEqual(0, sim.ActiveMudPoolIndex, "Yuna should be positioned over the first mud pool.");
-
-            // Hold Down to leap into the mud pool (MudEnter -> splash -> MudSubmerged).
-            float initialBreath = sim.MudBreathNormalized;
+            // Use QA pilot to reach and enter the first mud pool safely (mandatory MudEnter -> splash -> MudSubmerged).
             int splashesBefore = sim.MudSplashCount;
             bool sawMudEnter = false;
             bool sawSubmerged = false;
-            for (int i = 0; i < 120; i++)
+            for (int i = 0; i < 60 * 45 && sim.X < firstPool.CenterX; i++)
             {
-                sim.Step(new DreamWorldInput(0f, -1f, false), dt);
+                sim.Step(DreamWorldQaPilot.ComputeInput(sim), dt);
                 if (sim.Phase == DreamWorldPhase.MudEnter)
                 {
                     sawMudEnter = true;
                 }
-                else if (sim.Phase == DreamWorldPhase.MudSubmerged)
+            }
+
+            Assert.AreEqual(0, sim.ActiveMudPoolIndex, "Yuna should be inside the first mud pool.");
+            Assert.IsTrue(sawMudEnter, "Entering mud pool should play MudEnter leap animation.");
+            Assert.Greater(sim.MudSplashCount, splashesBefore, "Entering mud pool should trigger a mud splash.");
+
+            // Hold Down inside the mud pool to dive deeper, stay hidden from spotlight, and consume breath.
+            float initialBreath = sim.MudBreathNormalized;
+            for (int i = 0; i < 90; i++)
+            {
+                sim.Step(new DreamWorldInput(0f, -1f, false), dt);
+                if (sim.Phase == DreamWorldPhase.MudSubmerged)
                 {
                     sawSubmerged = true;
+                    Assert.IsTrue(sim.IsDivingUnderMud);
                     Assert.IsTrue(sim.IsHiddenFromCockroach);
                     Assert.AreEqual(0f, sim.CockroachDetectionLevel);
                 }
             }
 
-            Assert.IsTrue(sawMudEnter, "Entering mud pool should play MudEnter leap animation.");
-            Assert.IsTrue(sawSubmerged, "Holding Down in mud pool should transition to MudSubmerged.");
-            Assert.Greater(sim.MudSplashCount, splashesBefore, "Entering mud pool should trigger a mud splash.");
-            Assert.Less(sim.MudBreathNormalized, initialBreath, "Submerging in mud should consume breath.");
+            Assert.IsTrue(sawSubmerged, "Holding Down in mud pool should stay MudSubmerged and hidden.");
+            Assert.Less(sim.MudBreathNormalized, initialBreath, "Diving under mud should consume breath.");
 
-            // Wait submerged until the spotlight sweeps clear, then release Down to climb out (MudExit -> Grounded).
-            for (int i = 0; i < 180 && System.Math.Abs(sim.X - sim.CockroachBeamX) <= sim.CockroachBeamHalfWidth + 120f; i++)
+            // Releasing Down in the middle of the pool keeps Yuna swimming (never walking on water);
+            // swimming to the right bank climbs out via MudExit -> Grounded!
+            bool sawMudExit = false;
+            for (int i = 0; i < 60 * 12 && sim.Phase != DreamWorldPhase.Grounded; i++)
             {
-                sim.Step(new DreamWorldInput(0f, -1f, false), dt);
+                sim.Step(DreamWorldQaPilot.ComputeInput(sim), dt);
+                if (sim.Phase == DreamWorldPhase.MudExit)
+                {
+                    sawMudExit = true;
+                }
             }
 
-            sim.Step(DreamWorldInput.None, dt);
-            Assert.AreEqual(DreamWorldPhase.MudExit, sim.Phase);
-            for (int i = 0; i < 40 && sim.Phase == DreamWorldPhase.MudExit; i++)
-            {
-                sim.Step(new DreamWorldInput(1f, 0f, false), dt);
-            }
-
+            Assert.IsTrue(sawMudExit, "Swimming to the mud bank must trigger MudExit climb-out.");
             Assert.AreEqual(DreamWorldPhase.Grounded, sim.Phase);
         }
 
@@ -1003,9 +1004,17 @@ namespace YunaLegend.DreamWorld.Tests
 
             // Verify crouched fear walk and ear-covering hiding pose.
             var fearWalk = DreamWorldYunaMotion.Evaluate(DreamWorldPhase.Grounded, 150f, 0f, 1f, 0f, inCockroachZone: true, hidingBehindRock: false);
+            var fearIdle = DreamWorldYunaMotion.Evaluate(DreamWorldPhase.Grounded, 0f, 0f, 0f, 0f, inCockroachZone: true, hidingBehindRock: false);
             var hidingPose = DreamWorldYunaMotion.Evaluate(DreamWorldPhase.Grounded, 0f, 0f, 1f, 0f, inCockroachZone: true, hidingBehindRock: true);
             Assert.AreEqual(YunaLegend.Picnic.Core.PicnicYunaExpression.Scared, fearWalk.Expression);
             Assert.AreEqual(YunaLegend.Picnic.Core.PicnicYunaExpression.Panic, hidingPose.Expression);
+            Assert.Less(fearIdle.HipsBobY, -0.10f, "Crouched idle should lower hips into a real squat.");
+            Assert.GreaterOrEqual(fearWalk.ScaleY, 0.97f, "Crouch should not rely on artificial vertical squashing.");
+            Assert.Less(fearWalk.TorsoLeanDeg, -18f, "Crouch should lean torso naturally forward.");
+            Assert.Greater(fearWalk.HeadTiltDeg, 16f, "Head must lift positively to counter torso lean instead of drooping.");
+            Assert.Greater(fearWalk.FrontLegDeg, 40f, "Front thigh should remain flexed forward during crouch walk.");
+            Assert.Less(fearWalk.FrontKneeDeg, -80f, "Front knee should stay deeply flexed during crouch walk.");
+            Assert.Less(fearWalk.FrontArmDeg, 35f, "Arms should pass along sides of torso rather than held stiffly up in front.");
             Assert.Greater(hidingPose.FrontArmDeg, 110f, "Hiding behind rock should raise hands to cover ears.");
             Assert.Greater(hidingPose.BackArmDeg, 110f, "Hiding behind rock should raise both hands to cover ears.");
         }
@@ -1030,6 +1039,209 @@ namespace YunaLegend.DreamWorld.Tests
             Assert.AreEqual(0, sim.Falls, $"Spotted at X={sim.X}, BeamX={sim.CockroachBeamX}.");
             Assert.AreEqual(DreamWorldPhase.Finished, sim.Phase);
             Assert.IsTrue(sawSubmerged, "QA pilot should dive into mud pools during the mud section.");
+        }
+
+        [Test]
+        public void CockroachEscape_TransitionCinematicPlaysLegacyDialogueAndRevealBeforeGameplay()
+        {
+            var sim = new DreamWorldSimulation(easyMode: true, initialCheckpointIndex: DreamWorldConfig.GlideCheckpointIndex);
+            const float dt = DreamWorldQaPilot.StepSeconds;
+
+            bool sawNightmareIntro = false;
+            bool sawBeat0 = false;
+            bool sawBeat1 = false;
+            bool sawNightmareReveal = false;
+            bool reachedGameplayAfterReveal = false;
+
+            for (int i = 0; i < 120f / dt && !reachedGameplayAfterReveal && sim.Falls == 0; i++)
+            {
+                sim.Step(DreamWorldQaPilot.ComputeInput(sim), dt);
+                if (sim.Phase == DreamWorldPhase.NightmareIntro)
+                {
+                    sawNightmareIntro = true;
+                    DreamWorldBeat beat = sim.NightmareIntro.Current;
+                    if (beat != null && beat.Voice == YunaLegend.Dialogue.Core.DialogueVoice.Yuna
+                        && beat.Text.Contains("bichos foram embora"))
+                    {
+                        sawBeat0 = true;
+                    }
+                    else if (beat != null && beat.Voice == YunaLegend.Dialogue.Core.DialogueVoice.Narrator
+                        && beat.Text.Contains("cheiro repugnante")
+                        && string.IsNullOrEmpty(beat.Speaker))
+                    {
+                        sawBeat1 = true;
+                    }
+                }
+                else if (sim.Phase == DreamWorldPhase.NightmareReveal)
+                {
+                    sawNightmareReveal = true;
+                }
+                else if (sawNightmareReveal && sim.Phase == DreamWorldPhase.Grounded)
+                {
+                    reachedGameplayAfterReveal = true;
+                }
+            }
+
+            Assert.AreEqual(0, sim.Falls);
+            Assert.IsTrue(sawNightmareIntro, "GlideLanding must transition into NightmareIntro cinematic.");
+            Assert.IsTrue(sawBeat0, "NightmareIntro must display Yuna's legacy dialogue beat.");
+            Assert.IsTrue(sawBeat1, "NightmareIntro must display the implicit Narrator legacy beat without a speaker label.");
+            Assert.IsTrue(sawNightmareReveal, "NightmareIntro must transition into NightmareReveal cockroach approach.");
+            Assert.IsTrue(reachedGameplayAfterReveal, "NightmareReveal must hand control cleanly to Grounded stealth gameplay.");
+        }
+
+        [Test]
+        public void CockroachAttack_FullLifecycleFreezesYunaFiresFootstepsStrikesAndResets()
+        {
+            var sim = new DreamWorldSimulation(easyMode: false, skipOpening: true, initialCheckpointIndex: DreamWorldConfig.MudEscapeCheckpointIndex);
+            float exposedGapX = sim.Layout.CoverRocks[0].Right + 110f;
+            const float dt = 1f / 60f;
+
+            // Walk into exposed gap between cover rocks.
+            for (int i = 0; i < 600 && sim.X < exposedGapX && sim.Phase == DreamWorldPhase.Grounded; i++)
+            {
+                sim.Step(new DreamWorldInput(1f, 0f, false), dt);
+            }
+
+            // Wait for spotlight detection to trigger CockroachAttack (must NOT jump straight to GameOver).
+            for (int i = 0; i < 60 * 8 && sim.Phase != DreamWorldPhase.CockroachAttack; i++)
+            {
+                sim.Step(DreamWorldInput.None, dt);
+                Assert.AreNotEqual(DreamWorldPhase.GameOver, sim.Phase, "Detection must enter CockroachAttack before GameOver.");
+            }
+
+            Assert.AreEqual(DreamWorldPhase.CockroachAttack, sim.Phase);
+            Assert.IsTrue(sim.IsYunaInCockroachPanic);
+
+            float frozenX = sim.X;
+            int footstepsAtStart = sim.CockroachFootstepCount;
+            bool sawAdvanceIncrease = false;
+            bool sawFootstepImpactPeak = false;
+            bool sawStrikePeak = false;
+            float maxAdvance = 0f;
+            float minRoachDistanceToYuna = float.MaxValue;
+
+            // Step through the entire CockroachAttack while trying to move/jump (Yuna must stay frozen).
+            for (int i = 0; i < 60 * 4 && sim.Phase == DreamWorldPhase.CockroachAttack; i++)
+            {
+                sim.Step(new DreamWorldInput(1f, 0f, true), dt);
+                if (sim.Phase == DreamWorldPhase.CockroachAttack)
+                {
+                    Assert.AreEqual(frozenX, sim.X, 0.001f, "Yuna must remain frozen in place during CockroachAttack.");
+                    Assert.AreEqual(0f, sim.VelocityX, 0.001f);
+                    Assert.AreEqual(0f, sim.VelocityY, 0.001f);
+                    Assert.AreEqual(frozenX, sim.CockroachBeamX, 0.001f, "Cockroach beam must stay locked onto Yuna.");
+                    Assert.IsTrue(sim.IsYunaInCockroachPanic);
+
+                    if (sim.CockroachAttackAdvance > maxAdvance)
+                    {
+                        maxAdvance = sim.CockroachAttackAdvance;
+                        sawAdvanceIncrease = true;
+                    }
+
+                    if (sim.CockroachFootstepImpact >= 0.95f)
+                    {
+                        sawFootstepImpactPeak = true;
+                    }
+
+                    if (sim.CockroachStrikeImpact >= 0.95f)
+                    {
+                        sawStrikePeak = true;
+                    }
+
+                    minRoachDistanceToYuna = System.Math.Min(minRoachDistanceToYuna, System.Math.Abs(sim.CockroachX - sim.X));
+                }
+            }
+
+            Assert.AreEqual(DreamWorldPhase.GameOver, sim.Phase, "CockroachAttack must end in GameOver after duration.");
+            Assert.GreaterOrEqual(sim.Falls, 1);
+            Assert.IsTrue(sawAdvanceIncrease && maxAdvance >= 0.99f, "CockroachAttackAdvance must progress from 0 to 1.");
+            Assert.AreEqual(footstepsAtStart + 3, sim.CockroachFootstepCount, "CockroachAttack must fire exactly 3 accelerating footsteps.");
+            Assert.IsTrue(sawFootstepImpactPeak, "Attack footsteps must trigger footstep impact spikes.");
+            Assert.AreEqual(1, sim.CockroachStrikeCount, "CockroachAttack must trigger 1 strike at t=1.62s.");
+            Assert.IsTrue(sawStrikePeak, "Strike must trigger CockroachStrikeImpact peak.");
+            Assert.Less(minRoachDistanceToYuna, 5f, "CockroachX must converge onto Yuna's X during advance.");
+
+            // RetryFromCheckpoint must cleanly reset all attack state.
+            sim.RetryFromCheckpoint();
+            Assert.AreEqual(DreamWorldPhase.Grounded, sim.Phase);
+            Assert.IsFalse(sim.IsYunaInCockroachPanic);
+            Assert.AreEqual(0f, sim.CockroachAttackProgress);
+            Assert.AreEqual(0f, sim.CockroachAttackAdvance);
+            Assert.AreEqual(0f, sim.CockroachStrikeImpact);
+            Assert.AreEqual(0, sim.CockroachStrikeCount);
+        }
+
+        [Test]
+        public void PassingFinalRockTriggersNightmareFinalCaptureThenWakeScreamAndFinished()
+        {
+            var sim = StartAtCheckpoint(DreamWorldConfig.MudEscapeCheckpointIndex, easy: true);
+            const float dt = 1f / 30f;
+            bool enteredCapture = false;
+            bool enteredWake = false;
+
+            for (int i = 0; i < 30 * 90 && sim.Phase != DreamWorldPhase.Finished; i++)
+            {
+                DreamWorldInput input = DreamWorldQaPilot.ComputeInput(sim);
+                sim.Step(input, dt);
+                if (sim.Phase == DreamWorldPhase.NightmareFinalCapture)
+                {
+                    enteredCapture = true;
+                }
+                else if (sim.Phase == DreamWorldPhase.NightmareWake)
+                {
+                    enteredWake = true;
+                }
+            }
+
+            Assert.IsTrue(enteredCapture, "Passing the final cover rock must enter NightmareFinalCapture.");
+            Assert.IsTrue(enteredWake, "NightmareFinalCapture strike must cut directly to NightmareWake.");
+            Assert.AreEqual(1, sim.WakeScreamCount, "Cutting to NightmareWake must fire WakeScreamCount.");
+            Assert.GreaterOrEqual(sim.CockroachStrikeCount, 1, "Final capture must land the final strike before waking.");
+            Assert.AreEqual(DreamWorldPhase.Finished, sim.Phase, "Finishing NightmareWake must conclude the stage.");
+        }
+
+        [Test]
+        public void WalkingIntoMudPoolForcesSubmersionSwimmingAndBankClimbOut()
+        {
+            var sim = StartAtCheckpoint(DreamWorldConfig.MudEscapeCheckpointIndex, easy: true);
+            DreamWorldMudPoolSpec firstPool = sim.Layout.MudPools[0];
+            const float dt = 1f / 60f;
+            bool enteredMud = false;
+            bool swamInsideMud = false;
+            bool climbedOutBank = false;
+            float swimStartX = 0f;
+
+            // Walk straight right with ZERO downward input — Yuna MUST NOT walk on water!
+            for (int i = 0; i < 60 * 15 && sim.X < firstPool.Right + 40f; i++)
+            {
+                sim.Step(new DreamWorldInput(1f, 0f, false), dt);
+                if (sim.Phase == DreamWorldPhase.MudEnter)
+                {
+                    enteredMud = true;
+                }
+                else if (sim.Phase == DreamWorldPhase.MudSubmerged)
+                {
+                    if (swimStartX == 0f)
+                    {
+                        swimStartX = sim.X;
+                    }
+                    else if (sim.X > swimStartX + 40f)
+                    {
+                        swamInsideMud = true;
+                    }
+                }
+                else if (sim.Phase == DreamWorldPhase.MudExit)
+                {
+                    climbedOutBank = true;
+                }
+            }
+
+            Assert.IsTrue(enteredMud, "Walking into a mud pool must automatically enter MudEnter (no walking on water).");
+            Assert.IsTrue(swamInsideMud, "Yuna must swim horizontally across the mud pool while submerged.");
+            Assert.IsTrue(climbedOutBank, "Reaching the far edge of the mud pool must trigger MudExit bank climb-out.");
+            Assert.AreEqual(DreamWorldPhase.Grounded, sim.Phase, "After climbing out onto the dry bank, Yuna must be Grounded.");
+            Assert.Greater(sim.X, firstPool.Right, "Yuna must finish on the dry bank past the mud pool.");
         }
     }
 }

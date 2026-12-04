@@ -32,7 +32,7 @@ namespace YunaLegend.Picnic.Core
         public int YunaPairFrameB { get; }
         public float YunaPairBlend { get; }
         public bool YunaSleeping { get; }
-        public float YunaSleepBlend { get; }
+        public bool YunaLyingDown { get; }
         public float YunaX { get; }
         public float YunaBaseY { get; }
         public float FairyX { get; }
@@ -46,7 +46,7 @@ namespace YunaLegend.Picnic.Core
 
         public PicnicCinematicState(bool isEnding, int cardIndex, PicnicNarrativeCard card, float cardTime,
             float zoom, float focusX, int yunaActingFrame, int yunaPairFrameB, float yunaPairBlend,
-            bool yunaSleeping, float yunaSleepBlend, float yunaX, float yunaBaseY,
+            bool yunaSleeping, bool yunaLyingDown, float yunaX, float yunaBaseY,
             float fairyX, float fairyY, bool fairySitting, bool fairySleeping,
             bool showBeat4Insect, float insectX, float insectY, float insectAlpha)
         {
@@ -60,7 +60,7 @@ namespace YunaLegend.Picnic.Core
             YunaPairFrameB = yunaPairFrameB;
             YunaPairBlend = yunaPairBlend;
             YunaSleeping = yunaSleeping;
-            YunaSleepBlend = yunaSleepBlend;
+            YunaLyingDown = yunaLyingDown;
             YunaX = yunaX;
             YunaBaseY = yunaBaseY;
             FairyX = fairyX;
@@ -144,7 +144,7 @@ namespace YunaLegend.Picnic.Core
                 float iy = 430f - (float)Math.Sin(q * Math.PI) * 70f;
                 float ia = showInsect ? (float)Math.Sin(q * Math.PI) * 0.8f : 0f;
                 return new PicnicCinematicState(false, idx, card, cardTime, zoom, focusX,
-                    pose, -1, 0f, false, 0f, 590f, 700f, fx, fy, false, false, showInsect, ix, iy, ia);
+                    pose, -1, 0f, false, false, 590f, 700f, fx, fy, false, false, showInsect, ix, iy, ia);
             }
 
             float settling = Smooth(stageAge / 2f);
@@ -159,7 +159,7 @@ namespace YunaLegend.Picnic.Core
                 pairBlend = Smooth((cycle - 0.8f) / 0.28f) * (1f - Smooth((cycle - 2.2f) / 0.28f));
             }
             bool yunaSleeping = idx >= 11;
-            float yunaSleepBlend = idx >= 12 ? Smooth(cardTime / 1.8f) : 0f;
+            bool yunaLyingDown = idx >= 12;
 
             bool fairySleeping = idx >= 12;
             bool fairySitting = !fairySleeping && idx > 4;
@@ -167,7 +167,7 @@ namespace YunaLegend.Picnic.Core
             float efY = fairySleeping ? 710f : fairySitting ? 710f : 520f + 135f * (idx == 4 ? Smooth(cardTime / 2f) : 0f);
 
             return new PicnicCinematicState(true, idx, card, cardTime, zoom, focusX,
-                yunaFrame, pairB, pairBlend, yunaSleeping, yunaSleepBlend, 895f, baseY,
+                yunaFrame, pairB, pairBlend, yunaSleeping, yunaLyingDown, 895f, baseY,
                 efX, efY, fairySitting, fairySleeping, false, 0f, 0f, 0f);
         }
 

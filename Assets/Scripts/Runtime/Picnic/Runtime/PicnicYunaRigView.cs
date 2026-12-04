@@ -368,7 +368,27 @@ namespace YunaLegend.Picnic.Runtime
             ApplyClimbDepthSplit();
             torsoBone.localRotation = Quaternion.Euler(0f, 0f, pose.TorsoLeanDeg);
             chestBone.localRotation = Quaternion.Euler(0f, 0f, pose.ChestBendDeg * 0.72f);
-            headBone.localRotation = Quaternion.Euler(0f, 0f, pose.HeadTiltDeg);
+            float headLiftSeat = Mathf.Clamp01((pose.HeadTiltDeg - 4f) / 18f)
+                * Mathf.Clamp01((-pose.TorsoLeanDeg - 8f) / 14f);
+            headBone.localPosition = new Vector3(
+                0.012f + headLiftSeat * 0.008f,
+                0.149f - headLiftSeat * 0.046f,
+                0f);
+            float headTilt = pose.HeadTiltDeg;
+            if (!onGround && (targetPose.Motion == PicnicYunaMotionKind.JumpRise ||
+                              targetPose.Motion == PicnicYunaMotionKind.JumpApex ||
+                              targetPose.Motion == PicnicYunaMotionKind.Fall))
+            {
+                // Counter the rendered torso and chest angles, including anticipation and pose smoothing.
+                headTilt = -pose.TorsoLeanDeg - pose.ChestBendDeg * 0.72f;
+                if (extraTiltDeg != 0f)
+                {
+                    float parentTilt = -dir * extraTiltDeg * Mathf.Deg2Rad;
+                    headTilt += Mathf.Atan2(Mathf.Sin(parentTilt) * pose.ScaleX,
+                        Mathf.Cos(parentTilt) * pose.ScaleY) * Mathf.Rad2Deg;
+                }
+            }
+            headBone.localRotation = Quaternion.Euler(0f, 0f, headTilt);
             pigtailBackBone.localRotation = Quaternion.Euler(0f, 0f, pose.BackPigtailDeg);
             if (pigtailFarBone != null)
             {
@@ -384,13 +404,18 @@ namespace YunaLegend.Picnic.Runtime
             legBackMesh.DeformThreeBoneChain(kneeV: 0.46f, kneeDeg: pose.BackKneeDeg, ankleV: 0.21f, ankleDeg: pose.BackAnkleDeg);
             armFrontMesh.DeformTwoBoneChain(jointV: 0.48f, bendDeg: pose.FrontElbowDeg);
             armBackMesh.DeformTwoBoneChain(jointV: 0.48f, bendDeg: pose.BackElbowDeg);
+            bool allowCrouchSkirtDrape = !isClimbDepthSplitActive
+                && pose.Motion != PicnicYunaMotionKind.JumpAnticipation
+                && pose.Motion != PicnicYunaMotionKind.JumpLand;
             torsoMesh.DeformTorsoAndSkirt(
                 pose.ChestBendDeg,
                 pose.SkirtSwayDeg,
                 pose.SkirtFlare,
                 pose.FrontLegDeg,
                 pose.BackLegDeg,
-                isClimbDepthSplitActive);
+                isClimbDepthSplitActive,
+                pose.TorsoLeanDeg,
+                allowCrouchSkirtDrape);
             pigtailBackMesh?.DeformTwoBoneChain(jointV: 0.46f, bendDeg: pose.BackPigtailTipDeg - pose.BackPigtailDeg);
             pigtailFarMesh?.DeformTwoBoneChain(jointV: 0.46f, bendDeg: -(pose.FrontPigtailTipDeg - pose.FrontPigtailDeg) * 0.85f);
 
@@ -814,7 +839,9 @@ namespace YunaLegend.Picnic.Runtime
                 float skirtFlare,
                 float frontLegDeg = 0f,
                 float backLegDeg = 0f,
-                bool isClimbing = false)
+                bool isClimbing = false,
+                float torsoLeanDeg = 0f,
+                bool allowCrouchDrape = false)
             {
                 float waistV = 0.56f;
                 float waistY = (waistV - pivot.y) * height;
@@ -828,6 +855,16 @@ namespace YunaLegend.Picnic.Runtime
                 float frontLiftNorm = frontLiftDeg / 60f;
                 float frontDrapeRad = frontLiftDeg * 0.36f * Mathf.Deg2Rad;
                 float backDrapeRad = backSwingDeg * 0.38f * Mathf.Deg2Rad;
+
+                // Deep squat/crouch skirt drape (dual-leg forward flexion with forward torso lean):
+                // front skirt drapes forward and down over the bent knee while back skirt hangs down
+                // under gravity behind the hips/buttocks. Only active when allowCrouchDrape is true
+                // so Picnic poses remain 100% untouched.
+                float crouchWeight = allowCrouchDrape && !isClimbing
+                    ? SmoothStep(28f, 44f, frontLegDeg)
+                        * SmoothStep(24f, 40f, backLegDeg)
+                        * SmoothStep(-8f, -16f, torsoLeanDeg)
+                    : 0f;
 
                 for (int i = 0; i < baseVertices.Length; i++)
                 {
@@ -869,12 +906,45 @@ namespace YunaLegend.Picnic.Runtime
                             float localRot = (swayRad * (1f - frontSide * 0.55f * Mathf.Clamp01(frontLiftNorm)))
                                 + (frontDrapeRad * frontSide)
                                 + (backDrapeRad * backSide);
-                            p = RotateAround2D(p, 0f, waistY, localRot * wSkirt);
 
-                            if (frontLiftNorm > 0.01f)
+                            if (crouchWeight > 0.001f)
                             {
-                                p.x += frontLiftNorm * 0.032f * frontSide * wSkirt;
-                                p.y += frontLiftNorm * 0.010f * frontSide * wSkirt;
+                                // Smooth overlapping masks across u = 0.50 so the skirt hem forms one
+                                // continuous organic drape from hanging down in back to folding over the front knee.
+                                float crouchFront = SmoothStep(0.34f, 0.86f, u);
+                                float crouchBack = SmoothStep(0.66f, 0.14f, u);
+                                float hemWeight = SmoothStep(0.48f, 0.02f, v);
+
+                                // Reduce stiff flare-out during deep crouch so fabric follows gravity instead of sticking out.
+                                float dampedRot = (swayRad * 0.35f) + (frontDrapeRad * 0.30f * frontSide);
+
+                                // Counter-rotate the back skirt against forward torso lean so it hangs straight DOWN
+                                // behind the hips/buttocks under gravity instead of flaring backward.
+                                float gravityHangRad = (-torsoLeanDeg * 1.02f) * Mathf.Deg2Rad;
+                                dampedRot += gravityHangRad * crouchBack * crouchWeight;
+
+                                p = RotateAround2D(p, 0f, waistY, dampedRot * wSkirt);
+
+                                // Front skirt rests forward over the bent thigh and curves DOWN over the front knee.
+                                float thighForward = 0.038f * crouchFront * wSkirt * crouchWeight;
+                                float kneeCurveIn = -0.016f * crouchFront * hemWeight * crouchWeight;
+                                float kneeDrop = 0.064f * crouchFront * hemWeight * crouchWeight;
+                                p.x += thighForward + kneeCurveIn;
+                                p.y -= kneeDrop;
+
+                                // Back skirt tucks slightly inward and hangs visibly down under gravity behind the hips.
+                                p.x += 0.024f * crouchBack * wSkirt * crouchWeight;
+                                p.y -= 0.070f * crouchBack * wSkirt * crouchWeight;
+                            }
+                            else
+                            {
+                                p = RotateAround2D(p, 0f, waistY, localRot * wSkirt);
+
+                                if (frontLiftNorm > 0.01f)
+                                {
+                                    p.x += frontLiftNorm * 0.032f * frontSide * wSkirt;
+                                    p.y += frontLiftNorm * 0.010f * frontSide * wSkirt;
+                                }
                             }
                         }
                     }
