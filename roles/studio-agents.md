@@ -1,11 +1,12 @@
 ---
+type: role-catalog
 name: studio-agents
-description: Hierarquia completa de 24 Agentes/Skills do Estúdio (Creative Director + 5 Diretores + 18 Especialistas) para direção de arte, engenharia gráfica, design, narrativa e produção em Yuna Legend. Obrigatório consultar antes de produzir ou validar personagens 3D, cenários, shaders, mecânicas, UI, narrativa ou builds.
+description: Hierarquia dos 24 papéis do Estúdio (Creative Director + 5 Diretores + 18 Especialistas) para direção de arte, engenharia gráfica, design, narrativa e produção em Yuna Legend.
 ---
 
-# Studio Agents Hierarchy — Guia Local Unificado de Skills (Yuna Legend)
+# Papéis do Estúdio — Hierarquia (Yuna Legend)
 
-Este arquivo local concentra as **24 Skills de Estúdio** organizadas sob a árvore de direção do projeto **Yuna Legend**. Qualquer IA (Codex, Antigravity, Gemini, Claude, DeepSeek, etc.) que atue na criação visual, técnica, narrativa ou de gameplay deve operar segundo os papéis, contratos de qualidade e critérios de veto definidos abaixo.
+Este arquivo concentra os **24 papéis do Estúdio** organizados sob a árvore de direção do projeto **Yuna Legend**. Os papéis definem responsabilidades e critérios de revisão; procedimentos executáveis e reutilizáveis ficam no catálogo de skills.
 
 ---
 

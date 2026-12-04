@@ -1,6 +1,7 @@
 ---
+type: role
 name: cinematic-director
-description: Diretor de Cinemática de Jogos responsável por avaliar criticamente conceitos narrativos e visuais, traduzindo ideias brutas em roteiros técnicos, storyboards e cenas finalizadas que agregam valor real ao gameplay sem desviar da estética, do tom e da direção de arte do projeto.
+description: Papel de direção de cinemática para avaliar conceitos narrativos e visuais e traduzi-los em roteiros técnicos, storyboards e cenas coerentes com o gameplay.
 ---
 
 # Papel e Diretriz Principal

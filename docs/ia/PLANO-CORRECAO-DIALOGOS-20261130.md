@@ -6,7 +6,7 @@ A tipografia compartilhada já usa Lato e estabelece o piso de 14 px lógicos, m
 
 ## Escopo e método
 
-Avaliação pelo papel **UI/UX Designer Agent**, definido em [studio-agents](../../skills/studio-agents/SKILL.md), com critérios de legibilidade, hierarquia, alinhamento, identidade de livro ilustrado e interação. QA e Art Director são papéis de revisão previstos para a execução do plano; não houve aprovação desses papéis nem revisão humana nesta entrega.
+Avaliação pelo papel **UI/UX Designer Agent**, definido na [hierarquia de papéis do Estúdio](../../roles/studio-agents.md), com critérios de legibilidade, hierarquia, alinhamento, identidade de livro ilustrado e interação. QA e Art Director são papéis de revisão previstos para a execução do plano; não houve aprovação desses papéis nem revisão humana nesta entrega.
 
 Inspeção estática dos apresentadores das seis fases, suas aberturas, narrações, avisos e finais, além da política e dos testes de tipografia. Esta é uma avaliação técnica da apresentação; a avaliação visual durante todo o gameplay permanece pendente. A tentativa de acesso à build local com `?qa=1&qa_autoplay=1` falhou porque o host de acesso ao navegador está indisponível. Não há capturas novas, medição visual ou comprovação de uma partida completa.
 
