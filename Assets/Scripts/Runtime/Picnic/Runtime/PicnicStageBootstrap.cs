@@ -20,6 +20,7 @@ namespace YunaLegend.Picnic.Runtime
         [SerializeField] private PicnicAudioController audioController;
 
         private bool paused;
+        private float qaAccumulatedTime;
         public PicnicSimulation Simulation { get; private set; }
 
         public void Configure(Camera cam, PicnicPlatformController platformCtrl,
@@ -49,7 +50,8 @@ namespace YunaLegend.Picnic.Runtime
 
             bool easy = PlayerPrefs.GetInt("YunaLegend.EasyMode", 0) == 1;
             int checkpoint = CheckpointSave.InitialCheckpoint(gameObject.scene.name);
-            Simulation = new PicnicSimulation(easy, initialCheckpoint: checkpoint);
+            Simulation = new PicnicSimulation(easy, initialCheckpoint: checkpoint,
+                qaInvulnerable: WebQaRuntime.Current.AutoPlay);
             Simulation.CheckpointReached += HandleCheckpointReached;
             Simulation.Event += HandleDomainEvent;
 
@@ -79,10 +81,10 @@ namespace YunaLegend.Picnic.Runtime
             if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.P)) TogglePause();
             if (paused) return;
 
-            PicnicInput input;
+            float dt = Mathf.Min(0.1f, UnityEngine.Time.deltaTime);
             if (WebQaRuntime.Current.AutoPlay)
             {
-                input = PicnicQaPilot.Read(Simulation);
+                PicnicQaPilot.Advance(Simulation, dt, ref qaAccumulatedTime);
             }
             else
             {
@@ -91,11 +93,9 @@ namespace YunaLegend.Picnic.Runtime
                 float axis = Mathf.Abs(kbAxis) > 0.01f ? kbAxis : ui.TouchAxis;
                 bool jump = Input.GetKey(KeyCode.Space) || Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow) || ui.ConsumeTouchJump();
                 bool advance = Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return);
-                input = new PicnicInput(axis, jump, advance, false);
+                Simulation.Step(dt, new PicnicInput(axis, jump, advance, false));
             }
 
-            float dt = Mathf.Min(0.1f, UnityEngine.Time.deltaTime);
-            Simulation.Step(dt, input);
             ApplyViews();
         }
 
@@ -151,6 +151,10 @@ namespace YunaLegend.Picnic.Runtime
         {
             if (audioController != null) audioController.OnDomainEvent(evt);
             WebQaRuntime.LogEvent("picnic_" + evt, $"x={Simulation.PlayerX:F1} y={Simulation.PlayerY:F1} hp={Simulation.Hp}");
+            if (evt == "scene-seen:ending")
+            {
+                CheckpointSave.LoadFresh("DreamWorld_Gameplay");
+            }
         }
 
         private void OnDestroy()

@@ -110,6 +110,8 @@ namespace YunaLegend.Picnic.Core
             "trecho-2-clareira",
             "trecho-6-clareira-relevo-1",
             "trecho-8-clareira",
+            "trecho-8-gramado-relevo-1",
+            "trecho-8-gramado-relevo-3",
         };
 
         private static readonly string[] WormHomes =
@@ -133,16 +135,18 @@ namespace YunaLegend.Picnic.Core
             {
                 new PicnicBeetleSpec("besouro-riacho-1", level.PlatformById["trecho-0-margem"].X + 120f, "trecho-0-clareira"),
                 new PicnicBeetleSpec("besouro-riacho-2", level.PlatformById["trecho-4-margem"].X + 120f, "trecho-4-clareira"),
-                new PicnicBeetleSpec("besouro-nuvens-finais", level.PlatformById["nuvem-final-0"].X - 240f, null),
             };
 
             Bees = new PicnicBeeState[BeeHomes.Length];
             for (int i = 0; i < BeeHomes.Length; i++)
             {
                 var p = level.PlatformById[BeeHomes[i]];
-                float x = p.X + p.Width * 0.5f;
+                bool meadow = p.Terrain == PicnicTerrain.Grass;
+                float x = p.X + p.Width * (meadow ? 0.82f : 0.5f);
+                float otherX = meadow ? p.X + p.Width * 0.18f : Math.Max(p.X + 60f, x - 360f);
                 float y = PicnicLevelData.SurfaceY(p, x) - 180f;
-                Bees[i] = new PicnicBeeState("abelha-" + i, BeeHomes[i], x, y, Math.Max(p.X + 60f, x - 360f), y);
+                float otherY = PicnicLevelData.SurfaceY(p, otherX) - 180f;
+                Bees[i] = new PicnicBeeState("abelha-" + i, p.Id, x, y, otherX, otherY);
             }
 
             Worms = new PicnicWormState[WormHomes.Length];

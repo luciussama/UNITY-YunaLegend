@@ -7,14 +7,135 @@ namespace YunaLegend.Picnic.Tests
     public sealed class PicnicCoreTests
     {
         [Test]
-        public void LevelCatalog_MatchesLegacyStructure()
+        public void LevelCatalog_PreservesSectionsAndUsesCondensedFinale()
         {
             var level = PicnicLevelData.Default;
             Assert.That(level.Sections.Count, Is.EqualTo(9));
             Assert.That(level.Wheels.Count, Is.EqualTo(4));
-            Assert.That(level.StaticPlatforms.Count(p => p.Terrain == PicnicTerrain.Cloud), Is.EqualTo(13));
-            Assert.That(level.Waters.Count, Is.EqualTo(5));
+            Assert.That(level.StaticPlatforms.Count(p => p.Terrain == PicnicTerrain.Cloud), Is.EqualTo(11));
+            Assert.That(level.Waters.Count, Is.EqualTo(4));
+            Assert.That(level.Checkpoints.Count, Is.EqualTo(10));
+            float lateStart = level.Sections.Single(section => section.Id == "trecho-8").X;
+            const float previousLateDistance = 14450f;
+            Assert.That(1f - (level.Goal - lateStart) / previousLateDistance, Is.InRange(0.25f, 0.30f));
             Assert.That(level.Sections[level.Sections.Count - 1].Name, Is.EqualTo("A grande árvore"));
+        }
+
+        [TestCase(false, 30)]
+        [TestCase(false, 60)]
+        [TestCase(false, 120)]
+        [TestCase(true, 30)]
+        [TestCase(true, 60)]
+        [TestCase(true, 120)]
+        public void QaPilot_CompletesFinaleFromLastThreeSavedCheckpoints(bool easy, int hz)
+        {
+            var level = PicnicLevelData.Default;
+            for (int checkpoint = level.Checkpoints.Count - 3; checkpoint < level.Checkpoints.Count; checkpoint++)
+            {
+                var sim = new PicnicSimulation(easyMode: easy, initialCheckpoint: checkpoint);
+                int arrivals = 0;
+                int endingCompletions = 0;
+                bool hitByPatrol = false;
+                sim.Event += evt =>
+                {
+                    if (evt == "complete") arrivals++;
+                    if (evt == "scene-seen:ending") endingCompletions++;
+                    if (evt == "hurt:trecho-10-rio-formiga") hitByPatrol = true;
+                };
+
+                for (int frame = 0; frame < hz * 90 && sim.Stage == PicnicStage.Running; frame++)
+                {
+                    sim.Step(1f / hz, PicnicQaPilot.Read(sim));
+                }
+
+                Assert.That(sim.Stage, Is.EqualTo(PicnicStage.Complete), $"Checkpoint {checkpoint}");
+                Assert.That(sim.EndingDone, Is.False);
+                for (int card = 0; card < PicnicNarrativeData.Ending.Length + 1; card++)
+                {
+                    sim.AdvanceStory();
+                }
+
+                Assert.That(sim.EndingDone, Is.True);
+                Assert.That(endingCompletions, Is.EqualTo(1));
+                Assert.That(arrivals, Is.EqualTo(1));
+                Assert.That(hitByPatrol, Is.False);
+                Assert.That(sim.SupportId, Is.EqualTo("arvore"));
+            }
+        }
+
+        [TestCase(30, 0, "nuvem-inicial-0")]
+        [TestCase(60, 0, "nuvem-inicial-0")]
+        [TestCase(120, 0, "nuvem-inicial-0")]
+        [TestCase(30, 4, "aereo-nuvem-0")]
+        [TestCase(60, 4, "aereo-nuvem-0")]
+        [TestCase(120, 4, "aereo-nuvem-0")]
+        public void QaPilot_LandsOnCloudAfterRotatingPlatform(int hz, int checkpoint, string cloud)
+        {
+            var sim = new PicnicSimulation(initialCheckpoint: checkpoint);
+            bool landed = false;
+            float accumulatedTime = 0f;
+            sim.Event += evt => landed |= evt == "cloud_armed:" + cloud;
+
+            for (int frame = 0; frame < 45 * hz && !landed && sim.Stage != PicnicStage.GameOver; frame++)
+            {
+                PicnicQaPilot.Advance(sim, 1f / hz, ref accumulatedTime);
+            }
+
+            Assert.That(landed, Is.True, $"Stopped at x={sim.PlayerX}, stage={sim.Stage}");
+        }
+
+        [Test]
+        public void ButterflyMeadow_BeesWarnBeforeDivingToPlayerHeight()
+        {
+            var level = PicnicLevelData.Default;
+            var bees = new PicnicEncountersState(level).Bees
+                .Where(bee => bee.SupportId.StartsWith("trecho-8-gramado")).ToArray();
+            Assert.That(bees.Length, Is.EqualTo(2));
+            foreach (var bee in bees)
+            {
+                var ground = level.PlatformById[bee.SupportId];
+                float center = (bee.HomeX + bee.OtherX) * 0.5f;
+                float surface = PicnicLevelData.SurfaceY(ground, center);
+                float lowest = bee.Y;
+                bool warned = false;
+                for (int step = 0; step < 360; step++)
+                {
+                    PicnicEncountersState.TickBee(bee, level, center, surface, PicnicLevelData.FixedStep, out _, out _);
+                    warned |= bee.Phase == PicnicBeePhase.Prepare;
+                    if (bee.Phase == PicnicBeePhase.Dive)
+                    {
+                        Assert.That(warned, Is.True);
+                        lowest = System.Math.Max(lowest, bee.Y);
+                    }
+                }
+
+                Assert.That(lowest, Is.InRange(surface - 20f, surface));
+                Assert.That(bee.Cooldown, Is.GreaterThan(0f));
+            }
+        }
+
+        [TestCase(false, 30)]
+        [TestCase(false, 60)]
+        [TestCase(false, 120)]
+        [TestCase(true, 60)]
+        public void InvulnerableAutoplay_CompletesFromTheOpening(bool easy, int hz)
+        {
+            var sim = new PicnicSimulation(easyMode: easy, qaInvulnerable: true);
+            float accumulatedTime = 0f;
+            int damageEvents = 0;
+            sim.Event += evt =>
+            {
+                if (evt.StartsWith("hurt:", System.StringComparison.Ordinal)) damageEvents++;
+            };
+
+            for (int frame = 0; frame < 360 * hz && !sim.EndingDone && sim.Stage != PicnicStage.GameOver; frame++)
+            {
+                PicnicQaPilot.Advance(sim, 1f / hz, ref accumulatedTime);
+            }
+
+            Assert.That(sim.EndingDone, Is.True, $"Stopped at x={sim.PlayerX}, stage={sim.Stage}");
+            Assert.That(sim.CheckpointIndex, Is.EqualTo(sim.Level.Checkpoints.Count - 1));
+            Assert.That(damageEvents, Is.Zero);
         }
 
         [Test]

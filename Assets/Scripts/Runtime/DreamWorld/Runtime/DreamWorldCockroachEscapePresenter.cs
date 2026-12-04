@@ -1,4 +1,6 @@
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using YunaLegend.DreamWorld.Core;
 
 namespace YunaLegend.DreamWorld.Runtime
@@ -53,6 +55,8 @@ namespace YunaLegend.DreamWorld.Runtime
         private MaterialPropertyBlock eyeBlock;
         private MaterialPropertyBlock beamBlock;
         private MaterialPropertyBlock spotBlock;
+        private Volume impactBlurVolume;
+        private VolumeProfile impactBlurProfile;
 
         private bool capturedDefaults;
         private Color defaultAmbient;
@@ -65,6 +69,7 @@ namespace YunaLegend.DreamWorld.Runtime
         private Quaternion[] tremorBaseRotations;
         private Vector3[] rippleBaseScales;
         private int lastFootstepCount;
+        private int lastStrikeCount;
         private int lastMudSplashCount;
 
         public void Configure(
@@ -168,82 +173,137 @@ namespace YunaLegend.DreamWorld.Runtime
 
             CaptureBaselineIfNeeded();
 
-            bool descending = sim.Phase == DreamWorldPhase.GlideLanding && sim.Y > 980f;
-            bool visible = sim.IsInCockroachZone
-                || descending
+            bool isAttack = sim.Phase == DreamWorldPhase.CockroachAttack
+                || (sim.Phase == DreamWorldPhase.GameOver && sim.CockroachAttackAdvance > 0.01f);
+
+            bool inNightmareArea = sim.IsInCockroachZone
+                || sim.IsInNightmareCinematic
+                || isAttack
                 || (sim.Phase == DreamWorldPhase.GameOver && sim.X >= DreamWorldConfig.MudEscapeStartX - 200f);
 
-            UpdateNightmareAtmosphere(sim, visible);
-            SetActiveSafe(cockroachRoot, visible);
-            SetActiveSafe(leftBeamRoot, visible);
-            SetActiveSafe(rightBeamRoot, visible);
-            SetActiveSafe(groundSpotRoot, visible);
-            if (leftEyeSpotLight != null && leftEyeSpotLight.enabled != visible)
+            UpdateNightmareAtmosphere(sim, inNightmareArea);
+            UpdateImpactBlur(sim);
+
+            // During NightmareIntro, the forest is dark and silent (cockroach has not emerged yet!).
+            bool showCockroach = sim.IsInCockroachZone
+                || sim.Phase == DreamWorldPhase.NightmareReveal
+                || isAttack
+                || (sim.Phase == DreamWorldPhase.GameOver && sim.X >= DreamWorldConfig.MudEscapeStartX - 200f);
+
+            float revealApproach = sim.Phase == DreamWorldPhase.NightmareReveal
+                ? Mathf.SmoothStep(0f, 1f, sim.NightmareRevealProgress)
+                : 1f;
+            float eyeIgnite = sim.Phase == DreamWorldPhase.NightmareReveal
+                ? Mathf.Clamp01((revealApproach - 0.42f) / 0.48f)
+                : 1f;
+            bool showBeams = showCockroach && eyeIgnite > 0.02f;
+
+            SetActiveSafe(cockroachRoot, showCockroach);
+            SetActiveSafe(leftBeamRoot, showBeams);
+            SetActiveSafe(rightBeamRoot, showBeams);
+            SetActiveSafe(groundSpotRoot, showBeams);
+            if (leftEyeSpotLight != null && leftEyeSpotLight.enabled != showBeams)
             {
-                leftEyeSpotLight.enabled = visible;
+                leftEyeSpotLight.enabled = showBeams;
             }
 
-            if (rightEyeSpotLight != null && rightEyeSpotLight.enabled != visible)
+            if (rightEyeSpotLight != null && rightEyeSpotLight.enabled != showBeams)
             {
-                rightEyeSpotLight.enabled = visible;
+                rightEyeSpotLight.enabled = showBeams;
+            }
+
+            // Hide opaque 3D eye spheres during close-up attack lunge so parallax never floats them above the painted eyes.
+            bool showEyeSpheres = showBeams && !isAttack;
+            if (leftEyeRenderer != null && leftEyeRenderer.enabled != showEyeSpheres)
+            {
+                leftEyeRenderer.enabled = showEyeSpheres;
+            }
+
+            if (rightEyeRenderer != null && rightEyeRenderer.enabled != showEyeSpheres)
+            {
+                rightEyeRenderer.enabled = showEyeSpheres;
             }
 
             UpdateMudSubmergeAndSplash(sim);
 
-            if (!visible)
+            if (!showCockroach)
             {
                 lastFootstepCount = sim.CockroachFootstepCount;
+                lastStrikeCount = sim.CockroachStrikeCount;
                 lastMudSplashCount = sim.MudSplashCount;
                 return;
             }
 
             float t = sim.Time;
-            float alert = sim.CockroachDetectionLevel;
+            float alert = isAttack ? 1f : sim.CockroachDetectionLevel;
             float pulse = sim.CockroachEyePulse;
-            float impact = sim.CockroachFootstepImpact;
+            float impact = Mathf.Max(sim.CockroachFootstepImpact, sim.CockroachStrikeImpact * 1.45f);
 
-            // Colossal cockroach walks continuously left/right among the 3D dead trees.
+            // Colossal cockroach emerges slowly from deep forest shadows during NightmareReveal (0.28x -> 1.0x),
+            // patrols left/right during stealth, and marches forward over the cover rocks to strike Yuna during CockroachAttack!
             float baseFloorWorldY = DreamWorldCoordinates.ToWorldY(DreamWorldConfig.MudEscapeGroundTop);
             float roachWorldX = DreamWorldCoordinates.ToWorldX(sim.CockroachX);
-            float walkBobY = Mathf.Abs(Mathf.Sin(sim.CockroachWalkPhase)) * 0.28f;
-            float walkRollZ = Mathf.Sin(sim.CockroachWalkPhase) * 2.2f;
+            float walkBobY = Mathf.Abs(Mathf.Sin(sim.CockroachWalkPhase)) * (isAttack ? 0.36f : 0.28f);
+            float walkRollZ = Mathf.Sin(sim.CockroachWalkPhase) * (isAttack ? (3.0f + (sim.CockroachAttackAdvance * 3.8f)) : 2.2f);
+            float lungePitchX = 0f;
+            float roachScale = Mathf.Lerp(0.28f, 1.0f, revealApproach);
+            float roachZ = Mathf.Lerp(10.8f, CockroachWorldZ, revealApproach);
+            float roachYOffset = Mathf.Lerp(2.15f, CockroachHeightAboveGround, revealApproach);
+
+            if (isAttack)
+            {
+                float adv = Mathf.SmoothStep(0f, 1f, sim.CockroachAttackAdvance);
+                float slamStartNorm = 1.50f / DreamWorldConfig.CockroachAttackDuration;
+                float slamSpanNorm = 0.16f / DreamWorldConfig.CockroachAttackDuration;
+                float slamT = Mathf.Clamp01((sim.CockroachAttackProgress - slamStartNorm) / slamSpanNorm);
+                float slamEase = slamT * slamT * (3f - (2f * slamT));
+                float climbArcY = Mathf.Sin(adv * Mathf.PI) * 0.85f;
+                float slamDropY = Mathf.Lerp(0f, -2.15f, slamEase);
+
+                roachScale = Mathf.Lerp(1.0f, 1.82f, adv);
+                roachZ = Mathf.Lerp(CockroachWorldZ, -0.55f, adv);
+                roachYOffset = CockroachHeightAboveGround + climbArcY + slamDropY;
+                lungePitchX = Mathf.Lerp(0f, 2.5f, slamEase);
+            }
+
+            cockroachRoot.localScale = Vector3.one * roachScale;
             cockroachRoot.position = new Vector3(
                 roachWorldX,
-                baseFloorWorldY + CockroachHeightAboveGround + walkBobY - (impact * 0.14f),
-                CockroachWorldZ);
-            cockroachRoot.rotation = Quaternion.Euler(0f, 0f, walkRollZ);
+                baseFloorWorldY + roachYOffset + walkBobY - (impact * 0.14f),
+                roachZ);
+            cockroachRoot.rotation = Quaternion.Euler(lungePitchX, 0f, walkRollZ);
 
             float groundScriptY = DreamWorldLayout.MudTerrainTopAt(sim.CockroachBeamX);
             float groundWorldY = DreamWorldCoordinates.ToWorldY(groundScriptY);
             float beamTargetX = DreamWorldCoordinates.ToWorldX(sim.CockroachBeamX);
 
-            // Aim BOTH volumetric 3D God Ray cones & powerful shadow-casting SpotLights from each eye to the playable mud!
             Vector3 leftTarget = new Vector3(beamTargetX - 0.35f, groundWorldY + 0.05f, 0.0f);
             Vector3 rightTarget = new Vector3(beamTargetX + 0.35f, groundWorldY + 0.05f, 0.0f);
-            float beamScale = sim.IsCockroachBeamBlockedByRock ? 0.78f : 1.08f;
+            float beamScale = (sim.IsCockroachBeamBlockedByRock && !isAttack ? 0.78f : 1.02f) * Mathf.Max(0.2f, eyeIgnite);
 
             AimVolumetricGodRay(leftBeamRoot, leftEyeAnchor, leftTarget, beamScale);
             AimVolumetricGodRay(rightBeamRoot, rightEyeAnchor, rightTarget, beamScale);
 
-            float spotIntensity = (88f + (alert * 52f)) * pulse;
+            float attackFlare = isAttack ? (1.35f + (sim.CockroachAttackAdvance * 0.45f) + (sim.CockroachStrikeImpact * 0.65f)) : 1f;
+            float spotIntensity = (88f + (alert * 52f)) * pulse * eyeIgnite * attackFlare;
             AimShadowSpotLight(leftEyeSpotLight, leftEyeAnchor, leftTarget, spotIntensity, alert);
             AimShadowSpotLight(rightEyeSpotLight, rightEyeAnchor, rightTarget, spotIntensity, alert);
 
             if (groundSpotRoot != null)
             {
-                float spotWidth = DreamWorldCoordinates.ToWorldLength(sim.CockroachBeamHalfWidth * 2.4f);
+                float spotWidth = DreamWorldCoordinates.ToWorldLength(sim.CockroachBeamHalfWidth * (isAttack ? 2.85f : 2.4f));
                 groundSpotRoot.position = new Vector3(beamTargetX, groundWorldY + 0.08f, SpotWorldZ);
-                groundSpotRoot.localScale = new Vector3(spotWidth, 0.68f, 1f);
+                groundSpotRoot.localScale = new Vector3(spotWidth, isAttack ? 0.82f : 0.68f, 1f);
             }
 
-            ApplyCrimsonColors(alert, pulse, sim.IsCockroachBeamBlockedByRock);
+            ApplyCrimsonColors(alert, pulse * Mathf.Max(0.15f, eyeIgnite), sim.IsCockroachBeamBlockedByRock && !isAttack);
             UpdateFootstepImpacts(sim, impact, t);
         }
 
         private void UpdateNightmareAtmosphere(DreamWorldSimulation sim, bool active)
         {
             float blend = 0f;
-            if (sim.IsInCockroachZone || (sim.Phase == DreamWorldPhase.GameOver && sim.X >= DreamWorldConfig.MudEscapeStartX - 200f))
+            if (active)
             {
                 blend = 1f;
             }
@@ -312,6 +372,18 @@ namespace YunaLegend.DreamWorld.Runtime
                     float dustY = DreamWorldCoordinates.ToWorldY(DreamWorldLayout.MudTerrainTopAt(sim.X));
                     footstepDustParticles.transform.position = new Vector3(dustX, dustY + 0.15f, 0.9f);
                     footstepDustParticles.Emit(28);
+                }
+            }
+
+            if (sim.CockroachStrikeCount != lastStrikeCount)
+            {
+                lastStrikeCount = sim.CockroachStrikeCount;
+                if (footstepDustParticles != null)
+                {
+                    float dustX = DreamWorldCoordinates.ToWorldX(sim.X);
+                    float dustY = DreamWorldCoordinates.ToWorldY(DreamWorldLayout.MudTerrainTopAt(sim.X));
+                    footstepDustParticles.transform.position = new Vector3(dustX, dustY + 0.22f, -0.15f);
+                    footstepDustParticles.Emit(54);
                 }
             }
 
@@ -396,7 +468,10 @@ namespace YunaLegend.DreamWorld.Runtime
             beamBlock ??= new MaterialPropertyBlock();
             spotBlock ??= new MaterialPropertyBlock();
 
-            Color eyeColor = Color.Lerp(CrimsonEyePatrol, CrimsonEyeAlert, alert) * pulse;
+            Color eyeColor = Color.Lerp(CrimsonEyePatrol, new Color(1f, 0.14f, 0.08f, 1f), alert);
+            eyeColor.r = Mathf.Clamp01(eyeColor.r * pulse);
+            eyeColor.g = Mathf.Clamp01(eyeColor.g * Mathf.Min(1.1f, pulse));
+            eyeColor.b = Mathf.Clamp01(eyeColor.b * Mathf.Min(1.05f, pulse));
             eyeColor.a = 1f;
 
             Color beamColor = Color.Lerp(CrimsonBeamPatrol, CrimsonBeamAlert, alert);
@@ -436,6 +511,88 @@ namespace YunaLegend.DreamWorld.Runtime
             if (target != null && target.gameObject.activeSelf != active)
             {
                 target.gameObject.SetActive(active);
+            }
+        }
+
+        private void UpdateImpactBlur(DreamWorldSimulation sim)
+        {
+            bool cockroachImpactActive = (sim.Phase == DreamWorldPhase.CockroachAttack && sim.CockroachStrikeCount > 0)
+                || (sim.Phase == DreamWorldPhase.GameOver && sim.X >= DreamWorldConfig.MudEscapeStartX - 200f);
+
+            if (!cockroachImpactActive)
+            {
+                if (impactBlurVolume != null)
+                {
+                    impactBlurVolume.weight = 0f;
+                }
+
+                return;
+            }
+
+            EnsureImpactBlurVolume();
+            if (impactBlurVolume == null)
+            {
+                return;
+            }
+
+            if (sim.Phase == DreamWorldPhase.GameOver)
+            {
+                impactBlurVolume.weight = 1f;
+            }
+            else
+            {
+                // Ramp swiftly to full heavy blur right as the cockroach strikes Yuna.
+                float ramp = Mathf.Clamp01((1f - sim.CockroachStrikeImpact) / 0.16f);
+                impactBlurVolume.weight = Mathf.Lerp(0.75f, 1f, ramp);
+            }
+        }
+
+        private void EnsureImpactBlurVolume()
+        {
+            if (impactBlurVolume != null)
+            {
+                return;
+            }
+
+            var volGo = new GameObject("CockroachImpactBlurVolume");
+            volGo.transform.SetParent(transform, false);
+            impactBlurVolume = volGo.AddComponent<Volume>();
+            impactBlurVolume.isGlobal = true;
+            impactBlurVolume.priority = 120f;
+            impactBlurVolume.weight = 0f;
+
+            impactBlurProfile = ScriptableObject.CreateInstance<VolumeProfile>();
+            var dof = impactBlurProfile.Add<DepthOfField>(overrides: true);
+            dof.mode.Override(DepthOfFieldMode.Bokeh);
+            dof.focusDistance.Override(0.1f);
+            dof.focalLength.Override(160f);
+            dof.aperture.Override(1.0f);
+            dof.bladeCount.Override(5);
+
+            var vignette = impactBlurProfile.Add<Vignette>(overrides: true);
+            vignette.color.Override(new Color(0.14f, 0.01f, 0.02f, 1f));
+            vignette.intensity.Override(0.56f);
+            vignette.smoothness.Override(0.42f);
+
+            var colorAdj = impactBlurProfile.Add<ColorAdjustments>(overrides: true);
+            colorAdj.postExposure.Override(-0.30f);
+            colorAdj.saturation.Override(-30f);
+
+            impactBlurVolume.sharedProfile = impactBlurProfile;
+        }
+
+        private void OnDestroy()
+        {
+            if (impactBlurProfile != null)
+            {
+                if (Application.isPlaying)
+                {
+                    Destroy(impactBlurProfile);
+                }
+                else
+                {
+                    DestroyImmediate(impactBlurProfile);
+                }
             }
         }
     }

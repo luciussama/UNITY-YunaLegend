@@ -269,6 +269,9 @@ namespace YunaLegend.Picnic.Runtime
         public static readonly AtlasFrameSpec BeetleBodyFrame = new AtlasFrameSpec(128, 96, 996, 626, 498f, 313f);
         public static readonly AtlasFrameSpec BeetleWingsFrame = new AtlasFrameSpec(1284, 140, 738, 490, 369f, 245f);
 
+        public static readonly AtlasFrameSpec YunaDrowsyFrame = new AtlasFrameSpec(85, 38, 680, 763);
+        public static readonly AtlasFrameSpec YunaAsleepFrame = new AtlasFrameSpec(856, 247, 918, 566);
+
         public static readonly AtlasFrameSpec[] CinematicActingFrames =
         {
             new AtlasFrameSpec(4, 4, 323, 548, 163.5f, 548f),

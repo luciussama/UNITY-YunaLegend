@@ -169,11 +169,13 @@ namespace YunaLegend.Picnic.Core
     }
 
     /// <summary>
-    /// 1:1 faithful C# port of legacy gardenLevel.js in pixel world coordinates (100 px = 1 Unity unit).
+    /// Garden layout in pixel world coordinates (100 px = 1 Unity unit).
     /// All Y coordinates use legacy top-down pixel space (ground = 590, waterY = 650, height = 720).
     /// </summary>
     public sealed class PicnicLevelData
     {
+        internal const string FinalRiverFirstStoneId = "trecho-10-rio-pedra-0";
+        internal const string FinalRiverAntId = "trecho-10-rio-formiga";
         public const float PixelsPerUnit = 100f;
         public const float Height = 720f;
         public const float GroundY = 590f;
@@ -351,8 +353,8 @@ namespace YunaLegend.Picnic.Core
                 new[] { ("caminho", 800f, PicnicTerrain.Soil, 0f), ("gramado", 2400f, PicnicTerrain.Grass, 180f), ("pedrinhas", 650f, PicnicTerrain.Gravel, 0f), ("clareira", 900f, PicnicTerrain.Soil, 0f) },
                 new[] { ("caminho", 700f, PicnicTerrain.Soil, 0f), ("gramado", 1700f, PicnicTerrain.Grass, 0f), ("margem", 300f, PicnicTerrain.Soil, 0f), ("rio", 5f, PicnicTerrain.Stone, 0f), ("clareira", 850f, PicnicTerrain.Soil, 0f), ("colina", 1400f, PicnicTerrain.Soil, 210f) },
                 new[] { ("caminho", 650f, PicnicTerrain.Soil, 0f), ("gramado", 2600f, PicnicTerrain.Grass, 200f), ("pedrinhas", 500f, PicnicTerrain.Gravel, 0f), ("clareira", 1300f, PicnicTerrain.Soil, 0f) },
-                new[] { ("caminho", 1000f, PicnicTerrain.Soil, 0f), ("pedrinhas", 600f, PicnicTerrain.Gravel, 0f), ("gramado", 2250f, PicnicTerrain.Grass, 0f), ("margem", 300f, PicnicTerrain.Soil, 0f), ("rio", 4f, PicnicTerrain.Stone, 0f), ("clareira", 650f, PicnicTerrain.Soil, 0f) },
-                new[] { ("caminho", 850f, PicnicTerrain.Soil, 0f), ("gramado", 2400f, PicnicTerrain.Grass, 160f), ("margem", 300f, PicnicTerrain.Soil, 0f), ("rio", 5f, PicnicTerrain.Stone, 0f), ("clareira", 850f, PicnicTerrain.Soil, 0f) },
+                new[] { ("caminho", 1000f, PicnicTerrain.Soil, 0f), ("pedrinhas", 400f, PicnicTerrain.Gravel, 0f), ("gramado", 1550f, PicnicTerrain.Grass, 0f), ("margem", 300f, PicnicTerrain.Soil, 0f), ("clareira", 650f, PicnicTerrain.Soil, 0f) },
+                new[] { ("caminho", 850f, PicnicTerrain.Soil, 0f), ("gramado", 2200f, PicnicTerrain.Grass, 160f), ("margem", 300f, PicnicTerrain.Soil, 0f), ("rio-final", 0f, PicnicTerrain.Stone, 0f), ("clareira", 850f, PicnicTerrain.Soil, 0f) },
             };
 
             float cursor = 7350f;
@@ -398,6 +400,21 @@ namespace YunaLegend.Picnic.Core
 
                 foreach (var item in layouts[region])
                 {
+                    if (item.part == "rio-final")
+                    {
+                        const string riverId = "trecho-10-rio";
+                        Add(FinalRiverFirstStoneId, cursor + 90f, 190f, PicnicTerrain.Stone, 554f);
+                        var middle = Add(riverId + "-pedra-1", cursor + 370f, 230f, PicnicTerrain.Stone, 516f);
+                        Add(riverId + "-pedra-2", cursor + 690f, 230f, PicnicTerrain.Stone, 548f);
+                        var patrolStart = new PicnicStepPoint(middle.X + 55f, middle.Y);
+                        var patrolEnd = new PicnicStepPoint(middle.X + 175f, middle.Y);
+                        enemies.Add(new PicnicEnemySpec(FinalRiverAntId, PicnicEnemyKind.Ant, middle.Id,
+                            patrolStart.X, middle.Y, patrolStart.X, patrolEnd.X, 56f, 35f, 60f, 2.4f, 0f,
+                            new[] { patrolStart, patrolEnd }));
+                        waters.Add(new PicnicWaterSpec(riverId, cursor, 1010f));
+                        cursor += 1010f;
+                        continue;
+                    }
                     if (item.part == "rio")
                     {
                         float gap = 110f + region * 4f;
@@ -431,11 +448,11 @@ namespace YunaLegend.Picnic.Core
                         else p.Profile = (region == 3) ? new[] { 0f, -60f, -60f, 0f } : new[] { 0f };
                     }
 
-                    if (item.part == "gramado" || item.part == "clareira" || item.part == "colina")
+                    if (region < 4 && (item.part == "gramado" || item.part == "clareira" || item.part == "colina"))
                     {
                         AddEnemy(secId + "-" + item.part + "-lagarta", PicnicEnemyKind.Caterpillar, p.Id, p.X, p.W, p.Y, progress);
                     }
-                    if (item.part == "caminho" || item.part == "pedrinhas" || item.part == "gramado")
+                    if (region < 4 && (item.part == "caminho" || item.part == "pedrinhas" || item.part == "gramado"))
                     {
                         AddEnemy(secId + "-" + item.part + "-formiga", PicnicEnemyKind.Ant, p.Id, p.X + 80f, p.W * 0.5f, p.Y, progress);
                         if (p.W >= 1400f)
@@ -451,15 +468,11 @@ namespace YunaLegend.Picnic.Core
             FinalStart = cursor;
             Ground("descanso-final", cursor, 450f);
             checkpoints.Add(cursor + 120f);
-            cursor += 570f;
-            for (int i = 0; i < 4; i++)
-            {
-                Add("nuvem-final-" + i, cursor + i * 265f, 170f, PicnicTerrain.Cloud, 530f - (i % 2) * 36f);
-            }
-            cursor += 4f * 265f;
-            Ground("arvore", cursor, 1450f);
-            cursor += 1450f;
-            Goal = cursor - 680f;
+            Add("nuvem-final-0", cursor + 550f, 210f, PicnicTerrain.Cloud, 538f);
+            Add("nuvem-final-1", cursor + 845f, 140f, PicnicTerrain.Cloud, 488f);
+            Ground("arvore", cursor + 1085f, 1130f);
+            Goal = cursor + 1535f;
+            cursor = Goal + 680f;
             Width = cursor;
             sections.Add(new PicnicSectionSpec("arvore", FinalStart, Width, "A grande árvore", 7));
 

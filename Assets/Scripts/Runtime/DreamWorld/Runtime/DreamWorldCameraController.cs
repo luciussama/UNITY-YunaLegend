@@ -111,10 +111,19 @@ namespace YunaLegend.DreamWorld.Runtime
             Vector3 nextPos = Vector3.Lerp(transform.position, desired, t);
             if (sim.CockroachFootstepImpact > 0.001f)
             {
-                float amp = 0.24f * sim.CockroachFootstepImpact;
+                float advanceBoost = sim.Phase == DreamWorldPhase.CockroachAttack ? (sim.CockroachAttackAdvance * 0.36f) : 0f;
+                float amp = (0.24f + advanceBoost) * sim.CockroachFootstepImpact;
                 float shakeX = Mathf.Sin(sim.Time * 47f) * amp * 0.7f;
                 float shakeY = Mathf.Cos(sim.Time * 61f) * amp;
                 nextPos += new Vector3(shakeX, shakeY, 0f);
+            }
+
+            if (sim.CockroachStrikeImpact > 0.001f)
+            {
+                float strikeAmp = 0.68f * sim.CockroachStrikeImpact;
+                float strikeX = Mathf.Sin(sim.Time * 73f) * strikeAmp * 0.85f;
+                float strikeY = Mathf.Cos(sim.Time * 89f) * strikeAmp;
+                nextPos += new Vector3(strikeX, strikeY, 0f);
             }
 
             transform.position = nextPos;
@@ -144,11 +153,33 @@ namespace YunaLegend.DreamWorld.Runtime
             {
                 return new Vector3(yunaPos.x + 1.1f, WebCameraHeight, WebCameraDistance);
             }
+            else if (sim.Phase == DreamWorldPhase.NightmareIntro)
+            {
+                lookAheadX = 0.65f;
+                offsetY = 1.45f;
+                z = -9.4f;
+            }
+            else if (sim.Phase == DreamWorldPhase.NightmareReveal)
+            {
+                float dolly = Mathf.SmoothStep(0f, 1f, sim.NightmareRevealProgress);
+                lookAheadX = Mathf.Lerp(0.65f, 1.55f, dolly);
+                offsetY = Mathf.Lerp(1.45f, 1.75f, dolly);
+                z = Mathf.Lerp(-9.4f, -7.6f, dolly);
+            }
+            else if (sim.Phase == DreamWorldPhase.CockroachAttack)
+            {
+                float adv = Mathf.SmoothStep(0f, 1f, sim.CockroachAttackAdvance);
+                lookAheadX = Mathf.Lerp(1.25f, 0.25f, adv);
+                offsetY = Mathf.Lerp(1.75f, 1.45f, adv);
+                float zoomPunch = sim.CockroachStrikeImpact * 1.15f;
+                z = Mathf.Lerp(-7.8f, -8.6f, adv) + zoomPunch;
+            }
             else if (sim.IsInCockroachZone)
             {
-                lookAheadX = 2.6f;
-                offsetY = 1.95f;
-                z = -13.4f;
+                // Enquadramento claustrofobico aproximado: mostra apenas a proxima pedra/poca mantendo a barata visivel ao fundo.
+                lookAheadX = 1.55f;
+                offsetY = 1.75f;
+                z = -7.6f;
             }
             else if (sim.Phase == DreamWorldPhase.Climbing)
             {

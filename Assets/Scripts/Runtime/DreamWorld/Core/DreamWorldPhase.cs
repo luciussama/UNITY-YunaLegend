@@ -11,9 +11,14 @@ namespace YunaLegend.DreamWorld.Core
         Gliding,
         GlideFalling,
         GlideLanding,
+        NightmareIntro,
+        NightmareReveal,
         MudEnter,
         MudSubmerged,
         MudExit,
+        CockroachAttack,
+        NightmareFinalCapture,
+        NightmareWake,
         GameOver,
         Finished
     }

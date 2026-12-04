@@ -134,16 +134,31 @@ namespace YunaLegend.Picnic.Tests
                 var left = safe.Find("Left").GetComponent<RectTransform>();
                 var right = safe.Find("Right").GetComponent<RectTransform>();
                 var jump = safe.Find("Jump").GetComponent<RectTransform>();
-                Assert.That(left.rect.width / scale, Is.EqualTo(80f).Within(0.1f));
-                Assert.That(right.rect.height / scale, Is.EqualTo(80f).Within(0.1f));
-                Assert.That(jump.rect.height / scale, Is.EqualTo(80f).Within(0.1f));
-                Assert.That(right.anchoredPosition.x / scale + right.rect.width / scale, Is.LessThan(width - 12f - 108f));
+                AssertTouchArea(left, 80f * 80f, scale);
+                AssertTouchArea(right, 80f * 80f, scale);
+                AssertTouchArea(jump, 108f * 80f, scale);
+                float leftEnd = (left.anchoredPosition.x + left.rect.width) / scale;
+                float rightStart = right.anchoredPosition.x / scale;
+                float rightEnd = (right.anchoredPosition.x + right.rect.width) / scale;
+                float jumpStart = width + (jump.anchoredPosition.x - jump.rect.width) / scale;
+                Assert.That(rightStart - leftEnd, Is.GreaterThanOrEqualTo(11.9f));
+                Assert.That(jumpStart - rightEnd, Is.GreaterThanOrEqualTo(11.9f));
             }
             finally
             {
                 Object.DestroyImmediate(root);
                 if (events != null) Object.DestroyImmediate(events);
             }
+        }
+
+        private static void AssertTouchArea(RectTransform rect, float originalArea, float scale)
+        {
+            float area = rect.rect.width * rect.rect.height / (scale * scale);
+            Assert.That(area, Is.EqualTo(originalArea * 1.30f).Within(0.5f));
+            var target = rect.GetComponent<PicnicTouchButton>().targetGraphic;
+            Assert.That(target.rectTransform, Is.SameAs(rect));
+            Assert.That(target.raycastTarget, Is.True);
+            Assert.That(target.raycastPadding, Is.EqualTo(Vector4.zero));
         }
     }
 }

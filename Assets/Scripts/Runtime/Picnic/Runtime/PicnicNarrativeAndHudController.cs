@@ -172,10 +172,11 @@ namespace YunaLegend.Picnic.Runtime
             // Yuna acting sprite from cinematic-acting-v1.png (or yuna-sleeping-v1.png in ending)
             if (state.YunaSleeping)
             {
-                storyYuna.sprite = PicnicAtlasCatalog.FullSprite("yuna-sleeping-v1", new Vector2(0.5f, 0f));
+                var frame = state.YunaLyingDown ? PicnicAtlasCatalog.YunaAsleepFrame : PicnicAtlasCatalog.YunaDrowsyFrame;
+                storyYuna.sprite = PicnicAtlasCatalog.Slice("yuna-sleeping-v1", frame);
                 storyYunaPair.gameObject.SetActive(false);
-                float h = 340f * scale;
-                float w = h * 1.15f;
+                float h = (state.YunaLyingDown ? 230f : 310f) * scale;
+                float w = h * frame.W / frame.H;
                 PlaceTopLeft(storyYuna.rectTransform, bgLeft + state.YunaX * scale - w * 0.5f, bgTop + state.YunaBaseY * scale - h, w, h);
                 storyYuna.color = Color.white;
             }
@@ -406,9 +407,23 @@ namespace YunaLegend.Picnic.Runtime
             hudHearts.fontSize = Mathf.RoundToInt(18 * scale);
             hudStatus.fontSize = Mathf.RoundToInt(16 * scale);
             Place(hudSafeArea.Find("Pause"), Vector2.one, Vector2.one, -12, -12, 60, 52, scale);
-            Place(hudSafeArea.Find("Left"), Vector2.zero, Vector2.zero, 12, 16, 80, 80, scale);
-            Place(hudSafeArea.Find("Right"), Vector2.zero, Vector2.zero, 104, 16, 80, 80, scale);
-            Place(hudSafeArea.Find("Jump"), new Vector2(1f, 0f), new Vector2(1f, 0f), -12, 16, 108, 80, scale);
+            const float directionWidth = 80f;
+            const float jumpWidth = 108f;
+            const float buttonHeight = 80f;
+            const float touchAreaMultiplier = 1.30f;
+            const float edgeMargin = 12f;
+            const float buttonGap = 12f;
+            float availableButtonWidth = Mathf.Max(1f, width - 2f * (edgeMargin + buttonGap));
+            float widthMultiplier = Mathf.Min(Mathf.Sqrt(touchAreaMultiplier),
+                availableButtonWidth / (2f * directionWidth + jumpWidth));
+            float touchHeight = buttonHeight * touchAreaMultiplier / widthMultiplier;
+            float touchDirectionWidth = directionWidth * widthMultiplier;
+            Place(hudSafeArea.Find("Left"), Vector2.zero, Vector2.zero, edgeMargin, 16,
+                touchDirectionWidth, touchHeight, scale);
+            Place(hudSafeArea.Find("Right"), Vector2.zero, Vector2.zero, edgeMargin + touchDirectionWidth + buttonGap, 16,
+                touchDirectionWidth, touchHeight, scale);
+            Place(hudSafeArea.Find("Jump"), Vector2.right, Vector2.right, -edgeMargin, 16,
+                jumpWidth * widthMultiplier, touchHeight, scale);
 
             float cardWidth = Mathf.Min(width - 32, 540);
             float cardHeight = portrait ? 320 : 232;

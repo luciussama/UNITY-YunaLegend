@@ -88,4 +88,54 @@ namespace YunaLegend.DreamWorld.Core
             BeatElapsed = 0f;
         }
     }
+
+    /// <summary>
+    /// Cinematica de transicao apos a queda do voo na folha (Documento 07 / legado):
+    /// 2 beats no silencio escuro antes da revelacao gradual da barata gigante.
+    /// </summary>
+    public sealed class DreamWorldNightmareIntroTimeline
+    {
+        public static readonly IReadOnlyList<DreamWorldBeat> Beats = new[]
+        {
+            new DreamWorldBeat("look_around", 6f, 2f, DialogueVoice.Yuna, "Será que os bichos foram embora?"),
+            new DreamWorldBeat("foul_smell", 14f, 3.5f, DialogueVoice.Narrator, "Um cheiro repugnante aparece no ar. Cheiro de comida que ninguém quer, cheiro de luz apagada, cheiro de vontade de ir pra casa, cheiro de tristeza.")
+        };
+
+        public int BeatIndex { get; private set; }
+        public float BeatElapsed { get; private set; }
+        public bool IsFinished => BeatIndex >= Beats.Count;
+        public DreamWorldBeat Current => IsFinished ? null : Beats[BeatIndex];
+        public bool CanAdvance => !IsFinished && BeatElapsed >= Beats[BeatIndex].Minimum;
+
+        public void Reset()
+        {
+            BeatIndex = 0;
+            BeatElapsed = 0f;
+        }
+
+        public bool Tick(float dt, bool advancePressed)
+        {
+            if (IsFinished)
+            {
+                return false;
+            }
+
+            BeatElapsed += dt;
+            bool manual = advancePressed && CanAdvance;
+            if (!manual && BeatElapsed < Beats[BeatIndex].Duration)
+            {
+                return false;
+            }
+
+            BeatIndex++;
+            BeatElapsed = 0f;
+            return true;
+        }
+
+        public void Skip()
+        {
+            BeatIndex = Beats.Count;
+            BeatElapsed = 0f;
+        }
+    }
 }
