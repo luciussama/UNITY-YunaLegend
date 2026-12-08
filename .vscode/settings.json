@@ -69,5 +69,7 @@
     },
     "dotnet.defaultSolution": "UNITY-YunaLegend.slnx",
     "dotnet.enableWorkspaceBasedDevelopment": false,
-    "dotrush.roslyn.projectOrSolutionFiles": []
+    "dotrush.roslyn.projectOrSolutionFiles": [
+        "/Users/sergio/repos/UNITY-YunaLegend/Build/NightmareReview/UNITY-YunaLegend.slnx"
+    ]
 }
