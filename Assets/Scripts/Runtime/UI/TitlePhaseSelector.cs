@@ -97,9 +97,27 @@ namespace YunaLegend.UI
         {
             if (dropdownRoot == null) return;
             dropdownRoot.SetActive(true);
+            FitDropdownToViewport();
             UpdateSelection();
             if (EventSystem.current != null && itemButtons != null && itemButtons.Length > 0 && itemButtons[0] != null)
                 EventSystem.current.SetSelectedGameObject(itemButtons[0].gameObject);
+        }
+
+        private void FitDropdownToViewport()
+        {
+            var rect = dropdownRoot.GetComponent<RectTransform>();
+            if (rect == null) return;
+            var layout = dropdownRoot.GetComponent<VerticalLayoutGroup>();
+            if (layout != null && ItemCount >= 7)
+            {
+                layout.spacing = Mathf.Min(layout.spacing, 4f);
+                layout.padding.top = Mathf.Min(layout.padding.top, 8);
+                layout.padding.bottom = Mathf.Min(layout.padding.bottom, 8);
+            }
+            if (ItemCount >= 7 && Screen.height <= 800)
+                rect.localScale = Vector3.one * 0.86f;
+            else
+                rect.localScale = Vector3.one;
         }
 
         public void Close()

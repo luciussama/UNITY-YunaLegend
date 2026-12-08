@@ -1,0 +1,12 @@
+{
+    "name": "YunaLegend.Brinquedao.Review.Editor",
+    "references": [
+        "YunaLegend.Brinquedao.Runtime",
+        "YunaLegend.Brinquedao.Core",
+        "Unity.InputSystem",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ]
+}

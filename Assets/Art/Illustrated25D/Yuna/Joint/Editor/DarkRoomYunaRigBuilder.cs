@@ -23,7 +23,7 @@ namespace YunaLegend.YunaIllustration.Editor
         private const string PartsAssetDir = "Assets/Art/Illustrated25D/Yuna/Rig2D/Resources/DarkRoom/YunaRig2D";
         private const string ResourceRoot = DarkRoomYunaRigAdapter.DarkRoomResourceRoot;
 
-        [MenuItem("YunaLegend/Fase 1 - Quarto Escuro/Reconstruir Rig 2D e Clipes", false, 15)]
+        [MenuItem("YunaLegend/Fase 1 - Dark Room/Reconstruir Rig 2D e Clipes", false, 30)]
         public static void BuildAll()
         {
             ConfigurePartImporters();

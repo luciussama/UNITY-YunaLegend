@@ -1,0 +1,15 @@
+{
+    "name": "YunaLegend.Brinquedao.Runtime",
+    "references": [
+        "YunaLegend.Brinquedao.Core",
+        "YunaLegend.Picnic.Core",
+        "YunaLegend.Picnic.Runtime",
+        "YunaLegend.Progress.Runtime",
+        "YunaLegend.Qa.Core",
+        "YunaLegend.Qa.Runtime",
+        "Unity.InputSystem",
+        "UnityEngine.UI",
+        "YunaLegend.Dialogue.Core",
+        "YunaLegend.Presentation"
+    ]
+}

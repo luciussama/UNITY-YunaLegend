@@ -13,7 +13,7 @@ using YunaLegend.DreamWorld.Runtime;
 namespace YunaLegend.Editor.DreamWorld
 {
     /// <summary>
-    /// Construtor v2 da cena DreamWorld_Gameplay.unity (Fase 5 - O Jardim dos Sonhos),
+    /// Construtor v2 da cena DreamWorld_Gameplay.unity (Fase 6 - O Jardim dos Sonhos),
     /// incorporando integralmente o Plano de Acao do Game Artist Agent (P0 + P1 + P2):
     /// - Lua ilustrada + halo radial aditivo + nuvens + ceu estrelado + nevoa de abismo (P0.1)
     /// - Malhas 3D decimadas para WebGL + dente-de-leao 2.5D ilustrado (P0.2)
@@ -38,25 +38,32 @@ namespace YunaLegend.Editor.DreamWorld
             "dw_thorn_branch_pointed_2"
         };
 
-        [MenuItem("YunaLegend/Fase 5 - DreamWorld/Jogar (Play Direto)", false, 10)]
+        [MenuItem("YunaLegend/Fase 6 - DreamWorld/Jogar (Play Direto)", false, 10)]
         public static void PlayDreamWorldDirectly()
         {
-            if (EditorApplication.isPlayingOrWillChangePlaymode)
+            if (TryOpenDreamWorldScene())
             {
-                return;
+                EditorApplication.isPlaying = true;
             }
+        }
 
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+        [MenuItem("YunaLegend/Fase 6 - DreamWorld/Abrir Cena", false, 20)]
+        private static void OpenDreamWorldScene() => TryOpenDreamWorldScene();
+
+        private static bool TryOpenDreamWorldScene()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode ||
+                !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
             {
-                return;
+                return false;
             }
 
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             EditorSceneManager.playModeStartScene = null;
-            EditorApplication.isPlaying = true;
+            return true;
         }
 
-        [MenuItem("YunaLegend/Fase 5 - DreamWorld/Reconstruir Cena", false, 20)]
+        [MenuItem("YunaLegend/Fase 6 - DreamWorld/Reconstruir Cena", false, 25)]
         public static void BuildDreamWorldScene()
         {
             EditorSceneManager.playModeStartScene = null;
@@ -158,7 +165,7 @@ namespace YunaLegend.Editor.DreamWorld
             CaptureVerificationScreenshots();
         }
 
-        [MenuItem("YunaLegend/Fase 5 - DreamWorld/Capturar Galho e Folha Planadora", false, 32)]
+        [MenuItem("YunaLegend/Fase 6 - DreamWorld/Capturar Galho e Folha Planadora", false, 32)]
         public static void CaptureBranchLeafHandoff()
         {
             if (!File.Exists(ScenePath))
@@ -205,7 +212,7 @@ namespace YunaLegend.Editor.DreamWorld
             Debug.Log("[DreamWorldSceneBuilder] Captura v3 do galho seguro salva.");
         }
 
-        [MenuItem("YunaLegend/Fase 5 - DreamWorld/Capturar Folha-Paraquedas e Espinhos", false, 33)]
+        [MenuItem("YunaLegend/Fase 6 - DreamWorld/Capturar Folha-Paraquedas e Espinhos", false, 33)]
         public static void CaptureGlideThornRevision()
         {
             if (!File.Exists(ScenePath))
@@ -433,7 +440,7 @@ namespace YunaLegend.Editor.DreamWorld
             Debug.Log($"[DreamWorldSceneBuilder] CLIMB_REFINE_OK frames={frameIdx}");
         }
 
-        [MenuItem("YunaLegend/Fase 5 - DreamWorld/Capturar Evidencia Apoio Besouro e Abelha", false, 34)]
+        [MenuItem("YunaLegend/Fase 6 - DreamWorld/Capturar Evidencia Apoio Besouro e Abelha", false, 34)]
         public static void CaptureInsectSupportEvidenceBatch()
         {
             if (!File.Exists(ScenePath))
@@ -716,7 +723,7 @@ namespace YunaLegend.Editor.DreamWorld
             Debug.Log("[DreamWorldSceneBuilder] Capturas de inicio e fim da raiz da centopeia concluidas.");
         }
 
-        [MenuItem("YunaLegend/Fase 5 - DreamWorld/Capturar Evidencias Visuais", false, 30)]
+        [MenuItem("YunaLegend/Fase 6 - DreamWorld/Capturar Evidencias Visuais", false, 30)]
         public static void CaptureVerificationScreenshots()
         {
             if (!File.Exists(ScenePath))
@@ -889,7 +896,7 @@ namespace YunaLegend.Editor.DreamWorld
             CaptureShot(cam, "climb_04_jump_exit.png");
         }
 
-        [MenuItem("YunaLegend/Fase 5 - DreamWorld/Capturar Folha e Queda", false, 31)]
+        [MenuItem("YunaLegend/Fase 6 - DreamWorld/Capturar Folha e Queda", false, 31)]
         public static void CaptureVegetationReview()
         {
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
@@ -3400,7 +3407,7 @@ namespace YunaLegend.Editor.DreamWorld
             Debug.Log("[DreamWorldSceneBuilder] TRIAGE_ACCEPTANCE_OK");
         }
 
-        [MenuItem("YunaLegend/Fase 5 - DreamWorld/Capturar Revisao Pose Agachada", false, 39)]
+        [MenuItem("YunaLegend/Fase 6 - DreamWorld/Capturar Revisao Pose Agachada", false, 39)]
         public static void CaptureCrouchPoseReviewBatch()
         {
             string reviewDir = Path.Combine(EvidenceDir, "CrouchPoseReview");
@@ -3469,7 +3476,7 @@ namespace YunaLegend.Editor.DreamWorld
             Debug.Log("[DreamWorldSceneBuilder] Captura de revisao da pose agachada concluida em: " + reviewDir);
         }
 
-        [MenuItem("YunaLegend/Fase 5 - DreamWorld/Capturar Revisao Ataque da Barata", false, 40)]
+        [MenuItem("YunaLegend/Fase 6 - DreamWorld/Capturar Revisao Ataque da Barata", false, 40)]
         public static void CaptureCockroachAttackReviewBatch()
         {
             if (File.Exists(ScenePath))
@@ -3669,7 +3676,7 @@ namespace YunaLegend.Editor.DreamWorld
             Debug.Log($"COCKROACH_ATTACK_REVIEW_OK: {Path.GetFullPath(reviewDir)} ({frameCount} frames, finalPhase={sim.Phase}, strikes={sim.CockroachStrikeCount})");
         }
 
-        [MenuItem("YunaLegend/Fase 5 - DreamWorld/Capturar Revisao Cinematica Final e Camera", false, 41)]
+        [MenuItem("YunaLegend/Fase 6 - DreamWorld/Capturar Revisao Cinematica Final e Camera", false, 41)]
         public static void CaptureEndingCinematicReviewBatch()
         {
             if (File.Exists(ScenePath))
