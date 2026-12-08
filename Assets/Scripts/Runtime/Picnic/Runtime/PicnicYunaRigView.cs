@@ -71,6 +71,10 @@ namespace YunaLegend.Picnic.Runtime
 
         public bool IsBuilt => isBuilt;
 
+        // Opaque sole samples of the canonical painted leg textures, rather than transparent mesh corners.
+        public Vector3 FrontFootContactPosition => legFrontBone.TransformPoint(legFrontMesh.PointAtUv(0.64041096f, 0.01869159f));
+        public Vector3 BackFootContactPosition => legBackBone.TransformPoint(legBackMesh.PointAtUv(0.64436620f, 0.01577287f));
+
         /// <summary>
         /// Splits far-side limbs (back arm, back leg, far pigtail) and near-side limbs (front arm, front leg, torso)
         /// across world Z so an opaque 3D stalk or vine can pass physically between Yuna's arms and legs.
@@ -289,7 +293,8 @@ namespace YunaLegend.Picnic.Runtime
             float extraTiltDeg = 0f,
             float extraBounceY = 0f,
             bool onGround = true,
-            Color? lighting = null)
+            Color? lighting = null,
+            bool exactPose = false)
         {
             if (!isBuilt)
             {
@@ -349,7 +354,7 @@ namespace YunaLegend.Picnic.Runtime
             }
 
             PicnicYunaRigPose pose = effectiveTarget;
-            if (hasSmoothedPose && deltaTime > 0f && deltaTime < 0.25f)
+            if (!exactPose && hasSmoothedPose && deltaTime > 0f && deltaTime < 0.25f)
             {
                 float speed = (jumpAnticipationTimer > 0f || landingTimer > LandingRecoveryDuration) ? 32f : 22f;
                 float blend = 1f - Mathf.Exp(-speed * deltaTime);
@@ -688,6 +693,8 @@ namespace YunaLegend.Picnic.Runtime
             private readonly Vector2 pivot;
 
             private readonly int lowerCenterIndex;
+            private readonly int columns;
+            private readonly int rowCount;
 
             public Vector3 LowerCenter => workVertices[lowerCenterIndex];
 
@@ -701,6 +708,8 @@ namespace YunaLegend.Picnic.Runtime
                 int rows)
             {
                 owner = go;
+                columns = cols;
+                rowCount = rows;
                 this.pivot = pivot;
                 height = targetHeight;
                 width = texture != null && texture.height > 0
@@ -785,6 +794,24 @@ namespace YunaLegend.Picnic.Runtime
                     smr.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
                     smr.receiveShadows = false;
                 }
+            }
+
+            public Vector3 PointAtUv(float u, float v)
+            {
+                float x = Mathf.Clamp01(u) * columns;
+                float y = Mathf.Clamp01(v) * rowCount;
+                int column = Mathf.Min(columns - 1, Mathf.FloorToInt(x));
+                int row = Mathf.Min(rowCount - 1, Mathf.FloorToInt(y));
+                float tx = x - column;
+                float ty = y - row;
+                int a = row * (columns + 1) + column;
+                Vector3 bottomLeft = workVertices[a];
+                Vector3 bottomRight = workVertices[a + 1];
+                Vector3 topLeft = workVertices[a + columns + 1];
+                Vector3 topRight = workVertices[a + columns + 2];
+                return tx + ty <= 1f
+                    ? bottomLeft + (bottomRight - bottomLeft) * tx + (topLeft - bottomLeft) * ty
+                    : topRight + (topLeft - topRight) * (1f - tx) + (bottomRight - topRight) * (1f - ty);
             }
 
             public void DeformTwoBoneChain(float jointV, float bendDeg)

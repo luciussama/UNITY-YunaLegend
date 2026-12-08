@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
 using YunaLegend.Progress;
+using YunaLegend.Qa.Runtime;
 using UnityEngine.UI;
 
 namespace YunaLegend.UI
@@ -124,6 +125,10 @@ namespace YunaLegend.UI
 
             if (settingsPanel != null) settingsPanel.SetActive(false);
             UpdateFocusMarker();
+            if (WebQaRuntime.Current.Enabled && !string.IsNullOrEmpty(WebQaRuntime.Current.StartScene))
+            {
+                StartPhase(WebQaRuntime.Current.StartScene);
+            }
         }
 
         private void Update()

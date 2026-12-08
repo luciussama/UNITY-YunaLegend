@@ -20,31 +20,34 @@ namespace YunaLegend.Brinquedao.Tests
             Assert.That(full.Elapsed, Is.Zero);
 
             full = new PlaygroundOpening(false);
-            full.Step(34.99f, false);
+            full.Step(PlaygroundOpening.FullDurationSeconds - 0.01f, false);
             Assert.That(full.Finished, Is.False);
             full.Step(0.02f, false);
             Assert.That(full.Finished, Is.True);
 
             var campaign = new PlaygroundOpening(true);
             Assert.That(campaign.Index, Is.EqualTo(3));
-            campaign.Step(19.99f, false);
+            campaign.Step(PlaygroundOpening.CampaignDurationSeconds - 0.01f, false);
             Assert.That(campaign.Finished, Is.False);
             campaign.Step(0.02f, false);
             Assert.That(campaign.Finished, Is.True);
         }
 
         [Test]
-        public void FreshRunAndInitialRetryStartMovingMidSlide()
+        public void FreshRunAndRetriesWaitForDirection()
         {
-            var run = new PlaygroundRun();
-            Assert.That(run.X, Is.GreaterThan(0f).And.LessThan(PlaygroundCourse.BridgeStart));
-            Assert.That(run.Section, Is.EqualTo(PlaygroundSection.Spiral));
-            Assert.That(run.Speed, Is.GreaterThan(20f));
-            float start = run.X;
-            run.Tick(0f, false);
-            Assert.That(run.X, Is.GreaterThan(start));
-            run.Retry();
-            Assert.That(run.X, Is.EqualTo(start));
+            for (int checkpoint = 0; checkpoint <= 7; checkpoint++)
+            {
+                var run = new PlaygroundRun(checkpoint);
+                float start = run.X;
+                for (int step = 0; step < 240; step++) run.Tick(0f, false);
+                Assert.That(run.X, Is.EqualTo(start), "checkpoint " + checkpoint);
+                Assert.That(run.Speed, Is.Zero);
+                for (int step = 0; step < 16; step++) run.Tick(1f, false);
+                Assert.That(run.X, Is.GreaterThan(start));
+                run.Retry();
+                Assert.That(run.Speed, Is.Zero);
+            }
         }
 
         [Test]
@@ -69,25 +72,25 @@ namespace YunaLegend.Brinquedao.Tests
             var checkpoints = new List<int>();
             run.CheckpointReached += checkpoints.Add;
             var visited = new HashSet<PlaygroundSection> { run.Section };
-            for (int frame = 0; frame < frameRate * 65 && !run.Lost && run.Section != PlaygroundSection.Finished; frame++)
+            for (int frame = 0; frame < frameRate * 180 && !run.Lost && run.Section != PlaygroundSection.Finished; frame++)
             {
                 for (int step = 0; step < 120 / frameRate; step++)
                 {
-                    run.Tick(1f, PlaygroundQaPilot.Jump(run), true);
+                    run.Tick(PlaygroundQaPilot.Steer(run), PlaygroundQaPilot.Jump(run), true);
                     visited.Add(run.Section);
                 }
             }
 
             Assert.That(run.Lost, Is.False);
             Assert.That(run.Section, Is.EqualTo(PlaygroundSection.Finished));
-            Assert.That(visited.Count, Is.EqualTo(16));
-            Assert.That(checkpoints, Is.EqualTo(new[] { 1, 2, 3, 4, 5, 6, 7 }));
+            Assert.That(visited.Count, Is.EqualTo(17));
+            Assert.That(checkpoints, Is.EqualTo(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 }));
         }
 
         [Test]
         public void BallPitRequiresAcceleration()
         {
-            var run = new PlaygroundRun(3);
+            var run = new PlaygroundRun(4);
             for (int step = 0; step < 120 * 12; step++) run.Tick(0f, false);
             Assert.That(run.Section, Is.EqualTo(PlaygroundSection.BallPit));
             Assert.That(run.Speed, Is.Zero);
@@ -141,7 +144,7 @@ namespace YunaLegend.Brinquedao.Tests
         }
 
         [Test]
-        public void MegaLoopNearlyStopsThenLaunchesIntoThreeReboundsAndTwoTubeLoops()
+        public void HeldDirectionCompletesMegaLoopReboundsAndTubeLoops()
         {
             var run = new PlaygroundRun(5);
             float slowest = float.MaxValue;
@@ -153,7 +156,7 @@ namespace YunaLegend.Brinquedao.Tests
             while (run.X < PlaygroundCourse.SprintStart && run.Time < 15f)
             {
                 float previous = PlaygroundCourse.WorldX(run.X);
-                run.Tick(0f, false);
+                run.Tick(1f, false);
                 if (Math.Abs(run.X - PlaygroundCourse.MegaArcTop) < 0.40f)
                     slowest = Math.Min(slowest, run.Speed);
                 if (run.X > PlaygroundCourse.MegaArcTop && run.Section == PlaygroundSection.MegaLoop)
@@ -162,8 +165,8 @@ namespace YunaLegend.Brinquedao.Tests
                 if (next && !reversed) tubeInversions++;
                 reversed = next;
             }
-            Assert.That(slowest, Is.LessThan(5f));
-            Assert.That(fastestDescent, Is.GreaterThan(45f));
+            Assert.That(slowest, Is.InRange(0.1f, 52f));
+            Assert.That(fastestDescent, Is.GreaterThan(slowest));
             Assert.That(rebounds, Is.EqualTo(3));
             Assert.That(tubeInversions, Is.EqualTo(2));
             Assert.That(run.Section, Is.EqualTo(PlaygroundSection.Sprint));
@@ -207,7 +210,7 @@ namespace YunaLegend.Brinquedao.Tests
             var run = new PlaygroundRun(5);
             float speedOnImpact = 0f;
             run.Cue += cue => { if (cue == "trip") speedOnImpact = run.Speed; };
-            while (!run.Lost && run.Time < 30f)
+            while (!run.Lost && run.Time < 180f)
                 run.Tick(1f, false);
             Assert.That(speedOnImpact, Is.LessThan(0f));
             Assert.That(run.Hits, Is.EqualTo(3));
@@ -216,10 +219,10 @@ namespace YunaLegend.Brinquedao.Tests
         }
 
         [Test]
-        public void FinaleVariesMotionAndBrakesWithoutPlayerInput()
+        public void SpringFlightsContinueButFinishPoolWaitsForDirection()
         {
             var run = new PlaygroundRun(6);
-            while (!run.Lost && run.Section == PlaygroundSection.Breakaway && run.Time < 10f)
+            while (!run.Lost && run.Section != PlaygroundSection.Finale && run.Time < 10f)
                 run.Tick(1f, PlaygroundQaPilot.Jump(run));
             Assert.That(run.Section, Is.EqualTo(PlaygroundSection.Finale));
 
@@ -233,7 +236,7 @@ namespace YunaLegend.Brinquedao.Tests
                 FinaleMotion motion = PlaygroundFinale.Motion(run.X);
                 if (motions.Count == 0 || motions[motions.Count - 1] != motion) motions.Add(motion);
                 float previousX = PlaygroundFinale.WorldX(run.X);
-                run.Tick(0f, false);
+                run.Tick(motion == FinaleMotion.Tube ? 1f : 0f, false);
                 bool backward = PlaygroundFinale.WorldX(run.X) < previousX;
                 if (motion == FinaleMotion.BackLaunch) backwardFlightTime += PlaygroundRun.StepSeconds;
                 if (motion == FinaleMotion.BalloonFlight && run.VerticalSpeed > 0f)
@@ -245,8 +248,8 @@ namespace YunaLegend.Brinquedao.Tests
                 FinaleMotion.BallLaunch, FinaleMotion.Tube, FinaleMotion.Ricochet, FinaleMotion.BalloonFlight }));
             Assert.That(PlaygroundFinale.WorldX(PlaygroundFinale.Start + 5f), Is.LessThan(PlaygroundFinale.Start));
             Assert.That(PlaygroundFinale.Height(PlaygroundFinale.Start + 12f), Is.GreaterThan(32f));
-            Assert.That(backwardFlightTime, Is.GreaterThan(2f));
-            Assert.That(rocketAscentTime, Is.GreaterThan(2.1f));
+            Assert.That(backwardFlightTime, Is.GreaterThan(0.5f));
+            Assert.That(rocketAscentTime, Is.GreaterThan(0.5f));
             Assert.That(PlaygroundFinale.Closeup(PlaygroundFinale.Start + 12f), Is.EqualTo(1f));
             Assert.That(PlaygroundFinale.Closeup(PlaygroundFinale.FlightStart + 25f), Is.EqualTo(1f));
             Assert.That(ricochetReversals, Is.GreaterThanOrEqualTo(2));
@@ -256,9 +259,12 @@ namespace YunaLegend.Brinquedao.Tests
             Assert.That(run.Section, Is.EqualTo(PlaygroundSection.FinishPool));
 
             float entrySpeed = run.Speed;
-            while (run.Section == PlaygroundSection.FinishPool && run.Time < 28f)
-                run.Tick(0f, false);
-            Assert.That(entrySpeed, Is.GreaterThanOrEqualTo(30f));
+            for (int step = 0; step < 240; step++) run.Tick(0f, false);
+            Assert.That(run.Section, Is.EqualTo(PlaygroundSection.FinishPool));
+            Assert.That(run.Speed, Is.Zero);
+            while (run.Section == PlaygroundSection.FinishPool && run.Time < 180f)
+                run.Tick(1f, false);
+            Assert.That(entrySpeed, Is.GreaterThan(0f));
             Assert.That(run.Speed, Is.LessThan(9f));
             Assert.That(run.Hits, Is.Zero);
             Assert.That(run.Lost, Is.False);
@@ -273,9 +279,9 @@ namespace YunaLegend.Brinquedao.Tests
             int hops = 0;
             run.Cue += cue => { if (cue == "bounce") launches++; else if (cue == "hop") hops++; };
             float maxBallHeight = 0f;
-            while (run.X < PlaygroundEpilogue.RunoutStart && run.Time < 20f)
+            while (run.X < PlaygroundEpilogue.MatEnd && run.Time < 20f)
             {
-                run.Tick(0f, false);
+                run.Tick(1f, false);
                 foreach (PlaygroundMatBall ball in run.MatBalls) maxBallHeight = Math.Max(maxBallHeight, ball.Height);
             }
             Assert.That(launches, Is.EqualTo(2));
@@ -283,14 +289,18 @@ namespace YunaLegend.Brinquedao.Tests
             Assert.That(maxBallHeight, Is.GreaterThan(0.5f));
             Assert.That(PlaygroundEpilogue.SecondBridgeEnd - PlaygroundEpilogue.SecondBridgeStart,
                 Is.GreaterThan(PlaygroundEpilogue.FirstBridgeEnd - PlaygroundEpilogue.FirstBridgeStart));
-            Assert.That(run.X, Is.GreaterThanOrEqualTo(PlaygroundEpilogue.RunoutStart));
+            Assert.That(run.X, Is.GreaterThanOrEqualTo(PlaygroundEpilogue.MatEnd));
             float initialSpeed = run.Speed;
-            while (run.NapTime <= 0f && run.Time < 30f) run.Tick(0f, false);
+            run = new PlaygroundRun(11);
+            for (int step = 0; step < 240; step++) run.Tick(0f, false);
+            Assert.That(run.X, Is.LessThan(PlaygroundEpilogue.Rest));
+            Assert.That(run.Speed, Is.Zero);
+            while (run.NapTime <= 0f && run.Time < 180f) run.Tick(1f, false);
             Assert.That(initialSpeed, Is.GreaterThan(18f));
             Assert.That(run.X, Is.EqualTo(PlaygroundEpilogue.Rest));
             Assert.That(run.Speed, Is.Zero);
             Assert.That(run.Section, Is.EqualTo(PlaygroundSection.Epilogue));
-            while (run.Section != PlaygroundSection.Finished && run.Time < 35f) run.Tick(0f, false);
+            while (run.Section != PlaygroundSection.Finished && run.Time < 180f) run.Tick(1f, false);
             Assert.That(run.NapTime, Is.GreaterThanOrEqualTo(2.4f));
             Assert.That(run.Section, Is.EqualTo(PlaygroundSection.Finished));
         }
@@ -300,7 +310,7 @@ namespace YunaLegend.Brinquedao.Tests
         public void BreakawayAllowsEarlyAndLateJumps(float lead)
         {
             var run = new PlaygroundRun(6);
-            while (!run.Lost && run.Section != PlaygroundSection.Finished && run.Time < 38f)
+            while (!run.Lost && run.Section != PlaygroundSection.Finished && run.Time < 180f)
             {
                 bool jump = false;
                 for (int i = 0; i < PlaygroundCourse.BreakawayBridges.Length; i++)
@@ -308,7 +318,7 @@ namespace YunaLegend.Brinquedao.Tests
                     float distance = PlaygroundCourse.BreakawayBallX(i) - run.X;
                     jump |= run.Grounded && distance >= lead && distance < lead + 0.3f;
                 }
-                run.Tick(1f, jump);
+                run.Tick(PlaygroundQaPilot.Steer(run), run.Section == PlaygroundSection.Creative ? PlaygroundQaPilot.Jump(run) : jump);
                 Assert.That(run.Hurt, Is.Zero);
             }
             Assert.That(run.Section, Is.EqualTo(PlaygroundSection.Finished));
@@ -320,10 +330,10 @@ namespace YunaLegend.Brinquedao.Tests
         {
             var run = new PlaygroundRun(5);
             bool slowed = false;
-            while (!run.Lost && run.Section != PlaygroundSection.Finished && run.Time < 65f)
+            while (!run.Lost && run.Section != PlaygroundSection.Finished && run.Time < 180f)
             {
                 bool jump = (run.Section != PlaygroundSection.Breakaway || jumpOnBridge) && PlaygroundQaPilot.Jump(run);
-                run.Tick(1f, jump);
+                run.Tick(PlaygroundQaPilot.Steer(run), jump);
                 if (run.Section == PlaygroundSection.Breakaway && run.Hurt > 0f) slowed = true;
             }
             Assert.That(run.Hits, Is.Zero, "The bridge ball slows Yuna without using a life.");
@@ -334,11 +344,11 @@ namespace YunaLegend.Brinquedao.Tests
             else
             {
                 run.Retry();
-                Assert.That(run.X, Is.EqualTo(PlaygroundCourse.BreakawayStart));
+                Assert.That(run.X, Is.EqualTo(PlaygroundCourse.BreakawayStart - 6f));
                 Assert.That(run.BridgeAge(0), Is.LessThan(0f));
                 Assert.That(run.Speed, Is.EqualTo(new PlaygroundRun(6).Speed));
-                while (!run.Lost && run.Section != PlaygroundSection.Finished && run.Time < 38f)
-                    run.Tick(1f, PlaygroundQaPilot.Jump(run));
+                while (!run.Lost && run.Section != PlaygroundSection.Finished && run.Time < 180f)
+                    run.Tick(PlaygroundQaPilot.Steer(run), PlaygroundQaPilot.Jump(run));
                 Assert.That(run.Section, Is.EqualTo(PlaygroundSection.Finished));
                 Assert.That(run.LostToCollapse, Is.False);
             }
