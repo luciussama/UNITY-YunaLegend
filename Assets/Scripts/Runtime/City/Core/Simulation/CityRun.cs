@@ -23,9 +23,12 @@ namespace YunaLegend.City.Core
 
         public CityMazeCatalog Catalog => _catalog;
         public CityOpening Opening { get; }
+        public CityCatRoomMiniStage CatRoom { get; }
+        public CityFlowerHouseCinematic FlowerHouse { get; }
         public CityEndingCinematic Ending { get; }
 
         public CityPhase Phase { get; private set; }
+        public CityStoryStage StoryStage { get; private set; }
         public CityDistrict CurrentDistrict { get; private set; }
         public CityEarmuffState EarmuffState { get; private set; }
 
@@ -60,6 +63,8 @@ namespace YunaLegend.City.Core
         {
             _catalog = catalog ?? CityMazeCatalog.CreateDefault();
             Opening = new CityOpening();
+            CatRoom = new CityCatRoomMiniStage();
+            FlowerHouse = new CityFlowerHouseCinematic();
             Ending = new CityEndingCinematic();
 
             _pedestrians = new CityPedestrianState[_catalog.Pedestrians.Count];
@@ -75,7 +80,9 @@ namespace YunaLegend.City.Core
         public void Reset()
         {
             Opening.Reset();
+            CatRoom.Reset();
             Phase = CityPhase.Opening;
+            StoryStage = CityStoryStage.GoingToCasa1;
             PlayerX = _catalog.StartX;
             PlayerZ = _catalog.StartZ;
             FacingX = 0f;
@@ -127,6 +134,32 @@ namespace YunaLegend.City.Core
                     StepOverwhelmedPause(input, dt);
                     return;
 
+                case CityPhase.CatRoomMiniStage:
+                    Speed = 0f;
+                    Overload = Math.Max(0f, Overload - dt * 0.5f);
+                    CatRoom.Step(input.MoveX, input.TriggerEarmuffs || input.MoveZ > 0.35f, input.AdvanceDialogue, dt);
+                    if (CatRoom.IsComplete)
+                    {
+                        StoryStage = CityStoryStage.GoingToCasa2;
+                        PlayerX = _catalog.Casa1X - 1.4f;
+                        PlayerZ = _catalog.Casa1Z;
+                        Phase = CityPhase.Exploring;
+                    }
+                    return;
+
+                case CityPhase.FlowerHouseCinematic:
+                    Speed = 0f;
+                    Overload = Math.Max(0f, Overload - dt * 0.5f);
+                    FlowerHouse.Step(dt, input.AdvanceDialogue);
+                    if (FlowerHouse.IsComplete)
+                    {
+                        StoryStage = CityStoryStage.GoingToTheater;
+                        PlayerX = _catalog.Casa2X + 1.4f;
+                        PlayerZ = _catalog.Casa2Z;
+                        Phase = CityPhase.Exploring;
+                    }
+                    return;
+
                 case CityPhase.Ending:
                     StepEnding(input, dt);
                     return;
@@ -155,14 +188,42 @@ namespace YunaLegend.City.Core
 
             CurrentDistrict = _catalog.ResolveDistrict(PlayerZ);
 
-            float dxGoal = PlayerX - _catalog.GoalX;
-            float dzGoal = PlayerZ - _catalog.GoalZ;
-            if ((dxGoal * dxGoal + dzGoal * dzGoal) <= (_catalog.GoalRadius * _catalog.GoalRadius))
+            // Check progressive story house triggers (Casa 1 -> Casa 2 -> Casa 3 Teatro)
+            if (StoryStage == CityStoryStage.GoingToCasa1)
             {
-                Phase = CityPhase.Ending;
-                Speed = 0f;
-                Overload = 0f;
-                Ending.Begin();
+                float dx1 = PlayerX - _catalog.Casa1X;
+                float dz1 = PlayerZ - _catalog.Casa1Z;
+                if ((dx1 * dx1 + dz1 * dz1) <= 2.15f * 2.15f)
+                {
+                    CatRoom.Reset();
+                    Speed = 0f;
+                    Phase = CityPhase.CatRoomMiniStage;
+                    return;
+                }
+            }
+            else if (StoryStage == CityStoryStage.GoingToCasa2)
+            {
+                float dx2 = PlayerX - _catalog.Casa2X;
+                float dz2 = PlayerZ - _catalog.Casa2Z;
+                if ((dx2 * dx2 + dz2 * dz2) <= 2.15f * 2.15f)
+                {
+                    FlowerHouse.Begin();
+                    Speed = 0f;
+                    Phase = CityPhase.FlowerHouseCinematic;
+                    return;
+                }
+            }
+            else if (StoryStage == CityStoryStage.GoingToTheater)
+            {
+                float dxGoal = PlayerX - _catalog.GoalX;
+                float dzGoal = PlayerZ - _catalog.GoalZ;
+                if ((dxGoal * dxGoal + dzGoal * dzGoal) <= (_catalog.GoalRadius * _catalog.GoalRadius))
+                {
+                    Phase = CityPhase.Ending;
+                    Speed = 0f;
+                    Overload = 0f;
+                    Ending.Begin();
+                }
             }
         }
 
@@ -294,9 +355,28 @@ namespace YunaLegend.City.Core
 
             ResolveWorldBounds(ref targetX, ref targetZ);
             ResolveBuildingCollisions(ref targetX, ref targetZ);
-            if (!IsEarmuffActive)
+            ResolveLanternAndPropCollisions(ref targetX, ref targetZ);
+            ResolveStreetBlockerCollisions(ref targetX, ref targetZ);
+
+            // Strictly enforce mapped walkable route: Yuna can NEVER leave the mapped corridors!
+            if (!_catalog.IsInsideMappedWalkableRoute(targetX, targetZ))
             {
-                ResolveNoiseBarrierCollisions(ref targetX, ref targetZ);
+                // Allow smooth wall-sliding along whichever single axis stays inside the mapped corridor
+                bool xOk = _catalog.IsInsideMappedWalkableRoute(targetX, PlayerZ);
+                bool zOk = _catalog.IsInsideMappedWalkableRoute(PlayerX, targetZ);
+                if (xOk && !zOk)
+                {
+                    targetZ = PlayerZ;
+                }
+                else if (zOk && !xOk)
+                {
+                    targetX = PlayerX;
+                }
+                else
+                {
+                    targetX = PlayerX;
+                    targetZ = PlayerZ;
+                }
             }
 
             float actualDx = targetX - PlayerX;
@@ -341,12 +421,82 @@ namespace YunaLegend.City.Core
             }
         }
 
-        private void ResolveNoiseBarrierCollisions(ref float x, ref float z)
+        private void ResolveStreetBlockerCollisions(ref float x, ref float z)
         {
-            for (int i = 0; i < _catalog.NoiseBarriers.Count; i++)
+            for (int i = 0; i < _catalog.StreetBlockers.Count; i++)
             {
-                CityNoiseBarrier nb = _catalog.NoiseBarriers[i];
-                ResolveAabbPush(ref x, ref z, nb.CenterX, nb.CenterZ, nb.HalfWidth, nb.HalfDepth);
+                CityStreetBlocker sb = _catalog.StreetBlockers[i];
+                // True-route blockers yield and open cleanly when Yuna wears her "Fome de ouvido";
+                // decoy blockers STAY solid to guide the player diegetically!
+                if (sb.ClearsWithEarmuffs && IsEarmuffActive)
+                {
+                    continue;
+                }
+
+                ResolveAabbPush(ref x, ref z, sb.CenterX, sb.CenterZ, sb.HalfWidth, sb.HalfDepth);
+            }
+        }
+
+        private void ResolveLanternAndPropCollisions(ref float x, ref float z)
+        {
+            // Street lantern stone plinths (solid obstacles)
+            for (int i = 0; i < _catalog.StreetLanterns.Count; i++)
+            {
+                CityWaypoint lantern = _catalog.StreetLanterns[i];
+                ResolveAabbPush(ref x, ref z, lantern.X, lantern.Z, 0.30f, 0.30f);
+            }
+
+            // Sidewalk props (planters, benches, bollards, low stone walls, wooden crates)
+            for (int i = 0; i < _catalog.StreetProps.Count; i++)
+            {
+                CityStreetPropPlacement prop = _catalog.StreetProps[i];
+                GetPropColliderHalfExtents(prop.Kind, prop.YawDegrees, out float hw, out float hd);
+                ResolveAabbPush(ref x, ref z, prop.X, prop.Z, hw, hd);
+            }
+        }
+
+        private static void GetPropColliderHalfExtents(
+            CityStreetPropKind kind,
+            float yawDegrees,
+            out float halfW,
+            out float halfD)
+        {
+            switch (kind)
+            {
+                case CityStreetPropKind.LowStoneWall:
+                    halfW = 1.28f;
+                    halfD = 0.30f;
+                    break;
+                case CityStreetPropKind.StoneBench:
+                    halfW = 0.94f;
+                    halfD = 0.32f;
+                    break;
+                case CityStreetPropKind.FlowerPlanter:
+                    halfW = 0.74f;
+                    halfD = 0.38f;
+                    break;
+                case CityStreetPropKind.WoodenCrateCluster:
+                    halfW = 0.64f;
+                    halfD = 0.44f;
+                    break;
+                case CityStreetPropKind.StreetTree:
+                    halfW = 0.42f;
+                    halfD = 0.42f;
+                    break;
+                case CityStreetPropKind.MossyBollard:
+                default:
+                    halfW = 0.28f;
+                    halfD = 0.28f;
+                    break;
+            }
+
+            // Swap half-extents when prop is rotated roughly 90 degrees
+            float absMod = Math.Abs(yawDegrees % 180f);
+            if (absMod > 45f && absMod < 135f)
+            {
+                float tmp = halfW;
+                halfW = halfD;
+                halfD = tmp;
             }
         }
 

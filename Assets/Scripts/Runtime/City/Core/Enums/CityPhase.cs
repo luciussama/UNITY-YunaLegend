@@ -5,7 +5,9 @@ namespace YunaLegend.City.Core
         Opening = 0,
         Exploring = 1,
         OverwhelmedPause = 2,
-        Ending = 3,
-        Complete = 4
+        CatRoomMiniStage = 3,
+        FlowerHouseCinematic = 4,
+        Ending = 5,
+        Complete = 6
     }
 }

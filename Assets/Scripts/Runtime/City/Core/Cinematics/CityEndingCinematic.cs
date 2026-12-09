@@ -25,15 +25,18 @@ namespace YunaLegend.City.Core
             _lines = new[]
             {
                 new CityDialogueLine(
+                    DialogueVoice.Narrator,
+                    "Diante das luzes calmas do teatro,\no barulho da cidade enfim se dobrou em silêncio."),
+                new CityDialogueLine(
                     DialogueVoice.Yuna,
-                    "Aqui na praça não dói mais o ouvido... eu consegui chegar!"),
+                    "Chegamos! Aqui eu nem preciso mais do meu fome de ouvido… não dói mais."),
                 new CityDialogueLine(
                     DialogueVoice.Nanda,
-                    "Você transformou o barulho em caminho, Yuna. Agora podemos respirar em paz sob as lanternas."),
+                    "Você atravessou a noite inteira e não desistiu, Yuna. Agora vai lá brilhar com seus amigos!"),
                 new CityDialogueLine(
                     DialogueVoice.Narrator,
-                    "Sob a luz calma da Prefeitura, a noite finalmente ficou do tamanho de um abraço.",
-                    "SILÊNCIO ENCONTRADO")
+                    "Entre o silêncio conquistado e a cortina prestes a abrir,\na noite finalmente ficou do tamanho de um sonho.",
+                    "PRONTO PARA O PALCO")
             };
         }
 
@@ -70,7 +73,7 @@ namespace YunaLegend.City.Core
                     break;
 
                 case CityEndingBeat.LoweringEarmuffs:
-                    if (advanceRequested || _beatTimer >= 5.5f)
+                    if (advanceRequested || _beatTimer >= 5.2f)
                     {
                         Beat = CityEndingBeat.NandaReunion;
                         CurrentLineIndex = 1;
@@ -79,7 +82,7 @@ namespace YunaLegend.City.Core
                     break;
 
                 case CityEndingBeat.NandaReunion:
-                    if (advanceRequested || _beatTimer >= 5.5f)
+                    if (advanceRequested || _beatTimer >= 5.2f)
                     {
                         if (CurrentLineIndex + 1 < _lines.Count)
                         {

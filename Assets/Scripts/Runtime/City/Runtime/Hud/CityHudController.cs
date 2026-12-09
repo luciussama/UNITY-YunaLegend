@@ -291,23 +291,30 @@ namespace YunaLegend.City.Runtime
                 ? new Color(0.38f, 0.78f, 1.0f, 0.85f)
                 : Color.Lerp(new Color(0.95f, 0.65f, 0.30f, 1f), new Color(1.0f, 0.28f, 0.22f, 1f), run.Overload);
 
-            _districtText.text = GetDistrictLabel(run.CurrentDistrict);
+            _districtText.text = GetObjectiveLabel(run);
 
-            // Dialogue visibility & content-sized layout (AGENTS.md §11 & §12)
+            // Dialogue visibility & content-sized layout across all 4 acts (AGENTS.md §11 & §12)
             bool showOpening = run.Phase == CityPhase.Opening && !run.Opening.IsComplete;
+            bool showCatRoom = run.Phase == CityPhase.CatRoomMiniStage && run.CatRoom.HasVisibleDialogue;
+            bool showFlowerHouse = run.Phase == CityPhase.FlowerHouseCinematic && !run.FlowerHouse.IsComplete;
             bool showEnding = run.Phase == CityPhase.Ending && run.Ending.HasVisibleDialogue;
-            bool showDialogue = showOpening || showEnding;
+            bool showDialogue = showOpening || showCatRoom || showFlowerHouse || showEnding;
             _dialoguePanel.SetActive(showDialogue);
 
             if (showDialogue)
             {
-                CityDialogueLine line = showOpening ? run.Opening.CurrentLine : run.Ending.CurrentLine;
+                CityDialogueLine line = showOpening
+                    ? run.Opening.CurrentLine
+                    : (showCatRoom
+                        ? run.CatRoom.CurrentDialogue
+                        : (showFlowerHouse ? run.FlowerHouse.CurrentLine : run.Ending.CurrentLine));
                 ApplyDialogueLine(line);
             }
 
             _completePanel.SetActive(run.Phase == CityPhase.Complete);
 
-            bool showTouch = (Input.touchSupported || Screen.width < 900) && run.Phase == CityPhase.Exploring;
+            bool showTouch = (Input.touchSupported || Screen.width < 900)
+                && (run.Phase == CityPhase.Exploring || (run.Phase == CityPhase.CatRoomMiniStage && !run.CatRoom.HasVisibleDialogue));
             _touchControlsRoot.SetActive(showTouch);
         }
 
@@ -419,17 +426,27 @@ namespace YunaLegend.City.Runtime
             trigger.triggers.Add(up);
         }
 
-        private static string GetDistrictLabel(CityDistrict district)
+        private static string GetObjectiveLabel(CityRun run)
         {
-            switch (district)
+            if (run.Phase == CityPhase.CatRoomMiniStage)
             {
-                case CityDistrict.HumbleAlley:
-                    return "Beco Humilde";
-                case CityDistrict.ResidentialQuarter:
-                    return "Bairro Noturno";
-                case CityDistrict.TownHallPlaza:
+                return "Casa 1 • Sala dos Gatos";
+            }
+
+            if (run.Phase == CityPhase.FlowerHouseCinematic)
+            {
+                return "Casa 2 • Casa das Flores";
+            }
+
+            switch (run.StoryStage)
+            {
+                case CityStoryStage.GoingToCasa1:
+                    return "A Caminho do Teatro";
+                case CityStoryStage.GoingToCasa2:
+                    return "Procurando o Teatro";
+                case CityStoryStage.GoingToTheater:
                 default:
-                    return "Praça da Prefeitura";
+                    return "Rumo ao Teatro";
             }
         }
 

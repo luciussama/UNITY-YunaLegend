@@ -19,12 +19,12 @@ namespace YunaLegend.City.Runtime
 
         private readonly Transform _root;
         private readonly List<BuildingEntry> _buildings = new List<BuildingEntry>();
-        private readonly List<Material> _pathSegmentMaterials = new List<Material>();
         private readonly List<Transform> _plazaFireflies = new List<Transform>();
         private readonly Transform _silenceWaveRing;
         private readonly Material _silenceWaveMat;
         private readonly Material _plazaSanctuaryMat;
-        private readonly CityNoiseBarriersView _noiseBarriersView;
+        private readonly CityStreetBlockersView _streetBlockersView;
+        private readonly Transform _doorBeacon;
 
         public CityMazeView(Transform parent, CityMazeCatalog catalog)
         {
@@ -33,12 +33,26 @@ namespace YunaLegend.City.Runtime
 
             BuildGroundAndPlaza(catalog);
             BuildRaisedSidewalksAndCurbs(catalog);
+            BuildSidewalkCreviceGrass(catalog);
             BuildBuildings(catalog);
+            new CityBuildingYardsView(_root, catalog);
             BuildStreetLanterns(catalog);
             new CityStreetPropsView(_root, catalog);
-            _noiseBarriersView = new CityNoiseBarriersView(_root, catalog);
-            BuildLuminousPath(catalog);
+            _streetBlockersView = new CityStreetBlockersView(_root, catalog);
             BuildPlazaFireflies(catalog);
+
+            // Soft welcoming doorway halo marking the active destination house (Casa 1 -> Casa 2 -> Teatro)
+            Material beaconMat = CityMeshAssets.CreateTransparentMaterial(new Color(0.45f, 0.88f, 1.0f, 0.38f));
+            _doorBeacon = CityMeshAssets.CreateMeshPart(
+                "ActiveDoorBeacon",
+                _root,
+                CityMeshAssets.Cylinder,
+                beaconMat,
+                new Vector3(catalog.Casa1X, 0.05f, catalog.Casa1Z),
+                new Vector3(2.4f, 0.02f, 2.4f),
+                castShadows: false).transform;
+
+            float swTop = CityMazeCatalog.SidewalkElevation;
 
             // Expanding silence pulse ring around Yuna
             _silenceWaveMat = CityMeshAssets.CreateTransparentMaterial(new Color(0.32f, 0.78f, 1.0f, 0.0f));
@@ -47,7 +61,7 @@ namespace YunaLegend.City.Runtime
                 _root,
                 CityMeshAssets.Cylinder,
                 _silenceWaveMat,
-                new Vector3(catalog.StartX, 0.155f, catalog.StartZ),
+                new Vector3(catalog.StartX, swTop + 0.035f, catalog.StartZ),
                 new Vector3(0.5f, 0.015f, 0.5f),
                 castShadows: false);
             _silenceWaveRing = waveGo.transform;
@@ -58,7 +72,7 @@ namespace YunaLegend.City.Runtime
                 _root,
                 CityMeshAssets.Cylinder,
                 _plazaSanctuaryMat,
-                new Vector3(catalog.GoalX, 0.145f, catalog.GoalZ),
+                new Vector3(catalog.GoalX, swTop + 0.025f, catalog.GoalZ),
                 new Vector3(catalog.GoalRadius * 2.15f, 0.012f, catalog.GoalRadius * 2.15f),
                 castShadows: false);
         }
@@ -80,23 +94,24 @@ namespace YunaLegend.City.Runtime
                 CityMeshAssets.SetMaterialAlpha(entry.Material, entry.CurrentAlpha);
             }
 
-            // 2. Luminous cerulean path visibility & gentle traveling shimmer
-            float pulse = 0.85f + 0.15f * Mathf.Sin(run.ElapsedSeconds * 3.8f);
-            float pathAlpha = Mathf.Clamp01(run.PathVisibility * 0.82f * pulse);
-            for (int i = 0; i < _pathSegmentMaterials.Count; i++)
-            {
-                float wave = 0.82f + 0.18f * Mathf.Sin(run.ElapsedSeconds * 4.2f - i * 0.65f);
-                Color c = new Color(0.32f, 0.82f, 1.0f, Mathf.Clamp01(pathAlpha * wave));
-                if (_pathSegmentMaterials[i].HasProperty("_BaseColor")) _pathSegmentMaterials[i].SetColor("_BaseColor", c);
-                if (_pathSegmentMaterials[i].HasProperty("_Color")) _pathSegmentMaterials[i].SetColor("_Color", c);
-            }
+            // 2. Active destination doorway beacon (Casa 1 -> Casa 2 -> Casa 3 Teatro)
+            float bx = run.StoryStage == CityStoryStage.GoingToCasa1
+                ? run.Catalog.Casa1X
+                : (run.StoryStage == CityStoryStage.GoingToCasa2 ? run.Catalog.Casa2X : run.Catalog.GoalX);
+            float bz = run.StoryStage == CityStoryStage.GoingToCasa1
+                ? run.Catalog.Casa1Z
+                : (run.StoryStage == CityStoryStage.GoingToCasa2 ? run.Catalog.Casa2Z : run.Catalog.GoalZ);
+            float bPulse = 1.0f + 0.14f * Mathf.Sin(run.ElapsedSeconds * 3.8f);
+            _doorBeacon.position = new Vector3(bx, run.Catalog.GetGroundElevation(bx, bz) + 0.04f, bz);
+            _doorBeacon.localScale = new Vector3(2.3f * bPulse, 0.02f, 2.3f * bPulse);
 
             // 3. Expanding silence wave ring
             bool showWave = run.SilenceWaveRadius > 0.6f && run.IsEarmuffActive;
             _silenceWaveRing.gameObject.SetActive(showWave);
             if (showWave)
             {
-                _silenceWaveRing.position = new Vector3(run.PlayerX, 0.155f, run.PlayerZ);
+                float waveY = run.Catalog.GetGroundElevation(run.PlayerX, run.PlayerZ) + 0.04f;
+                _silenceWaveRing.position = new Vector3(run.PlayerX, waveY, run.PlayerZ);
                 float d = run.SilenceWaveRadius * 0.72f;
                 _silenceWaveRing.localScale = new Vector3(d, 0.015f, d);
                 float fade = Mathf.Clamp01(1f - (run.SilenceWaveRadius / CityRun.MaxSilenceWaveRadius)) * 0.42f;
@@ -116,23 +131,26 @@ namespace YunaLegend.City.Runtime
                     run.Catalog.GoalX + Mathf.Cos(angle) * radius,
                     y,
                     run.Catalog.GoalZ + Mathf.Sin(angle) * radius);
-            // 5. Sensory noise barrier walls (closed without earmuffs, dissolve open with earmuffs)
-            _noiseBarriersView.Sync(run);
+            }
+
+            // 5. Diegetic street blockers (vintage cars, flower carts, crowds) yield only on true route when earmuffs active
+            _streetBlockersView.Sync(run);
         }
 
         private void BuildGroundAndPlaza(CityMazeCatalog catalog)
         {
-            float width = (catalog.MaxX - catalog.MinX) + 28f;
-            float depth = (catalog.MaxZ - catalog.MinZ) + 28f;
-            float centerX = (catalog.MinX + catalog.MaxX) * 0.5f;
-            float centerZ = (catalog.MinZ + catalog.MaxZ) * 0.5f;
+            // Trim cobblestone street bed cleanly to the outer perimeter promenade (no wasted grey border outside the city!)
+            const float width = 49.0f;
+            const float depth = 63.0f;
+            const float centerX = 0.0f;
+            const float centerZ = 27.0f;
 
-            // Nocturnal European wet cobblestone street (approved road_cobble PBR + Normal Map)
+            // Nocturnal European cobblestone boulevards (warm-slate road_cobble PBR + Normal Map)
             Material groundMat = CityMeshAssets.LoadCityPbrMaterial(
                 "road_cobble",
-                new Color(0.64f, 0.70f, 0.86f, 1f),
+                new Color(0.76f, 0.70f, 0.74f, 1f),
                 new Vector2(width / 3.4f, depth / 3.4f),
-                smoothness: 0.42f,
+                smoothness: 0.36f,
                 bumpScale: 1.35f);
 
             CityMeshAssets.CreateMeshPart(
@@ -144,10 +162,10 @@ namespace YunaLegend.City.Runtime
                 new Vector3(width, 0.5f, depth),
                 castShadows: false);
 
-            // Ornamental PREFEITURA sanctuary courtyard (approved plaza_stone PBR + carved curb ring)
+            // Ornamental PREFEITURA sanctuary courtyard (approved plaza_stone PBR + carved curb ring, Z: 44.0..55.2)
             Material plazaStoneMat = CityMeshAssets.LoadCityPbrMaterial(
                 "plaza_stone",
-                new Color(0.88f, 0.90f, 0.98f, 1f),
+                new Color(0.92f, 0.94f, 1.0f, 1f),
                 new Vector2(3.6f, 3.2f),
                 smoothness: 0.34f,
                 bumpScale: 1.15f);
@@ -158,22 +176,64 @@ namespace YunaLegend.City.Runtime
                 smoothness: 0.28f,
                 bumpScale: 1.30f);
 
+            float swTop = CityMazeCatalog.SidewalkElevation;
+            // Raised PREFEITURA plaza + Town Hall foundation plinth (X: -6.4..6.4, Z: 44.0..55.2)
             CityMeshAssets.CreateMeshPart(
                 "TownHallPlazaCurb",
                 _root,
-                CityMeshAssets.Cylinder,
+                CityMeshAssets.Cube,
                 plazaCurbMat,
-                new Vector3(catalog.GoalX, 0.05f, catalog.GoalZ + 1.0f),
-                new Vector3(13.2f, 0.055f, 11.4f),
-                castShadows: false);
+                new Vector3(catalog.GoalX, swTop * 0.42f, 49.6f),
+                new Vector3(13.2f, swTop * 0.84f, 11.8f),
+                castShadows: true);
 
             CityMeshAssets.CreateMeshPart(
                 "TownHallPlazaStone",
                 _root,
-                CityMeshAssets.Cylinder,
+                CityMeshAssets.Cube,
                 plazaStoneMat,
-                new Vector3(catalog.GoalX, 0.065f, catalog.GoalZ + 1.0f),
-                new Vector3(12.4f, 0.055f, 10.6f),
+                new Vector3(catalog.GoalX, swTop * 0.50f, 49.6f),
+                new Vector3(12.6f, swTop, 11.2f),
+                castShadows: true);
+
+            // Carved stone compass-rose medallion using planar Cubes (rotated 0 & 45 deg = crisp 8-point star, zero cylinder UV swirl!)
+            Material medallionRingMat = CityMeshAssets.LoadCityPbrMaterial(
+                "curb_stone",
+                new Color(0.92f, 0.84f, 0.78f, 1f),
+                new Vector2(1.4f, 1.4f),
+                smoothness: 0.30f,
+                bumpScale: 1.10f);
+            Material medallionInnerMat = CityMeshAssets.LoadCityPbrMaterial(
+                "plaza_stone",
+                new Color(0.96f, 0.88f, 0.76f, 1f),
+                new Vector2(1.0f, 1.0f),
+                smoothness: 0.32f,
+                bumpScale: 1.0f);
+            CityMeshAssets.CreateMeshPart(
+                "RoundaboutMedallionOuterA",
+                _root,
+                CityMeshAssets.Cube,
+                medallionRingMat,
+                new Vector3(catalog.RoundaboutX, 0.025f, catalog.RoundaboutZ),
+                new Vector3(2.8f, 0.05f, 2.8f),
+                castShadows: false);
+            CityMeshAssets.CreateMeshPart(
+                "RoundaboutMedallionOuterB",
+                _root,
+                CityMeshAssets.Cube,
+                medallionRingMat,
+                new Vector3(catalog.RoundaboutX, 0.026f, catalog.RoundaboutZ),
+                new Vector3(2.8f, 0.05f, 2.8f),
+                Quaternion.Euler(0f, 45f, 0f),
+                castShadows: false);
+            CityMeshAssets.CreateMeshPart(
+                "RoundaboutMedallionInner",
+                _root,
+                CityMeshAssets.Cube,
+                medallionInnerMat,
+                new Vector3(catalog.RoundaboutX, 0.038f, catalog.RoundaboutZ),
+                new Vector3(1.85f, 0.05f, 1.85f),
+                Quaternion.Euler(0f, 45f, 0f),
                 castShadows: false);
         }
 
@@ -182,11 +242,24 @@ namespace YunaLegend.City.Runtime
             var swRoot = new GameObject("RaisedSidewalks").transform;
             swRoot.SetParent(_root, false);
 
+            float swTop = CityMazeCatalog.SidewalkElevation;
+            Material gutterShadowMat = CityMeshAssets.CreateTransparentMaterial(new Color(0.02f, 0.03f, 0.07f, 0.46f));
+
             for (int i = 0; i < catalog.Sidewalks.Count; i++)
             {
                 CitySidewalkSegment seg = catalog.Sidewalks[i];
 
-                // Carved stone curb apron slightly wider & lower for a crisp beveled step edge
+                // Subtle dark gutter contact shadow strip right along the street edge to accentuate 3D relief
+                CityMeshAssets.CreateMeshPart(
+                    seg.Id + "_GutterShadow",
+                    swRoot,
+                    CityMeshAssets.Cube,
+                    gutterShadowMat,
+                    new Vector3(seg.CenterX, 0.008f, seg.CenterZ),
+                    new Vector3(seg.Width + 0.88f, 0.014f, seg.Depth + 0.88f),
+                    castShadows: false);
+
+                // Pronounced carved stone curb step (casts real moonlight shadows onto the sunken cobblestone road!)
                 Material curbMat = CityMeshAssets.LoadCityPbrMaterial(
                     "curb_stone",
                     new Color(0.80f, 0.82f, 0.90f, 1f),
@@ -199,11 +272,11 @@ namespace YunaLegend.City.Runtime
                     swRoot,
                     CityMeshAssets.Cube,
                     curbMat,
-                    new Vector3(seg.CenterX, 0.045f, seg.CenterZ),
-                    new Vector3(seg.Width + 0.52f, 0.09f, seg.Depth + 0.52f),
-                    castShadows: false);
+                    new Vector3(seg.CenterX, swTop * 0.42f, seg.CenterZ),
+                    new Vector3(seg.Width + 0.56f, swTop * 0.84f, seg.Depth + 0.56f),
+                    castShadows: true);
 
-                // Raised warm brick/flagstone sidewalk clearly marking where Yuna walks
+                // Raised warm brick/flagstone sidewalk (Y = 0.26m relief above the cobblestone street)
                 Material brickMat = CityMeshAssets.LoadCityPbrMaterial(
                     "sidewalk_brick",
                     new Color(0.86f, 0.84f, 0.88f, 1f),
@@ -216,11 +289,70 @@ namespace YunaLegend.City.Runtime
                     swRoot,
                     CityMeshAssets.Cube,
                     brickMat,
-                    new Vector3(seg.CenterX, 0.065f, seg.CenterZ),
-                    new Vector3(seg.Width, 0.09f, seg.Depth),
-                    castShadows: false);
-            // 5. Sensory noise barrier walls (closed without earmuffs, dissolve open with earmuffs)
-            _noiseBarriersView.Sync(run);
+                    new Vector3(seg.CenterX, swTop * 0.50f, seg.CenterZ),
+                    new Vector3(seg.Width, swTop, seg.Depth),
+                    castShadows: true);
+            }
+        }
+
+        private void BuildSidewalkCreviceGrass(CityMazeCatalog catalog)
+        {
+            var grassRoot = new GameObject("SidewalkCreviceGrass").transform;
+            grassRoot.SetParent(_root, false);
+
+            // Muted nocturnal olive & mossy green blades peeking subtly from sidewalk/curb crevices
+            Material bladeDarkMat = CityMeshAssets.CreateLitMaterial(new Color(0.15f, 0.26f, 0.14f, 1f), smoothness: 0.12f);
+            Material bladeLightMat = CityMeshAssets.CreateLitMaterial(new Color(0.21f, 0.34f, 0.17f, 1f), smoothness: 0.14f);
+
+            var rng = new System.Random(20261208);
+            float swTop = CityMazeCatalog.SidewalkElevation;
+
+            for (int i = 0; i < catalog.Sidewalks.Count; i++)
+            {
+                CitySidewalkSegment seg = catalog.Sidewalks[i];
+                bool alongX = seg.Width >= seg.Depth;
+                float length = alongX ? seg.Width : seg.Depth;
+                int tuftCount = Mathf.Clamp(Mathf.RoundToInt(length * 0.85f), 2, 10);
+
+                for (int t = 0; t < tuftCount; t++)
+                {
+                    float u = (float)rng.NextDouble() - 0.5f;
+                    int side = (rng.Next(2) == 0) ? -1 : 1;
+
+                    // Tuck each tiny tuft right into the curb-to-brick seam along the edge of the sidewalk
+                    float gx, gz;
+                    if (alongX)
+                    {
+                        gx = seg.CenterX + u * (seg.Width - 0.6f);
+                        gz = seg.CenterZ + side * (seg.Depth * 0.5f + 0.04f);
+                    }
+                    else
+                    {
+                        gx = seg.CenterX + side * (seg.Width * 0.5f + 0.04f);
+                        gz = seg.CenterZ + u * (seg.Depth - 0.6f);
+                    }
+
+                    // 3 delicate thin angled blades per crevice sprig (0.09m - 0.17m tall)
+                    for (int b = 0; b < 3; b++)
+                    {
+                        float bh = 0.09f + (float)rng.NextDouble() * 0.08f;
+                        float yaw = (float)rng.NextDouble() * 360f;
+                        float tilt = 12f + (float)rng.NextDouble() * 20f;
+                        float ox = ((float)rng.NextDouble() - 0.5f) * 0.10f;
+                        float oz = ((float)rng.NextDouble() - 0.5f) * 0.10f;
+
+                        CityMeshAssets.CreateMeshPart(
+                            "CreviceBlade",
+                            grassRoot,
+                            CityMeshAssets.Cube,
+                            (b == 1) ? bladeLightMat : bladeDarkMat,
+                            new Vector3(gx + ox, swTop + bh * 0.42f, gz + oz),
+                            new Vector3(0.022f, bh, 0.055f),
+                            Quaternion.Euler(tilt, yaw, 0f),
+                            castShadows: false);
+                    }
+                }
+            }
         }
 
         private void BuildBuildings(CityMazeCatalog catalog)
@@ -246,11 +378,12 @@ namespace YunaLegend.City.Runtime
                 Material buildingMat = CityMeshAssets.CreateLitMaterial(tint, albedo, smoothness: 0.18f, emission: emission);
 
                 GameObject instance;
+                float buildingBaseY = CityMazeCatalog.SidewalkElevation;
                 if (modelPrefab != null)
                 {
                     instance = Object.Instantiate(modelPrefab, buildingsRoot);
                     instance.name = spec.Id;
-                    instance.transform.localPosition = new Vector3(spec.CenterX, 0f, spec.CenterZ);
+                    instance.transform.localPosition = new Vector3(spec.CenterX, buildingBaseY, spec.CenterZ);
                     instance.transform.localRotation = Quaternion.Euler(0f, spec.YawDegrees, 0f);
                     instance.transform.localScale = Vector3.one * spec.Scale;
 
@@ -262,13 +395,12 @@ namespace YunaLegend.City.Runtime
                 }
                 else
                 {
-                    // Fallback silhouette block (never happens when Resources OBJ assets are present)
                     instance = CityMeshAssets.CreateMeshPart(
                         spec.Id,
                         buildingsRoot,
                         CityMeshAssets.Cube,
                         buildingMat,
-                        new Vector3(spec.CenterX, spec.Height * 0.5f, spec.CenterZ),
+                        new Vector3(spec.CenterX, buildingBaseY + spec.Height * 0.5f, spec.CenterZ),
                         new Vector3(spec.HalfWidth * 2f, spec.Height, spec.HalfDepth * 2f),
                         Quaternion.Euler(0f, spec.YawDegrees, 0f));
                 }
@@ -279,8 +411,7 @@ namespace YunaLegend.City.Runtime
                     Material = buildingMat,
                     CurrentAlpha = 1f
                 });
-            // 5. Sensory noise barrier walls (closed without earmuffs, dissolve open with earmuffs)
-            _noiseBarriersView.Sync(run);
+            }
         }
 
         private void BuildStreetLanterns(CityMazeCatalog catalog)
@@ -308,11 +439,13 @@ namespace YunaLegend.City.Runtime
             for (int i = 0; i < catalog.StreetLanterns.Count; i++)
             {
                 CityWaypoint wp = catalog.StreetLanterns[i];
-                bool isPlaza = wp.District == CityDistrict.TownHallPlaza;
+                // Only the 4 lanterns on the PREFEITURA square itself glow serene cerulean-white; boulevard & rim lanterns glow warm amber-gold!
+                bool isPlaza = wp.District == CityDistrict.TownHallPlaza && Mathf.Abs(wp.X) <= 6.2f && wp.Z >= 44.0f && wp.Z <= 54.0f;
 
                 var lantern = new GameObject("Lantern_" + i).transform;
                 lantern.SetParent(lanternsRoot, false);
-                lantern.localPosition = new Vector3(wp.X, 0.08f, wp.Z);
+                float baseY = catalog.GetGroundElevation(wp.X, wp.Z);
+                lantern.localPosition = new Vector3(wp.X, baseY, wp.Z);
 
                 // Carved stone base plinth
                 CityMeshAssets.CreateMeshPart("StonePlinth", lantern, CityMeshAssets.Cube, plinthMat, new Vector3(0f, 0.20f, 0f), new Vector3(0.56f, 0.40f, 0.56f));
@@ -334,43 +467,11 @@ namespace YunaLegend.City.Runtime
                 lightGo.transform.localPosition = new Vector3(0f, 3.55f, 0f);
                 var pt = lightGo.AddComponent<Light>();
                 pt.type = LightType.Point;
-                pt.color = isPlaza ? new Color(0.55f, 0.86f, 1.0f) : new Color(1.0f, 0.78f, 0.42f);
-                pt.intensity = isPlaza ? 7.0f : 6.0f;
-                pt.range = isPlaza ? 13.0f : 10.5f;
+                pt.color = isPlaza ? new Color(0.60f, 0.88f, 1.0f) : new Color(1.0f, 0.72f, 0.34f);
+                pt.intensity = isPlaza ? 8.5f : 7.5f;
+                pt.range = isPlaza ? 14.0f : 11.5f;
                 pt.shadows = LightShadows.None;
-            // 5. Sensory noise barrier walls (closed without earmuffs, dissolve open with earmuffs)
-            _noiseBarriersView.Sync(run);
-        }
-
-        private void BuildLuminousPath(CityMazeCatalog catalog)
-        {
-            var pathRoot = new GameObject("LuminousPath").transform;
-            pathRoot.SetParent(_root, false);
-
-            var points = catalog.GoldenPath;
-            for (int i = 0; i < points.Count - 1; i++)
-            {
-                Vector3 a = new Vector3(points[i].X, 0.135f, points[i].Z);
-                Vector3 b = new Vector3(points[i + 1].X, 0.135f, points[i + 1].Z);
-                Vector3 delta = b - a;
-                float length = delta.magnitude;
-                Vector3 mid = (a + b) * 0.5f;
-                Quaternion rot = Quaternion.LookRotation(delta.normalized, Vector3.up);
-
-                Material segMat = CityMeshAssets.CreateTransparentMaterial(new Color(0.32f, 0.82f, 1.0f, 0.15f));
-                _pathSegmentMaterials.Add(segMat);
-
-                CityMeshAssets.CreateMeshPart(
-                    "PathRibbon_" + i,
-                    pathRoot,
-                    CityMeshAssets.Cube,
-                    segMat,
-                    mid,
-                    new Vector3(0.52f, 0.025f, length + 0.35f),
-                    rot,
-                    castShadows: false);
-            // 5. Sensory noise barrier walls (closed without earmuffs, dissolve open with earmuffs)
-            _noiseBarriersView.Sync(run);
+            }
         }
 
         private void BuildPlazaFireflies(CityMazeCatalog catalog)
@@ -393,8 +494,7 @@ namespace YunaLegend.City.Runtime
                     Vector3.one * 0.14f,
                     castShadows: false);
                 _plazaFireflies.Add(go.transform);
-            // 5. Sensory noise barrier walls (closed without earmuffs, dissolve open with earmuffs)
-            _noiseBarriersView.Sync(run);
+            }
         }
     }
 }

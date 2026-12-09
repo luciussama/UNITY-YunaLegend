@@ -41,7 +41,12 @@ namespace YunaLegend.City.Runtime
                 metallic: 0.65f);
 
             Material soilMat = CityMeshAssets.CreateLitMaterial(new Color(0.18f, 0.13f, 0.10f, 1f), smoothness: 0.10f);
-            Material foliageMat = CityMeshAssets.CreateLitMaterial(new Color(0.18f, 0.36f, 0.20f, 1f), smoothness: 0.18f);
+            Material foliageMat = CityMeshAssets.LoadCityPbrMaterial(
+                "foliage",
+                new Color(0.86f, 0.92f, 0.86f, 1f),
+                new Vector2(2.0f, 2.0f),
+                smoothness: 0.16f,
+                bumpScale: 1.35f);
             Material purpleBloomMat = CityMeshAssets.CreateLitMaterial(
                 new Color(0.62f, 0.36f, 0.88f, 1f),
                 smoothness: 0.25f,
@@ -56,7 +61,10 @@ namespace YunaLegend.City.Runtime
                 CityStreetPropPlacement prop = catalog.StreetProps[i];
                 var propRoot = new GameObject(prop.Id).transform;
                 propRoot.SetParent(root, false);
-                propRoot.localPosition = new Vector3(prop.X, 0.11f, prop.Z);
+                propRoot.localPosition = new Vector3(
+                    prop.X,
+                    catalog.GetGroundElevation(prop.X, prop.Z),
+                    prop.Z);
                 propRoot.localRotation = Quaternion.Euler(0f, prop.YawDegrees, 0f);
 
                 switch (prop.Kind)
@@ -79,6 +87,10 @@ namespace YunaLegend.City.Runtime
 
                     case CityStreetPropKind.WoodenCrateCluster:
                         BuildWoodenCrateCluster(propRoot, woodMat, ironMat);
+                        break;
+
+                    case CityStreetPropKind.StreetTree:
+                        BuildStreetTree(propRoot, stoneMat, woodMat, foliageMat);
                         break;
                 }
             }
@@ -168,6 +180,30 @@ namespace YunaLegend.City.Runtime
             CityMeshAssets.CreateMeshPart("BarrelBody", parent, CityMeshAssets.Cylinder, woodMat, new Vector3(0.36f, 0.40f, 0.12f), new Vector3(0.54f, 0.40f, 0.54f));
             CityMeshAssets.CreateMeshPart("BarrelHoopA", parent, CityMeshAssets.Cylinder, ironMat, new Vector3(0.36f, 0.22f, 0.12f), new Vector3(0.57f, 0.04f, 0.57f));
             CityMeshAssets.CreateMeshPart("BarrelHoopB", parent, CityMeshAssets.Cylinder, ironMat, new Vector3(0.36f, 0.58f, 0.12f), new Vector3(0.57f, 0.04f, 0.57f));
+        }
+
+        private static void BuildStreetTree(
+            Transform parent,
+            Material stoneMat,
+            Material woodMat,
+            Material foliageMat)
+        {
+            GameObject model = CityMeshAssets.TryInstantiatePropModel(
+                "prop_street_tree",
+                parent,
+                scale: 1.65f,
+                tint: new Color(0.84f, 0.90f, 0.96f, 1f),
+                smoothness: 0.16f);
+
+            if (model != null)
+            {
+                return;
+            }
+
+            // Fallback if 3D prop model is missing
+            CityMeshAssets.CreateMeshPart("TreeBorder", parent, CityMeshAssets.Cube, stoneMat, new Vector3(0f, 0.09f, 0f), new Vector3(1.18f, 0.18f, 1.18f));
+            CityMeshAssets.CreateMeshPart("Trunk", parent, CityMeshAssets.Cylinder, woodMat, new Vector3(0f, 0.78f, 0f), new Vector3(0.28f, 0.72f, 0.28f));
+            CityMeshAssets.CreateMeshPart("CanopyCore", parent, CityMeshAssets.Sphere, foliageMat, new Vector3(0f, 1.88f, 0f), new Vector3(1.55f, 1.38f, 1.55f));
         }
     }
 }

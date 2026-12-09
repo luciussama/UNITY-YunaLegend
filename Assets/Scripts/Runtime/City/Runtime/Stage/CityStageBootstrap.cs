@@ -23,6 +23,7 @@ namespace YunaLegend.City.Runtime
         private CityNandaView _nandaView;
         private CityAudioController _audioController;
         private CityHudController _hudController;
+        private CityInteriorOverlayView _interiorOverlayView;
         private Camera _mainCamera;
 
         private CityPhase _lastLoggedPhase;
@@ -44,6 +45,9 @@ namespace YunaLegend.City.Runtime
             _nandaView = new CityNandaView(transform, _run.Catalog);
             _audioController = new CityAudioController(transform);
             _hudController = new CityHudController(transform);
+            _interiorOverlayView = new CityInteriorOverlayView(transform);
+
+            _yunaView.FootstepPlanted += (surface, isLeft) => _audioController.PlayFootstep(surface, isLeft);
 
             _hudController.RestartRequested += HandleRestart;
             _hudController.MenuRequested += HandleReturnToMenu;
@@ -85,6 +89,7 @@ namespace YunaLegend.City.Runtime
             _nandaView.Sync(_run, dt);
             _audioController.Sync(_run);
             _hudController.Sync(_run);
+            _interiorOverlayView.Sync(_run);
         }
 
         private CityInputFrame ReadInput(float dt)
@@ -109,7 +114,10 @@ namespace YunaLegend.City.Runtime
 
                 if (kb.spaceKey.wasPressedThisFrame || kb.eKey.wasPressedThisFrame || kb.fKey.wasPressedThisFrame)
                 {
-                    if (_run.Phase == CityPhase.Opening || _run.Phase == CityPhase.Ending)
+                    if (_run.Phase == CityPhase.Opening
+                        || _run.Phase == CityPhase.FlowerHouseCinematic
+                        || _run.Phase == CityPhase.Ending
+                        || (_run.Phase == CityPhase.CatRoomMiniStage && _run.CatRoom.HasVisibleDialogue))
                     {
                         advanceDialogue = true;
                     }
@@ -125,12 +133,18 @@ namespace YunaLegend.City.Runtime
                 }
             }
 
-            // Convert screen-space directional input into isometric camera XZ basis so "Up" moves naturally up-screen
             Vector2 touchMove = _hudController.GetTouchMove();
             if (touchMove.sqrMagnitude > 0.01f)
             {
                 moveX = touchMove.x;
                 moveZ = touchMove.y;
+            }
+
+            // In 2.5D side-scrolling Cat Room, keep raw horizontal moveX & jump directly!
+            if (_run.Phase == CityPhase.CatRoomMiniStage)
+            {
+                bool jump = triggerEarmuffs || moveZ > 0.35f;
+                return new CityInputFrame(moveX, moveZ, jump, advanceDialogue);
             }
 
             Vector2 worldMove = ProjectInputToIsoGround(moveX, moveZ);

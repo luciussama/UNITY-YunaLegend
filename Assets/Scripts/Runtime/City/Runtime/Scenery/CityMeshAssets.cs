@@ -118,6 +118,39 @@ namespace YunaLegend.City.Runtime
                 tiling: tiling);
         }
 
+        public static GameObject TryInstantiatePropModel(
+            string slug,
+            Transform parent,
+            float scale,
+            Color tint,
+            float smoothness = 0.24f,
+            float yawOffsetDegrees = 0f,
+            Color? emission = null)
+        {
+            GameObject prefab = Resources.Load<GameObject>("CityProps/" + slug);
+            if (prefab == null)
+            {
+                return null;
+            }
+
+            Texture2D albedo = Resources.Load<Texture2D>("CityProps/" + slug + "_albedo");
+            Material mat = CreateLitMaterial(tint, mainTex: albedo, smoothness: smoothness, emission: emission);
+
+            GameObject instance = Object.Instantiate(prefab, parent);
+            instance.name = slug;
+            instance.transform.localPosition = Vector3.zero;
+            instance.transform.localRotation = Quaternion.Euler(0f, yawOffsetDegrees, 0f);
+            instance.transform.localScale = Vector3.one * scale;
+
+            var renderers = instance.GetComponentsInChildren<MeshRenderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                renderers[i].sharedMaterial = mat;
+            }
+
+            return instance;
+        }
+
         public static Material CreateTransparentMaterial(Color color, Texture2D mainTex = null, bool unlit = true)
         {
             Shader shader = unlit

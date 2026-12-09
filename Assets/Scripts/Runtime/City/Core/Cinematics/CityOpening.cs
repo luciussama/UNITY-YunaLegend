@@ -20,14 +20,20 @@ namespace YunaLegend.City.Core
             {
                 new CityDialogueLine(
                     DialogueVoice.Narrator,
-                    "A cidade à noite falava alto demais para cinco anos de idade. Cada esquina parecia girar com passos, buzinas e vozes.",
-                    "A CIDADE DE NOITE"),
+                    "A noite inteira parecia vestida de festa.\nMas, para cinco anos de idade, a cidade ainda falava alto demais.",
+                    "A NOITE DO TEATRO"),
                 new CityDialogueLine(
                     DialogueVoice.Yuna,
-                    "Tá muito alto... vou colocar meu fome de ouvido pra achar o caminho quietinho."),
+                    "Olha o meu vestido, Nanda! Hoje é a peça de fim de ano da escolinha!"),
                 new CityDialogueLine(
                     DialogueVoice.Nanda,
-                    "Quando o silêncio azul acender, siga a luz entre as casas até a praça da Prefeitura. Eu te espero lá.")
+                    "Você está linda, Yuna! Mas precisamos ir depressa — seus amigos da escola já estão todos no teatro esperando por você!"),
+                new CityDialogueLine(
+                    DialogueVoice.Yuna,
+                    "Eu não quero me atrasar… vou levar o meu fome de ouvido caso a rua fique muito barulhenta."),
+                new CityDialogueLine(
+                    DialogueVoice.Nanda,
+                    "Ótima ideia. Quando o barulho e a multidão fecharem a rua, coloque o seu fome de ouvido — só o caminho certo vai abrir passagem.")
             };
         }
 

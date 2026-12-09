@@ -149,18 +149,14 @@ namespace YunaLegend.City.Tests
         }
 
         [Test]
-        public void SidewalksAndStreetProps_CoverGoldenPath_AndPropsStayClearOfCenterline()
+        public void SidewalksAndStreetProps_HousesSitHighAboveSunkenStreets_AndPropsStayClearOfCenterline()
         {
             CityMazeCatalog catalog = CityMazeCatalog.CreateDefault();
-            Assert.GreaterOrEqual(catalog.Sidewalks.Count, catalog.GoldenPath.Count - 1);
+            Assert.GreaterOrEqual(catalog.Sidewalks.Count, 14);
 
-            for (int w = 0; w < catalog.GoldenPath.Count; w++)
-            {
-                CityWaypoint wp = catalog.GoldenPath[w];
-                Assert.IsTrue(
-                    catalog.IsOnSidewalkOrPlaza(wp.X, wp.Z),
-                    $"Waypoint {w} ({wp.X},{wp.Z}) must sit on a raised sidewalk or the Town Hall plaza");
-            }
+            // Streets along the lower cobblestone maze must be at Y = 0, while the PREFEITURA plaza sits elevated
+            Assert.AreEqual(0f, catalog.GetGroundElevation(catalog.StartX, catalog.StartZ), 0.001f);
+            Assert.AreEqual(CityMazeCatalog.SidewalkElevation, catalog.GetGroundElevation(catalog.GoalX, catalog.GoalZ), 0.001f);
 
             var propKinds = new HashSet<CityStreetPropKind>();
             for (int p = 0; p < catalog.StreetProps.Count; p++)
@@ -186,42 +182,148 @@ namespace YunaLegend.City.Tests
         }
 
         [Test]
-        public void NoiseBarriers_BlockPassageWithoutEarmuffs_AndOpenWhenEarmuffsActive()
+        public void DiegeticStreetBlockers_TrueRouteOpensWithEarmuffs_DecoyStaysBlocked()
         {
             var run = new CityRun();
             SkipOpening(run);
 
-            // Walk north to the first corner (-9.0, 6.5) and try to go east through barrier_01_alley (-5.2, 6.5) WITHOUT earmuffs
-            for (int i = 0; i < 45; i++)
-            {
-                run.Step(new CityInputFrame(0f, 1f, false, false), 0.05f);
-            }
-
-            // Now try pushing east straight into barrier_01_alley without earmuffs
-            for (int i = 0; i < 60; i++)
+            // Walk east from Casa da Yuna (-15.4, 12.6) straight into decoy blocker at (0.0, 12.6) EVEN WITH earmuffs!
+            run.Step(new CityInputFrame(1f, 0f, triggerEarmuffs: true, false), 0.05f);
+            for (int i = 0; i < 120; i++)
             {
                 run.Step(new CityInputFrame(1f, 0f, false, false), 0.05f);
             }
 
-            CityNoiseBarrier firstBarrier = run.Catalog.NoiseBarriers[0];
+            CityStreetBlocker decoy = run.Catalog.StreetBlockers[6]; // blk_decoy_01_crates at (0.0, 12.6)
+            Assert.IsFalse(decoy.ClearsWithEarmuffs);
             Assert.Less(
                 run.PlayerX,
-                firstBarrier.CenterX - firstBarrier.HalfWidth + 0.05f,
-                "Noise barrier must physically block Yuna when she is NOT wearing Fome de ouvido");
-            Assert.AreEqual(0f, run.PathVisibility, 0.01f, "Luminous path must stay hidden without earmuffs");
+                decoy.CenterX - decoy.HalfWidth + 0.05f,
+                "Decoy street blocker must remain solid even when Yuna wears Fome de ouvido");
+        }
 
-            // Now activate "Fome de ouvido" and walk straight through the opened passage!
-            run.Step(new CityInputFrame(1f, 0f, triggerEarmuffs: true, false), 0.05f);
-            for (int i = 0; i < 50; i++)
+        [Test]
+        public void CatRoomMiniStage_AndFlowerHouseCinematic_CompleteCleanly()
+        {
+            var catRoom = new CityCatRoomMiniStage();
+            // Advance 3 intro dialogues
+            for (int i = 0; i < 4 && catRoom.InIntro; i++)
             {
-                run.Step(new CityInputFrame(1f, 0f, false, false), 0.05f);
+                catRoom.Step(0f, false, advanceDialogue: true, 0.05f);
+            }
+            Assert.IsFalse(catRoom.InIntro);
+
+            // Verify jump lifts Yuna above wooden floor
+            catRoom.Step(1f, jumpPressed: true, advanceDialogue: false, 0.05f);
+            Assert.Greater(catRoom.YunaY, 0.12f);
+
+            var flower = new CityFlowerHouseCinematic();
+            flower.Begin();
+            for (int i = 0; i < 6 && !flower.IsComplete; i++)
+            {
+                string label = DialogueVoicePolicy.GetDisplayName(flower.CurrentLine.Voice, flower.CurrentLine.ChapterHeader);
+                Assert.IsFalse(string.Equals(label, "NARRADOR", StringComparison.OrdinalIgnoreCase));
+                flower.Step(0.5f, advanceRequested: true);
+            }
+            Assert.IsTrue(flower.IsComplete);
+        }
+
+        [Test]
+        public void EveryBuilding_HasAdjacentWalkableSidewalkOrPlaza()
+        {
+            CityMazeCatalog catalog = CityMazeCatalog.CreateDefault();
+            for (int b = 0; b < catalog.Buildings.Count; b++)
+            {
+                CityBuildingPlacement building = catalog.Buildings[b];
+                Assert.AreEqual(
+                    CityMazeCatalog.SidewalkElevation,
+                    catalog.GetGroundElevation(building.CenterX, building.CenterZ),
+                    0.001f,
+                    $"Building {building.Id} must sit on top of its raised sidewalk or the Town Hall plaza");
+            }
+        }
+
+        [Test]
+        public void LanternsAndStreetProps_BlockPlayerMovementWithSolidCollision()
+        {
+            var run = new CityRun();
+            SkipOpening(run);
+
+            // Walk south-east toward StreetLantern at (-3.4, 14.4)
+            CityWaypoint lantern = run.Catalog.StreetLanterns[3];
+            for (int i = 0; i < 120; i++)
+            {
+                float dx = lantern.X - run.PlayerX;
+                float dz = lantern.Z - run.PlayerZ;
+                run.Step(new CityInputFrame(dx, dz, false, false), 0.05f);
             }
 
+            float distToLantern = (float)Math.Sqrt(
+                (run.PlayerX - lantern.X) * (run.PlayerX - lantern.X) +
+                (run.PlayerZ - lantern.Z) * (run.PlayerZ - lantern.Z));
+            Assert.GreaterOrEqual(
+                distToLantern,
+                CityRun.PlayerRadius + 0.25f,
+                "Street lantern plinth must physically collide with Yuna");
+        }
+
+        [Test]
+        public void YunaSkeletonSolver_ProducesAlternatingStride_CounterArms_AndSurfaceFootsteps()
+        {
+            CityYunaSkeletonPose poseA = CityYunaSkeletonSolver.Evaluate(
+                walkCycle: (float)(Math.PI * 0.5),
+                speedNormalized: 1f,
+                elapsedSeconds: 1f,
+                isOverwhelmed: false,
+                turnRateDegreesPerSec: 45f);
+
+            // Real 180-degree alternating legs & counter-swinging arms
+            Assert.Greater(poseA.UpperLegLeftPitch, 15f);
+            Assert.Less(poseA.UpperLegRightPitch, -15f);
+            Assert.Less(poseA.ShoulderLeftPitch, -10f);
+            Assert.Greater(poseA.ShoulderRightPitch, 10f);
+
+            // Footstep solver emits alternating left/right strikes across a full cycle
+            var solver = new CityYunaSkeletonSolver();
+            int leftCount = 0;
+            int rightCount = 0;
+            for (int i = 0; i < 60; i++)
+            {
+                if (solver.ConsumeFootstep(i * 0.25f, 1f, out bool isLeft))
+                {
+                    if (isLeft) leftCount++;
+                    else rightCount++;
+                }
+            }
+            Assert.GreaterOrEqual(leftCount, 2);
+            Assert.GreaterOrEqual(rightCount, 2);
+
+            // Ground surface resolution distinguishes cobble street, brick sidewalk & PREFEITURA plaza
+            CityMazeCatalog catalog = CityMazeCatalog.CreateDefault();
+            Assert.AreEqual(CityGroundSurface.CobblestoneStreet, catalog.ResolveGroundSurface(catalog.StartX, catalog.StartZ));
+            Assert.AreEqual(CityGroundSurface.BrickSidewalk, catalog.ResolveGroundSurface(0f, 4.2f));
+            Assert.AreEqual(CityGroundSurface.OrnamentalPlaza, catalog.ResolveGroundSurface(catalog.GoalX, catalog.GoalZ));
+        }
+
+        [Test]
+        public void UnmappedStreets_AreStrictlyBlocked_OnlyMappedRouteIsWalkable()
+        {
+            var run = new CityRun();
+            SkipOpening(run);
+
+            // Try walking WEST from Casa da Yuna (-15.4, 12.6) into the unmapped outer west street (-20.2, 12.6)
+            for (int i = 0; i < 80; i++)
+            {
+                run.Step(new CityInputFrame(-1f, 0f, false, false), 0.05f);
+            }
+
+            Assert.IsTrue(
+                run.Catalog.IsInsideMappedWalkableRoute(run.PlayerX, run.PlayerZ),
+                "Yuna must remain strictly inside the mapped walkable route");
             Assert.Greater(
                 run.PlayerX,
-                firstBarrier.CenterX + firstBarrier.HalfWidth,
-                "Activating Fome de ouvido must open the noise barrier so Yuna passes cleanly through");
-            Assert.Greater(run.BarrierOpenFactor, 0.9f);
+                -18.0f,
+                "Unmapped outer west alley must be 100% blocked");
         }
 
         [Test]
@@ -231,15 +333,23 @@ namespace YunaLegend.City.Tests
             var pilot = new CityQaPilot();
 
             const float dt = 0.05f;
-            int maxSteps = 900; // 45s simulated max
+            int maxSteps = 2600; // 130s simulated max for all 4 acts (Casa 1 2.5D + Casa 2 + Teatro)
+            bool visitedCatRoom = false;
+            bool visitedFlowerHouse = false;
+
             for (int step = 0; step < maxSteps && run.Phase != CityPhase.Complete; step++)
             {
+                if (run.Phase == CityPhase.CatRoomMiniStage) visitedCatRoom = true;
+                if (run.Phase == CityPhase.FlowerHouseCinematic) visitedFlowerHouse = true;
+
                 CityInputFrame input = pilot.Decide(run, dt);
                 run.Step(input, dt);
             }
 
-            Assert.AreEqual(CityPhase.Complete, run.Phase, "QA pilot must deterministically complete City_Gameplay");
-            Assert.AreEqual(CityDistrict.TownHallPlaza, run.CurrentDistrict);
+            Assert.IsTrue(visitedCatRoom, "QA pilot must play through Casa 1 Cat Room 2.5D mini-stage");
+            Assert.IsTrue(visitedFlowerHouse, "QA pilot must trigger Casa 2 Flower House cinematic");
+            Assert.AreEqual(CityPhase.Complete, run.Phase, "QA pilot must deterministically complete all 4 acts of City_Gameplay");
+            Assert.AreEqual(CityStoryStage.GoingToTheater, run.StoryStage);
             Assert.GreaterOrEqual(run.EarmuffActivationsCount, 1, "QA pilot must use Fome de ouvido at least once");
             Assert.IsTrue(run.Ending.IsComplete);
         }

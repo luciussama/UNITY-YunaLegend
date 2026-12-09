@@ -15,9 +15,14 @@ namespace YunaLegend.City.Runtime
         private readonly AudioSource _crowdSource;
         private readonly AudioLowPassFilter _crowdLowPass;
         private readonly AudioSource _sfxSource;
+        private readonly AudioSource _footstepSource;
+        private readonly AudioLowPassFilter _footstepLowPass;
         private readonly AudioClip _earmuffOnClip;
         private readonly AudioClip _earmuffOffClip;
         private readonly AudioClip _sanctuaryChimeClip;
+        private readonly AudioClip _stepCobbleClip;
+        private readonly AudioClip _stepBrickClip;
+        private readonly AudioClip _stepPlazaClip;
 
         private bool _wasEarmuffActive;
         private bool _playedEndingChime;
@@ -69,6 +74,45 @@ namespace YunaLegend.City.Runtime
             _earmuffOnClip = CreateChordClip(new[] { 392f, 523.25f, 659.25f }, 0.48f, softAttack: true);
             _earmuffOffClip = CreateChordClip(new[] { 440f, 349.23f }, 0.28f, softAttack: false);
             _sanctuaryChimeClip = CreateChordClip(new[] { 523.25f, 659.25f, 783.99f, 1046.5f }, 0.95f, softAttack: true);
+
+            // 4. Dedicated surface-aware footstep source (Mary Jane shoes on cobble / brick / ornamental stone)
+            var stepGo = new GameObject("FootstepSource");
+            stepGo.transform.SetParent(root, false);
+            _footstepSource = stepGo.AddComponent<AudioSource>();
+            _footstepSource.playOnAwake = false;
+            _footstepSource.spatialBlend = 0f;
+            _footstepSource.volume = 0.42f;
+            _footstepLowPass = stepGo.AddComponent<AudioLowPassFilter>();
+            _footstepLowPass.cutoffFrequency = 18000f;
+
+            _stepCobbleClip = CreateFootstepClip("StepCobble", baseFreq: 210f, brightness: 0.42f, duration: 0.085f, seed: 101);
+            _stepBrickClip = CreateFootstepClip("StepBrick", baseFreq: 310f, brightness: 0.58f, duration: 0.072f, seed: 202);
+            _stepPlazaClip = CreateFootstepClip("StepPlaza", baseFreq: 420f, brightness: 0.68f, duration: 0.095f, seed: 303);
+        }
+
+        public void PlayFootstep(CityGroundSurface surface, bool isLeftFoot)
+        {
+            AudioClip clip;
+            float baseVol;
+            switch (surface)
+            {
+                case CityGroundSurface.BrickSidewalk:
+                    clip = _stepBrickClip;
+                    baseVol = 0.52f;
+                    break;
+                case CityGroundSurface.OrnamentalPlaza:
+                    clip = _stepPlazaClip;
+                    baseVol = 0.48f;
+                    break;
+                case CityGroundSurface.CobblestoneStreet:
+                default:
+                    clip = _stepCobbleClip;
+                    baseVol = 0.58f;
+                    break;
+            }
+
+            _footstepSource.pitch = (isLeftFoot ? 0.96f : 1.04f) + Random.Range(-0.03f, 0.03f);
+            _footstepSource.PlayOneShot(clip, baseVol);
         }
 
         public void Sync(CityRun run)
@@ -85,6 +129,8 @@ namespace YunaLegend.City.Runtime
                 : Mathf.Lerp(0.08f + run.AmbientNoiseIntensity * 0.28f, 0.02f, muffle);
             _crowdSource.volume = targetCrowdVol;
             _crowdLowPass.cutoffFrequency = Mathf.Lerp(2600f, 320f, muffle);
+            _footstepLowPass.cutoffFrequency = Mathf.Lerp(18000f, 1400f, muffle);
+            _footstepSource.volume = Mathf.Lerp(0.42f, 0.24f, muffle);
 
             if (run.IsEarmuffActive && !_wasEarmuffActive)
             {
@@ -156,6 +202,35 @@ namespace YunaLegend.City.Runtime
             }
 
             var clip = AudioClip.Create("CitySfxChord", samples, 1, sampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private static AudioClip CreateFootstepClip(string name, float baseFreq, float brightness, float duration, int seed)
+        {
+            const int sampleRate = 22050;
+            int samples = Mathf.Max(1, Mathf.RoundToInt(sampleRate * duration));
+            float[] data = new float[samples];
+            var rng = new System.Random(seed);
+            float lp = 0f;
+
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)sampleRate;
+                float norm = i / (float)samples;
+                float env = Mathf.Pow(1f - norm, 3.2f) * Mathf.Clamp01(norm * 55f);
+
+                // Crisp shoe-heel thud + subtle stone grit transient
+                float thud = Mathf.Sin(2f * Mathf.PI * baseFreq * t) * 0.55f
+                           + Mathf.Sin(2f * Mathf.PI * (baseFreq * 1.92f) * t) * 0.25f;
+                float noise = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lp = lp * (1f - brightness) + noise * brightness;
+                float grit = lp * Mathf.Pow(1f - norm, 5.0f) * 0.65f;
+
+                data[i] = Mathf.Clamp((thud + grit) * env * 0.85f, -0.95f, 0.95f);
+            }
+
+            var clip = AudioClip.Create(name, samples, 1, sampleRate, false);
             clip.SetData(data, 0);
             return clip;
         }
