@@ -1,0 +1,10 @@
+{
+    "name": "YunaLegend.City.Editor",
+    "references": [
+        "YunaLegend.City.Core",
+        "YunaLegend.City.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ]
+}

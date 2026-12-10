@@ -10,13 +10,30 @@ namespace YunaLegend.EditorScripts
         private const string PlaygroundPlay = PlaygroundMenu + "Jogar (Play Direto)";
         private const string PlaygroundScene = "Assets/Scenes/Brinquedao_Gameplay.unity";
 
+        private const string CityMenu = "YunaLegend/Fase 8 - Cidade Noturna/";
+        private const string CityOpen = CityMenu + "Abrir Cena";
+        private const string CityPlay = CityMenu + "Jogar (Play Direto)";
+        private const string CityScene = "Assets/Scenes/City_Gameplay.unity";
+
         [MenuItem(PlaygroundOpen, false, 20)]
-        private static void OpenPlayground() => TryOpenPlayground();
+        private static void OpenPlayground() => TryOpenScene(PlaygroundScene);
 
         [MenuItem(PlaygroundPlay, false, 10)]
         private static void PlayPlayground()
         {
-            if (TryOpenPlayground())
+            if (TryOpenScene(PlaygroundScene))
+            {
+                EditorApplication.isPlaying = true;
+            }
+        }
+
+        [MenuItem(CityOpen, false, 20)]
+        private static void OpenCity() => TryOpenScene(CityScene);
+
+        [MenuItem(CityPlay, false, 10)]
+        private static void PlayCity()
+        {
+            if (TryOpenScene(CityScene))
             {
                 EditorApplication.isPlaying = true;
             }
@@ -24,16 +41,18 @@ namespace YunaLegend.EditorScripts
 
         [MenuItem(PlaygroundOpen, true)]
         [MenuItem(PlaygroundPlay, true)]
+        [MenuItem(CityOpen, true)]
+        [MenuItem(CityPlay, true)]
         private static bool CanOpenStage() => !EditorApplication.isPlayingOrWillChangePlaymode;
 
-        private static bool TryOpenPlayground()
+        private static bool TryOpenScene(string scenePath)
         {
             if (!CanOpenStage() || !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
             {
                 return false;
             }
 
-            EditorSceneManager.OpenScene(PlaygroundScene, OpenSceneMode.Single);
+            EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
             EditorSceneManager.playModeStartScene = null;
             return true;
         }

@@ -262,14 +262,14 @@ namespace YunaLegend.Illustrated25D.Environment
         {
             // 0.00..0.85s: Yuna senta na beira da cama e cobertor desliza.
             // 0.80..1.45s: Yuna desce da cama para o chão.
-            // 1.25..2.25s: Transição curta + cartão CAPÍTULO 1 revela cena jogável (sem cama).
+            // 1.25..2.75s: Tela cheia "Capítulo 1" (fade-in -> hold -> fade-out) revelando a fase do quarto escuro.
             float sitProgress = Lerp(0.16f, 1f, SmoothStep(0f, 0.85f, t));
             float exitProgress = SmoothStep(0.80f, 1.45f, t);
             bool yunaInBed = t < 1.50f;
 
             float curtainIn = SmoothStep(1.25f, 1.52f, t);
-            float curtainOut = 1f - SmoothStep(1.85f, 2.25f, t);
-            float curtainAlpha = Clamp01(curtainIn * curtainOut) * 0.92f;
+            float curtainOut = 1f - SmoothStep(2.25f, 2.75f, t);
+            float curtainAlpha = Clamp01(curtainIn * curtainOut);
 
             float handoff = SmoothStep(0.60f, 2.10f, t);
             float camX = Lerp(-0.45f, 0f, handoff);
@@ -279,11 +279,11 @@ namespace YunaLegend.Illustrated25D.Environment
             float nandaX = Lerp(-0.32f, 1.65f, handoff);
             float nandaY = Lerp(1.22f, 1.40f, handoff);
 
-            float bannerIn = SmoothStep(1.25f, 1.55f, t);
-            float bannerOut = 1f - SmoothStep(2.20f, 2.75f, t);
+            float bannerIn = SmoothStep(1.28f, 1.56f, t);
+            float bannerOut = 1f - SmoothStep(2.22f, 2.72f, t);
             float bannerAlpha = Clamp01(bannerIn * bannerOut);
 
-            bool stillHandingOff = t < 2.25f;
+            bool stillHandingOff = t < 2.75f;
             return new Sample(
                 active: stillHandingOff,
                 quantizedTime: t,

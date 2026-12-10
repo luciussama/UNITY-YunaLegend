@@ -144,6 +144,11 @@ namespace YunaLegend.Brinquedao.Runtime
                 SceneManager.LoadScene("TitleScreen");
                 return;
             }
+            if (hud.NextStagePressed)
+            {
+                SceneManager.LoadScene("City_Gameplay");
+                return;
+            }
             Mouse mouse = Mouse.current;
             if (opening != null)
             {

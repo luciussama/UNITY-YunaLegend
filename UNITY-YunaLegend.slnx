@@ -12,6 +12,7 @@
   <Project Path="YunaLegend.Runtime.csproj" />
   <Project Path="YunaLegend.ToyRoom.Tests.csproj" />
   <Project Path="YunaLegend.Picnic.Core.csproj" />
+  <Project Path="YunaLegend.City.Core.csproj" />
   <Project Path="YunaLegend.DreamWorld.Core.csproj" />
   <Project Path="YunaLegend.BearChase.Editor.csproj" />
   <Project Path="YunaLegend.Presentation.csproj" />
@@ -24,9 +25,12 @@
   <Project Path="YunaLegend.Picnic.Editor.csproj" />
   <Project Path="YunaLegend.Brinquedao.Core.csproj" />
   <Project Path="YunaLegend.DreamWorld.Editor.csproj" />
+  <Project Path="YunaLegend.City.Runtime.csproj" />
   <Project Path="YunaLegend.Illustrated25D.Core.csproj" />
   <Project Path="YunaLegend.Brinquedao.Review.Editor.csproj" />
   <Project Path="YunaLegend.Brinquedao.Tests.csproj" />
+  <Project Path="YunaLegend.City.Editor.csproj" />
+  <Project Path="YunaLegend.City.Tests.csproj" />
   <Project Path="YunaLegend.DialoguePreview.Editor.csproj" />
   <Project Path="YunaLegend.Arena.Editor.csproj" />
   <Project Path="YunaLegend.BearChase.Tests.csproj" />

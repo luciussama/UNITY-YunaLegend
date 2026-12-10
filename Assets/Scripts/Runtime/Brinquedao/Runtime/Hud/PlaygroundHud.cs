@@ -13,6 +13,7 @@ namespace YunaLegend.Brinquedao.Runtime
         private Text status;
         private Text end;
         private GameObject retry;
+        private GameObject nextStage;
         private GameObject menu;
         private bool left;
         private bool right;
@@ -20,6 +21,7 @@ namespace YunaLegend.Brinquedao.Runtime
         public float Axis => (right ? 1f : 0f) - (left ? 1f : 0f);
         public bool MenuPressed { get; private set; }
         public bool RetryPressed { get; private set; }
+        public bool NextStagePressed { get; private set; }
 
         public void Build(bool mobile)
         {
@@ -35,9 +37,12 @@ namespace YunaLegend.Brinquedao.Runtime
             end.transform.parent.gameObject.SetActive(false);
             retry = Control("Tentar de novo", new Vector2(0.5f, 0.5f), new Vector2(0, -22),
                 new Vector2(220, 56), () => RetryPressed = true);
+            nextStage = Control("Próxima fase", new Vector2(0.5f, 0.5f), new Vector2(0, -162),
+                new Vector2(240, 56), () => NextStagePressed = true);
             menu = Control("Menu", new Vector2(0.5f, 0.5f), new Vector2(0, -92),
                 new Vector2(160, 48), () => MenuPressed = true);
             retry.SetActive(false);
+            nextStage.SetActive(false);
             menu.SetActive(false);
             if (!mobile) return;
             Hold(Control("◀", Vector2.zero, new Vector2(52, 61), new Vector2(75, 75), null), value => left = value);
@@ -61,6 +66,7 @@ namespace YunaLegend.Brinquedao.Runtime
         public void Present(PlaygroundRun run)
         {
             RetryPressed = false;
+            NextStagePressed = false;
             bool napping = run.NapTime > 0f;
             status.transform.parent.gameObject.SetActive(!napping);
             status.text = $"Velocidade  {Mathf.RoundToInt(Mathf.Abs(run.Speed))}     ·     Vidas  {3 - run.Hits}/3";
@@ -71,12 +77,13 @@ namespace YunaLegend.Brinquedao.Runtime
             end.transform.parent.gameObject.SetActive(showResult);
             menu.SetActive(showResult);
             retry.SetActive(showResult && !finished);
+            nextStage.SetActive(finished);
             if (showResult)
             {
                 var endRect = (RectTransform)end.transform.parent;
                 var menuRect = (RectTransform)menu.transform;
                 endRect.anchoredPosition = finished ? new Vector2(0f, 220f) : new Vector2(0f, 48f);
-                menuRect.anchoredPosition = finished ? new Vector2(0f, -230f) : new Vector2(0f, -92f);
+                menuRect.anchoredPosition = finished ? new Vector2(0f, -238f) : new Vector2(0f, -92f);
                 end.text = finished ? "Brincadeira completa!" : run.LostToCollapse ? "A ponte desmoronou!" : "Ops! Que cambalhota!";
             }
         }

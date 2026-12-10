@@ -1,0 +1,306 @@
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.SceneManagement;
+using YunaLegend.City.Core;
+using YunaLegend.Qa.Runtime;
+
+namespace YunaLegend.City.Runtime
+{
+    /// <summary>
+    /// Composition Root for Phase 08 (City_Gameplay).
+    /// Connects pure CityRun simulation with 3D Diablo-style isometric scenery, 5-year-old 3D Yuna,
+    /// patrolling crowds, blue fairy Nanda, low-pass muffled soundtrack, HUD, and opt-in QA Pilot.
+    /// </summary>
+    public sealed class CityStageBootstrap : MonoBehaviour
+    {
+        private CityRun _run;
+        private CityQaPilot _qaPilot;
+        private CityMazeView _mazeView;
+        private CityYuna3DView _yunaView;
+        private CityPedestrianView _pedestrianView;
+        private CityNandaView _nandaView;
+        private CityAudioController _audioController;
+        private CityHudController _hudController;
+        private CityInteriorOverlayView _interiorOverlayView;
+        private Camera _mainCamera;
+
+        private CityPhase _lastLoggedPhase;
+        private int _lastLoggedEarmuffCount;
+
+        public CityRun Run => _run;
+
+        private void Awake()
+        {
+            EnsureEventSystem();
+            EnsureCameraAndLighting();
+
+            _run = new CityRun(CityMazeCatalog.CreateDefault());
+            _qaPilot = new CityQaPilot();
+
+            _mazeView = new CityMazeView(transform, _run.Catalog);
+            _yunaView = new CityYuna3DView(transform);
+            _pedestrianView = new CityPedestrianView(transform, _run.Catalog);
+            _nandaView = new CityNandaView(transform, _run.Catalog);
+            _audioController = new CityAudioController(transform);
+            _hudController = new CityHudController(transform);
+            _interiorOverlayView = new CityInteriorOverlayView(transform);
+
+            _yunaView.FootstepPlanted += (surface, isLeft) => _audioController.PlayFootstep(surface, isLeft);
+
+            _hudController.RestartRequested += HandleRestart;
+            _hudController.MenuRequested += HandleReturnToMenu;
+
+            _lastLoggedPhase = _run.Phase;
+            SyncVisuals(0.016f);
+        }
+
+        private void Update()
+        {
+            float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            CityInputFrame input = ReadInput(dt);
+
+            _run.Step(input, dt);
+            SyncVisuals(dt);
+            EmitQaTelemetryIfEnabled();
+        }
+
+        public void SyncVisuals(float dt)
+        {
+            float aspect = _mainCamera != null ? _mainCamera.aspect : (16f / 9f);
+            CityCameraPose pose = CityCameraFraming.Evaluate(
+                _run.PlayerX,
+                _run.PlayerZ,
+                aspect,
+                _run.Phase == CityPhase.Ending || _run.Phase == CityPhase.Complete,
+                _run.Ending.ReliefBlend);
+
+            if (_mainCamera != null)
+            {
+                _mainCamera.fieldOfView = pose.FieldOfView;
+                _mainCamera.transform.position = new Vector3(pose.CameraX, pose.CameraY, pose.CameraZ);
+                _mainCamera.transform.LookAt(new Vector3(pose.LookAtX, pose.LookAtY, pose.LookAtZ));
+            }
+
+            _mazeView.Sync(_run, pose, dt);
+            _yunaView.Sync(_run, dt);
+            _pedestrianView.Sync(_run, dt);
+            _nandaView.Sync(_run, dt);
+            _audioController.Sync(_run);
+            _hudController.Sync(_run);
+            _interiorOverlayView.Sync(_run);
+        }
+
+        private CityInputFrame ReadInput(float dt)
+        {
+            if (WebQaRuntime.Current.AutoPlay)
+            {
+                return _qaPilot.Decide(_run, dt);
+            }
+
+            float moveX = 0f;
+            float moveZ = 0f;
+            bool triggerEarmuffs = _hudController.ConsumeTouchEarmuffTrigger();
+            bool advanceDialogue = _hudController.ConsumeDialogueAdvance();
+            bool openDoor = _hudController.ConsumeDoorOpenTrigger();
+
+            bool canOpenDoorNow = _run.Phase == CityPhase.Exploring && _run.CanOpenDoor;
+
+            Keyboard kb = Keyboard.current;
+            if (kb != null)
+            {
+                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) moveX -= 1f;
+                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) moveX += 1f;
+                if (kb.wKey.isPressed || kb.upArrowKey.isPressed) moveZ += 1f;
+                if (kb.sKey.isPressed || kb.downArrowKey.isPressed) moveZ -= 1f;
+
+                if (kb.spaceKey.wasPressedThisFrame || kb.eKey.wasPressedThisFrame || kb.fKey.wasPressedThisFrame)
+                {
+                    if (_run.Phase == CityPhase.Opening
+                        || _run.Phase == CityPhase.FlowerHouseCinematic
+                        || _run.Phase == CityPhase.Ending
+                        || (_run.Phase == CityPhase.CatRoomMiniStage && _run.CatRoom.HasVisibleDialogue))
+                    {
+                        advanceDialogue = true;
+                    }
+                    else if (canOpenDoorNow)
+                    {
+                        openDoor = true;
+                    }
+                    else
+                    {
+                        triggerEarmuffs = true;
+                    }
+                }
+
+                if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)
+                {
+                    if (canOpenDoorNow)
+                    {
+                        openDoor = true;
+                    }
+                    else
+                    {
+                        advanceDialogue = true;
+                    }
+                }
+            }
+
+            if (canOpenDoorNow)
+            {
+                if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
+                {
+                    openDoor = true;
+                }
+                else if (Touchscreen.current != null && Touchscreen.current.primaryTouch.press.wasPressedThisFrame)
+                {
+                    openDoor = true;
+                }
+            }
+
+            Vector2 touchMove = _hudController.GetTouchMove();
+            if (touchMove.sqrMagnitude > 0.01f)
+            {
+                moveX = touchMove.x;
+                moveZ = touchMove.y;
+            }
+
+            // In 2.5D side-scrolling Cat Room, keep raw horizontal moveX & jump directly!
+            if (_run.Phase == CityPhase.CatRoomMiniStage)
+            {
+                bool jump = triggerEarmuffs || moveZ > 0.35f;
+                return new CityInputFrame(moveX, moveZ, jump, advanceDialogue);
+            }
+
+            Vector2 worldMove = ProjectInputToIsoGround(moveX, moveZ);
+            return new CityInputFrame(worldMove.x, worldMove.y, triggerEarmuffs, advanceDialogue, openDoor);
+        }
+
+        private Vector2 ProjectInputToIsoGround(float inputX, float inputY)
+        {
+            if (Mathf.Abs(inputX) < 0.01f && Mathf.Abs(inputY) < 0.01f)
+            {
+                return Vector2.zero;
+            }
+
+            if (_mainCamera == null)
+            {
+                return new Vector2(inputX, inputY);
+            }
+
+            Vector3 fwd = _mainCamera.transform.forward;
+            fwd.y = 0f;
+            fwd.Normalize();
+
+            Vector3 right = _mainCamera.transform.right;
+            right.y = 0f;
+            right.Normalize();
+
+            Vector3 worldDir = right * inputX + fwd * inputY;
+            if (worldDir.sqrMagnitude > 1f)
+            {
+                worldDir.Normalize();
+            }
+
+            return new Vector2(worldDir.x, worldDir.z);
+        }
+
+        private void EmitQaTelemetryIfEnabled()
+        {
+            if (!WebQaRuntime.Current.Enabled)
+            {
+                return;
+            }
+
+            if (_run.Phase != _lastLoggedPhase)
+            {
+                _lastLoggedPhase = _run.Phase;
+                Debug.Log("[QA_EVENT] city_phase=" + _run.Phase + " district=" + _run.CurrentDistrict);
+            }
+
+            if (_run.EarmuffActivationsCount != _lastLoggedEarmuffCount)
+            {
+                _lastLoggedEarmuffCount = _run.EarmuffActivationsCount;
+                Debug.Log("[QA_EVENT] city_earmuff_pulse=" + _run.EarmuffActivationsCount);
+            }
+        }
+
+        private void HandleRestart()
+        {
+            _run.Reset();
+            _qaPilot.Reset();
+            SyncVisuals(0.016f);
+        }
+
+        private void HandleReturnToMenu()
+        {
+            SceneManager.LoadScene("TitleScreen");
+        }
+
+        private void EnsureCameraAndLighting()
+        {
+            _mainCamera = Camera.main;
+            if (_mainCamera == null)
+            {
+                var camGo = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
+                camGo.tag = "MainCamera";
+                _mainCamera = camGo.GetComponent<Camera>();
+            }
+
+            _mainCamera.clearFlags = CameraClearFlags.SolidColor;
+            _mainCamera.backgroundColor = new Color(0.05f, 0.08f, 0.16f, 1f);
+            _mainCamera.nearClipPlane = 0.2f;
+            _mainCamera.farClipPlane = 140f;
+
+            // Deep nocturnal trilight ambient (dark ground occlusion + dim indigo sky) so shadows from
+            // street lanterns, car headlights, and fairy Nanda carve rich volumetric ambient-occlusion depth.
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.14f, 0.19f, 0.34f, 1f);
+            RenderSettings.ambientEquatorColor = new Color(0.09f, 0.11f, 0.19f, 1f);
+            RenderSettings.ambientGroundColor = new Color(0.04f, 0.05f, 0.09f, 1f);
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = new Color(0.05f, 0.08f, 0.16f, 1f);
+            RenderSettings.fogStartDistance = 28f;
+            RenderSettings.fogEndDistance = 78f;
+
+            // Keep directional moonlight subtle so the 3 diegetic light sources (lanterns, cars, Nanda) dominate
+            Light directional = null;
+            Light[] existingLights = FindObjectsByType<Light>(FindObjectsSortMode.None);
+            for (int i = 0; i < existingLights.Length; i++)
+            {
+                if (existingLights[i].type == LightType.Directional)
+                {
+                    directional = existingLights[i];
+                    break;
+                }
+            }
+
+            if (directional == null)
+            {
+                var sunGo = new GameObject("MoonlightDirectional");
+                sunGo.transform.SetParent(transform, false);
+                sunGo.transform.rotation = Quaternion.Euler(52f, -28f, 0f);
+                directional = sunGo.AddComponent<Light>();
+                directional.type = LightType.Directional;
+            }
+
+            directional.color = new Color(0.55f, 0.68f, 0.96f);
+            directional.intensity = 0.35f;
+            directional.shadows = LightShadows.Soft;
+            directional.shadowStrength = 0.72f;
+            directional.shadowBias = 0.05f;
+            directional.shadowNormalBias = 0.30f;
+        }
+
+        private static void EnsureEventSystem()
+        {
+            if (FindFirstObjectByType<EventSystem>() == null)
+            {
+                var esGo = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+                esGo.transform.position = Vector3.zero;
+            }
+        }
+    }
+}

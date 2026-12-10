@@ -1,0 +1,13 @@
+{
+    "name": "YunaLegend.City.Tests",
+    "references": [
+        "YunaLegend.City.Core",
+        "YunaLegend.Dialogue.Core"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ]
+}

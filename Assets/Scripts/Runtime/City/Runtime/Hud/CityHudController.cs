@@ -1,0 +1,607 @@
+using System;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+using YunaLegend.City.Core;
+using YunaLegend.Dialogue.Core;
+using YunaLegend.Presentation;
+
+namespace YunaLegend.City.Runtime
+{
+    /// <summary>
+    /// HUD & Dialogue controller for Phase 08 (City_Gameplay).
+    /// Adheres strictly to AGENTS.md §10-§12:
+    /// - Minimum 14px logical typography floor everywhere.
+    /// - Canonical DialogueVoice + DialogueVoicePolicy (no "Narrador" label, collapsed header when implicit).
+    /// - No textual advance instructions; discreet corner tap icon via HudTheme.EnsureCornerTapCue only.
+    /// - Built-in mobile touch directional controls & "Fome de ouvido" touch trigger.
+    /// </summary>
+    public sealed class CityHudController
+    {
+        private readonly Canvas _canvas;
+        private readonly Text _earmuffStatusText;
+        private readonly Image _earmuffFillImage;
+        private readonly Image _overloadFillImage;
+        private readonly Text _districtText;
+
+        private readonly GameObject _dialoguePanel;
+        private readonly RectTransform _dialogueRect;
+        private readonly Text _speakerText;
+        private readonly RectTransform _speakerRect;
+        private readonly Text _bodyText;
+        private readonly RectTransform _bodyRect;
+
+        private readonly GameObject _completePanel;
+        private readonly GameObject _doorPromptPanel;
+        private readonly GameObject _touchControlsRoot;
+
+        private Vector2 _touchMove;
+        private bool _touchEarmuffQueued;
+        private bool _dialogueAdvanceQueued;
+        private bool _doorOpenQueued;
+
+        public event Action RestartRequested;
+        public event Action MenuRequested;
+
+        public CityHudController(Transform parent)
+        {
+            Font font = LoadUiFont();
+
+            var canvasGo = new GameObject("CityHudCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            canvasGo.transform.SetParent(parent, false);
+            _canvas = canvasGo.GetComponent<Canvas>();
+            _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _canvas.sortingOrder = 40;
+
+            var scaler = canvasGo.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1280f, 720f);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 0.5f;
+
+            // --- Top-Left: "Fome de ouvido" & Sensory Calm Pill ---
+            var statusCard = CreatePanel(
+                "EarmuffStatusCard",
+                canvasGo.transform,
+                new Vector2(0f, 1f),
+                new Vector2(0f, 1f),
+                new Vector2(0f, 1f),
+                new Vector2(20f, -20f),
+                new Vector2(310f, 92f),
+                new Color(0.07f, 0.10f, 0.18f, 0.86f));
+
+            _earmuffStatusText = CreateText(
+                "EarmuffLabel",
+                statusCard.transform,
+                font,
+                "Fome de ouvido • Pronto",
+                16,
+                FontStyle.Bold,
+                new Color(0.62f, 0.90f, 1.0f, 1f),
+                TextAnchor.UpperLeft,
+                new Vector2(14f, -10f),
+                new Vector2(282f, 26f));
+
+            // Earmuff charge bar
+            var chargeBg = CreatePanel(
+                "ChargeBarBg",
+                statusCard.transform,
+                new Vector2(0f, 1f),
+                new Vector2(0f, 1f),
+                new Vector2(0f, 1f),
+                new Vector2(14f, -40f),
+                new Vector2(282f, 12f),
+                new Color(0.14f, 0.18f, 0.28f, 1f));
+            _earmuffFillImage = CreateFillBar("ChargeFill", chargeBg.transform, new Color(0.32f, 0.80f, 1.0f, 1f));
+
+            CreateText(
+                "NoiseLabel",
+                statusCard.transform,
+                font,
+                "Barulho",
+                14,
+                FontStyle.Normal,
+                new Color(0.95f, 0.78f, 0.68f, 1f),
+                TextAnchor.UpperLeft,
+                new Vector2(14f, -58f),
+                new Vector2(88f, 22f));
+
+            var noiseBg = CreatePanel(
+                "NoiseBarBg",
+                statusCard.transform,
+                new Vector2(0f, 1f),
+                new Vector2(0f, 1f),
+                new Vector2(0f, 1f),
+                new Vector2(96f, -63f),
+                new Vector2(200f, 10f),
+                new Color(0.18f, 0.14f, 0.20f, 1f));
+            _overloadFillImage = CreateFillBar("NoiseFill", noiseBg.transform, new Color(1.0f, 0.45f, 0.26f, 1f));
+
+            // --- Top-Right: District Pill + Menu/Restart ---
+            var rightCard = CreatePanel(
+                "DistrictCard",
+                canvasGo.transform,
+                new Vector2(1f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(-20f, -20f),
+                new Vector2(270f, 48f),
+                new Color(0.07f, 0.10f, 0.18f, 0.86f));
+
+            _districtText = CreateText(
+                "DistrictLabel",
+                rightCard.transform,
+                font,
+                "Beco Humilde",
+                16,
+                FontStyle.Bold,
+                new Color(0.94f, 0.96f, 1.0f, 1f),
+                TextAnchor.MiddleCenter,
+                new Vector2(8f, -4f),
+                new Vector2(254f, 40f));
+
+            // --- Bottom Dialogue Panel (AGENTS.md §11 & §12 compliant) ---
+            _dialoguePanel = CreatePanel(
+                "DialoguePanel",
+                canvasGo.transform,
+                new Vector2(0.5f, 0f),
+                new Vector2(0.5f, 0f),
+                new Vector2(0.5f, 0f),
+                new Vector2(0f, 24f),
+                new Vector2(760f, 124f),
+                new Color(0.06f, 0.09f, 0.17f, 0.92f));
+            _dialogueRect = _dialoguePanel.GetComponent<RectTransform>();
+
+            var dlgBtn = _dialoguePanel.AddComponent<Button>();
+            dlgBtn.transition = Selectable.Transition.None;
+            dlgBtn.onClick.AddListener(() => _dialogueAdvanceQueued = true);
+
+            _speakerText = CreateText(
+                "SpeakerName",
+                _dialoguePanel.transform,
+                font,
+                string.Empty,
+                16,
+                FontStyle.Bold,
+                new Color(0.55f, 0.88f, 1.0f, 1f),
+                TextAnchor.UpperLeft,
+                new Vector2(22f, -14f),
+                new Vector2(680f, 24f));
+            _speakerRect = _speakerText.GetComponent<RectTransform>();
+
+            _bodyText = CreateText(
+                "DialogueBody",
+                _dialoguePanel.transform,
+                font,
+                string.Empty,
+                18,
+                FontStyle.Normal,
+                new Color(0.96f, 0.97f, 1.0f, 1f),
+                TextAnchor.UpperLeft,
+                new Vector2(22f, -42f),
+                new Vector2(680f, 68f));
+            _bodyText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _bodyText.verticalOverflow = VerticalWrapMode.Overflow;
+            _bodyRect = _bodyText.GetComponent<RectTransform>();
+
+            // Discreet corner tap icon ONLY (no advance text hints!)
+            HudTheme.EnsureCornerTapCue(_dialoguePanel.transform, 24f, 14f, 12f, new Color(0.65f, 0.90f, 1.0f, 0.85f));
+
+            // --- Completion Overlay ---
+            _completePanel = CreatePanel(
+                "CompletePanel",
+                canvasGo.transform,
+                new Vector2(0.5f, 0.5f),
+                new Vector2(0.5f, 0.5f),
+                new Vector2(0.5f, 0.5f),
+                Vector2.zero,
+                new Vector2(460f, 210f),
+                new Color(0.06f, 0.10f, 0.19f, 0.94f));
+
+            CreateText(
+                "CompleteTitle",
+                _completePanel.transform,
+                font,
+                "Silêncio Encontrado",
+                24,
+                FontStyle.Bold,
+                new Color(0.58f, 0.90f, 1.0f, 1f),
+                TextAnchor.MiddleCenter,
+                new Vector2(20f, -22f),
+                new Vector2(420f, 38f));
+
+            CreateText(
+                "CompleteSubtitle",
+                _completePanel.transform,
+                font,
+                "Yuna atravessou a cidade noturna e chegou em paz à praça da Prefeitura com Nanda.",
+                16,
+                FontStyle.Normal,
+                new Color(0.92f, 0.95f, 1.0f, 1f),
+                TextAnchor.MiddleCenter,
+                new Vector2(24f, -68f),
+                new Vector2(412f, 58f));
+
+            CreateActionButton(
+                "BtnReplay",
+                _completePanel.transform,
+                font,
+                "Jogar novamente",
+                new Vector2(36f, -142f),
+                new Vector2(184f, 44f),
+                new Color(0.20f, 0.55f, 0.78f, 1f),
+                () => RestartRequested?.Invoke());
+
+            CreateActionButton(
+                "BtnMenu",
+                _completePanel.transform,
+                font,
+                "Menu inicial",
+                new Vector2(240f, -142f),
+                new Vector2(184f, 44f),
+                new Color(0.24f, 0.28f, 0.40f, 1f),
+                () => MenuRequested?.Invoke());
+
+            _completePanel.SetActive(false);
+
+            // --- Door Interaction Prompt ("Abrir") when standing in front of Casa 1 or Casa 2 ---
+            _doorPromptPanel = CreatePanel(
+                "DoorOpenPrompt",
+                canvasGo.transform,
+                new Vector2(0.5f, 0f),
+                new Vector2(0.5f, 0f),
+                new Vector2(0.5f, 0f),
+                new Vector2(0f, 34f),
+                new Vector2(180f, 56f),
+                new Color(0.08f, 0.13f, 0.24f, 0.94f));
+
+            var doorOutline = _doorPromptPanel.AddComponent<Outline>();
+            doorOutline.effectColor = new Color(0.52f, 0.88f, 1.0f, 0.90f);
+            doorOutline.effectDistance = new Vector2(2f, -2f);
+
+            var doorBtn = _doorPromptPanel.AddComponent<Button>();
+            doorBtn.onClick.AddListener(() => _doorOpenQueued = true);
+
+            CreateText(
+                "DoorOpenLabel",
+                _doorPromptPanel.transform,
+                font,
+                "Abrir",
+                20,
+                FontStyle.Bold,
+                new Color(0.95f, 0.97f, 1.0f, 1f),
+                TextAnchor.MiddleCenter,
+                new Vector2(0f, 0f),
+                new Vector2(180f, 56f));
+
+            _doorPromptPanel.SetActive(false);
+
+            // --- Mobile Touch Controls (auto-shown on touch/narrow viewports) ---
+            _touchControlsRoot = BuildTouchControls(canvasGo.transform, font);
+        }
+
+        public Vector2 GetTouchMove() => _touchMove;
+
+        public bool ConsumeTouchEarmuffTrigger()
+        {
+            bool v = _touchEarmuffQueued;
+            _touchEarmuffQueued = false;
+            return v;
+        }
+
+        public bool ConsumeDialogueAdvance()
+        {
+            bool v = _dialogueAdvanceQueued;
+            _dialogueAdvanceQueued = false;
+            return v;
+        }
+
+        public bool ConsumeDoorOpenTrigger()
+        {
+            bool v = _doorOpenQueued;
+            _doorOpenQueued = false;
+            return v;
+        }
+
+        public void Sync(CityRun run)
+        {
+            // Earmuff gauge & label
+            switch (run.EarmuffState)
+            {
+                case CityEarmuffState.Active:
+                    _earmuffStatusText.text = string.Format("Fome de ouvido • {0:0.0}s", Mathf.Max(0f, run.EarmuffTimer));
+                    _earmuffStatusText.color = new Color(0.45f, 0.92f, 1.0f, 1f);
+                    _earmuffFillImage.color = new Color(0.32f, 0.88f, 1.0f, 1f);
+                    break;
+                case CityEarmuffState.Recharging:
+                    _earmuffStatusText.text = string.Format("Recarregando • {0:0.0}s", Mathf.Max(0f, run.EarmuffTimer));
+                    _earmuffStatusText.color = new Color(0.76f, 0.82f, 0.92f, 1f);
+                    _earmuffFillImage.color = new Color(0.42f, 0.54f, 0.72f, 1f);
+                    break;
+                case CityEarmuffState.Ready:
+                default:
+                    _earmuffStatusText.text = "Fome de ouvido • Pronto [Espaço]";
+                    _earmuffStatusText.color = new Color(0.65f, 0.92f, 1.0f, 1f);
+                    _earmuffFillImage.color = new Color(0.28f, 0.78f, 1.0f, 1f);
+                    break;
+            }
+
+            _earmuffFillImage.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(run.EarmuffNormalizedCharge), 1f);
+            _overloadFillImage.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(run.Overload), 1f);
+            _overloadFillImage.color = run.IsEarmuffActive
+                ? new Color(0.38f, 0.78f, 1.0f, 0.85f)
+                : Color.Lerp(new Color(0.95f, 0.65f, 0.30f, 1f), new Color(1.0f, 0.28f, 0.22f, 1f), run.Overload);
+
+            _districtText.text = GetObjectiveLabel(run);
+
+            // Dialogue visibility & content-sized layout across all 4 acts (AGENTS.md §11 & §12)
+            bool showOpening = run.Phase == CityPhase.Opening && run.Opening.HasVisibleDialogue;
+            bool showCatRoom = run.Phase == CityPhase.CatRoomMiniStage && run.CatRoom.HasVisibleDialogue;
+            bool showFlowerHouse = run.Phase == CityPhase.FlowerHouseCinematic && !run.FlowerHouse.IsComplete;
+            bool showEnding = run.Phase == CityPhase.Ending && run.Ending.HasVisibleDialogue;
+            bool showDialogue = showOpening || showCatRoom || showFlowerHouse || showEnding;
+            _dialoguePanel.SetActive(showDialogue);
+
+            if (showDialogue)
+            {
+                CityDialogueLine line = showOpening
+                    ? run.Opening.CurrentLine
+                    : (showCatRoom
+                        ? run.CatRoom.CurrentDialogue
+                        : (showFlowerHouse ? run.FlowerHouse.CurrentLine : run.Ending.CurrentLine));
+                ApplyDialogueLine(line);
+            }
+
+            _completePanel.SetActive(run.Phase == CityPhase.Complete);
+            _doorPromptPanel.SetActive(run.Phase == CityPhase.Exploring && run.CanOpenDoor);
+
+            bool showTouch = (Input.touchSupported || Screen.width < 900)
+                && (run.Phase == CityPhase.Exploring || (run.Phase == CityPhase.CatRoomMiniStage && !run.CatRoom.HasVisibleDialogue));
+            _touchControlsRoot.SetActive(showTouch);
+        }
+
+        private void ApplyDialogueLine(CityDialogueLine line)
+        {
+            string displayName = DialogueVoicePolicy.GetDisplayName(line.Voice, line.ChapterHeader);
+            bool hasHeader = !string.IsNullOrEmpty(displayName);
+
+            _speakerText.gameObject.SetActive(hasHeader);
+            _speakerText.text = displayName;
+            _speakerText.color = line.Voice == DialogueVoice.Yuna
+                ? new Color(1.0f, 0.62f, 0.62f, 1f)
+                : new Color(0.52f, 0.88f, 1.0f, 1f);
+
+            int bodyFontSize = Mathf.Max((int)DialogueTypographyPolicy.AbsoluteMinLogicalPx, 18);
+            _bodyText.fontSize = bodyFontSize;
+            _bodyText.text = line.Text ?? string.Empty;
+
+            // Content-sized height without empty footer or residual header gap
+            float contentWidth = 668f;
+            int lines = DialogueTypographyPolicy.EstimateWrappedLineCount(_bodyText.text, bodyFontSize, contentWidth);
+            float bodyHeight = Mathf.Max(28f, lines * (bodyFontSize * 1.42f));
+
+            float topPad = 14f;
+            float bottomPad = 16f;
+            float bodyTop = hasHeader ? (topPad + 28f) : topPad;
+
+            _speakerRect.anchoredPosition = new Vector2(22f, -topPad);
+            _bodyRect.anchoredPosition = new Vector2(22f, -bodyTop);
+            _bodyRect.sizeDelta = new Vector2(contentWidth, bodyHeight + 6f);
+
+            float totalHeight = bodyTop + bodyHeight + bottomPad;
+            _dialogueRect.sizeDelta = new Vector2(760f, totalHeight);
+        }
+
+        private GameObject BuildTouchControls(Transform canvasRoot, Font font)
+        {
+            var root = new GameObject("TouchControls", typeof(RectTransform));
+            root.transform.SetParent(canvasRoot, false);
+            var rt = root.GetComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+
+            // Simple 4-way touch buttons bottom-left
+            CreateHoldDirButton(root.transform, font, "▲", new Vector2(88f, 148f), new Vector2(0f, 1f));
+            CreateHoldDirButton(root.transform, font, "▼", new Vector2(88f, 28f), new Vector2(0f, -1f));
+            CreateHoldDirButton(root.transform, font, "◄", new Vector2(28f, 88f), new Vector2(-1f, 0f));
+            CreateHoldDirButton(root.transform, font, "►", new Vector2(148f, 88f), new Vector2(1f, 0f));
+
+            // Tactile "Fome de ouvido" touch trigger bottom-right
+            var earBtn = CreatePanel(
+                "TouchEarmuffBtn",
+                root.transform,
+                new Vector2(1f, 0f),
+                new Vector2(1f, 0f),
+                new Vector2(1f, 0f),
+                new Vector2(-28f, 38f),
+                new Vector2(164f, 64f),
+                new Color(0.22f, 0.64f, 0.92f, 0.90f));
+            var btn = earBtn.AddComponent<Button>();
+            btn.onClick.AddListener(() => _touchEarmuffQueued = true);
+            CreateText(
+                "TouchEarmuffLabel",
+                earBtn.transform,
+                font,
+                "Fome de ouvido",
+                16,
+                FontStyle.Bold,
+                Color.white,
+                TextAnchor.MiddleCenter,
+                new Vector2(6f, -6f),
+                new Vector2(152f, 52f));
+
+            return root;
+        }
+
+        private void CreateHoldDirButton(Transform parent, Font font, string glyph, Vector2 pos, Vector2 dir)
+        {
+            var go = CreatePanel(
+                "TouchDir_" + glyph,
+                parent,
+                Vector2.zero,
+                Vector2.zero,
+                Vector2.zero,
+                pos,
+                new Vector2(56f, 56f),
+                new Color(0.10f, 0.14f, 0.24f, 0.78f));
+
+            CreateText(
+                "Glyph",
+                go.transform,
+                font,
+                glyph,
+                20,
+                FontStyle.Bold,
+                Color.white,
+                TextAnchor.MiddleCenter,
+                new Vector2(0f, 0f),
+                new Vector2(56f, 56f));
+
+            var trigger = go.AddComponent<EventTrigger>();
+            var down = new EventTrigger.Entry { eventID = EventTriggerType.PointerDown };
+            down.callback.AddListener(_ => _touchMove = dir);
+            var up = new EventTrigger.Entry { eventID = EventTriggerType.PointerUp };
+            up.callback.AddListener(_ => _touchMove = Vector2.zero);
+            trigger.triggers.Add(down);
+            trigger.triggers.Add(up);
+        }
+
+        private static string GetObjectiveLabel(CityRun run)
+        {
+            if (run.Phase == CityPhase.CatRoomMiniStage)
+            {
+                return "Casa 1 • Sala dos Gatos";
+            }
+
+            if (run.Phase == CityPhase.FlowerHouseCinematic)
+            {
+                return "Casa 2 • Casa das Flores";
+            }
+
+            switch (run.StoryStage)
+            {
+                case CityStoryStage.GoingToCasa1:
+                    return "A Caminho do Teatro";
+                case CityStoryStage.GoingToCasa2:
+                    return "Procurando o Teatro";
+                case CityStoryStage.GoingToTheater:
+                default:
+                    return "Rumo ao Teatro";
+            }
+        }
+
+        private static GameObject CreatePanel(
+            string name,
+            Transform parent,
+            Vector2 anchorMin,
+            Vector2 anchorMax,
+            Vector2 pivot,
+            Vector2 anchoredPos,
+            Vector2 size,
+            Color color)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            go.transform.SetParent(parent, false);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.pivot = pivot;
+            rt.anchoredPosition = anchoredPos;
+            rt.sizeDelta = size;
+            go.GetComponent<Image>().color = color;
+            return go;
+        }
+
+        private static Image CreateFillBar(string name, Transform parent, Color color)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            go.transform.SetParent(parent, false);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+            var img = go.GetComponent<Image>();
+            img.color = color;
+            return img;
+        }
+
+        private static Text CreateText(
+            string name,
+            Transform parent,
+            Font font,
+            string content,
+            int fontSize,
+            FontStyle style,
+            Color color,
+            TextAnchor anchor,
+            Vector2 topLeftOffset,
+            Vector2 size)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
+            go.transform.SetParent(parent, false);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0f, 1f);
+            rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.anchoredPosition = topLeftOffset;
+            rt.sizeDelta = size;
+
+            var txt = go.GetComponent<Text>();
+            txt.font = font;
+            txt.text = content;
+            txt.fontSize = Mathf.Max((int)DialogueTypographyPolicy.AbsoluteMinLogicalPx, fontSize);
+            txt.fontStyle = style;
+            txt.color = color;
+            txt.alignment = anchor;
+            txt.raycastTarget = false;
+            return txt;
+        }
+
+        private static void CreateActionButton(
+            string name,
+            Transform parent,
+            Font font,
+            string label,
+            Vector2 topLeftOffset,
+            Vector2 size,
+            Color bgColor,
+            Action onClick)
+        {
+            var go = CreatePanel(
+                name,
+                parent,
+                new Vector2(0f, 1f),
+                new Vector2(0f, 1f),
+                new Vector2(0f, 1f),
+                topLeftOffset,
+                size,
+                bgColor);
+            var btn = go.AddComponent<Button>();
+            btn.onClick.AddListener(() => onClick?.Invoke());
+
+            CreateText(
+                "Label",
+                go.transform,
+                font,
+                label,
+                16,
+                FontStyle.Bold,
+                Color.white,
+                TextAnchor.MiddleCenter,
+                Vector2.zero,
+                size);
+        }
+
+        private static Font LoadUiFont()
+        {
+            Font f = Resources.Load<Font>("Fonts/Lato-Regular");
+            if (f != null) return f;
+            f = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (f != null) return f;
+            return Resources.GetBuiltinResource<Font>("Arial.ttf");
+        }
+    }
+}

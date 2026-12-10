@@ -42,6 +42,7 @@ namespace YunaLegend.Illustrated25D.Environment
         private Sprite circleRingSprite;
 
         private Image curtainOverlay;
+        private ChapterTitleCardOverlay chapterCardOverlay;
 
         private RectTransform topButtonsRoot;
         private Button retryBtn;
@@ -241,12 +242,16 @@ namespace YunaLegend.Illustrated25D.Environment
                     float chapterAlpha = GetOpeningChapterBannerAlpha != null ? Mathf.Clamp01(GetOpeningChapterBannerAlpha()) : 0f;
                     if (chapterAlpha > 0.01f)
                     {
-                        ShowBanner("CAPÍTULO 1 — Quarto de brinquedos", chapterAlpha);
+                        chapterCardOverlay?.Apply("Capítulo 1", chapterAlpha);
+                    }
+                    else
+                    {
+                        chapterCardOverlay?.Hide();
                     }
 
-                    if ((IsOpeningYunaInBed == null || !IsOpeningYunaInBed()) && curtainAlpha < 0.25f)
+                    if ((IsOpeningYunaInBed == null || !IsOpeningYunaInBed()) && curtainAlpha < 0.25f && chapterAlpha < 0.15f)
                     {
-                        ShowPreJumpCue(isMobile ? "TOQUE NA TELA PARA PULAR" : "[ESPAÇO]  PRESSIONE ESPAÇO", chapterAlpha > 0.01f);
+                        ShowPreJumpCue(isMobile ? "TOQUE NA TELA PARA PULAR" : "[ESPAÇO]  PRESSIONE ESPAÇO", false);
                     }
                     break;
 
@@ -342,6 +347,7 @@ namespace YunaLegend.Illustrated25D.Environment
             BuildStageBanner(canvasGo.transform);
             BuildPreJumpCue(canvasGo.transform);
             BuildModalCard(canvasGo.transform);
+            chapterCardOverlay = new ChapterTitleCardOverlay(canvasGo.transform, uiFont, "Chapter1TitleCard");
 
             HideAllPanels();
             ApplyResponsiveLayout(canvasRect.rect.size.x > 1f ? canvasRect.rect.size : new Vector2(1280f, 720f));
@@ -699,6 +705,7 @@ namespace YunaLegend.Illustrated25D.Environment
             if (bannerRoot != null) bannerRoot.gameObject.SetActive(false);
             if (preJumpRoot != null) preJumpRoot.gameObject.SetActive(false);
             if (modalOverlay != null) modalOverlay.gameObject.SetActive(false);
+            chapterCardOverlay?.Hide();
         }
 
         private void ShowPoetic(string text, string footer)

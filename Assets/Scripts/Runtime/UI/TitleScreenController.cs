@@ -31,7 +31,7 @@ namespace YunaLegend.UI
         }
 
         [Header("Cena de destino")]
-        [SerializeField] private string gameplaySceneName = "Brinquedao_Gameplay";
+        [SerializeField] private string gameplaySceneName = "City_Gameplay";
         [SerializeField] private string selectedPhaseScene;
 
         [Header("Menu")]

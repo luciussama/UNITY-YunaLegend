@@ -1,0 +1,7 @@
+{
+    "name": "YunaLegend.City.Core",
+    "references": [
+        "YunaLegend.Dialogue.Core"
+    ],
+    "noEngineReferences": true
+}

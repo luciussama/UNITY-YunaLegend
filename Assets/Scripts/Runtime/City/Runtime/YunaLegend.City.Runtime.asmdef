@@ -1,0 +1,13 @@
+{
+    "name": "YunaLegend.City.Runtime",
+    "references": [
+        "YunaLegend.City.Core",
+        "YunaLegend.Dialogue.Core",
+        "YunaLegend.Presentation",
+        "YunaLegend.Progress.Runtime",
+        "YunaLegend.Qa.Core",
+        "YunaLegend.Qa.Runtime",
+        "Unity.InputSystem",
+        "UnityEngine.UI"
+    ]
+}
