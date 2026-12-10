@@ -8,13 +8,17 @@ namespace YunaLegend.City.Core
     /// </summary>
     public readonly struct CityYunaSkeletonPose
     {
+        public float HipsShiftX { get; }
         public float HipsBobY { get; }
         public float HipsYaw { get; }
         public float HipsRoll { get; }
         public float ChestPitch { get; }
         public float ChestYaw { get; }
+        public float ChestRoll { get; }
+        public float ChestBreathScale { get; }
         public float HeadPitch { get; }
         public float HeadYaw { get; }
+        public float HeadRoll { get; }
 
         public float ShoulderLeftPitch { get; }
         public float ShoulderLeftRoll { get; }
@@ -27,29 +31,41 @@ namespace YunaLegend.City.Core
         public float WristRightPitch { get; }
 
         public float UpperLegLeftPitch { get; }
+        public float UpperLegLeftYaw { get; }
+        public float UpperLegLeftRoll { get; }
         public float KneeLeftPitch { get; }
         public float AnkleLeftPitch { get; }
+        public float AnkleLeftYaw { get; }
 
         public float UpperLegRightPitch { get; }
+        public float UpperLegRightYaw { get; }
+        public float UpperLegRightRoll { get; }
         public float KneeRightPitch { get; }
         public float AnkleRightPitch { get; }
+        public float AnkleRightYaw { get; }
 
         public CityYunaSkeletonPose(
-            float hipsBobY, float hipsYaw, float hipsRoll,
-            float chestPitch, float chestYaw,
-            float headPitch, float headYaw,
+            float hipsShiftX, float hipsBobY, float hipsYaw, float hipsRoll,
+            float chestPitch, float chestYaw, float chestRoll, float chestBreathScale,
+            float headPitch, float headYaw, float headRoll,
             float shoulderLeftPitch, float shoulderLeftRoll, float elbowLeftPitch, float wristLeftPitch,
             float shoulderRightPitch, float shoulderRightRoll, float elbowRightPitch, float wristRightPitch,
-            float upperLegLeftPitch, float kneeLeftPitch, float ankleLeftPitch,
-            float upperLegRightPitch, float kneeRightPitch, float ankleRightPitch)
+            float upperLegLeftPitch, float upperLegLeftYaw, float upperLegLeftRoll,
+            float kneeLeftPitch, float ankleLeftPitch, float ankleLeftYaw,
+            float upperLegRightPitch, float upperLegRightYaw, float upperLegRightRoll,
+            float kneeRightPitch, float ankleRightPitch, float ankleRightYaw)
         {
+            HipsShiftX = hipsShiftX;
             HipsBobY = hipsBobY;
             HipsYaw = hipsYaw;
             HipsRoll = hipsRoll;
             ChestPitch = chestPitch;
             ChestYaw = chestYaw;
+            ChestRoll = chestRoll;
+            ChestBreathScale = chestBreathScale;
             HeadPitch = headPitch;
             HeadYaw = headYaw;
+            HeadRoll = headRoll;
             ShoulderLeftPitch = shoulderLeftPitch;
             ShoulderLeftRoll = shoulderLeftRoll;
             ElbowLeftPitch = elbowLeftPitch;
@@ -59,11 +75,17 @@ namespace YunaLegend.City.Core
             ElbowRightPitch = elbowRightPitch;
             WristRightPitch = wristRightPitch;
             UpperLegLeftPitch = upperLegLeftPitch;
+            UpperLegLeftYaw = upperLegLeftYaw;
+            UpperLegLeftRoll = upperLegLeftRoll;
             KneeLeftPitch = kneeLeftPitch;
             AnkleLeftPitch = ankleLeftPitch;
+            AnkleLeftYaw = ankleLeftYaw;
             UpperLegRightPitch = upperLegRightPitch;
+            UpperLegRightYaw = upperLegRightYaw;
+            UpperLegRightRoll = upperLegRightRoll;
             KneeRightPitch = kneeRightPitch;
             AnkleRightPitch = ankleRightPitch;
+            AnkleRightYaw = ankleRightYaw;
         }
     }
 
@@ -118,45 +140,91 @@ namespace YunaLegend.City.Core
             bool isOverwhelmed,
             float turnRateDegreesPerSec)
         {
+            return Evaluate(
+                walkCycle,
+                speedNormalized,
+                elapsedSeconds,
+                isOverwhelmed,
+                turnRateDegreesPerSec,
+                0f);
+        }
+
+        public static CityYunaSkeletonPose Evaluate(
+            float walkCycle,
+            float speedNormalized,
+            float elapsedSeconds,
+            bool isOverwhelmed,
+            float turnRateDegreesPerSec,
+            float turnHeadingDeltaDegrees)
+        {
             float stride = Clamp01(speedNormalized);
-            float breath = (float)Math.Sin(elapsedSeconds * 2.4f);
+
+            // Natural 5-year-old rhythmic respiratory wave (gentle inhale rise, soft exhale settle)
+            float breathPhase = elapsedSeconds * (2.3f + stride * 0.65f);
+            float breathWave = (float)Math.Sin(breathPhase) - 0.16f * (float)Math.Sin(breathPhase * 2f);
+            float breath01 = Clamp01(0.5f + 0.45f * breathWave);
+
+            // Unified organic turn intensity (-1 = turning left, +1 = turning right)
+            float rateFactor = Clamp(turnRateDegreesPerSec / 160f, -1f, 1f);
+            float deltaFactor = Clamp(turnHeadingDeltaDegrees / 65f, -1f, 1f);
+            float turnFactor = Clamp(rateFactor * 0.65f + deltaFactor * 0.55f, -1f, 1f);
+            float turnAbs = Math.Abs(turnFactor);
+            float turnMotion = Math.Max(stride, turnAbs * 0.65f);
 
             float sinL = (float)Math.Sin(walkCycle);
             float cosL = (float)Math.Cos(walkCycle);
             float sinR = -sinL;
             float cosR = -cosL;
 
-            // Root hips bounce (peaks at mid-stance cosL=±1, never dips negative so shoes never clip ground) + pelvic twist & turn bank
-            float hipsBobY = Math.Abs(cosL) * 0.042f * stride + (breath * 0.5f + 0.5f) * 0.010f * (1f - stride * 0.6f);
-            float hipsYaw = sinL * 9.5f * stride;
-            float turnBank = Clamp(-turnRateDegreesPerSec * 0.045f, -7f, 7f) * stride;
+            // Root hips: weight shifts laterally over the stance foot and leans smoothly into turns (never cuts like a tank)
+            float hipsShiftX = cosL * 0.018f * stride + turnFactor * 0.026f * (0.4f + 0.6f * stride);
+            float hipsBobY = Math.Abs(cosL) * 0.042f * turnMotion + breath01 * 0.011f * (1f - stride * 0.55f);
+            float hipsYaw = sinL * 9.5f * turnMotion - turnFactor * 6.5f;
+            float turnBank = -turnFactor * 6.5f * (0.35f + 0.65f * stride);
             float hipsRoll = -cosL * 3.8f * stride + turnBank;
 
-            // Chest counter-rotates smoothly against hips + slight forward lean while walking
-            float chestPitch = 5.0f * stride + breath * 1.2f;
-            float chestYaw = -hipsYaw * 0.72f;
+            // Chest: rhythmic breathing pitch & ribcage expansion + upper-body follow-through leading hips into lateral turns
+            float chestPitch = 5.0f * stride - breathWave * (2.6f + 0.5f * stride);
+            float chestYaw = -hipsYaw * 0.72f + turnFactor * 9.5f;
+            float chestRoll = cosL * 2.2f * stride - turnFactor * 4.2f * (0.4f + 0.6f * stride);
+            float chestBreathScale = 1.0f + breath01 * (0.028f + 0.008f * stride);
 
-            // Head stays gently stabilized looking forward (or shakes slightly when overwhelmed)
-            float headPitch = isOverwhelmed ? 12f : (-chestPitch * 0.45f + breath * 0.9f);
+            // Head: stabilized dead-straight in world space while walking/idle (zero stiff-neck drift);
+            // on turns, head leads FIRST toward the new heading while chest, hips, and feet follow behind.
+            float stepNod = -(float)Math.Cos(walkCycle * 2f) * 1.8f * stride;
+            float headLeadYaw = Clamp(turnHeadingDeltaDegrees * 0.45f + rateFactor * 5.0f, -24f, 24f);
+            float headPitch = isOverwhelmed
+                ? 12f
+                : (-chestPitch * 0.35f + stepNod + breathWave * 1.0f);
             float headYaw = isOverwhelmed
                 ? (float)Math.Sin(elapsedSeconds * 14f) * 9f
-                : (-chestYaw * 0.35f + Clamp(turnRateDegreesPerSec * 0.06f, -12f, 12f));
+                : (-(hipsYaw + chestYaw) + headLeadYaw);
+            float headRoll = isOverwhelmed
+                ? (float)Math.Sin(elapsedSeconds * 10f) * 4f
+                : (-turnFactor * 1.8f);
 
-            // Strictly symmetric 180-degree alternating legs with high passing-phase knee lift & ground-safe ankle pitch:
-            // - Negative X pitch swings thigh forward (+Z); positive X pitch swings thigh backward (-Z).
-            // - During passing phase (-cos > 0), thigh lifts slightly forward (-14 deg) + knee bends +66 deg so shoe clearly clears ground.
-            // - Heel-strike dorsiflexes (-10 deg) and toe-off gently plantarflexes (+12 deg) so shoe tips never dip below Y=0.
+            // Symmetric 180-degree alternating 5-year-old walk stride + organic lateral step-out & foot pivoting during turns
             float swingLiftL = Math.Max(0f, -cosL);
-            float upperLegL = (sinL * 40f - swingLiftL * 14f) * stride;
-            float kneeL = (swingLiftL * 66f + Math.Max(0f, -sinL) * 6f) * stride;
-            float ankleL = (Math.Max(0f, sinL) * 12f - Math.Max(0f, -sinL) * 10f - swingLiftL * 14f) * stride;
+            float upperLegL = (sinL * 34f - swingLiftL * 11f) * turnMotion;
+            float upperLegLYaw = turnFactor * (13f * swingLiftL + 4f) * turnMotion;
+            float upperLegLRoll = -cosL * 1.8f * stride
+                - Math.Max(0f, -turnFactor) * 8.5f * (0.35f + 0.65f * swingLiftL)
+                + Math.Max(0f, turnFactor) * 3.5f * swingLiftL;
+            float kneeL = (swingLiftL * 54f + Math.Max(0f, -sinL) * 5f) * turnMotion;
+            float ankleL = (Math.Max(0f, sinL) * 10f - Math.Max(0f, -sinL) * 9f - swingLiftL * 11f) * turnMotion;
+            float ankleLYaw = turnFactor * 9.5f * swingLiftL * turnMotion;
 
             float swingLiftR = Math.Max(0f, -cosR);
-            float upperLegR = (sinR * 40f - swingLiftR * 14f) * stride;
-            float kneeR = (swingLiftR * 66f + Math.Max(0f, -sinR) * 6f) * stride;
-            float ankleR = (Math.Max(0f, sinR) * 12f - Math.Max(0f, -sinR) * 10f - swingLiftR * 14f) * stride;
+            float upperLegR = (sinR * 34f - swingLiftR * 11f) * turnMotion;
+            float upperLegRYaw = turnFactor * (13f * swingLiftR + 4f) * turnMotion;
+            float upperLegRRoll = -cosL * 1.8f * stride
+                + Math.Max(0f, turnFactor) * 8.5f * (0.35f + 0.65f * swingLiftR)
+                - Math.Max(0f, -turnFactor) * 3.5f * swingLiftR;
+            float kneeR = (swingLiftR * 54f + Math.Max(0f, -sinR) * 5f) * turnMotion;
+            float ankleR = (Math.Max(0f, sinR) * 10f - Math.Max(0f, -sinR) * 9f - swingLiftR * 11f) * turnMotion;
+            float ankleRYaw = turnFactor * 9.5f * swingLiftR * turnMotion;
 
-            // True 180-degree counter-swinging arms (opposite to legs!) with childlike elbow bend & wrist follow-through
+            // True 180-degree counter-swinging arms with subtle shoulder breathing rise and natural turn counterbalance
             float shoulderLPitch, shoulderLRoll, elbowLPitch, wristLPitch;
             float shoulderRPitch, shoulderRRoll, elbowRPitch, wristRPitch;
 
@@ -175,25 +243,26 @@ namespace YunaLegend.City.Core
             }
             else
             {
-                shoulderLPitch = sinR * 36f * stride + breath * 1.2f;
-                shoulderLRoll = 5f + stride * 4f;
-                elbowLPitch = -(10f + (Math.Max(0f, -sinR) * 28f + 4f) * stride);
-                wristLPitch = -cosR * 12f * stride;
+                float breathShoulderRoll = breathWave * 1.6f;
+                shoulderLPitch = sinR * 26f * turnMotion + breathWave * 1.3f + turnFactor * 5f;
+                shoulderLRoll = 5f + turnMotion * 3.5f + breathShoulderRoll;
+                elbowLPitch = -(8f + Math.Max(0f, -sinR) * 16f * turnMotion);
+                wristLPitch = -cosR * 8f * turnMotion;
 
-                shoulderRPitch = sinL * 36f * stride + breath * 1.2f;
-                shoulderRRoll = -(5f + stride * 4f);
-                elbowRPitch = -(10f + (Math.Max(0f, -sinL) * 28f + 4f) * stride);
-                wristRPitch = -cosL * 12f * stride;
+                shoulderRPitch = sinL * 26f * turnMotion + breathWave * 1.3f - turnFactor * 5f;
+                shoulderRRoll = -(5f + turnMotion * 3.5f + breathShoulderRoll);
+                elbowRPitch = -(8f + Math.Max(0f, -sinL) * 16f * turnMotion);
+                wristRPitch = -cosL * 8f * turnMotion;
             }
 
             return new CityYunaSkeletonPose(
-                hipsBobY, hipsYaw, hipsRoll,
-                chestPitch, chestYaw,
-                headPitch, headYaw,
+                hipsShiftX, hipsBobY, hipsYaw, hipsRoll,
+                chestPitch, chestYaw, chestRoll, chestBreathScale,
+                headPitch, headYaw, headRoll,
                 shoulderLPitch, shoulderLRoll, elbowLPitch, wristLPitch,
                 shoulderRPitch, shoulderRRoll, elbowRPitch, wristRPitch,
-                upperLegL, kneeL, ankleL,
-                upperLegR, kneeR, ankleR);
+                upperLegL, upperLegLYaw, upperLegLRoll, kneeL, ankleL, ankleLYaw,
+                upperLegR, upperLegRYaw, upperLegRRoll, kneeR, ankleR, ankleRYaw);
         }
 
         private static float Clamp(float v, float min, float max) => v < min ? min : (v > max ? max : v);

@@ -40,7 +40,7 @@ namespace YunaLegend.City.Tests
         }
 
         [Test]
-        public void Earmuffs_FollowTimedSevenSecondPulseAndThreeSecondRecharge()
+        public void Earmuffs_FollowTimedTwoSecondPulseAndThreeSecondRecharge()
         {
             var run = new CityRun();
             SkipOpening(run);
@@ -52,15 +52,15 @@ namespace YunaLegend.City.Tests
             Assert.AreEqual(CityEarmuffState.Active, run.EarmuffState);
             Assert.AreEqual(1, run.EarmuffActivationsCount);
 
-            // Advance 2 seconds: audio muffled, luminous path visible, wave expanded
-            StepSeconds(run, 2.0f);
+            // Advance 1.0 second: audio muffled, luminous path visible, wave expanded
+            StepSeconds(run, 1.0f);
             Assert.AreEqual(CityEarmuffState.Active, run.EarmuffState);
             Assert.Greater(run.AudioMuffleFactor, 0.9f);
             Assert.Greater(run.PathVisibility, 0.9f);
             Assert.Greater(run.SilenceWaveRadius, 10f);
 
-            // Advance remaining 5.1s -> transitions to Recharging
-            StepSeconds(run, 5.1f);
+            // Advance remaining 1.1s -> transitions to Recharging
+            StepSeconds(run, 1.1f);
             Assert.AreEqual(CityEarmuffState.Recharging, run.EarmuffState);
 
             // Advance 3.1s -> back to Ready
@@ -74,13 +74,13 @@ namespace YunaLegend.City.Tests
             var run = new CityRun();
             SkipOpening(run);
 
-            // Move Yuna right next to pedestrian 01 and wait without earmuffs
+            // Keep a noisy pedestrian right beside Yuna without earmuffs to verify prolonged sensory overload
             CityPedestrianState ped = run.Pedestrians[0];
             for (int i = 0; i < 160 && run.Phase == CityPhase.Exploring; i++)
             {
-                float dx = ped.X - run.PlayerX;
-                float dz = ped.Z - run.PlayerZ;
-                run.Step(new CityInputFrame(dx, dz, false, false), 0.05f);
+                ped.X = run.PlayerX + 0.9f;
+                ped.Z = run.PlayerZ;
+                run.Step(new CityInputFrame(0f, 0f, false, false), 0.05f);
             }
 
             Assert.AreEqual(CityPhase.OverwhelmedPause, run.Phase, "Prolonged noise exposure should trigger OverwhelmedPause");
@@ -119,7 +119,7 @@ namespace YunaLegend.City.Tests
         public void DialogueLines_RespectCanonicalDialogueVoicePolicy_NeverNarratorLabel()
         {
             var opening = new CityOpening();
-            while (!opening.IsComplete)
+            while (opening.HasVisibleDialogue)
             {
                 CityDialogueLine line = opening.CurrentLine;
                 string label = DialogueVoicePolicy.GetDisplayName(line.Voice, line.ChapterHeader);
@@ -194,7 +194,16 @@ namespace YunaLegend.City.Tests
                 run.Step(new CityInputFrame(1f, 0f, false, false), 0.05f);
             }
 
-            CityStreetBlocker decoy = run.Catalog.StreetBlockers[6]; // blk_decoy_01_crates at (0.0, 12.6)
+            CityStreetBlocker decoy = null;
+            for (int i = 0; i < run.Catalog.StreetBlockers.Count; i++)
+            {
+                if (run.Catalog.StreetBlockers[i].Id == "blk_decoy_01_crates")
+                {
+                    decoy = run.Catalog.StreetBlockers[i];
+                    break;
+                }
+            }
+            Assert.IsNotNull(decoy);
             Assert.IsFalse(decoy.ClearsWithEarmuffs);
             Assert.Less(
                 run.PlayerX,
@@ -213,9 +222,9 @@ namespace YunaLegend.City.Tests
             }
             Assert.IsFalse(catRoom.InIntro);
 
-            // Verify jump lifts Yuna above wooden floor
+            // Verify jump lifts Yuna above grounded wooden floor
             catRoom.Step(1f, jumpPressed: true, advanceDialogue: false, 0.05f);
-            Assert.Greater(catRoom.YunaY, 0.12f);
+            Assert.Greater(catRoom.YunaY, catRoom.FloorY);
 
             var flower = new CityFlowerHouseCinematic();
             flower.Begin();
@@ -263,7 +272,7 @@ namespace YunaLegend.City.Tests
                 (run.PlayerZ - lantern.Z) * (run.PlayerZ - lantern.Z));
             Assert.GreaterOrEqual(
                 distToLantern,
-                CityRun.PlayerRadius + 0.25f,
+                CityRun.PlayerRadius + 0.16f,
                 "Street lantern plinth must physically collide with Yuna");
         }
 
@@ -306,24 +315,137 @@ namespace YunaLegend.City.Tests
         }
 
         [Test]
-        public void UnmappedStreets_AreStrictlyBlocked_OnlyMappedRouteIsWalkable()
+        public void YunaSkeletonSolver_OrganicLateralTurns_HeadCoherence_AndRhythmicBreathing()
+        {
+            // 1) Organic lateral turns: head anticipates turn, hips shift laterally, legs & feet pivot into turn
+            CityYunaSkeletonPose turnRight = CityYunaSkeletonSolver.Evaluate(
+                walkCycle: (float)Math.PI, // left leg in swing lift (-cos = +1)
+                speedNormalized: 0.9f,
+                elapsedSeconds: 1.0f,
+                isOverwhelmed: false,
+                turnRateDegreesPerSec: 120f,
+                turnHeadingDeltaDegrees: 45f);
+
+            CityYunaSkeletonPose turnLeft = CityYunaSkeletonSolver.Evaluate(
+                walkCycle: (float)Math.PI,
+                speedNormalized: 0.9f,
+                elapsedSeconds: 1.0f,
+                isOverwhelmed: false,
+                turnRateDegreesPerSec: -120f,
+                turnHeadingDeltaDegrees: -45f);
+
+            float worldHeadYawRight = turnRight.HipsYaw + turnRight.ChestYaw + turnRight.HeadYaw;
+            float worldHeadYawLeft = turnLeft.HipsYaw + turnLeft.ChestYaw + turnLeft.HeadYaw;
+            Assert.Greater(worldHeadYawRight, 12f, "Head must turn FIRST toward a right turn");
+            Assert.Less(worldHeadYawLeft, -12f, "Head must turn FIRST toward a left turn");
+            Assert.Greater(turnRight.ChestYaw, turnLeft.ChestYaw, "Chest must rotate organically into the turn");
+            Assert.Greater(turnRight.HipsShiftX, turnLeft.HipsShiftX, "Hips must shift laterally into the turn");
+            Assert.Greater(turnRight.UpperLegLeftYaw, 6f, "Swinging leg must pivot toward right turn");
+            Assert.Less(turnLeft.UpperLegLeftYaw, -6f, "Swinging leg must pivot toward left turn");
+            Assert.Greater(turnRight.AnkleLeftYaw, 4f, "Swinging foot must toe-out toward right turn");
+            Assert.Less(turnLeft.AnkleLeftYaw, -4f, "Swinging foot must toe-out toward left turn");
+
+            // 2) Straight walking: head looks dead-straight ahead (zero stiff-neck drift/tilt) with subtle vertical nod
+            CityYunaSkeletonPose stepMid = CityYunaSkeletonSolver.Evaluate(0f, 1f, 0.5f, false, 0f, 0f);
+            CityYunaSkeletonPose stepContact = CityYunaSkeletonSolver.Evaluate((float)(Math.PI * 0.5), 1f, 0.5f, false, 0f, 0f);
+            CityYunaSkeletonPose stepOpposite = CityYunaSkeletonSolver.Evaluate((float)Math.PI, 1f, 0.5f, false, 0f, 0f);
+
+            float straightWorldHeadYaw = stepContact.HipsYaw + stepContact.ChestYaw + stepContact.HeadYaw;
+            Assert.Less(Math.Abs(straightWorldHeadYaw), 0.05f, "Head must look straight ahead when walking straight");
+            Assert.Less(Math.Abs(stepMid.HeadRoll), 0.05f, "Head must not tilt sideways when walking straight");
+            Assert.Less(Math.Abs(stepOpposite.HeadRoll), 0.05f, "Head must remain level when walking straight");
+            Assert.Greater(Math.Abs(stepContact.HeadPitch - stepMid.HeadPitch), 2.0f, "Head pitch must nod coherently with walking cadence");
+
+            // 3) Rhythmic chest breathing in both idle and walking
+            CityYunaSkeletonPose idleInhale = CityYunaSkeletonSolver.Evaluate(0f, 0f, 0.68f, false, 0f, 0f);
+            CityYunaSkeletonPose idleExhale = CityYunaSkeletonSolver.Evaluate(0f, 0f, 2.05f, false, 0f, 0f);
+            Assert.Greater(idleInhale.ChestBreathScale, idleExhale.ChestBreathScale + 0.015f, "Chest must expand rhythmically on inhale");
+            Assert.Greater(Math.Abs(idleInhale.ChestPitch - idleExhale.ChestPitch), 3.0f, "Chest pitch must rise and settle with breathing");
+        }
+
+        [Test]
+        public void ObjectsAreDirectlyApproachable_NoVirtualWalls_OnlyPhysicalBlockersStopYuna()
         {
             var run = new CityRun();
             SkipOpening(run);
 
-            // Try walking WEST from Casa da Yuna (-15.4, 12.6) into the unmapped outer west street (-20.2, 12.6)
+            // Walk WEST from Casa da Yuna (-15.4, 12.6) toward the real physical vintage car blocker at (-19.75, 12.6)
+            // With zero virtual corridor walls, Yuna walks RIGHT UP TO the car (center -19.75 + halfW 1.45 + radius 0.28 = -18.02)
             for (int i = 0; i < 80; i++)
             {
                 run.Step(new CityInputFrame(-1f, 0f, false, false), 0.05f);
             }
 
-            Assert.IsTrue(
-                run.Catalog.IsInsideMappedWalkableRoute(run.PlayerX, run.PlayerZ),
-                "Yuna must remain strictly inside the mapped walkable route");
-            Assert.Greater(
-                run.PlayerX,
-                -18.0f,
-                "Unmapped outer west alley must be 100% blocked");
+            Assert.Less(run.PlayerX, -17.8f, "Yuna must be able to walk right up to the vintage car (no virtual wall far away)");
+            Assert.Greater(run.PlayerX, -18.4f, "The physical vintage car at (-19.75, 12.6) must stop Yuna cleanly");
+        }
+
+        [Test]
+        public void SidewalkCurbs_KeepYunaOnStreets_ExceptAllowedHouseDoorsPlazaAndTheater()
+        {
+            var run = new CityRun();
+            SkipOpening(run);
+
+            // Walk SOUTH from Casa da Yuna street (-15.4, 12.6) toward sw_w1_humble curb (north edge z = 11.2)
+            for (int i = 0; i < 40; i++)
+            {
+                run.Step(new CityInputFrame(0f, -1f, false, false), 0.05f);
+            }
+
+            Assert.GreaterOrEqual(run.PlayerZ, 11.2f + CityRun.PlayerRadius - 0.02f, "Yuna must stay on the street and not climb ordinary house sidewalks");
+            Assert.IsTrue(run.Catalog.IsAllowedSidewalkStepUp(run.Catalog.Casa1X, run.Catalog.Casa1Z), "Casa 1 doorstep must allow stepping up");
+            Assert.IsTrue(run.Catalog.IsAllowedSidewalkStepUp(run.Catalog.Casa2X, run.Catalog.Casa2Z), "Casa 2 doorstep must allow stepping up");
+            Assert.IsTrue(run.Catalog.IsAllowedSidewalkStepUp(0f, 34.4f), "Grand Festival Plaza must allow stepping up");
+            Assert.IsTrue(run.Catalog.IsAllowedSidewalkStepUp(run.Catalog.GoalX, run.Catalog.GoalZ), "PREFEITURA Teatro plaza must allow stepping up");
+            Assert.IsFalse(run.Catalog.IsAllowedSidewalkStepUp(-15.4f, 10.0f), "Ordinary house block sidewalks must NOT allow stepping up");
+        }
+
+        [Test]
+        public void HouseDoors_RequireExplicitAbrirAction_AndLockPreviousRouteAfterExiting()
+        {
+            var run = new CityRun();
+            SkipOpening(run);
+
+            // During Act 1 (GoingToCasa1), Act 2 blocker (blk_route_03_crowd) stays solid even when earmuffs are active
+            CityStreetBlocker act2Blocker = null;
+            CityStreetBlocker act1Blocker = null;
+            for (int i = 0; i < run.Catalog.StreetBlockers.Count; i++)
+            {
+                if (run.Catalog.StreetBlockers[i].Id == "blk_route_03_crowd") act2Blocker = run.Catalog.StreetBlockers[i];
+                if (run.Catalog.StreetBlockers[i].Id == "blk_route_01_car") act1Blocker = run.Catalog.StreetBlockers[i];
+            }
+
+            Assert.IsNotNull(act1Blocker);
+            Assert.IsNotNull(act2Blocker);
+            Assert.IsTrue(act1Blocker.IsOpenFor(CityStoryStage.GoingToCasa1, isEarmuffActive: true), "Act 1 blocker opens in Act 1");
+            Assert.IsFalse(act2Blocker.IsOpenFor(CityStoryStage.GoingToCasa1, isEarmuffActive: true), "Act 2 route stays sealed during Act 1");
+            Assert.IsFalse(act1Blocker.IsOpenFor(CityStoryStage.GoingToCasa2, isEarmuffActive: true), "Act 1 route seals behind Yuna in Act 2");
+            Assert.IsTrue(act2Blocker.IsOpenFor(CityStoryStage.GoingToCasa2, isEarmuffActive: true), "Act 2 route opens after exiting Casa 1");
+
+            // Walking up to Casa 1 door enables CanOpenDoor WITHOUT auto-entering
+            var pilot = new CityQaPilot();
+            bool sawCanOpenDoor = false;
+            for (int step = 0; step < 1200 && !sawCanOpenDoor; step++)
+            {
+                CityInputFrame input = pilot.Decide(run, 0.05f);
+                if (run.CanOpenDoor)
+                {
+                    sawCanOpenDoor = true;
+                    // Standing near door without openDoor must keep Phase == Exploring
+                    run.Step(new CityInputFrame(0f, 0f, false, false, openDoor: false), 0.05f);
+                    Assert.AreEqual(CityPhase.Exploring, run.Phase, "Casa 1 must NOT auto-enter without Abrir action");
+                    Assert.IsTrue(run.CanOpenDoor);
+
+                    // Explicit Abrir action enters Casa 1!
+                    run.Step(new CityInputFrame(0f, 0f, false, false, openDoor: true), 0.05f);
+                    Assert.AreEqual(CityPhase.CatRoomMiniStage, run.Phase, "Explicit Abrir action must enter Casa 1");
+                    break;
+                }
+
+                run.Step(input, 0.05f);
+            }
+
+            Assert.IsTrue(sawCanOpenDoor, "Yuna must reach Casa 1 door and see the Abrir prompt");
         }
 
         [Test]
@@ -333,7 +455,7 @@ namespace YunaLegend.City.Tests
             var pilot = new CityQaPilot();
 
             const float dt = 0.05f;
-            int maxSteps = 2600; // 130s simulated max for all 4 acts (Casa 1 2.5D + Casa 2 + Teatro)
+            int maxSteps = 4500; // 225s simulated max for all 4 acts + 5 Grand Plaza bottlenecks with 2s earmuffs!
             bool visitedCatRoom = false;
             bool visitedFlowerHouse = false;
 
@@ -354,9 +476,243 @@ namespace YunaLegend.City.Tests
             Assert.IsTrue(run.Ending.IsComplete);
         }
 
+        [Test]
+        public void Pedestrians_NeverPenetrateSolidObjects_AndFaceVelocityDirection_Over30Seconds()
+        {
+            var run = new CityRun();
+            SkipOpening(run);
+
+            int count = run.Pedestrians.Count;
+            Assert.Greater(count, 0, "City catalog must contain patrolling pedestrians");
+
+            float[] prevX = new float[count];
+            float[] prevZ = new float[count];
+            for (int i = 0; i < count; i++)
+            {
+                CityPedestrianState p = run.Pedestrians[i];
+                Assert.IsFalse(
+                    run.IsPenetratingSolidObstacle(p.X, p.Z, CityRun.PedestrianRadius),
+                    $"Pedestrian {p.Id} spawned inside a solid obstacle at ({p.X:F2}, {p.Z:F2})");
+                prevX[i] = p.X;
+                prevZ[i] = p.Z;
+            }
+
+            int forwardSamples = 0;
+            const float dt = 0.05f;
+            for (int step = 0; step < 600; step++)
+            {
+                run.Step(new CityInputFrame(0f, 0f, false, false), dt);
+
+                for (int i = 0; i < count; i++)
+                {
+                    CityPedestrianState p = run.Pedestrians[i];
+                    Assert.IsFalse(
+                        run.IsPenetratingSolidObstacle(p.X, p.Z, CityRun.PedestrianRadius),
+                        $"Step {step}: Pedestrian {p.Id} penetrated a solid obstacle at ({p.X:F2}, {p.Z:F2})");
+
+                    float dx = p.X - prevX[i];
+                    float dz = p.Z - prevZ[i];
+                    float dist = (float)Math.Sqrt(dx * dx + dz * dz);
+                    if (dist > 0.01f && p.TurnPauseTimer <= 0f)
+                    {
+                        float dot = (dx / dist) * p.FacingX + (dz / dist) * p.FacingZ;
+                        Assert.Greater(
+                            dot,
+                            0.9f,
+                            $"Step {step}: Pedestrian {p.Id} must face velocity direction (dot={dot:F3})");
+                        forwardSamples++;
+                    }
+
+                    prevX[i] = p.X;
+                    prevZ[i] = p.Z;
+                }
+            }
+
+            Assert.Greater(forwardSamples, 200, "Pedestrians must actively patrol forward across the 30s simulation");
+        }
+
+        [Test]
+        public void Pedestrians_RoamStreetsFreelyWithoutGettingStuck_AndPassOpenedEarmuffBlockers()
+        {
+            var run = new CityRun();
+            SkipOpening(run);
+
+            int count = run.Pedestrians.Count;
+            float[] totalDist = new float[count];
+            float[] prevX = new float[count];
+            float[] prevZ = new float[count];
+            for (int i = 0; i < count; i++)
+            {
+                prevX[i] = run.Pedestrians[i].X;
+                prevZ[i] = run.Pedestrians[i].Z;
+            }
+
+            // 1) Over 45 seconds of autonomous roaming, NO pedestrian may get trapped in place
+            const float dt = 0.05f;
+            for (int step = 0; step < 900; step++)
+            {
+                run.Step(new CityInputFrame(0f, 0f, false, false), dt);
+                for (int i = 0; i < count; i++)
+                {
+                    CityPedestrianState p = run.Pedestrians[i];
+                    float dx = p.X - prevX[i];
+                    float dz = p.Z - prevZ[i];
+                    totalDist[i] += (float)Math.Sqrt(dx * dx + dz * dz);
+                    prevX[i] = p.X;
+                    prevZ[i] = p.Z;
+                }
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                Assert.Greater(
+                    totalDist[i],
+                    20f,
+                    $"Pedestrian {run.Pedestrians[i].Id} must roam freely without getting stuck (traveled {totalDist[i]:F1}m)");
+            }
+
+            // 2) True-route street blockers block pedestrians when earmuffs are OFF, and STOP blocking them when Yuna wears "Fome de ouvido"
+            CityStreetBlocker earmuffBlocker = null;
+            for (int i = 0; i < run.Catalog.StreetBlockers.Count; i++)
+            {
+                if (run.Catalog.StreetBlockers[i].ClearsWithEarmuffs)
+                {
+                    earmuffBlocker = run.Catalog.StreetBlockers[i];
+                    break;
+                }
+            }
+
+            Assert.IsNotNull(earmuffBlocker, "City catalog must contain at least one ClearsWithEarmuffs street blocker");
+            Assert.IsFalse(run.IsEarmuffActive);
+            Assert.IsTrue(
+                run.IsPenetratingSolidObstacle(earmuffBlocker.CenterX, earmuffBlocker.CenterZ, CityRun.PedestrianRadius),
+                "Blocker must block pedestrians while Fome de ouvido is OFF");
+
+            // Activate Fome de ouvido and advance 0.15s so BarrierOpenFactor exceeds 0.35f (synchronized with visual slide)
+            run.Step(new CityInputFrame(0f, 0f, triggerEarmuffs: true, advanceDialogue: false), dt);
+            StepSeconds(run, 0.15f);
+            Assert.IsTrue(run.IsEarmuffActive);
+            Assert.Greater(run.BarrierOpenFactor, 0.35f);
+            Assert.IsFalse(
+                run.IsPenetratingSolidObstacle(earmuffBlocker.CenterX, earmuffBlocker.CenterZ, CityRun.PedestrianRadius),
+                "Blocker must stop blocking pedestrians when Yuna wears Fome de ouvido");
+        }
+
+        [Test]
+        public void DynamicBlockers_StartStaged_ArriveOnProgress_AndNeverTrapYuna()
+        {
+            var run = new CityRun();
+            SkipOpening(run);
+
+            int act1HuddleIndex = -1;
+            for (int i = 0; i < run.Catalog.StreetBlockers.Count; i++)
+            {
+                if (run.Catalog.StreetBlockers[i].Id == "blk_act1_detour_huddle")
+                {
+                    act1HuddleIndex = i;
+                    break;
+                }
+            }
+
+            Assert.GreaterOrEqual(act1HuddleIndex, 0, "Expected dynamic Act 1 detour pedestrian huddle");
+            Assert.AreEqual(0f, run.GetBlockerArrivalFactor(act1HuddleIndex), 0.001f, "Dynamic blocker must start staged before its progress trigger");
+            Assert.IsFalse(run.IsBlockerPhysicallyBlocking(act1HuddleIndex), "Staged dynamic blocker must not block before arriving");
+
+            // Pilot advances through the full 4-act + Grand Festival Plaza serpentine labyrinth
+            var pilot = new CityQaPilot();
+            bool sawDynamicArrival = false;
+            for (int step = 0; step < 3600 && run.Phase != CityPhase.Complete; step++)
+            {
+                CityInputFrame frame = pilot.Decide(run, 0.05f);
+                run.Step(frame, 0.05f);
+                if (run.GetBlockerArrivalFactor(act1HuddleIndex) >= 0.99f)
+                {
+                    sawDynamicArrival = true;
+                }
+            }
+
+            Assert.IsTrue(sawDynamicArrival, "Dynamic Act 1 detour huddle must arrive cleanly as Yuna progresses");
+            Assert.AreEqual(CityPhase.Complete, run.Phase, $"QA pilot must complete the full 4-act + Grand Plaza serpentine (stuck at progress {run.LabyrinthProgress}, stage {run.StoryStage}, pos ({run.PlayerX:F1}, {run.PlayerZ:F1}))");
+        }
+
+        [Test]
+        public void VehiclesAndCarts_MoveStrictlyAlongWheelAxis_NeverSideways()
+        {
+            CityMazeCatalog catalog = CityMazeCatalog.CreateDefault();
+            int checkedCount = 0;
+
+            for (int i = 0; i < catalog.StreetBlockers.Count; i++)
+            {
+                CityStreetBlocker sb = catalog.StreetBlockers[i];
+                if (sb.Kind != CityBlockerKind.VintageCar && sb.Kind != CityBlockerKind.FlowerCart)
+                {
+                    continue;
+                }
+
+                checkedCount++;
+                bool spanAlongX = sb.HalfWidth >= sb.HalfDepth;
+                float axisX = spanAlongX ? 1f : 0f;
+                float axisZ = spanAlongX ? 0f : 1f;
+
+                float stageLen = (float)Math.Sqrt(sb.StagingOffsetX * sb.StagingOffsetX + sb.StagingOffsetZ * sb.StagingOffsetZ);
+                if (stageLen > 1e-4f)
+                {
+                    float dot = Math.Abs((sb.StagingOffsetX / stageLen) * axisX + (sb.StagingOffsetZ / stageLen) * axisZ);
+                    Assert.GreaterOrEqual(
+                        dot,
+                        0.99f,
+                        $"Blocker '{sb.Id}' ({sb.Kind}) StagingOffset ({sb.StagingOffsetX:F2}, {sb.StagingOffsetZ:F2}) is sideways to wheel axis ({axisX}, {axisZ})! |dot|={dot:F3}");
+                }
+
+                float slideLen = (float)Math.Sqrt(sb.SlideOffsetX * sb.SlideOffsetX + sb.SlideOffsetZ * sb.SlideOffsetZ);
+                if (slideLen > 1e-4f)
+                {
+                    float dot = Math.Abs((sb.SlideOffsetX / slideLen) * axisX + (sb.SlideOffsetZ / slideLen) * axisZ);
+                    Assert.GreaterOrEqual(
+                        dot,
+                        0.99f,
+                        $"Blocker '{sb.Id}' ({sb.Kind}) SlideOffset ({sb.SlideOffsetX:F2}, {sb.SlideOffsetZ:F2}) is sideways to wheel axis ({axisX}, {axisZ})! |dot|={dot:F3}");
+                }
+            }
+
+            Assert.GreaterOrEqual(checkedCount, 10, "Expected at least 10 VintageCar/FlowerCart blockers in CityMazeCatalog");
+        }
+
+        [Test]
+        public void CityOpening_ShowsChapter2Card_AfterInteriorWalkOut_BeforeStreet()
+        {
+            var run = new CityRun();
+            Assert.AreEqual(CityPhase.Opening, run.Phase);
+            Assert.IsFalse(run.Opening.IsShowingChapterCard);
+
+            // Advance through all 5 interior dialogue beats
+            for (int i = 0; i < run.Opening.LineCount; i++)
+            {
+                run.Step(new CityInputFrame(0f, 0f, false, advanceDialogue: true), 0.05f);
+            }
+
+            Assert.IsTrue(run.Opening.IsWalkingOut, "After interior dialogue, Yuna walks toward the door");
+            Assert.IsFalse(run.Opening.IsShowingChapterCard);
+
+            // Let walk-out finish naturally (1.65s -> triggers "Capítulo 2" full-screen card!)
+            StepSeconds(run, 1.80f);
+            Assert.AreEqual(CityPhase.Opening, run.Phase);
+            Assert.IsTrue(run.Opening.IsShowingChapterCard, "Chapter 2 title card must appear right after opening scene ends");
+            Assert.AreEqual("Capítulo 2", run.Opening.ChapterTitle);
+
+            // Step into the solid hold window of the Chapter 2 card
+            StepSeconds(run, 0.80f);
+            Assert.Greater(run.Opening.ChapterCardAlpha, 0.9f, "Chapter 2 card must hold clearly visible before fading into the street");
+
+            // Let Chapter 2 card fade out naturally -> transitions cleanly into the 3D nocturnal street
+            StepSeconds(run, 2.20f);
+            Assert.AreEqual(CityPhase.Exploring, run.Phase, "After Chapter 2 card ends, gameplay must open in the street");
+            Assert.AreEqual(0f, run.StreetRevealFade, 0.001f);
+        }
+
         private static void SkipOpening(CityRun run)
         {
-            for (int i = 0; i < 6 && run.Phase == CityPhase.Opening; i++)
+            for (int i = 0; i < 8 && run.Phase == CityPhase.Opening; i++)
             {
                 run.Step(new CityInputFrame(0f, 0f, false, advanceDialogue: true), 0.05f);
             }

@@ -35,12 +35,15 @@ namespace YunaLegend.City.Runtime
         private readonly Vector3 _hipsBaseLocalPos;
         private readonly Transform _earmuffsRoot;
         private readonly Material _earmuffGlowMat;
-        private readonly Light _personalLight;
-        private readonly Material _footHaloMat;
         private readonly CityYunaSkeletonSolver _solver = new CityYunaSkeletonSolver();
 
         private float _earmuffBlend;
-        private float _lastYawDegrees;
+        private float _currentYawDegrees;
+        private float _yawVelocity;
+        private float _smoothedTurnRate;
+        private float _smoothedHeadingDelta;
+        private float _smoothedStride;
+        private float _pivotWalkOffset;
         private bool _hasLastYaw;
 
         public Transform Root => _root;
@@ -50,17 +53,6 @@ namespace YunaLegend.City.Runtime
         {
             _root = new GameObject("Yuna_5Anos_3D").transform;
             _root.SetParent(parent, false);
-
-            // Subtle readability halo kept flat near ground so Mary Jane shoes never clip through it
-            _footHaloMat = CityMeshAssets.CreateTransparentMaterial(new Color(0.45f, 0.82f, 1.0f, 0.18f));
-            CityMeshAssets.CreateMeshPart(
-                "FootHalo",
-                _root,
-                CityMeshAssets.Cylinder,
-                _footHaloMat,
-                new Vector3(0f, 0.010f, 0f),
-                new Vector3(1.12f, 0.004f, 1.12f),
-                castShadows: false);
 
             _rigRoot = new GameObject("YunaSkeletonRig").transform;
             _rigRoot.SetParent(_root, false);
@@ -80,25 +72,31 @@ namespace YunaLegend.City.Runtime
             _earmuffsRoot = new GameObject("FomeDeOuvido").transform;
             _earmuffsRoot.SetParent(_bones[BoneChest], false);
 
-            // Raised curved headband arch clearing crown (y ~ +0.36 above ears) + side struts & soft earcups outside cheeks
-            CityMeshAssets.CreateMeshPart("BandTop", _earmuffsRoot, CityMeshAssets.Cube, earmuffBandMat, new Vector3(0f, 0.365f, 0f), new Vector3(0.28f, 0.026f, 0.036f));
-            CityMeshAssets.CreateMeshPart("BandArchL", _earmuffsRoot, CityMeshAssets.Cube, earmuffBandMat, new Vector3(-0.175f, 0.315f, 0f), new Vector3(0.11f, 0.026f, 0.036f), Quaternion.Euler(0f, 0f, 42f));
-            CityMeshAssets.CreateMeshPart("BandArchR", _earmuffsRoot, CityMeshAssets.Cube, earmuffBandMat, new Vector3(0.175f, 0.315f, 0f), new Vector3(0.11f, 0.026f, 0.036f), Quaternion.Euler(0f, 0f, -42f));
-            CityMeshAssets.CreateMeshPart("BandSideL", _earmuffsRoot, CityMeshAssets.Cube, earmuffBandMat, new Vector3(-0.215f, 0.145f, 0f), new Vector3(0.026f, 0.27f, 0.036f));
-            CityMeshAssets.CreateMeshPart("BandSideR", _earmuffsRoot, CityMeshAssets.Cube, earmuffBandMat, new Vector3(0.215f, 0.145f, 0f), new Vector3(0.026f, 0.27f, 0.036f));
+            // Smooth 9-segment elliptical headband arch hugging ~0.025m above hair crown (rx=0.222, ry=0.325) + soft earcups
+            const int arcSegments = 9;
+            const float arcRx = 0.222f;
+            const float arcRy = 0.325f;
+            const float arcZOffset = -0.012f;
+            for (int i = 0; i < arcSegments; i++)
+            {
+                float t = (float)i / (arcSegments - 1);
+                float deg = Mathf.Lerp(-76f, 76f, t);
+                float rad = deg * Mathf.Deg2Rad;
+                float px = Mathf.Sin(rad) * arcRx;
+                float py = Mathf.Cos(rad) * arcRy;
+                // Tangent vector along ellipse (d/d_rad): dx = cos(rad)*rx, dy = -sin(rad)*ry
+                float tangentDeg = Mathf.Atan2(-Mathf.Sin(rad) * arcRy, Mathf.Cos(rad) * arcRx) * Mathf.Rad2Deg;
+                CityMeshAssets.CreateMeshPart(
+                    "BandArc_" + i,
+                    _earmuffsRoot,
+                    CityMeshAssets.Cube,
+                    earmuffBandMat,
+                    new Vector3(px, py, arcZOffset),
+                    new Vector3(0.095f, 0.022f, 0.032f),
+                    Quaternion.Euler(0f, 0f, tangentDeg));
+            }
             CityMeshAssets.CreateMeshPart("CupL", _earmuffsRoot, CityMeshAssets.Sphere, _earmuffGlowMat, new Vector3(-0.222f, 0.0f, 0f), new Vector3(0.056f, 0.095f, 0.095f));
             CityMeshAssets.CreateMeshPart("CupR", _earmuffsRoot, CityMeshAssets.Sphere, _earmuffGlowMat, new Vector3(0.222f, 0.0f, 0f), new Vector3(0.056f, 0.095f, 0.095f));
-
-            // Soft warm personal rim light positioned gently above/side so skin tone & brown eyes never blow out white
-            var lightGo = new GameObject("YunaPersonalLight");
-            lightGo.transform.SetParent(_root, false);
-            lightGo.transform.localPosition = new Vector3(0.45f, 2.35f, 0.55f);
-            _personalLight = lightGo.AddComponent<Light>();
-            _personalLight.type = LightType.Point;
-            _personalLight.color = new Color(1.0f, 0.93f, 0.86f);
-            _personalLight.intensity = 1.45f;
-            _personalLight.range = 5.5f;
-            _personalLight.shadows = LightShadows.None;
         }
 
         public void Sync(CityRun run, float dt)
@@ -107,36 +105,63 @@ namespace YunaLegend.City.Runtime
             float currentY = Mathf.MoveTowards(_root.position.y, targetY, dt * 2.8f);
             _root.position = new Vector3(run.PlayerX, currentY, run.PlayerZ);
 
-            // Smooth 360-degree omnidirectional turning + turn-rate measurement for natural banking
-            float turnRate = 0f;
+            // Smooth organic turning (no tank-like snap) + heading anticipation for head -> chest -> hips -> feet
+            float turnHeadingDelta = 0f;
             Vector3 facing = new Vector3(run.FacingX, 0f, run.FacingZ);
             if (facing.sqrMagnitude > 0.001f)
             {
-                Quaternion targetRot = Quaternion.LookRotation(facing.normalized, Vector3.up);
-                _root.rotation = Quaternion.Slerp(_root.rotation, targetRot, Mathf.Clamp01(dt * 14f));
-                float yaw = _root.eulerAngles.y;
-                if (_hasLastYaw && dt > 1e-4f)
+                float targetYaw = Mathf.Atan2(facing.x, facing.z) * Mathf.Rad2Deg;
+                if (!_hasLastYaw)
                 {
-                    turnRate = Mathf.DeltaAngle(_lastYawDegrees, yaw) / dt;
+                    _currentYawDegrees = targetYaw;
+                    _yawVelocity = 0f;
+                    _hasLastYaw = true;
                 }
-                _lastYawDegrees = yaw;
-                _hasLastYaw = true;
+                else
+                {
+                    float prevYaw = _currentYawDegrees;
+                    // Body turns slightly slower (0.18s) so head (leading turnHeadingDelta) clearly turns FIRST
+                    _currentYawDegrees = Mathf.SmoothDampAngle(_currentYawDegrees, targetYaw, ref _yawVelocity, 0.18f, 400f, dt);
+                    float rawTurnRate = dt > 1e-4f ? Mathf.DeltaAngle(prevYaw, _currentYawDegrees) / dt : 0f;
+                    _smoothedTurnRate = Mathf.Lerp(_smoothedTurnRate, rawTurnRate, Mathf.Clamp01(dt * 12f));
+                    float rawDelta = Mathf.DeltaAngle(_currentYawDegrees, targetYaw);
+                    _smoothedHeadingDelta = Mathf.Lerp(_smoothedHeadingDelta, rawDelta, Mathf.Clamp01(dt * 18f));
+                    turnHeadingDelta = _smoothedHeadingDelta;
+                }
+
+                _root.rotation = Quaternion.Euler(0f, _currentYawDegrees, 0f);
+            }
+            else
+            {
+                _smoothedTurnRate = Mathf.Lerp(_smoothedTurnRate, 0f, Mathf.Clamp01(dt * 10f));
+                _smoothedHeadingDelta = Mathf.Lerp(_smoothedHeadingDelta, 0f, Mathf.Clamp01(dt * 12f));
+                turnHeadingDelta = _smoothedHeadingDelta;
             }
 
-            float strideMag = Mathf.Clamp01(run.Speed / CityRun.BaseMoveSpeed);
+            float rawStride = Mathf.Clamp01(run.Speed / CityRun.BaseMoveSpeed);
+            _smoothedStride = Mathf.MoveTowards(_smoothedStride, rawStride, dt * (rawStride > _smoothedStride ? 7.5f : 5.5f));
+
+            // Advance a subtle pivot-step cycle when turning sharply from slow/idle so feet step into the turn instead of sliding
+            if (rawStride < 0.25f && Mathf.Abs(_smoothedTurnRate) > 15f)
+            {
+                _pivotWalkOffset += dt * Mathf.Abs(_smoothedTurnRate) * 0.045f;
+            }
+
+            float effectiveWalkCycle = run.WalkCycle + _pivotWalkOffset;
             bool isOverwhelmed = run.Phase == CityPhase.OverwhelmedPause;
 
             CityYunaSkeletonPose pose = CityYunaSkeletonSolver.Evaluate(
-                run.WalkCycle,
-                strideMag,
+                effectiveWalkCycle,
+                _smoothedStride,
                 run.ElapsedSeconds,
                 isOverwhelmed,
-                turnRate);
+                _smoothedTurnRate,
+                turnHeadingDelta);
 
             ApplySkeletonPose(pose);
 
             // Emit exact footstep audio events synced to real left/right footfalls and ground surface material
-            if (run.Phase == CityPhase.Exploring && _solver.ConsumeFootstep(run.WalkCycle, strideMag, out bool isLeftFoot))
+            if (run.Phase == CityPhase.Exploring && _solver.ConsumeFootstep(effectiveWalkCycle, _smoothedStride, out bool isLeftFoot))
             {
                 CityGroundSurface surface = run.Catalog.ResolveGroundSurface(run.PlayerX, run.PlayerZ);
                 FootstepPlanted?.Invoke(surface, isLeftFoot);
@@ -153,13 +178,6 @@ namespace YunaLegend.City.Runtime
             _earmuffsRoot.localRotation = Quaternion.Euler(Mathf.Lerp(74f, 0f, _earmuffBlend), 0f, 0f);
             _earmuffsRoot.localScale = Vector3.Lerp(Vector3.one * 0.58f, Vector3.one, _earmuffBlend);
 
-            Color glowColor = Color.Lerp(
-                new Color(1.0f, 0.90f, 0.82f),
-                new Color(0.45f, 0.86f, 1.0f),
-                _earmuffBlend);
-            _personalLight.color = glowColor;
-            _personalLight.intensity = Mathf.Lerp(1.45f, 1.95f, _earmuffBlend);
-
             Color cupEm = Color.Lerp(
                 new Color(0.08f, 0.24f, 0.42f),
                 new Color(0.32f, 0.82f, 1.0f) * 1.4f,
@@ -168,22 +186,21 @@ namespace YunaLegend.City.Runtime
             {
                 _earmuffGlowMat.SetColor("_EmissionColor", cupEm);
             }
-
-            Color haloColor = Color.Lerp(
-                new Color(0.95f, 0.45f, 0.35f, 0.14f + run.Overload * 0.16f),
-                new Color(0.38f, 0.85f, 1.0f, 0.30f),
-                _earmuffBlend);
-            if (_footHaloMat.HasProperty("_BaseColor")) _footHaloMat.SetColor("_BaseColor", haloColor);
-            if (_footHaloMat.HasProperty("_Color")) _footHaloMat.SetColor("_Color", haloColor);
         }
 
         private void ApplySkeletonPose(CityYunaSkeletonPose p)
         {
-            _bones[BoneHips].localPosition = _hipsBaseLocalPos + new Vector3(0f, p.HipsBobY, 0f);
+            _bones[BoneHips].localPosition = _hipsBaseLocalPos + new Vector3(p.HipsShiftX, p.HipsBobY, 0f);
             _bones[BoneHips].localRotation = Quaternion.Euler(0f, p.HipsYaw, p.HipsRoll);
 
-            _bones[BoneChest].localRotation = Quaternion.Euler(p.ChestPitch, p.ChestYaw, 0f);
-            _bones[BoneHead].localRotation = Quaternion.Euler(p.HeadPitch, p.HeadYaw, 0f);
+            float chestScaleX = 1f + (p.ChestBreathScale - 1f) * 0.65f;
+            float chestScaleYZ = p.ChestBreathScale;
+            _bones[BoneChest].localRotation = Quaternion.Euler(p.ChestPitch, p.ChestYaw, p.ChestRoll);
+            _bones[BoneChest].localScale = new Vector3(chestScaleX, chestScaleYZ, chestScaleYZ);
+
+            // Compensate chest breathing scale on the head so face, eyes, and pigtails stay 100% undistorted
+            _bones[BoneHead].localRotation = Quaternion.Euler(p.HeadPitch, p.HeadYaw, p.HeadRoll);
+            _bones[BoneHead].localScale = new Vector3(1f / chestScaleX, 1f / chestScaleYZ, 1f / chestScaleYZ);
 
             _bones[BoneShoulderL].localRotation = Quaternion.Euler(p.ShoulderLeftPitch, 0f, p.ShoulderLeftRoll);
             _bones[BoneElbowL].localRotation = Quaternion.Euler(p.ElbowLeftPitch, 0f, 0f);
@@ -193,13 +210,13 @@ namespace YunaLegend.City.Runtime
             _bones[BoneElbowR].localRotation = Quaternion.Euler(p.ElbowRightPitch, 0f, 0f);
             _bones[BoneWristR].localRotation = Quaternion.Euler(p.WristRightPitch, 0f, 0f);
 
-            _bones[BoneUpperLegL].localRotation = Quaternion.Euler(p.UpperLegLeftPitch, 0f, 0f);
+            _bones[BoneUpperLegL].localRotation = Quaternion.Euler(p.UpperLegLeftPitch, p.UpperLegLeftYaw, p.UpperLegLeftRoll);
             _bones[BoneKneeL].localRotation = Quaternion.Euler(p.KneeLeftPitch, 0f, 0f);
-            _bones[BoneAnkleL].localRotation = Quaternion.Euler(p.AnkleLeftPitch, 0f, 0f);
+            _bones[BoneAnkleL].localRotation = Quaternion.Euler(p.AnkleLeftPitch, p.AnkleLeftYaw, 0f);
 
-            _bones[BoneUpperLegR].localRotation = Quaternion.Euler(p.UpperLegRightPitch, 0f, 0f);
+            _bones[BoneUpperLegR].localRotation = Quaternion.Euler(p.UpperLegRightPitch, p.UpperLegRightYaw, p.UpperLegRightRoll);
             _bones[BoneKneeR].localRotation = Quaternion.Euler(p.KneeRightPitch, 0f, 0f);
-            _bones[BoneAnkleR].localRotation = Quaternion.Euler(p.AnkleRightPitch, 0f, 0f);
+            _bones[BoneAnkleR].localRotation = Quaternion.Euler(p.AnkleRightPitch, p.AnkleRightYaw, 0f);
         }
 
         private static Transform[] BuildSkinnedYunaRig(Transform rigRoot, out Vector3 hipsBasePos)
@@ -312,9 +329,9 @@ namespace YunaLegend.City.Runtime
 
             Texture2D albedo = Resources.Load<Texture2D>("CityProps/prop_yuna_5anos_albedo");
             Material mat = CityMeshAssets.CreateLitMaterial(
-                Color.white,
+                new Color(0.84f, 0.80f, 0.78f, 1f),
                 mainTex: albedo,
-                smoothness: 0.12f,
+                smoothness: 0.05f,
                 emission: Color.black);
 
             var smr = meshGo.AddComponent<SkinnedMeshRenderer>();
@@ -478,14 +495,16 @@ namespace YunaLegend.City.Runtime
                 return MakeTwoBoneWeight(BoneHead, headT, BoneChest, 1f - headT);
             }
 
-            // 2. Upper Body & Arms (0.43 .. 0.725): continuous 2D smoothstep arm mask — ZERO elbow/waist cliff or pinch!
-            if (y >= 0.43f)
+            // 2. Upper Body & Arms (0.39 .. 0.725): full armMask=1.0 all the way down through elbow & hand (y >= 0.43) so hand never pins to hips!
+            if (y >= 0.39f)
             {
-                float armStartX = Mathf.Lerp(0.068f, 0.148f, Mathf.Clamp01((0.71f - y) / 0.28f));
-                float armMaskX = Smoothstep(armStartX, armStartX + 0.052f, absDxTorso);
-                float armMaskBottom = Smoothstep(0.43f, 0.505f, y);
+                float armStartX = Mathf.Lerp(0.062f, 0.145f, Mathf.Clamp01((0.70f - y) / 0.28f));
+                float armMaskX = Smoothstep(armStartX, armStartX + 0.022f, absDxTorso);
+                float armMaskBottom = Smoothstep(0.39f, 0.435f, y);
                 float armMaskTop = 1f - Smoothstep(0.685f, 0.725f, y);
-                float armMask = armMaskX * armMaskBottom * armMaskTop;
+                // Keep rear skirt flare (z < -0.05*h below waist) strictly out of forearm/hand weights
+                float armMaskZ = Mathf.Lerp(Smoothstep(-0.05f * h, 0.02f * h, v.z), 1f, Smoothstep(0.50f, 0.57f, y));
+                float armMask = armMaskX * armMaskBottom * armMaskTop * armMaskZ;
 
                 float chestWeight = Smoothstep(0.47f, 0.65f, y);
                 float hipsWeight = 1f - chestWeight;
@@ -497,16 +516,15 @@ namespace YunaLegend.City.Runtime
                     int bElbow = isLeft ? BoneElbowL : BoneElbowR;
                     int bWrist = isLeft ? BoneWristL : BoneWristR;
 
-                    // Silky smoothstep distribution along Shoulder -> Elbow -> Wrist (no abrupt bone switches!)
-                    float elbowT = Smoothstep(0.64f, 0.555f, y);
-                    float wristT = Smoothstep(0.545f, 0.475f, y);
+                    // Silky smoothstep distribution along Shoulder -> Elbow -> Wrist (no abrupt bone switches or Z-kink!)
+                    float elbowT = Smoothstep(0.62f, 0.55f, y);
+                    float wristT = Smoothstep(0.53f, 0.46f, y);
 
                     float wShoulder = armMask * (1f - elbowT);
                     float wElbow = armMask * elbowT * (1f - wristT);
                     float wWrist = armMask * elbowT * wristT;
                     float torsoRem = 1f - armMask;
 
-                    // Pick dominant torso anchor smoothly so max 4 bones per vertex stay silky
                     int torsoAnchor = chestWeight >= hipsWeight ? BoneChest : BoneHips;
                     return MakeFourBoneWeight(bShoulder, wShoulder, bElbow, wElbow, bWrist, wWrist, torsoAnchor, torsoRem);
                 }
@@ -518,21 +536,21 @@ namespace YunaLegend.City.Runtime
                 }
             }
 
-            // 3. Lower Body: Flared Crimson Skirt (0.215 .. 0.48)
+            // 3. Lower Body: Flared Crimson Skirt (0.195 .. 0.48)
             // Silky secondary sway: waist stays anchored to Hips while flared lower hem responds softly to alternating thighs
-            if (y >= 0.215f)
+            if (y >= 0.195f)
             {
                 float dxLeg = (v.x - legSplitX) / h;
                 float rightFactor = Smoothstep(-0.085f, 0.085f, dxLeg);
                 float leftFactor = 1f - rightFactor;
 
-                float smoothHip = Smoothstep(0.215f, 0.48f, y);
-                float hipWeight = Mathf.Lerp(0.36f, 1f, smoothHip);
+                float smoothHip = Smoothstep(0.195f, 0.48f, y);
+                float hipWeight = Mathf.Lerp(0.38f, 1f, smoothHip);
                 float legWeight = 1f - hipWeight;
                 return MakeThreeBoneWeight(BoneHips, hipWeight, BoneUpperLegL, legWeight * leftFactor, BoneUpperLegR, legWeight * rightFactor);
             }
 
-            // 4. Exposed Calves (0.095 .. 0.215): strictly separated across the zero-crossing air gap legSplitX
+            // 4. Exposed Calves (0.095 .. 0.195): strictly separated across the zero-crossing air gap legSplitX
             bool isLeftLeg = v.x < legSplitX;
             int bUpper = isLeftLeg ? BoneUpperLegL : BoneUpperLegR;
             int bKnee = isLeftLeg ? BoneKneeL : BoneKneeR;
@@ -540,7 +558,7 @@ namespace YunaLegend.City.Runtime
 
             if (y >= 0.095f)
             {
-                float kneeBlend = Smoothstep(0.215f, 0.160f, y);
+                float kneeBlend = Smoothstep(0.195f, 0.145f, y);
                 return MakeTwoBoneWeight(bKnee, kneeBlend, bUpper, 1f - kneeBlend);
             }
 

@@ -32,11 +32,13 @@ namespace YunaLegend.City.Runtime
         private readonly RectTransform _bodyRect;
 
         private readonly GameObject _completePanel;
+        private readonly GameObject _doorPromptPanel;
         private readonly GameObject _touchControlsRoot;
 
         private Vector2 _touchMove;
         private bool _touchEarmuffQueued;
         private bool _dialogueAdvanceQueued;
+        private bool _doorOpenQueued;
 
         public event Action RestartRequested;
         public event Action MenuRequested;
@@ -242,6 +244,38 @@ namespace YunaLegend.City.Runtime
 
             _completePanel.SetActive(false);
 
+            // --- Door Interaction Prompt ("Abrir") when standing in front of Casa 1 or Casa 2 ---
+            _doorPromptPanel = CreatePanel(
+                "DoorOpenPrompt",
+                canvasGo.transform,
+                new Vector2(0.5f, 0f),
+                new Vector2(0.5f, 0f),
+                new Vector2(0.5f, 0f),
+                new Vector2(0f, 34f),
+                new Vector2(180f, 56f),
+                new Color(0.08f, 0.13f, 0.24f, 0.94f));
+
+            var doorOutline = _doorPromptPanel.AddComponent<Outline>();
+            doorOutline.effectColor = new Color(0.52f, 0.88f, 1.0f, 0.90f);
+            doorOutline.effectDistance = new Vector2(2f, -2f);
+
+            var doorBtn = _doorPromptPanel.AddComponent<Button>();
+            doorBtn.onClick.AddListener(() => _doorOpenQueued = true);
+
+            CreateText(
+                "DoorOpenLabel",
+                _doorPromptPanel.transform,
+                font,
+                "Abrir",
+                20,
+                FontStyle.Bold,
+                new Color(0.95f, 0.97f, 1.0f, 1f),
+                TextAnchor.MiddleCenter,
+                new Vector2(0f, 0f),
+                new Vector2(180f, 56f));
+
+            _doorPromptPanel.SetActive(false);
+
             // --- Mobile Touch Controls (auto-shown on touch/narrow viewports) ---
             _touchControlsRoot = BuildTouchControls(canvasGo.transform, font);
         }
@@ -259,6 +293,13 @@ namespace YunaLegend.City.Runtime
         {
             bool v = _dialogueAdvanceQueued;
             _dialogueAdvanceQueued = false;
+            return v;
+        }
+
+        public bool ConsumeDoorOpenTrigger()
+        {
+            bool v = _doorOpenQueued;
+            _doorOpenQueued = false;
             return v;
         }
 
@@ -294,7 +335,7 @@ namespace YunaLegend.City.Runtime
             _districtText.text = GetObjectiveLabel(run);
 
             // Dialogue visibility & content-sized layout across all 4 acts (AGENTS.md §11 & §12)
-            bool showOpening = run.Phase == CityPhase.Opening && !run.Opening.IsComplete;
+            bool showOpening = run.Phase == CityPhase.Opening && run.Opening.HasVisibleDialogue;
             bool showCatRoom = run.Phase == CityPhase.CatRoomMiniStage && run.CatRoom.HasVisibleDialogue;
             bool showFlowerHouse = run.Phase == CityPhase.FlowerHouseCinematic && !run.FlowerHouse.IsComplete;
             bool showEnding = run.Phase == CityPhase.Ending && run.Ending.HasVisibleDialogue;
@@ -312,6 +353,7 @@ namespace YunaLegend.City.Runtime
             }
 
             _completePanel.SetActive(run.Phase == CityPhase.Complete);
+            _doorPromptPanel.SetActive(run.Phase == CityPhase.Exploring && run.CanOpenDoor);
 
             bool showTouch = (Input.touchSupported || Screen.width < 900)
                 && (run.Phase == CityPhase.Exploring || (run.Phase == CityPhase.CatRoomMiniStage && !run.CatRoom.HasVisibleDialogue));

@@ -134,16 +134,16 @@ namespace YunaLegend.City.Runtime
             }
 
             // 5. Diegetic street blockers (vintage cars, flower carts, crowds) yield only on true route when earmuffs active
-            _streetBlockersView.Sync(run);
+            _streetBlockersView.Sync(run, dt);
         }
 
         private void BuildGroundAndPlaza(CityMazeCatalog catalog)
         {
-            // Trim cobblestone street bed cleanly to the outer perimeter promenade (no wasted grey border outside the city!)
+            // Trim cobblestone street bed cleanly to the outer perimeter promenade (extended +5m for expanded Grand Plaza!)
             const float width = 49.0f;
-            const float depth = 63.0f;
+            const float depth = 68.0f;
             const float centerX = 0.0f;
-            const float centerZ = 27.0f;
+            const float centerZ = 29.5f;
 
             // Nocturnal European cobblestone boulevards (warm-slate road_cobble PBR + Normal Map)
             Material groundMat = CityMeshAssets.LoadCityPbrMaterial(
@@ -177,13 +177,13 @@ namespace YunaLegend.City.Runtime
                 bumpScale: 1.30f);
 
             float swTop = CityMazeCatalog.SidewalkElevation;
-            // Raised PREFEITURA plaza + Town Hall foundation plinth (X: -6.4..6.4, Z: 44.0..55.2)
+            // Raised PREFEITURA plaza + Town Hall foundation plinth (X: -6.4..6.4, Z: 49.0..60.2)
             CityMeshAssets.CreateMeshPart(
                 "TownHallPlazaCurb",
                 _root,
                 CityMeshAssets.Cube,
                 plazaCurbMat,
-                new Vector3(catalog.GoalX, swTop * 0.42f, 49.6f),
+                new Vector3(catalog.GoalX, swTop * 0.42f, 54.6f),
                 new Vector3(13.2f, swTop * 0.84f, 11.8f),
                 castShadows: true);
 
@@ -192,49 +192,38 @@ namespace YunaLegend.City.Runtime
                 _root,
                 CityMeshAssets.Cube,
                 plazaStoneMat,
-                new Vector3(catalog.GoalX, swTop * 0.50f, 49.6f),
+                new Vector3(catalog.GoalX, swTop * 0.50f, 54.6f),
                 new Vector3(12.6f, swTop, 11.2f),
                 castShadows: true);
 
-            // Carved stone compass-rose medallion using planar Cubes (rotated 0 & 45 deg = crisp 8-point star, zero cylinder UV swirl!)
-            Material medallionRingMat = CityMeshAssets.LoadCityPbrMaterial(
-                "curb_stone",
-                new Color(0.92f, 0.84f, 0.78f, 1f),
-                new Vector2(1.4f, 1.4f),
-                smoothness: 0.30f,
-                bumpScale: 1.10f);
-            Material medallionInnerMat = CityMeshAssets.LoadCityPbrMaterial(
+            // --- EXPANDED GRAND FESTIVAL FOUNTAIN PLAZA (41.6m x 17.0m: X -20.8..+20.8, Z 32.0..49.0) ---
+            Material grandPlazaMat = CityMeshAssets.LoadCityPbrMaterial(
                 "plaza_stone",
-                new Color(0.96f, 0.88f, 0.76f, 1f),
-                new Vector2(1.0f, 1.0f),
-                smoothness: 0.32f,
-                bumpScale: 1.0f);
+                new Color(0.88f, 0.86f, 0.96f, 1f),
+                new Vector2(10.4f, 4.4f),
+                smoothness: 0.30f,
+                bumpScale: 1.15f);
             CityMeshAssets.CreateMeshPart(
-                "RoundaboutMedallionOuterA",
+                "GrandFestivalPlazaCurb",
                 _root,
                 CityMeshAssets.Cube,
-                medallionRingMat,
-                new Vector3(catalog.RoundaboutX, 0.025f, catalog.RoundaboutZ),
-                new Vector3(2.8f, 0.05f, 2.8f),
-                castShadows: false);
+                plazaCurbMat,
+                new Vector3(0f, swTop * 0.42f, 40.5f),
+                new Vector3(42.0f, swTop * 0.84f, 17.6f),
+                castShadows: true);
             CityMeshAssets.CreateMeshPart(
-                "RoundaboutMedallionOuterB",
+                "GrandFestivalPlazaStone",
                 _root,
                 CityMeshAssets.Cube,
-                medallionRingMat,
-                new Vector3(catalog.RoundaboutX, 0.026f, catalog.RoundaboutZ),
-                new Vector3(2.8f, 0.05f, 2.8f),
-                Quaternion.Euler(0f, 45f, 0f),
-                castShadows: false);
-            CityMeshAssets.CreateMeshPart(
-                "RoundaboutMedallionInner",
-                _root,
-                CityMeshAssets.Cube,
-                medallionInnerMat,
-                new Vector3(catalog.RoundaboutX, 0.038f, catalog.RoundaboutZ),
-                new Vector3(1.85f, 0.05f, 1.85f),
-                Quaternion.Euler(0f, 45f, 0f),
-                castShadows: false);
+                grandPlazaMat,
+                new Vector3(0f, swTop * 0.50f, 40.5f),
+                new Vector3(41.6f, swTop, 17.0f),
+                castShadows: true);
+
+            BuildGrandPlazaFountain(catalog, plazaCurbMat, swTop);
+            BuildGrandPlazaStatues(catalog, plazaCurbMat, swTop);
+            BuildGrandPlazaBanners(catalog, swTop);
+            BuildDestinationCheckpointLights(catalog);
         }
 
         private void BuildRaisedSidewalksAndCurbs(CityMazeCatalog catalog)
@@ -456,44 +445,157 @@ namespace YunaLegend.City.Runtime
                 CityMeshAssets.CreateMeshPart("PoleCollar", lantern, CityMeshAssets.Cylinder, ironMat, new Vector3(0f, 2.02f, 0f), new Vector3(0.22f, 0.07f, 0.22f));
                 CityMeshAssets.CreateMeshPart("PoleUpper", lantern, CityMeshAssets.Cylinder, ironMat, new Vector3(0f, 2.68f, 0f), new Vector3(0.095f, 0.65f, 0.095f));
 
-                // Ornate iron lantern cage + glowing glass core + pointed finial cap
-                CityMeshAssets.CreateMeshPart("CageBase", lantern, CityMeshAssets.Cylinder, ironMat, new Vector3(0f, 3.30f, 0f), new Vector3(0.46f, 0.06f, 0.46f));
-                CityMeshAssets.CreateMeshPart("LampGlass", lantern, CityMeshAssets.Cylinder, isPlaza ? plazaBulbMat : warmBulbMat, new Vector3(0f, 3.62f, 0f), new Vector3(0.36f, 0.26f, 0.36f), castShadows: false);
-                CityMeshAssets.CreateMeshPart("CageRoof", lantern, CityMeshAssets.Cylinder, ironMat, new Vector3(0f, 3.92f, 0f), new Vector3(0.54f, 0.08f, 0.54f));
-                CityMeshAssets.CreateMeshPart("CageFinial", lantern, CityMeshAssets.Sphere, ironMat, new Vector3(0f, 4.08f, 0f), new Vector3(0.14f, 0.20f, 0.14f));
+                // All street lanterns glow warm amber-gold (blue destination light replaced by prop_checkpoint_light!)
+                CityMeshAssets.CreateMeshPart("CageBase", lantern, CityMeshAssets.Cylinder, ironMat, new Vector3(0f, 3.30f, 0f), new Vector3(0.46f, 0.06f, 0.46f), castShadows: false);
+                CityMeshAssets.CreateMeshPart("LampGlass", lantern, CityMeshAssets.Cylinder, warmBulbMat, new Vector3(0f, 3.62f, 0f), new Vector3(0.36f, 0.26f, 0.36f), castShadows: false);
+                CityMeshAssets.CreateMeshPart("CageRoof", lantern, CityMeshAssets.Cylinder, ironMat, new Vector3(0f, 3.92f, 0f), new Vector3(0.54f, 0.08f, 0.54f), castShadows: false);
+                CityMeshAssets.CreateMeshPart("CageFinial", lantern, CityMeshAssets.Sphere, ironMat, new Vector3(0f, 4.08f, 0f), new Vector3(0.14f, 0.20f, 0.14f), castShadows: false);
 
                 var lightGo = new GameObject("LampLight");
                 lightGo.transform.SetParent(lantern, false);
                 lightGo.transform.localPosition = new Vector3(0f, 3.55f, 0f);
                 var pt = lightGo.AddComponent<Light>();
                 pt.type = LightType.Point;
-                pt.color = isPlaza ? new Color(0.60f, 0.88f, 1.0f) : new Color(1.0f, 0.72f, 0.34f);
-                pt.intensity = isPlaza ? 8.5f : 7.5f;
-                pt.range = isPlaza ? 14.0f : 11.5f;
-                pt.shadows = LightShadows.None;
+                pt.color = new Color(1.0f, 0.74f, 0.38f);
+                pt.intensity = 9.0f;
+                pt.range = 12.5f;
+                pt.shadows = LightShadows.Soft;
+                pt.shadowStrength = 0.82f;
+                pt.shadowBias = 0.04f;
+                pt.shadowNormalBias = 0.25f;
             }
         }
 
         private void BuildPlazaFireflies(CityMazeCatalog catalog)
         {
-            var flyRoot = new GameObject("PlazaFireflies").transform;
-            flyRoot.SetParent(_root, false);
+            // Blue floating plaza fireflies removed per user art direction (replaced by bright golden prop_checkpoint_light!)
+        }
 
-            Material flyMat = CityMeshAssets.CreateLitMaterial(
-                new Color(0.55f, 0.90f, 1.0f, 1f),
-                emission: new Color(0.38f, 0.84f, 1.0f, 1f) * 2.2f);
+        private void BuildDestinationCheckpointLights(CityMazeCatalog catalog)
+        {
+            // Sculpted prop_checkpointLight.glb placed right beside the destination doors (Casa 1, Casa 2, Teatro)
+            // emitting a much stronger warm golden beacon light as the unmistakable visual arrival cue!
+            var root = new GameObject("DestinationCheckpointLights").transform;
+            root.SetParent(_root, false);
 
-            for (int i = 0; i < 10; i++)
+            var doorSpots = catalog.CheckpointLamps;
+
+            for (int i = 0; i < doorSpots.Count; i++)
             {
-                var go = CityMeshAssets.CreateMeshPart(
-                    "Firefly_" + i,
-                    flyRoot,
-                    CityMeshAssets.Sphere,
-                    flyMat,
-                    new Vector3(catalog.GoalX, 1.5f, catalog.GoalZ),
-                    Vector3.one * 0.14f,
-                    castShadows: false);
-                _plazaFireflies.Add(go.transform);
+                float bx = doorSpots[i].X;
+                float bz = doorSpots[i].Z;
+                float by = catalog.GetGroundElevation(bx, bz);
+
+                var lampRoot = new GameObject("CheckpointLamp_" + i).transform;
+                lampRoot.SetParent(root, false);
+                lampRoot.localPosition = new Vector3(bx, by, bz);
+
+                CityMeshAssets.TryInstantiatePropModel(
+                    "prop_checkpoint_light",
+                    lampRoot,
+                    scale: 1.85f,
+                    tint: new Color(1.0f, 0.96f, 0.86f, 1f),
+                    smoothness: 0.35f);
+
+                // Much stronger warm golden beacon light so every destination door stands out unmistakably!
+                var lightGo = new GameObject("CheckpointBeaconLight");
+                lightGo.transform.SetParent(lampRoot, false);
+                lightGo.transform.localPosition = new Vector3(0f, 3.35f, 0f);
+                var pt = lightGo.AddComponent<Light>();
+                pt.type = LightType.Point;
+                pt.color = new Color(1.0f, 0.86f, 0.48f);
+                pt.intensity = 20.0f;
+                pt.range = 16.5f;
+                pt.shadows = LightShadows.Soft;
+                pt.shadowStrength = 0.80f;
+                pt.shadowBias = 0.04f;
+                pt.shadowNormalBias = 0.22f;
+            }
+        }
+
+        private void BuildGrandPlazaFountain(CityMazeCatalog catalog, Material stoneMat, float baseY)
+        {
+            var fRoot = new GameObject("GrandPlazaFountain").transform;
+            fRoot.SetParent(_root, false);
+            fRoot.localPosition = new Vector3(catalog.FountainX, baseY, catalog.FountainZ);
+
+            // Sculpted 3D European stone fountain (.glb -> .obj + 1024x1024 albedo, scale 1.75 => diameter ~5.48m matching FountainRadius=2.75)
+            GameObject model = CityMeshAssets.TryInstantiatePropModel(
+                "prop_plaza_fountain",
+                fRoot,
+                scale: 1.75f,
+                tint: new Color(0.95f, 0.97f, 1.0f, 1f),
+                smoothness: 0.34f);
+
+            if (model == null)
+            {
+                CityMeshAssets.CreateMeshPart("FallbackBasin", fRoot, CityMeshAssets.Cylinder, stoneMat, new Vector3(0f, 0.36f, 0f), new Vector3(4.50f, 0.36f, 4.50f));
+            }
+
+            // Soft cerulean water glow illuminating the cascading fountain at night
+            var lightGo = new GameObject("FountainWaterLight");
+            lightGo.transform.SetParent(fRoot, false);
+            lightGo.transform.localPosition = new Vector3(0f, 2.2f, 0f);
+            var pt = lightGo.AddComponent<Light>();
+            pt.type = LightType.Point;
+            pt.color = new Color(0.45f, 0.88f, 1.0f);
+            pt.intensity = 3.6f;
+            pt.range = 8.5f;
+            pt.shadows = LightShadows.Soft;
+            pt.shadowStrength = 0.65f;
+        }
+
+        private void BuildGrandPlazaStatues(CityMazeCatalog catalog, Material stoneMat, float baseY)
+        {
+            float[] xs = { catalog.WestStatueX, catalog.EastStatueX };
+            float[] yaws = { 135f, -135f }; // Gently angled inward toward the central fountain & camera
+            for (int i = 0; i < xs.Length; i++)
+            {
+                var sRoot = new GameObject("PlazaStatue_" + (i == 0 ? "West" : "East")).transform;
+                sRoot.SetParent(_root, false);
+                sRoot.localPosition = new Vector3(xs[i], baseY, catalog.StatueZ);
+
+                GameObject model = CityMeshAssets.TryInstantiatePropModel(
+                    "prop_plaza_statue",
+                    sRoot,
+                    scale: 2.15f,
+                    tint: new Color(0.94f, 0.94f, 0.98f, 1f),
+                    smoothness: 0.24f,
+                    yawOffsetDegrees: yaws[i]);
+
+                if (model == null)
+                {
+                    CityMeshAssets.CreateMeshPart("FallbackPlinth", sRoot, CityMeshAssets.Cube, stoneMat, new Vector3(0f, 0.75f, 0f), new Vector3(1.5f, 1.5f, 1.5f));
+                }
+            }
+        }
+
+        private void BuildGrandPlazaBanners(CityMazeCatalog catalog, float baseY)
+        {
+            Material bannerFallbackMat = CityMeshAssets.CreateLitMaterial(new Color(0.42f, 0.20f, 0.68f, 1f), smoothness: 0.20f);
+
+            var spots = catalog.PlazaBanners;
+            float[] yaws = { 180f, 180f, 180f, 180f, 90f, -90f };
+
+            for (int i = 0; i < spots.Count; i++)
+            {
+                var bRoot = new GameObject("PlazaBanner_" + i).transform;
+                bRoot.SetParent(_root, false);
+                bRoot.localPosition = new Vector3(spots[i].X, baseY, spots[i].Z);
+
+                float yaw = i < yaws.Length ? yaws[i] : 180f;
+                GameObject model = CityMeshAssets.TryInstantiatePropModel(
+                    "prop_plaza_banner",
+                    bRoot,
+                    scale: 1.75f,
+                    tint: new Color(0.96f, 0.94f, 1.0f, 1f),
+                    smoothness: 0.22f,
+                    yawOffsetDegrees: yaw);
+
+                if (model == null)
+                {
+                    CityMeshAssets.CreateMeshPart("FallbackCloth", bRoot, CityMeshAssets.Cube, bannerFallbackMat, new Vector3(0f, 2.0f, 0f), new Vector3(0.7f, 1.4f, 0.08f));
+                }
             }
         }
     }

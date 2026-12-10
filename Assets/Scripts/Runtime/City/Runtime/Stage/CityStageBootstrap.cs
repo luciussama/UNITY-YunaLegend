@@ -85,7 +85,7 @@ namespace YunaLegend.City.Runtime
 
             _mazeView.Sync(_run, pose, dt);
             _yunaView.Sync(_run, dt);
-            _pedestrianView.Sync(_run);
+            _pedestrianView.Sync(_run, dt);
             _nandaView.Sync(_run, dt);
             _audioController.Sync(_run);
             _hudController.Sync(_run);
@@ -103,6 +103,9 @@ namespace YunaLegend.City.Runtime
             float moveZ = 0f;
             bool triggerEarmuffs = _hudController.ConsumeTouchEarmuffTrigger();
             bool advanceDialogue = _hudController.ConsumeDialogueAdvance();
+            bool openDoor = _hudController.ConsumeDoorOpenTrigger();
+
+            bool canOpenDoorNow = _run.Phase == CityPhase.Exploring && _run.CanOpenDoor;
 
             Keyboard kb = Keyboard.current;
             if (kb != null)
@@ -121,6 +124,10 @@ namespace YunaLegend.City.Runtime
                     {
                         advanceDialogue = true;
                     }
+                    else if (canOpenDoorNow)
+                    {
+                        openDoor = true;
+                    }
                     else
                     {
                         triggerEarmuffs = true;
@@ -129,7 +136,26 @@ namespace YunaLegend.City.Runtime
 
                 if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)
                 {
-                    advanceDialogue = true;
+                    if (canOpenDoorNow)
+                    {
+                        openDoor = true;
+                    }
+                    else
+                    {
+                        advanceDialogue = true;
+                    }
+                }
+            }
+
+            if (canOpenDoorNow)
+            {
+                if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
+                {
+                    openDoor = true;
+                }
+                else if (Touchscreen.current != null && Touchscreen.current.primaryTouch.press.wasPressedThisFrame)
+                {
+                    openDoor = true;
                 }
             }
 
@@ -148,7 +174,7 @@ namespace YunaLegend.City.Runtime
             }
 
             Vector2 worldMove = ProjectInputToIsoGround(moveX, moveZ);
-            return new CityInputFrame(worldMove.x, worldMove.y, triggerEarmuffs, advanceDialogue);
+            return new CityInputFrame(worldMove.x, worldMove.y, triggerEarmuffs, advanceDialogue, openDoor);
         }
 
         private Vector2 ProjectInputToIsoGround(float inputX, float inputY)
@@ -227,26 +253,45 @@ namespace YunaLegend.City.Runtime
             _mainCamera.nearClipPlane = 0.2f;
             _mainCamera.farClipPlane = 140f;
 
-            // Nocturnal moonlight directional light + deep blue ambient
-            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.24f, 0.30f, 0.48f, 1f);
+            // Deep nocturnal trilight ambient (dark ground occlusion + dim indigo sky) so shadows from
+            // street lanterns, car headlights, and fairy Nanda carve rich volumetric ambient-occlusion depth.
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.14f, 0.19f, 0.34f, 1f);
+            RenderSettings.ambientEquatorColor = new Color(0.09f, 0.11f, 0.19f, 1f);
+            RenderSettings.ambientGroundColor = new Color(0.04f, 0.05f, 0.09f, 1f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = new Color(0.06f, 0.09f, 0.18f, 1f);
+            RenderSettings.fogColor = new Color(0.05f, 0.08f, 0.16f, 1f);
             RenderSettings.fogStartDistance = 28f;
             RenderSettings.fogEndDistance = 78f;
 
-            if (FindFirstObjectByType<Light>() == null)
+            // Keep directional moonlight subtle so the 3 diegetic light sources (lanterns, cars, Nanda) dominate
+            Light directional = null;
+            Light[] existingLights = FindObjectsByType<Light>(FindObjectsSortMode.None);
+            for (int i = 0; i < existingLights.Length; i++)
+            {
+                if (existingLights[i].type == LightType.Directional)
+                {
+                    directional = existingLights[i];
+                    break;
+                }
+            }
+
+            if (directional == null)
             {
                 var sunGo = new GameObject("MoonlightDirectional");
                 sunGo.transform.SetParent(transform, false);
                 sunGo.transform.rotation = Quaternion.Euler(52f, -28f, 0f);
-                var light = sunGo.AddComponent<Light>();
-                light.type = LightType.Directional;
-                light.color = new Color(0.68f, 0.78f, 1.0f);
-                light.intensity = 1.15f;
-                light.shadows = LightShadows.Soft;
+                directional = sunGo.AddComponent<Light>();
+                directional.type = LightType.Directional;
             }
+
+            directional.color = new Color(0.55f, 0.68f, 0.96f);
+            directional.intensity = 0.35f;
+            directional.shadows = LightShadows.Soft;
+            directional.shadowStrength = 0.72f;
+            directional.shadowBias = 0.05f;
+            directional.shadowNormalBias = 0.30f;
         }
 
         private static void EnsureEventSystem()

@@ -44,17 +44,23 @@ namespace YunaLegend.City.Core
                 return default;
             }
 
-            // Trigger "Fome de ouvido" when approaching a true-route street blocker or exposed to noise
+            // Open Casa 1 / Casa 2 door immediately when standing in front of it
+            if (run.CanOpenDoor)
+            {
+                return new CityInputFrame(0f, 0f, false, false, openDoor: true);
+            }
+
+            // Trigger "Fome de ouvido" right before reaching a stage-active bottleneck (timed for the 2.0s active window!)
             bool nearTrueBlocker = false;
             if (!run.IsEarmuffActive)
             {
                 var blockers = run.Catalog.StreetBlockers;
                 for (int i = 0; i < blockers.Count; i++)
                 {
-                    if (!blockers[i].ClearsWithEarmuffs) continue;
+                    if (!blockers[i].CanOpenInStage(run.StoryStage) || !run.IsBlockerPhysicallyBlocking(i)) continue;
                     float bdx = blockers[i].CenterX - run.PlayerX;
                     float bdz = blockers[i].CenterZ - run.PlayerZ;
-                    if ((bdx * bdx + bdz * bdz) <= 4.4f * 4.4f)
+                    if ((bdx * bdx + bdz * bdz) <= 2.85f * 2.85f)
                     {
                         nearTrueBlocker = true;
                         break;
@@ -64,7 +70,7 @@ namespace YunaLegend.City.Core
 
             bool triggerEarmuffs =
                 run.EarmuffState == CityEarmuffState.Ready &&
-                (nearTrueBlocker || run.Overload >= 0.25f || run.EarmuffActivationsCount == 0);
+                (nearTrueBlocker || run.Overload >= 0.45f);
 
             if (run.Phase == CityPhase.OverwhelmedPause)
             {
@@ -77,7 +83,7 @@ namespace YunaLegend.City.Core
                 CityWaypoint wp = path[_waypointIndex];
                 float dx = wp.X - run.PlayerX;
                 float dz = wp.Z - run.PlayerZ;
-                if ((dx * dx + dz * dz) <= 1.35f * 1.35f)
+                if ((dx * dx + dz * dz) <= 0.75f * 0.75f)
                 {
                     _waypointIndex++;
                 }
@@ -107,21 +113,14 @@ namespace YunaLegend.City.Core
                 return AdvanceDialogue(dt);
             }
 
-            // Ordered climb targets matching the 1-way cat tower / shelf platforms up to the skylight (0.68, 0.62)
-            float[] targetXs = { 0.38f, 0.56f, 0.38f, 0.54f, 0.68f };
-            float[] targetYs = { 0.24f, 0.34f, 0.43f, 0.54f, 0.62f };
-
-            while (_catPlatformStep < targetYs.Length - 1 && catRoom.YunaY >= targetYs[_catPlatformStep] - 0.01f)
+            // Walk along the foreground wooden floor to the ladder, then climb straight up into the moonlit skylight
+            if (!catRoom.IsClimbingLadder && !catRoom.IsNearLadder)
             {
-                _catPlatformStep++;
+                float moveX = catRoom.LadderX > catRoom.YunaX ? 1f : -1f;
+                return new CityInputFrame(moveX, 0f, false, false);
             }
 
-            float tx = targetXs[_catPlatformStep];
-            float dx = tx - catRoom.YunaX;
-            float moveX = Math.Abs(dx) > 0.015f ? Math.Sign(dx) : 0f;
-            bool needJump = catRoom.IsGrounded && (catRoom.YunaY < targetYs[_catPlatformStep] - 0.02f) && Math.Abs(dx) < 0.20f;
-
-            return new CityInputFrame(moveX, 0f, triggerEarmuffs: needJump, advanceDialogue: false);
+            return new CityInputFrame(0f, 1f, triggerEarmuffs: true, advanceDialogue: false);
         }
 
         private CityInputFrame AdvanceDialogue(float dt)

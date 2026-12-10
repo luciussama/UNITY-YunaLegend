@@ -36,5 +36,21 @@ namespace YunaLegend.City.Editor
                 importer.sRGBTexture = true;
             }
         }
+
+        private void OnPreprocessModel()
+        {
+            if (string.IsNullOrEmpty(assetPath))
+            {
+                return;
+            }
+
+            if (assetPath.EndsWith("prop_nanda_fairy.obj") ||
+                assetPath.EndsWith("prop_yuna_5anos.obj") ||
+                assetPath.EndsWith("prop_pedestrian_adult.obj"))
+            {
+                var modelImporter = (ModelImporter)assetImporter;
+                modelImporter.isReadable = true;
+            }
+        }
     }
 }

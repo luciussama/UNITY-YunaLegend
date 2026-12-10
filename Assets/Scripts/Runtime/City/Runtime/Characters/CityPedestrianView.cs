@@ -5,17 +5,23 @@ using YunaLegend.City.Core;
 namespace YunaLegend.City.Runtime
 {
     /// <summary>
-    /// Renders patrolling nocturnal European adult pedestrians using the sculpted prop_pedestrian_adult 3D model,
-    /// accompanied by pulsing orange-red noise ripples that soften into calm cerulean rings under "Fome de ouvido".
+    /// Renders roaming nocturnal adult pedestrians using the shared 15-bone CityAdultRigHelper
+    /// driven by the pure Core CityYunaSkeletonSolver: 180-degree alternating legs/knees/ankles, counter-swinging
+    /// arms/elbows/wrists, organic head-first non-tank turns, straight gaze, and rhythmic chest breathing.
     /// </summary>
     public sealed class CityPedestrianView
     {
         private sealed class PedEntry
         {
             public Transform Root;
-            public Transform BodyPivot;
-            public Transform NoiseRing;
-            public Material NoiseRingMat;
+            public CityAdultRigHelper.AdultRigInstance Rig;
+            public float CurrentYawDegrees;
+            public float YawVelocity;
+            public bool HasYaw;
+            public float SmoothedTurnRate;
+            public float SmoothedHeadingDelta;
+            public float SmoothedStride;
+            public float PivotWalkOffset;
         }
 
         private readonly List<PedEntry> _entries = new List<PedEntry>();
@@ -25,7 +31,7 @@ namespace YunaLegend.City.Runtime
             var root = new GameObject("CityPedestrians").transform;
             root.SetParent(parent, false);
 
-            Material fallbackCoatMat = CityMeshAssets.CreateLitMaterial(new Color(0.11f, 0.13f, 0.20f, 1f), smoothness: 0.25f);
+            CityAdultRigHelper.SharedAdultRigTemplate sharedTemplate = CityAdultRigHelper.PrepareSharedTemplate();
 
             for (int i = 0; i < catalog.Pedestrians.Count; i++)
             {
@@ -33,45 +39,32 @@ namespace YunaLegend.City.Runtime
                 var pedRoot = new GameObject(spec.Id).transform;
                 pedRoot.SetParent(root, false);
 
-                var bodyPivot = new GameObject("BodyPivot").transform;
-                bodyPivot.SetParent(pedRoot, false);
-
-                GameObject model = CityMeshAssets.TryInstantiatePropModel(
-                    "prop_pedestrian_adult",
-                    bodyPivot,
-                    scale: 1.15f,
-                    tint: new Color(0.86f, 0.88f, 0.96f, 1f),
-                    smoothness: 0.20f,
-                    yawOffsetDegrees: 180f);
-
-                if (model == null)
-                {
-                    CityMeshAssets.CreateMeshPart("FallbackBody", bodyPivot, CityMeshAssets.Capsule, fallbackCoatMat, new Vector3(0f, 1.1f, 0f), new Vector3(0.6f, 1.1f, 0.6f));
-                }
-
-                // Ground noise ring (orange-red when loud, soft translucent blue when muffled)
-                Material ringMat = CityMeshAssets.CreateTransparentMaterial(new Color(1.0f, 0.42f, 0.24f, 0.24f));
-                var ring = CityMeshAssets.CreateMeshPart(
-                    "NoiseRing",
+                CityAdultRigHelper.AdultRigInstance rig = CityAdultRigHelper.BuildAdultRig(
                     pedRoot,
-                    CityMeshAssets.Cylinder,
-                    ringMat,
-                    new Vector3(0f, 0.045f, 0f),
-                    new Vector3(spec.NoiseRadius * 1.45f, 0.012f, spec.NoiseRadius * 1.45f),
-                    castShadows: false);
+                    sharedTemplate,
+                    rigScale: 1.08f);
 
                 _entries.Add(new PedEntry
                 {
                     Root = pedRoot,
-                    BodyPivot = bodyPivot,
-                    NoiseRing = ring.transform,
-                    NoiseRingMat = ringMat
+                    Rig = rig
                 });
             }
         }
 
         public void Sync(CityRun run)
         {
+            float dt = Time.deltaTime > 0f ? Mathf.Min(Time.deltaTime, 0.05f) : 0.016f;
+            Sync(run, dt);
+        }
+
+        public void Sync(CityRun run, float dt)
+        {
+            if (dt <= 0f)
+            {
+                dt = 0.016f;
+            }
+
             var states = run.Pedestrians;
             for (int i = 0; i < _entries.Count && i < states.Count; i++)
             {
@@ -81,27 +74,73 @@ namespace YunaLegend.City.Runtime
                 float pedY = run.Catalog.GetGroundElevation(state.X, state.Z);
                 entry.Root.position = new Vector3(state.X, pedY, state.Z);
 
+                // Organic non-tank turn: SmoothDampAngle lets head lead FIRST -> chest -> hips -> feet pivot/step
+                float turnHeadingDelta = 0f;
                 Vector3 dir = new Vector3(state.FacingX, 0f, state.FacingZ);
                 if (dir.sqrMagnitude > 0.001f)
                 {
-                    entry.Root.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
+                    float targetYaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
+                    if (!entry.HasYaw)
+                    {
+                        entry.CurrentYawDegrees = targetYaw;
+                        entry.YawVelocity = 0f;
+                        entry.HasYaw = true;
+                    }
+                    else
+                    {
+                        float prevYaw = entry.CurrentYawDegrees;
+                        entry.CurrentYawDegrees = Mathf.SmoothDampAngle(
+                            entry.CurrentYawDegrees,
+                            targetYaw,
+                            ref entry.YawVelocity,
+                            0.20f,
+                            360f,
+                            dt);
+                        float rawTurnRate = Mathf.DeltaAngle(prevYaw, entry.CurrentYawDegrees) / dt;
+                        entry.SmoothedTurnRate = Mathf.Lerp(entry.SmoothedTurnRate, rawTurnRate, Mathf.Clamp01(dt * 12f));
+                        float rawDelta = Mathf.DeltaAngle(entry.CurrentYawDegrees, targetYaw);
+                        entry.SmoothedHeadingDelta = Mathf.Lerp(entry.SmoothedHeadingDelta, rawDelta, Mathf.Clamp01(dt * 16f));
+                        turnHeadingDelta = entry.SmoothedHeadingDelta;
+                    }
+
+                    entry.Root.rotation = Quaternion.Euler(0f, entry.CurrentYawDegrees, 0f);
+                }
+                else
+                {
+                    entry.SmoothedTurnRate = Mathf.Lerp(entry.SmoothedTurnRate, 0f, Mathf.Clamp01(dt * 10f));
+                    entry.SmoothedHeadingDelta = Mathf.Lerp(entry.SmoothedHeadingDelta, 0f, Mathf.Clamp01(dt * 12f));
+                    turnHeadingDelta = entry.SmoothedHeadingDelta;
                 }
 
-                // Subtle rhythmic walking bob & side-to-side stride sway for sculpted 3D mesh
-                float bob = Mathf.Abs(Mathf.Sin(state.WalkPhase)) * 0.08f;
-                float sway = Mathf.Sin(state.WalkPhase) * 4.5f;
-                entry.BodyPivot.localPosition = new Vector3(0f, bob, 0f);
-                entry.BodyPivot.localRotation = Quaternion.Euler(0f, 0f, sway);
+                float rawStride = Mathf.Clamp01(state.SpeedNormalized);
+                entry.SmoothedStride = Mathf.MoveTowards(
+                    entry.SmoothedStride,
+                    rawStride,
+                    dt * (rawStride > entry.SmoothedStride ? 7.0f : 5.5f));
 
-                float pulse = 0.90f + 0.12f * Mathf.Sin(run.ElapsedSeconds * 5.2f + i * 1.3f);
-                float diam = state.NoiseRadius * 1.35f * pulse;
-                entry.NoiseRing.localScale = new Vector3(diam, 0.012f, diam);
+                // Subtle pivot-step when turning from pause/reversal so feet step into the turn instead of sliding
+                if (rawStride < 0.25f && Mathf.Abs(entry.SmoothedTurnRate) > 15f)
+                {
+                    entry.PivotWalkOffset += dt * Mathf.Abs(entry.SmoothedTurnRate) * 0.045f;
+                }
 
-                Color ringColor = state.IsCalmed
-                    ? new Color(0.36f, 0.78f, 1.0f, 0.09f)
-                    : new Color(1.0f, 0.40f, 0.22f, 0.22f);
-                if (entry.NoiseRingMat.HasProperty("_BaseColor")) entry.NoiseRingMat.SetColor("_BaseColor", ringColor);
-                if (entry.NoiseRingMat.HasProperty("_Color")) entry.NoiseRingMat.SetColor("_Color", ringColor);
+                float effectiveWalkCycle = state.WalkPhase + entry.PivotWalkOffset;
+
+                // Reuse the exact shared pure Core 15-bone skeletal solver
+                CityYunaSkeletonPose pose = CityYunaSkeletonSolver.Evaluate(
+                    effectiveWalkCycle,
+                    entry.SmoothedStride,
+                    run.ElapsedSeconds + i * 0.73f,
+                    isOverwhelmed: false,
+                    entry.SmoothedTurnRate,
+                    turnHeadingDelta);
+
+                CityAdultRigHelper.ApplySkeletonPose(
+                    entry.Rig.Bones,
+                    entry.Rig.HipsBaseLocalPos,
+                    pose,
+                    effectiveWalkCycle,
+                    entry.SmoothedStride);
             }
         }
     }
