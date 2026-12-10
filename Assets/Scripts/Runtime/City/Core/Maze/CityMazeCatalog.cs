@@ -32,6 +32,7 @@ namespace YunaLegend.City.Core
 
         /// <summary>Raised elevation of brick sidewalks, city blocks & plaza above the cobblestone street (Y = 0).</summary>
         public const float SidewalkElevation = 0.26f;
+        public const float TheaterGateZ = 49.2f;
 
         public IReadOnlyList<CityBuildingPlacement> Buildings { get; }
         public IReadOnlyList<CityPedestrianSpec> Pedestrians { get; }
@@ -345,7 +346,7 @@ namespace YunaLegend.City.Core
                 new CityWaypoint( -6.2f, -0.1f, CityDistrict.HumbleAlley),   // 2  SW corner
                 new CityWaypoint(  6.2f, -0.1f, CityDistrict.HumbleAlley),   // 3  SE corner (under Island 1)
                 new CityWaypoint(  6.2f,  9.4f, CityDistrict.HumbleAlley),   // 4  East Blvd above Island 1
-                new CityWaypoint( -4.8f,  9.4f, CityDistrict.HumbleAlley),   // 5  West detour over Island 1
+                new CityWaypoint( -4.8f, 10.25f, CityDistrict.HumbleAlley),   // 5  West detour over Island 1
                 new CityWaypoint( -4.8f, 12.6f, CityDistrict.HumbleAlley),   // 6  Step north to Cross-Ave 1
                 new CityWaypoint(  6.2f, 12.6f, CityDistrict.HumbleAlley),   // 7  East under Island 2
                 new CityWaypoint(  6.2f, 15.6f, CityDistrict.HumbleAlley),   // 8  East Blvd outside Casa 1
@@ -551,37 +552,39 @@ namespace YunaLegend.City.Core
             // 5. Diegetic Street Blockers (cars, flower carts, crowds, crates):
             // - ZERO invisible walls anywhere! Every closed street or locked act is sealed by a REAL, approachable 3D object.
             // - Stage-progressive true-route blockers open with "Fome de ouvido" ONLY during their active act,
-            // 5. Dynamic Diegetic Street & Plaza Blockers (cars arriving with headlights, pedestrian huddles converging,
-            //    festival carts crossing & festive serpentine walls — ZERO invisible walls!)
+            // 5. Diegetic street and plaza blockers. Essential closures are already parked or gathered;
+            //    progress must never be required for an obstacle sealing a shortcut to exist.
             var streetBlockers = new List<CityStreetBlocker>
             {
                 // --- ACT 1: CASA DA YUNA -> CASA 1 (with Island 1/2 detour) ---
-                new CityStreetBlocker("blk_route_01_car",    CityBlockerKind.VintageCar,   -6.2f,  8.4f, 2.22f, 0.76f,  90f, true,   3.2f,  0.0f, CityDistrict.HumbleAlley, CityStoryStage.GoingToCasa1),
-                // Dynamic pedestrian huddle blocks going straight north at (6.2, 11.0) during Act 1, forcing the Island 1 West detour!
-                new CityStreetBlocker("blk_act1_detour_huddle", CityBlockerKind.CrowdCluster, 6.2f, 11.0f, 2.15f, 0.52f,  0f, false,  0.0f,  0.0f, CityDistrict.HumbleAlley, null, CityStoryStage.GoingToCasa1, isDynamic: true, triggerMinProgress: 3, stagingOffsetX: -2.8f, stagingOffsetZ: 0.0f, visibleUntilStage: CityStoryStage.GoingToCasa1),
+                new CityStreetBlocker("blk_route_01_car",    CityBlockerKind.VintageCar,   -5.9f,  6.8f, 1.90f, 0.76f,  90f, true,   3.2f,  0.0f, CityDistrict.HumbleAlley, CityStoryStage.GoingToCasa1),
+                // Stationary pedestrian huddle + divider seal going straight north at Z=11.0 during Act 1, forcing the Island 1 West detour!
+                new CityStreetBlocker("blk_act1_detour_huddle", CityBlockerKind.CrowdCluster, 6.2f, 11.0f, 2.15f, 0.52f,  0f, false,  0.0f,  0.0f, CityDistrict.HumbleAlley, null, CityStoryStage.GoingToCasa1, isDynamic: false, triggerMinProgress: 3, stagingOffsetX: -2.8f, stagingOffsetZ: 0.0f, visibleUntilStage: CityStoryStage.GoingToCasa1),
+                new CityStreetBlocker("blk_act1_detour_divider", CityBlockerKind.CrowdCluster, 2.25f, 11.0f, 1.85f, 0.52f,  0f, false,  0.0f,  0.0f, CityDistrict.HumbleAlley, null, CityStoryStage.GoingToCasa1, isDynamic: false, triggerMinProgress: 3, stagingOffsetX: 0.0f, stagingOffsetZ: 0.0f, visibleUntilStage: CityStoryStage.GoingToCasa1),
                 // Flower cart on the Island 2 south crossing opens for 2s with "Fome de ouvido" in Act 1 & Act 2
-                new CityStreetBlocker("blk_route_02_cart",   CityBlockerKind.FlowerCart,    0.0f, 12.6f, 0.72f, 1.85f,   0f, true,   0.0f, -2.5f, CityDistrict.HumbleAlley, null),
+                new CityStreetBlocker("blk_route_02_cart",   CityBlockerKind.FlowerCart,    0.0f, 12.6f, 0.72f, 1.85f,   0f, true,   0.0f, -2.5f, CityDistrict.HumbleAlley, null, earmuffClearUntilStage: CityStoryStage.GoingToCasa2, minOpenProgress: 5),
 
                 // --- ACT 2: CASA 1 -> OUTER EAST -> ISLAND 2 FIGURE-8 -> ISLAND 3 -> CASA 2 ---
-                // Dynamic vintage car pulls in with headlights right after exiting Casa 1 to close the north shortcut (forces SE loop!)
-                new CityStreetBlocker("blk_act2_casa1_north_car", CityBlockerKind.VintageCar, 6.2f, 20.8f, 2.22f, 0.76f, 90f, true,  -3.6f,  0.0f, CityDistrict.ResidentialQuarter, CityStoryStage.GoingToCasa2, CityStoryStage.GoingToCasa2, isDynamic: true, triggerMinProgress: 10, stagingOffsetX: -4.0f, stagingOffsetZ: 0.0f),
-                // Dynamic festival cart rolls across Outer East Street during Act 2 (opens for 2s with earmuffs)
-                new CityStreetBlocker("blk_act2_east_cart",  CityBlockerKind.FlowerCart,   20.2f, 12.6f, 1.00f, 0.72f,  90f, true,  -2.6f,  0.0f, CityDistrict.HumbleAlley, CityStoryStage.GoingToCasa2, CityStoryStage.GoingToCasa2, isDynamic: true, triggerMinProgress: 12, stagingOffsetX: -3.2f, stagingOffsetZ: 0.0f),
+                // Parked car seals the north shortcut from the start; only Act 2 can open it (forces the SE loop in Act 1).
+                new CityStreetBlocker("blk_act2_casa1_north_car", CityBlockerKind.VintageCar, 5.9f, 18.8f, 1.90f, 0.76f, 90f, true,  -3.6f,  0.0f, CityDistrict.ResidentialQuarter, CityStoryStage.GoingToCasa2, null, isDynamic: false, triggerMinProgress: 10, stagingOffsetX: -4.0f, stagingOffsetZ: 0.0f, minOpenProgress: 14),
+                // Festival cart seals Outer East Street during Act 2 between sw_e1_humble and sw_perim_east (opens for 2s with earmuffs)
+                new CityStreetBlocker("blk_act2_east_cart",  CityBlockerKind.FlowerCart,   20.2f, 10.2f, 1.00f, 0.72f,  90f, true,  -2.6f,  0.0f, CityDistrict.HumbleAlley, CityStoryStage.GoingToCasa2, null, isDynamic: false, triggerMinProgress: 12, stagingOffsetX: -3.2f, stagingOffsetZ: 0.0f),
                 // Pedestrian huddle on West Blvd west of Island 2 (closed in Act 1, parts for 2s with earmuffs in Act 2!)
-                new CityStreetBlocker("blk_route_03_crowd",  CityBlockerKind.CrowdCluster, -6.2f, 17.5f, 2.20f, 0.52f,   0f, true,  -2.6f,  0.0f, CityDistrict.ResidentialQuarter, CityStoryStage.GoingToCasa2),
-                // Dynamic vintage car drives into Cross-Ave 2 over Island 2 once Yuna starts the Island 2 figure-8
-                new CityStreetBlocker("blk_route_04_car",    CityBlockerKind.VintageCar,   -4.6f, 22.15f, 0.76f, 2.45f,  0f, true,   0.0f,  4.2f, CityDistrict.ResidentialQuarter, CityStoryStage.GoingToCasa2, CityStoryStage.GoingToCasa2, isDynamic: true, triggerMinProgress: 15, stagingOffsetX: 0.0f, stagingOffsetZ: 5.0f, visibleUntilStage: CityStoryStage.GoingToCasa2),
-                // Dynamic pedestrian huddle above Island 3 (parts for 2s with earmuffs in Act 2)
-                new CityStreetBlocker("blk_act2_isl3_huddle", CityBlockerKind.CrowdCluster, 0.0f, 31.15f, 0.52f, 1.05f, 90f, true,   0.0f, -1.6f, CityDistrict.ResidentialQuarter, CityStoryStage.GoingToCasa2, CityStoryStage.GoingToCasa2, isDynamic: true, triggerMinProgress: 18, stagingOffsetX: 2.6f, stagingOffsetZ: 0.0f),
+                new CityStreetBlocker("blk_route_03_crowd",  CityBlockerKind.CrowdCluster, -6.2f, 17.5f, 2.20f, 0.52f,   0f, true,  -2.6f,  0.0f, CityDistrict.ResidentialQuarter, CityStoryStage.GoingToCasa2, minOpenProgress: 16),
+                // Vintage car + south curb barricade seal Cross-Ave 2 over Island 2 (Z: 19.6..24.7) with zero flank gap!
+                new CityStreetBlocker("blk_route_04_car",    CityBlockerKind.VintageCar,   -3.80f, 23.10f, 0.76f, 1.62f,  0f, true,   0.0f,  4.2f, CityDistrict.ResidentialQuarter, CityStoryStage.GoingToCasa2, null, isDynamic: false, triggerMinProgress: 15, stagingOffsetX: 0.0f, stagingOffsetZ: 5.0f, visibleUntilStage: CityStoryStage.GoingToCasa2, minOpenProgress: 17),
+                new CityStreetBlocker("blk_route_04_south_flank", CityBlockerKind.StreetCrates, -3.80f, 20.55f, 0.54f, 1.05f, 90f, false, 0.0f, 0.0f, CityDistrict.ResidentialQuarter, null, null, visibleUntilStage: CityStoryStage.GoingToCasa2),
+                // Pedestrian huddle above Island 3 (parts for 2s with earmuffs in Act 2)
+                new CityStreetBlocker("blk_act2_isl3_huddle", CityBlockerKind.CrowdCluster, 0.0f, 31.15f, 0.52f, 1.05f, 90f, true,   0.0f, -1.6f, CityDistrict.ResidentialQuarter, CityStoryStage.GoingToCasa2, null, isDynamic: false, triggerMinProgress: 18, stagingOffsetX: 2.6f, stagingOffsetZ: 0.0f, minOpenProgress: 19),
 
-                // --- ACT 3: DYNAMIC REAR SEAL AFTER EXITING CASA 2 (vintage car drives in with headlights to seal East!) ---
-                new CityStreetBlocker("blk_seal_casa2_east", CityBlockerKind.VintageCar,   -6.2f, 22.8f, 0.76f, 2.10f,   0f, false,  0.0f,  0.0f, CityDistrict.ResidentialQuarter, null, CityStoryStage.GoingToTheater, isDynamic: true, triggerMinProgress: 23, stagingOffsetX: 0.0f, stagingOffsetZ: 5.5f),
+                // --- ACT 3: REAR SEAL AFTER EXITING CASA 2 (anchored cleanly between sw_w2_cottage Z=21.6 and sw_w3_midtown Z=24.4) ---
+                new CityStreetBlocker("blk_seal_casa2_east", CityBlockerKind.VintageCar,   -8.40f, 23.00f, 0.76f, 1.60f,   0f, false,  0.0f,  0.0f, CityDistrict.ResidentialQuarter, null, CityStoryStage.GoingToTheater, isDynamic: false, triggerMinProgress: 23, stagingOffsetX: 0.0f, stagingOffsetZ: 5.5f),
 
                 // --- ACT 4: GRAND FESTIVAL PLAZA DYNAMIC BOTTLENECKS (4 dynamic obstacles opening 2s with "Fome de ouvido"!) ---
-                new CityStreetBlocker("blk_plaza_01_cart",   CityBlockerKind.FlowerCart,  -13.2f, 33.4f, 0.72f, 1.25f,   0f, true,   0.0f,  1.55f, CityDistrict.TownHallPlaza, CityStoryStage.GoingToTheater, CityStoryStage.GoingToTheater, isDynamic: true, triggerMinProgress: 26, stagingOffsetX: 0.0f, stagingOffsetZ: 1.50f),
-                new CityStreetBlocker("blk_plaza_02_crowd",  CityBlockerKind.CrowdCluster, -6.8f, 39.8f, 1.65f, 0.52f,   0f, true,   2.2f,  0.0f, CityDistrict.TownHallPlaza, CityStoryStage.GoingToTheater, CityStoryStage.GoingToTheater, isDynamic: true, triggerMinProgress: 33, stagingOffsetX: 0.0f, stagingOffsetZ: -2.4f),
-                new CityStreetBlocker("blk_plaza_03_cart",   CityBlockerKind.FlowerCart,   11.8f, 33.6f, 0.72f, 1.25f,   0f, true,   0.0f,  1.9f, CityDistrict.TownHallPlaza, CityStoryStage.GoingToTheater, CityStoryStage.GoingToTheater, isDynamic: true, triggerMinProgress: 38, stagingOffsetX: 0.0f, stagingOffsetZ: 1.8f),
-                new CityStreetBlocker("blk_route_06_crowd",  CityBlockerKind.CrowdCluster,  0.0f, 47.6f, 2.40f, 0.54f,   0f, true,   3.0f,  0.0f, CityDistrict.TownHallPlaza, CityStoryStage.GoingToTheater, CityStoryStage.GoingToTheater, isDynamic: true, triggerMinProgress: 44, stagingOffsetX: 0.0f, stagingOffsetZ: -2.2f),
+                new CityStreetBlocker("blk_plaza_01_cart",   CityBlockerKind.FlowerCart,  -13.2f, 33.4f, 0.72f, 1.25f,   0f, true,   0.0f,  1.80f, CityDistrict.TownHallPlaza, CityStoryStage.GoingToTheater, CityStoryStage.GoingToTheater, isDynamic: false, triggerMinProgress: 26, stagingOffsetX: 0.0f, stagingOffsetZ: 1.50f),
+                new CityStreetBlocker("blk_plaza_02_crowd",  CityBlockerKind.CrowdCluster, -6.8f, 39.8f, 1.65f, 0.52f,   0f, true,   2.2f,  0.0f, CityDistrict.TownHallPlaza, CityStoryStage.GoingToTheater, CityStoryStage.GoingToTheater, isDynamic: false, triggerMinProgress: 33, stagingOffsetX: 0.0f, stagingOffsetZ: -2.4f),
+                new CityStreetBlocker("blk_plaza_03_cart",   CityBlockerKind.FlowerCart,   11.8f, 33.6f, 0.72f, 1.25f,   0f, true,   0.0f,  1.9f, CityDistrict.TownHallPlaza, CityStoryStage.GoingToTheater, CityStoryStage.GoingToTheater, isDynamic: false, triggerMinProgress: 38, stagingOffsetX: 0.0f, stagingOffsetZ: 1.8f),
+                new CityStreetBlocker("blk_route_06_crowd",  CityBlockerKind.CrowdCluster,  0.0f, TheaterGateZ, 2.40f, 0.54f,   0f, true,   3.0f,  0.0f, CityDistrict.TownHallPlaza, CityStoryStage.GoingToTheater, CityStoryStage.GoingToTheater, isDynamic: false, triggerMinProgress: 44, stagingOffsetX: 0.0f, stagingOffsetZ: -2.2f),
 
                 // --- FIXED GRAND PLAZA FESTIVAL SERPENTINE WALLS (sculpt the exact user-drawn labyrinth channels!) ---
                 new CityStreetBlocker("blk_plaza_wall_sw_pocket", CityBlockerKind.StreetCrates, -13.2f, 36.95f, 0.48f, 0.70f, 0f, false, 0.0f, 0.0f, CityDistrict.TownHallPlaza),
@@ -595,13 +598,17 @@ namespace YunaLegend.City.Core
 
                 // --- DECOY ROUTE BLOCKERS (seal ONLY truly unmapped outer/cross junctions — zero blocking of active labyrinth streets!) ---
                 new CityStreetBlocker("blk_decoy_01_crates", CityBlockerKind.StreetCrates, 14.2f, 12.6f, 0.54f, 2.05f,   0f, false,  0.0f,  0.0f, CityDistrict.HumbleAlley),
-                new CityStreetBlocker("blk_decoy_07_car",    CityBlockerKind.VintageCar,  -19.75f, 12.6f, 1.45f, 0.76f, 90f, false,  0.0f,  0.0f, CityDistrict.HumbleAlley),
+                new CityStreetBlocker("blk_decoy_07_car",    CityBlockerKind.VintageCar,  -19.20f, 12.6f, 0.76f, 1.60f,  0f, false,  0.0f,  0.0f, CityDistrict.HumbleAlley),
                 new CityStreetBlocker("blk_decoy_09_crowd",  CityBlockerKind.CrowdCluster,-14.5f, -0.1f, 0.52f, 1.05f,  90f, false,  0.0f,  0.0f, CityDistrict.HumbleAlley),
                 new CityStreetBlocker("blk_decoy_10_car",    CityBlockerKind.VintageCar,  -19.75f, 50.6f, 1.45f, 0.76f, 90f, false,  0.0f,  0.0f, CityDistrict.TownHallPlaza),
                 new CityStreetBlocker("blk_decoy_12_crates", CityBlockerKind.StreetCrates, 14.2f, 50.6f, 0.54f, 1.85f,   0f, false,  0.0f,  0.0f, CityDistrict.TownHallPlaza),
                 new CityStreetBlocker("blk_decoy_15_plaza_w",CityBlockerKind.StreetCrates,-14.2f, 31.15f,0.54f, 0.95f,   0f, false,  0.0f,  0.0f, CityDistrict.ResidentialQuarter),
                 new CityStreetBlocker("blk_decoy_16_plaza_e",CityBlockerKind.StreetCrates, 14.2f, 31.15f,0.54f, 0.95f,   0f, false,  0.0f,  0.0f, CityDistrict.ResidentialQuarter)
             };
+
+            CityStreetGateCatalog.AddStreetPortals(streetBlockers);
+            CityTheaterQueueCatalog.ReplacePlazaBarriers(streetBlockers);
+            CityBlockerGeometry.NormalizeModelFootprints(streetBlockers);
 
             // 6. Storybook Street Trees, Benches, Flower Planters, Bollards & Crates matching the concept map
             var streetProps = new List<CityStreetPropPlacement>

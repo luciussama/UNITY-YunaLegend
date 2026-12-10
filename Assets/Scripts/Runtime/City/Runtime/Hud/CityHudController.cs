@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -34,6 +35,11 @@ namespace YunaLegend.City.Runtime
         private readonly GameObject _completePanel;
         private readonly GameObject _doorPromptPanel;
         private readonly GameObject _touchControlsRoot;
+
+        private readonly Dictionary<Text, int> _baseFontSizes = new Dictionary<Text, int>();
+        private readonly Dictionary<RectTransform, Vector2[]> _baseRects = new Dictionary<RectTransform, Vector2[]>();
+        private float _logicalUnit = 1f;
+        private bool _responsiveLayout;
 
         private Vector2 _touchMove;
         private bool _touchEarmuffQueued;
@@ -278,6 +284,17 @@ namespace YunaLegend.City.Runtime
 
             // --- Mobile Touch Controls (auto-shown on touch/narrow viewports) ---
             _touchControlsRoot = BuildTouchControls(canvasGo.transform, font);
+            foreach (Text text in canvasGo.GetComponentsInChildren<Text>(true))
+            {
+                _baseFontSizes[text] = text.fontSize;
+            }
+            foreach (RectTransform rect in canvasGo.GetComponentsInChildren<RectTransform>(true))
+            {
+                if (rect != canvasGo.transform)
+                {
+                    _baseRects[rect] = new[] { rect.anchoredPosition, rect.sizeDelta };
+                }
+            }
         }
 
         public Vector2 GetTouchMove() => _touchMove;
@@ -305,6 +322,7 @@ namespace YunaLegend.City.Runtime
 
         public void Sync(CityRun run)
         {
+            ApplyResponsiveHud();
             // Earmuff gauge & label
             switch (run.EarmuffState)
             {
@@ -320,7 +338,7 @@ namespace YunaLegend.City.Runtime
                     break;
                 case CityEarmuffState.Ready:
                 default:
-                    _earmuffStatusText.text = "Fome de ouvido • Pronto [Espaço]";
+                    _earmuffStatusText.text = _responsiveLayout ? "Fome de ouvido • Pronto" : "Fome de ouvido • Pronto [Espaço]";
                     _earmuffStatusText.color = new Color(0.65f, 0.92f, 1.0f, 1f);
                     _earmuffFillImage.color = new Color(0.28f, 0.78f, 1.0f, 1f);
                     break;
@@ -371,25 +389,105 @@ namespace YunaLegend.City.Runtime
                 ? new Color(1.0f, 0.62f, 0.62f, 1f)
                 : new Color(0.52f, 0.88f, 1.0f, 1f);
 
-            int bodyFontSize = Mathf.Max((int)DialogueTypographyPolicy.AbsoluteMinLogicalPx, 18);
-            _bodyText.fontSize = bodyFontSize;
             _bodyText.text = line.Text ?? string.Empty;
+            float unit = _logicalUnit;
+            float canvasWidth = ((RectTransform)_canvas.transform).rect.width;
+            float width = Mathf.Min(760f * unit, canvasWidth - 24f * unit);
+            float padding = 14f * unit;
+            float left = 22f * unit;
+            float contentWidth = Mathf.Max(40f * unit, width - left - 38f * unit);
+            _speakerText.fontSize = Mathf.CeilToInt(Mathf.Max(DialogueTypographyPolicy.AbsoluteMinLogicalPx, 16f) * unit);
+            _bodyText.fontSize = Mathf.CeilToInt(Mathf.Max(DialogueTypographyPolicy.AbsoluteMinLogicalPx, 18f) * unit);
+            _speakerRect.sizeDelta = new Vector2(contentWidth, 0f);
+            _bodyRect.sizeDelta = new Vector2(contentWidth, 0f);
+            float speakerHeight = hasHeader ? _speakerText.preferredHeight : 0f;
+            float bodyHeight = _bodyText.preferredHeight;
+            float bodyTop = padding + speakerHeight + (hasHeader ? 5f * unit : 0f);
+            _speakerRect.anchoredPosition = new Vector2(left, -padding);
+            _speakerRect.sizeDelta = new Vector2(contentWidth, speakerHeight);
+            _bodyRect.anchoredPosition = new Vector2(left, -bodyTop);
+            _bodyRect.sizeDelta = new Vector2(contentWidth, bodyHeight);
+            _dialogueRect.sizeDelta = new Vector2(width, bodyTop + bodyHeight + 16f * unit);
+            HudTheme.EnsureCornerTapCue(_dialoguePanel.transform, 18f * unit, 10f * unit, 8f * unit,
+                new Color(0.65f, 0.90f, 1.0f, 0.85f));
+        }
 
-            // Content-sized height without empty footer or residual header gap
-            float contentWidth = 668f;
-            int lines = DialogueTypographyPolicy.EstimateWrappedLineCount(_bodyText.text, bodyFontSize, contentWidth);
-            float bodyHeight = Mathf.Max(28f, lines * (bodyFontSize * 1.42f));
+        private void ApplyResponsiveHud()
+        {
+            bool mobileViewport = Application.isMobilePlatform || Screen.width < 900 || Screen.height < 600;
+            _responsiveLayout = mobileViewport || _canvas.scaleFactor < 1f;
+            // Match the logical viewport convention used by MobileDialoguePresenter.
+            float renderPixelsPerLogicalPixel = mobileViewport
+                ? Mathf.Max(1f, Mathf.Min(Screen.width, Screen.height) / 390f)
+                : 1f;
+            _logicalUnit = _responsiveLayout
+                ? renderPixelsPerLogicalPixel / Mathf.Max(0.01f, _canvas.scaleFactor)
+                : 1f;
+            foreach (var entry in _baseRects)
+            {
+                entry.Key.anchoredPosition = entry.Value[0] * _logicalUnit;
+                entry.Key.sizeDelta = entry.Value[1] * _logicalUnit;
+            }
+            foreach (var entry in _baseFontSizes)
+            {
+                entry.Key.fontSize = Mathf.CeilToInt(Mathf.Max(DialogueTypographyPolicy.AbsoluteMinLogicalPx, entry.Value) * _logicalUnit);
+                entry.Key.resizeTextForBestFit = false;
+            }
+            if (!_responsiveLayout)
+            {
+                return;
+            }
 
-            float topPad = 14f;
-            float bottomPad = 16f;
-            float bodyTop = hasHeader ? (topPad + 28f) : topPad;
+            float unit = _logicalUnit;
+            float width = ((RectTransform)_canvas.transform).rect.width / unit;
+            if (width < 650f)
+            {
+                ((RectTransform)_districtText.transform.parent).anchoredPosition = new Vector2(-20f, -120f) * unit;
+                LayoutTouchDirection("▲", new Vector2(64f, 116f), unit);
+                LayoutTouchDirection("▼", new Vector2(64f, 20f), unit);
+                LayoutTouchDirection("◄", new Vector2(16f, 68f), unit);
+                LayoutTouchDirection("►", new Vector2(112f, 68f), unit);
+            }
+            ((RectTransform)_doorPromptPanel.transform).anchoredPosition = new Vector2(0f, 190f) * unit;
+            LayoutCompletion(width, unit);
+        }
 
-            _speakerRect.anchoredPosition = new Vector2(22f, -topPad);
-            _bodyRect.anchoredPosition = new Vector2(22f, -bodyTop);
-            _bodyRect.sizeDelta = new Vector2(contentWidth, bodyHeight + 6f);
+        private void LayoutTouchDirection(string glyph, Vector2 position, float unit)
+        {
+            var button = (RectTransform)_touchControlsRoot.transform.Find("TouchDir_" + glyph);
+            button.anchoredPosition = position * unit;
+            button.sizeDelta = new Vector2(44f, 44f) * unit;
+            ((RectTransform)button.Find("Glyph")).sizeDelta = button.sizeDelta;
+        }
 
-            float totalHeight = bodyTop + bodyHeight + bottomPad;
-            _dialogueRect.sizeDelta = new Vector2(760f, totalHeight);
+        private void LayoutCompletion(float logicalWidth, float unit)
+        {
+            float width = Mathf.Min(460f, logicalWidth - 24f) * unit;
+            var panel = (RectTransform)_completePanel.transform;
+            Text title = _completePanel.transform.Find("CompleteTitle").GetComponent<Text>();
+            Text subtitle = _completePanel.transform.Find("CompleteSubtitle").GetComponent<Text>();
+            title.rectTransform.sizeDelta = new Vector2(width - 40f * unit, 0f);
+            float titleHeight = title.preferredHeight;
+            title.rectTransform.anchoredPosition = new Vector2(20f * unit, -22f * unit);
+            title.rectTransform.sizeDelta = new Vector2(width - 40f * unit, titleHeight);
+            subtitle.rectTransform.sizeDelta = new Vector2(width - 48f * unit, 0f);
+            float subtitleHeight = subtitle.preferredHeight;
+            float subtitleTop = 22f * unit + titleHeight + 8f * unit;
+            subtitle.rectTransform.anchoredPosition = new Vector2(24f * unit, -subtitleTop);
+            subtitle.rectTransform.sizeDelta = new Vector2(width - 48f * unit, subtitleHeight);
+            float buttonsTop = subtitleTop + subtitleHeight + 18f * unit;
+            float buttonWidth = (width - 56f * unit) * 0.5f;
+            LayoutCompletionButton("BtnReplay", new Vector2(20f * unit, -buttonsTop), buttonWidth, unit);
+            LayoutCompletionButton("BtnMenu", new Vector2(36f * unit + buttonWidth, -buttonsTop), buttonWidth, unit);
+            panel.sizeDelta = new Vector2(width, buttonsTop + 64f * unit);
+        }
+
+        private void LayoutCompletionButton(string name, Vector2 position, float width, float unit)
+        {
+            var button = (RectTransform)_completePanel.transform.Find(name);
+            button.anchoredPosition = position;
+            button.sizeDelta = new Vector2(width, 44f * unit);
+            ((RectTransform)button.Find("Label")).sizeDelta = button.sizeDelta;
         }
 
         private GameObject BuildTouchControls(Transform canvasRoot, Font font)

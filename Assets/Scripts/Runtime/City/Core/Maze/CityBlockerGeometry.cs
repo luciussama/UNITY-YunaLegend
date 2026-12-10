@@ -1,0 +1,104 @@
+using System;
+using System.Collections.Generic;
+
+namespace YunaLegend.City.Core
+{
+    /// <summary>Shared model dimensions and solid moving footprints. Values measured from approved OBJ assets.</summary>
+    public static class CityBlockerGeometry
+    {
+        // Assets/Art/City/Resources/CityProps: full unscaled mesh extents, meters.
+        public const float CarNativeLength = 1.98844f;
+        public const float CarNativeWidth = 1.14784f;
+        public const float CartNativeLength = 1.98876f;
+        public const float CartNativeWidth = 1.26172f;
+
+        public static float GetUniformModelScale(CityStreetBlocker spec)
+        {
+            float span = 2f * Math.Max(spec.HalfWidth, spec.HalfDepth);
+            return span / (spec.Kind == CityBlockerKind.VintageCar ? CarNativeLength : CartNativeLength);
+        }
+
+        public static void NormalizeModelFootprints(List<CityStreetBlocker> blockers)
+        {
+            for (int i = 0; i < blockers.Count; i++)
+            {
+                CityStreetBlocker s = blockers[i];
+                if (s.Kind != CityBlockerKind.VintageCar && s.Kind != CityBlockerKind.FlowerCart)
+                {
+                    continue;
+                }
+
+                float halfShort = GetUniformModelScale(s)
+                    * (s.Kind == CityBlockerKind.VintageCar ? CarNativeWidth : CartNativeWidth) * 0.5f;
+                bool spansX = s.HalfWidth >= s.HalfDepth;
+                blockers[i] = new CityStreetBlocker(
+                    s.Id, s.Kind, s.CenterX, s.CenterZ,
+                    spansX ? s.HalfWidth : halfShort, spansX ? halfShort : s.HalfDepth,
+                    s.YawDegrees, s.ClearsWithEarmuffs, s.SlideOffsetX, s.SlideOffsetZ, s.District,
+                    s.EarmuffClearStage, s.VisibleFromStage, s.IsDynamic, s.TriggerMinProgress,
+                    s.StagingOffsetX, s.StagingOffsetZ, s.VisibleUntilStage, s.EarmuffClearUntilStage, s.MinOpenProgress);
+            }
+        }
+
+        public static float GetSmoothOpen(float factor)
+        {
+            float t = Math.Max(0f, Math.Min(1f, factor));
+            return t * t * (3f - 2f * t);
+        }
+
+        public static void GetClosedCenter(CityStreetBlocker spec, float arrival, out float x, out float z)
+        {
+            float t = Math.Max(0f, Math.Min(1f, arrival));
+            float inv = 1f - t;
+            float remaining = spec.IsDynamic ? inv * inv * inv : 0f;
+            x = spec.CenterX + spec.StagingOffsetX * remaining;
+            z = spec.CenterZ + spec.StagingOffsetZ * remaining;
+        }
+
+        public static void GetSingleBodyCenter(CityStreetBlocker spec, float arrival, float open,
+            out float x, out float z)
+        {
+            GetClosedCenter(spec, arrival, out x, out z);
+            float shift = spec.IsDynamic && arrival < 0.99f ? 0f : GetSmoothOpen(open);
+            x += spec.SlideOffsetX * shift;
+            z += spec.SlideOffsetZ * shift;
+        }
+
+        public static int GetBodyCount(CityStreetBlocker spec)
+        {
+            return spec.Kind == CityBlockerKind.CrowdCluster || spec.Kind == CityBlockerKind.CrowdQueue ? 2 : 1;
+        }
+
+        public static void GetBody(CityStreetBlocker spec, float arrival, float open, int body,
+            out float x, out float z, out float halfWidth, out float halfDepth)
+        {
+            halfWidth = spec.HalfWidth;
+            halfDepth = spec.HalfDepth;
+            if (GetBodyCount(spec) == 1)
+            {
+                GetSingleBodyCenter(spec, arrival, open, out x, out z);
+                return;
+            }
+
+            GetClosedCenter(spec, arrival, out x, out z);
+            bool spansX = spec.HalfWidth >= spec.HalfDepth;
+            float halfSpan = Math.Max(spec.HalfWidth, spec.HalfDepth);
+            float innerOverlap = spec.Kind == CityBlockerKind.CrowdCluster && body == 1 ? 0.38f : 0f;
+            float side = body == 0 ? -1f : 1f;
+            float partDistance = spec.Kind == CityBlockerKind.CrowdQueue ? halfSpan * 2f + 0.70f : 1.10f;
+            float center = side * (halfSpan - innerOverlap) * 0.5f + side * partDistance * GetSmoothOpen(open);
+            float halfBodySpan = (halfSpan + innerOverlap) * 0.5f;
+            if (spansX)
+            {
+                x += center;
+                halfWidth = halfBodySpan;
+            }
+            else
+            {
+                // The view rotates its local X axis +90deg: local positive X becomes world negative Z.
+                z -= center;
+                halfDepth = halfBodySpan;
+            }
+        }
+    }
+}

@@ -16,6 +16,9 @@ namespace YunaLegend.City.Runtime
     public sealed class CityInteriorOverlayView
     {
         private readonly GameObject _root;
+        private readonly RectTransform _canvasRect;
+        private readonly RectTransform _interiorRect;
+        private readonly Image _letterboxImage;
         private readonly RawImage _backdropImage;
         private readonly RectTransform _backdropRect;
         private readonly Texture2D _yunaHomeTex;
@@ -75,10 +78,33 @@ namespace YunaLegend.City.Runtime
             scaler.matchWidthOrHeight = 0.5f;
 
             _root = canvasGo;
+            _canvasRect = canvasGo.GetComponent<RectTransform>();
+
+            var letterboxGo = new GameObject("InteriorLetterbox", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            letterboxGo.transform.SetParent(canvasGo.transform, false);
+            var letterboxRect = letterboxGo.GetComponent<RectTransform>();
+            letterboxRect.anchorMin = Vector2.zero;
+            letterboxRect.anchorMax = Vector2.one;
+            letterboxRect.offsetMin = Vector2.zero;
+            letterboxRect.offsetMax = Vector2.zero;
+            _letterboxImage = letterboxGo.GetComponent<Image>();
+            _letterboxImage.color = new Color(0.03f, 0.05f, 0.11f, 1f);
+            _letterboxImage.raycastTarget = false;
+
+            // Every illustrated element shares the original 16:9 coordinate space.
+            // Scaling this one frame preserves feet, shadows, ladder and skylight alignment.
+            var interiorGo = new GameObject("InteriorComposition", typeof(RectTransform), typeof(RectMask2D));
+            interiorGo.transform.SetParent(canvasGo.transform, false);
+            _interiorRect = interiorGo.GetComponent<RectTransform>();
+            _interiorRect.anchorMin = new Vector2(0.5f, 0.5f);
+            _interiorRect.anchorMax = new Vector2(0.5f, 0.5f);
+            _interiorRect.pivot = new Vector2(0.5f, 0.5f);
+            _interiorRect.anchoredPosition = Vector2.zero;
+            _interiorRect.sizeDelta = new Vector2(CityInteriorFraming.ReferenceWidth, CityInteriorFraming.ReferenceHeight);
 
             // 1. Illustrated room backdrop
             var bgGo = new GameObject("InteriorBackdrop", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
-            bgGo.transform.SetParent(canvasGo.transform, false);
+            bgGo.transform.SetParent(_interiorRect, false);
             _backdropRect = bgGo.GetComponent<RectTransform>();
             _backdropRect.anchorMin = Vector2.zero;
             _backdropRect.anchorMax = Vector2.one;
@@ -89,7 +115,7 @@ namespace YunaLegend.City.Runtime
 
             // 2. Soft radial moonbeam streaming down from the ceiling skylight onto the foreground wooden ladder
             var beamGo = new GameObject("SkylightMoonbeam", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
-            beamGo.transform.SetParent(canvasGo.transform, false);
+            beamGo.transform.SetParent(_interiorRect, false);
             _skylightBeamRect = beamGo.GetComponent<RectTransform>();
             _skylightBeamRect.anchorMin = new Vector2(0.68f, 0.84f);
             _skylightBeamRect.anchorMax = new Vector2(0.68f, 0.84f);
@@ -101,7 +127,7 @@ namespace YunaLegend.City.Runtime
 
             // 3. Foreground storybook wooden ladder in Yuna's exact plane (from floorboards Y=0.05 up into skylight Y=0.95)
             _ladderGroup = new GameObject("ForegroundLadderGroup", typeof(RectTransform));
-            _ladderGroup.transform.SetParent(canvasGo.transform, false);
+            _ladderGroup.transform.SetParent(_interiorRect, false);
             var lgRt = _ladderGroup.GetComponent<RectTransform>();
             lgRt.anchorMin = Vector2.zero;
             lgRt.anchorMax = Vector2.one;
@@ -136,7 +162,7 @@ namespace YunaLegend.City.Runtime
 
             // 4. Soft grounded contact shadow oval directly beneath Yuna's feet
             var shadowGo = new GameObject("YunaContactShadow", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
-            shadowGo.transform.SetParent(canvasGo.transform, false);
+            shadowGo.transform.SetParent(_interiorRect, false);
             _yunaShadowRect = shadowGo.GetComponent<RectTransform>();
             _yunaShadowRect.sizeDelta = new Vector2(78f, 20f);
             _yunaShadowImg = shadowGo.GetComponent<RawImage>();
@@ -146,7 +172,7 @@ namespace YunaLegend.City.Runtime
 
             // 5. Real animated 5-year-old Yuna 2D sprite (run + idle/blink/jump/fall + 4-frame ladder climb!)
             var yunaGo = new GameObject("Yuna2DSprite", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
-            yunaGo.transform.SetParent(canvasGo.transform, false);
+            yunaGo.transform.SetParent(_interiorRect, false);
             _yunaRect = yunaGo.GetComponent<RectTransform>();
             _yunaRect.pivot = new Vector2(0.5f, 0.0f);
             _yunaRect.sizeDelta = new Vector2(146f, 146f);
@@ -157,7 +183,7 @@ namespace YunaLegend.City.Runtime
 
             // 6. Soft cerulean fairy aura behind Nanda
             var nandaGlowGo = new GameObject("NandaAuraGlow", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
-            nandaGlowGo.transform.SetParent(canvasGo.transform, false);
+            nandaGlowGo.transform.SetParent(_interiorRect, false);
             _nandaGlowRect = nandaGlowGo.GetComponent<RectTransform>();
             _nandaGlowRect.sizeDelta = new Vector2(118f, 118f);
             _nandaGlowImg = nandaGlowGo.GetComponent<RawImage>();
@@ -167,7 +193,7 @@ namespace YunaLegend.City.Runtime
 
             // 7. Real 8-frame animated glowing blue fairy Nanda
             var nandaGo = new GameObject("Nanda2DSprite", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
-            nandaGo.transform.SetParent(canvasGo.transform, false);
+            nandaGo.transform.SetParent(_interiorRect, false);
             _nandaRect = nandaGo.GetComponent<RectTransform>();
             _nandaRect.sizeDelta = new Vector2(88f, 102f);
             _nandaImg = nandaGo.GetComponent<RawImage>();
@@ -207,6 +233,8 @@ namespace YunaLegend.City.Runtime
                 _nandaInitialized = false;
                 return;
             }
+
+            SyncInteriorFraming();
 
             if (isOpening && run.Opening.IsShowingChapterCard)
             {
@@ -254,8 +282,17 @@ namespace YunaLegend.City.Runtime
             }
         }
 
+        private void SyncInteriorFraming()
+        {
+            Vector2 viewport = _canvasRect.rect.size;
+            float scale = CityInteriorFraming.EvaluateScale(viewport.x, viewport.y);
+            _interiorRect.localScale = new Vector3(scale, scale, 1f);
+        }
+
         private void SetInteriorElementsVisible(bool visible)
         {
+            _letterboxImage.gameObject.SetActive(visible);
+            _interiorRect.gameObject.SetActive(visible);
             _backdropImage.gameObject.SetActive(visible);
             _yunaShadowRect.gameObject.SetActive(visible);
             _yunaRect.gameObject.SetActive(visible);

@@ -5,6 +5,7 @@ namespace YunaLegend.City.Core
         VintageCar = 0,
         FlowerCart = 1,
         CrowdCluster = 2,
-        StreetCrates = 3
+        StreetCrates = 3,
+        CrowdQueue = 4
     }
 }

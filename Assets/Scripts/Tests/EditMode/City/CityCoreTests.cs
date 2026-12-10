@@ -575,7 +575,7 @@ namespace YunaLegend.City.Tests
             CityStreetBlocker earmuffBlocker = null;
             for (int i = 0; i < run.Catalog.StreetBlockers.Count; i++)
             {
-                if (run.Catalog.StreetBlockers[i].ClearsWithEarmuffs)
+                if (run.CanOpenBlocker(i))
                 {
                     earmuffBlocker = run.Catalog.StreetBlockers[i];
                     break;
@@ -599,7 +599,7 @@ namespace YunaLegend.City.Tests
         }
 
         [Test]
-        public void DynamicBlockers_StartStaged_ArriveOnProgress_AndNeverTrapYuna()
+        public void EssentialRouteBlockers_StartClosed_AndFullRouteRemainsPlayable()
         {
             var run = new CityRun();
             SkipOpening(run);
@@ -615,8 +615,8 @@ namespace YunaLegend.City.Tests
             }
 
             Assert.GreaterOrEqual(act1HuddleIndex, 0, "Expected dynamic Act 1 detour pedestrian huddle");
-            Assert.AreEqual(0f, run.GetBlockerArrivalFactor(act1HuddleIndex), 0.001f, "Dynamic blocker must start staged before its progress trigger");
-            Assert.IsFalse(run.IsBlockerPhysicallyBlocking(act1HuddleIndex), "Staged dynamic blocker must not block before arriving");
+            Assert.AreEqual(1f, run.GetBlockerArrivalFactor(act1HuddleIndex), 0.001f, "Essential road closure must exist before any progress trigger");
+            Assert.IsTrue(run.IsBlockerPhysicallyBlocking(act1HuddleIndex), "Essential road closure must already block shortcuts at the start");
 
             // Pilot advances through the full 4-act + Grand Festival Plaza serpentine labyrinth
             var pilot = new CityQaPilot();
@@ -633,6 +633,81 @@ namespace YunaLegend.City.Tests
 
             Assert.IsTrue(sawDynamicArrival, "Dynamic Act 1 detour huddle must arrive cleanly as Yuna progresses");
             Assert.AreEqual(CityPhase.Complete, run.Phase, $"QA pilot must complete the full 4-act + Grand Plaza serpentine (stuck at progress {run.LabyrinthProgress}, stage {run.StoryStage}, pos ({run.PlayerX:F1}, {run.PlayerZ:F1}))");
+        }
+
+        [TestCase(30)]
+        [TestCase(60)]
+        [TestCase(120)]
+        public void GateAuditPilot_VerifiesClosedProps_AndCompletesWithoutFreezingWalking(int hz)
+        {
+            var run = new CityRun();
+            var pilot = new CityQaPilot(auditGates: true);
+            float dt = 1f / hz;
+            for (int i = 0; i < 300 * hz && run.Phase != CityPhase.Complete; i++)
+            {
+                run.Step(pilot.Decide(run, dt), dt);
+            }
+
+            Assert.AreEqual(CityPhase.Complete, run.Phase,
+                $"Stopped at waypoint {pilot.CurrentWaypointIndex}, blocker {run.LastMovementBlockerId}");
+            Assert.IsEmpty(pilot.AuditFailure);
+            Assert.AreEqual(3, pilot.VerifiedWrongRouteCount);
+            Assert.Greater(run.PlayerZ, CityMazeCatalog.TheaterGateZ, "Ending must require actually passing the theater gate");
+            Assert.GreaterOrEqual(pilot.VerifiedClosedGateCount, 5,
+                "Pilot must attempt closed gates without earmuffs before activating them");
+        }
+
+        [Test]
+        public void EssentialStreetPortals_ArePresentAndSolidBeforeAnyProgress()
+        {
+            var run = new CityRun();
+            int portalCount = 0;
+            for (int i = 0; i < run.Catalog.StreetBlockers.Count; i++)
+            {
+                CityStreetBlocker gate = run.Catalog.StreetBlockers[i];
+                if (!gate.Id.StartsWith("blk_portal_"))
+                {
+                    continue;
+                }
+
+                portalCount++;
+                Assert.IsFalse(gate.IsDynamic, gate.Id);
+                Assert.IsTrue(run.IsBlockerPhysicallyBlocking(i), gate.Id);
+                bool spansX = gate.HalfWidth >= gate.HalfDepth;
+                for (int offset = -1; offset <= 1; offset++)
+                {
+                    float dx = spansX ? offset * (gate.HalfWidth - 0.05f) : 0f;
+                    float dz = spansX ? 0f : offset * (gate.HalfDepth - 0.05f);
+                    Assert.IsTrue(run.IsPenetratingSolidObstacle(gate.CenterX + dx,
+                        gate.CenterZ + dz, CityRun.PlayerRadius), gate.Id + " flank " + offset);
+                }
+            }
+
+            Assert.GreaterOrEqual(portalCount, 13);
+        }
+
+        [Test]
+        public void ExpiredEarmuffs_CloseUnoccupiedGatesImmediately_WithoutVisualTail()
+        {
+            var run = new CityRun();
+            SkipOpening(run);
+            int gateIndex = -1;
+            for (int i = 0; i < run.Catalog.StreetBlockers.Count; i++)
+            {
+                if (run.Catalog.StreetBlockers[i].Id == "blk_portal_home_east")
+                {
+                    gateIndex = i;
+                }
+            }
+
+            Assert.GreaterOrEqual(gateIndex, 0);
+            run.Step(new CityInputFrame(0f, 0f, true, false), 1f / 60f);
+            StepSeconds(run, 0.2f);
+            Assert.IsFalse(run.IsBlockerPhysicallyBlocking(gateIndex));
+            StepSeconds(run, 1.9f);
+            Assert.AreEqual(CityEarmuffState.Recharging, run.EarmuffState);
+            Assert.IsTrue(run.IsBlockerPhysicallyBlocking(gateIndex));
+            Assert.AreEqual(0f, run.GetBlockerOpenFactor(gateIndex));
         }
 
         [Test]
@@ -675,7 +750,7 @@ namespace YunaLegend.City.Tests
                 }
             }
 
-            Assert.GreaterOrEqual(checkedCount, 10, "Expected at least 10 VintageCar/FlowerCart blockers in CityMazeCatalog");
+            Assert.Greater(checkedCount, 0, "Street vehicles must still be checked after plaza props become theater queues");
         }
 
         [Test]

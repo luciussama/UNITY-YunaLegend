@@ -30,7 +30,7 @@ Use os nomes oficiais ao comunicar uma seleção quando isso ajudar o usuário a
 | Pedido | Resolução |
 | --- | --- |
 | “Como diretor artístico e level design, planeje a continuação do Brinquedão.” | Art Director Agent e Level Designer Agent. Aplique yuna-project ao escopo de planejamento. |
-| “Valide a cena no navegador usando WebGL.” | QA Agent, yuna-webgl e, se houver inspeção de câmera ou animação, yuna-visual-validation. |
+| “Valide a cena no navegador usando WebGL.” | QA Agent, yuna-localhost-autoplay, yuna-webgl e, se houver inspeção de câmera ou animação, yuna-visual-validation. |
 | “Use a skill sr developer para criar o save.” | Avise que a skill “sr developer” não está cadastrada. Sugira yuna-project como skill e Engine Programmer Agent como papel. Observe se a skill nomeada é uma condição obrigatória. |
 | “Melhore este prompt: ‘Aja como Diretor de Cinemática’.” | Edite o texto conforme o pedido. O papel citado pertence ao prompt que está sendo editado. |
 | “Melhore o Brinquedão.” | Pergunte se a prioridade é a aparência, com Art Director Agent, ou o percurso e a dificuldade, com Level Designer Agent. Aguarde a escolha para editar a fase. |

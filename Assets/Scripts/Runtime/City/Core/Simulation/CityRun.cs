@@ -6,7 +6,7 @@ namespace YunaLegend.City.Core
     /// <summary>
     /// Pure deterministic simulation for Phase 08 (City_Gameplay).
     /// Models 5-year-old Yuna navigating a nocturnal 3D isometric maze with her "Fome de ouvido"
-    /// (timed 7s silence pulse / 3s fast recharge) to calm noisy crowds and illuminate the path to PREFEITURA.
+    /// (timed 2s silence pulse / 3s fast recharge) to calm noisy crowds and illuminate the path to PREFEITURA.
     /// </summary>
     public sealed class CityRun
     {
@@ -19,12 +19,16 @@ namespace YunaLegend.City.Core
         public const float MaxSilenceWaveRadius = 26.0f;
         public const float DynamicBlockerArrivalDuration = 1.1f;
         public const float DynamicBlockerSafeMargin = 2.5f;
+        public const float BlockerPassageOpenThreshold = 0.85f;
 
         private readonly CityMazeCatalog _catalog;
+        private readonly CityBarrierProgression _barrierProgression;
         private readonly CityPedestrianState[] _pedestrians;
         private readonly float[] _blockerArrivalFactors;
         private readonly bool[] _blockerTriggered;
+        private readonly bool[] _blockerClosingDeferred;
         private float _pauseTimer;
+        private bool _barrierPassageInProgress;
 
         public CityMazeCatalog Catalog => _catalog;
         public CityOpening Opening { get; }
@@ -66,6 +70,33 @@ namespace YunaLegend.City.Core
         public bool CanOpenDoor { get; private set; }
         public float StreetRevealFade { get; private set; }
         public int LabyrinthProgress { get; private set; }
+        public int PassedBarrierCount => _barrierProgression.PassedCount;
+        public int TotalBarrierCount => _barrierProgression.TotalCount;
+        public string NextBarrierId => _barrierProgression.NextBarrierId;
+        public string LastMovementBlockerId { get; private set; } = string.Empty;
+
+        public bool CanOpenBlocker(int index)
+        {
+            if (index < 0 || index >= _catalog.StreetBlockers.Count)
+            {
+                return false;
+            }
+
+            CityStreetBlocker blocker = _catalog.StreetBlockers[index];
+            return blocker.IsPresentInStage(StoryStage)
+                && blocker.CanOpenInStage(StoryStage)
+                && _barrierProgression.IsNext(index, StoryStage);
+        }
+
+        public float GetBlockerOpenFactor(int index)
+        {
+            if (!CanOpenBlocker(index))
+            {
+                return 0f;
+            }
+
+            return _blockerClosingDeferred[index] ? 1f : (IsEarmuffActive ? BarrierOpenFactor : 0f);
+        }
 
         public float GetBlockerArrivalFactor(int index)
         {
@@ -90,7 +121,7 @@ namespace YunaLegend.City.Core
                 return false;
             }
 
-            if (sb.CanOpenInStage(StoryStage) && BarrierOpenFactor > 0.35f)
+            if (CanOpenBlocker(index) && ((IsEarmuffActive && BarrierOpenFactor >= BlockerPassageOpenThreshold) || _blockerClosingDeferred[index]))
             {
                 return false;
             }
@@ -98,27 +129,17 @@ namespace YunaLegend.City.Core
             return !sb.IsDynamic || _blockerArrivalFactors[index] >= 0.45f;
         }
 
-        private void GetBlockerCurrentCenter(int index, out float cx, out float cz)
+        private bool IsBlockerBodyPresent(int index)
         {
-            CityStreetBlocker sb = _catalog.StreetBlockers[index];
-            if (!sb.IsDynamic)
-            {
-                cx = sb.CenterX;
-                cz = sb.CenterZ;
-                return;
-            }
-
-            float inv = 1f - Clamp01(_blockerArrivalFactors[index]);
-            float arrivalEase = 1f - inv * inv * inv;
-            float stagedX = sb.CenterX + sb.StagingOffsetX;
-            float stagedZ = sb.CenterZ + sb.StagingOffsetZ;
-            cx = stagedX + (sb.CenterX - stagedX) * arrivalEase;
-            cz = stagedZ + (sb.CenterZ - stagedZ) * arrivalEase;
+            CityStreetBlocker spec = _catalog.StreetBlockers[index];
+            return spec.IsPresentInStage(StoryStage)
+                && (!spec.IsDynamic || _blockerArrivalFactors[index] > 0.01f);
         }
 
         public CityRun(CityMazeCatalog catalog = null)
         {
             _catalog = catalog ?? CityMazeCatalog.CreateDefault();
+            _barrierProgression = new CityBarrierProgression(_catalog);
             Opening = new CityOpening();
             CatRoom = new CityCatRoomMiniStage();
             FlowerHouse = new CityFlowerHouseCinematic();
@@ -133,12 +154,15 @@ namespace YunaLegend.City.Core
 
             _blockerArrivalFactors = new float[_catalog.StreetBlockers.Count];
             _blockerTriggered = new bool[_catalog.StreetBlockers.Count];
+            _blockerClosingDeferred = new bool[_catalog.StreetBlockers.Count];
 
             Reset();
         }
 
         public void Reset()
         {
+            _barrierProgression.Reset();
+            _barrierPassageInProgress = false;
             Opening.Reset();
             CatRoom.Reset();
             Phase = CityPhase.Opening;
@@ -169,6 +193,7 @@ namespace YunaLegend.City.Core
             {
                 bool isDynamic = _catalog.StreetBlockers[i].IsDynamic;
                 _blockerTriggered[i] = !isDynamic;
+                _blockerClosingDeferred[i] = false;
                 _blockerArrivalFactors[i] = isDynamic ? 0f : 1f;
             }
             CurrentDistrict = _catalog.ResolveDistrict(PlayerZ);
@@ -187,6 +212,7 @@ namespace YunaLegend.City.Core
             UpdateLabyrinthProgress();
             UpdateDynamicBlockers(dt);
             UpdatePedestrians(dt);
+            LastMovementBlockerId = string.Empty;
 
             switch (Phase)
             {
@@ -253,6 +279,7 @@ namespace YunaLegend.City.Core
             }
 
             UpdateEarmuffLifecycle(dt);
+            UpdateBlockerClosingSafety();
             UpdateMovementAndCollisions(input.MoveX, input.MoveZ, dt);
             UpdateSensoryOverload(dt);
 
@@ -274,7 +301,7 @@ namespace YunaLegend.City.Core
                 nearCasa2 = (dx2 * dx2 + dz2 * dz2) <= 1.15f * 1.15f;
             }
 
-            CanOpenDoor = nearCasa1 || nearCasa2;
+            CanOpenDoor = (nearCasa1 || nearCasa2) && _barrierProgression.IsStageComplete(StoryStage);
 
             if (CanOpenDoor && input.OpenDoor)
             {
@@ -302,7 +329,9 @@ namespace YunaLegend.City.Core
             {
                 float dxGoal = PlayerX - _catalog.GoalX;
                 float dzGoal = PlayerZ - _catalog.GoalZ;
-                if ((dxGoal * dxGoal + dzGoal * dzGoal) <= (_catalog.GoalRadius * _catalog.GoalRadius))
+                if (_barrierProgression.IsStageComplete(StoryStage)
+                    && PlayerZ >= CityMazeCatalog.TheaterGateZ + 0.54f + PlayerRadius
+                    && (dxGoal * dxGoal + dzGoal * dzGoal) <= (_catalog.GoalRadius * _catalog.GoalRadius))
                 {
                     Phase = CityPhase.Ending;
                     Speed = 0f;
@@ -369,6 +398,33 @@ namespace YunaLegend.City.Core
             EarmuffActivationsCount++;
         }
 
+        private void DeferOccupiedBlockers()
+        {
+            for (int i = 0; i < _catalog.StreetBlockers.Count; i++)
+            {
+                CityStreetBlocker blocker = _catalog.StreetBlockers[i];
+                _blockerClosingDeferred[i] = CanOpenBlocker(i)
+                    && IsCircleOverlappingAabb(PlayerX, PlayerZ, PlayerRadius + 0.05f,
+                        blocker.CenterX, blocker.CenterZ, blocker.HalfWidth, blocker.HalfDepth);
+            }
+        }
+
+        private void UpdateBlockerClosingSafety()
+        {
+            for (int i = 0; i < _blockerClosingDeferred.Length; i++)
+            {
+                if (!_blockerClosingDeferred[i])
+                {
+                    continue;
+                }
+
+                CityStreetBlocker blocker = _catalog.StreetBlockers[i];
+                _blockerClosingDeferred[i] = IsCircleOverlappingAabb(PlayerX, PlayerZ,
+                    PlayerRadius + 0.05f, blocker.CenterX, blocker.CenterZ,
+                    blocker.HalfWidth, blocker.HalfDepth);
+            }
+        }
+
         private void UpdateEarmuffLifecycle(float dt)
         {
             switch (EarmuffState)
@@ -381,6 +437,7 @@ namespace YunaLegend.City.Core
                     BarrierOpenFactor = MoveTowards(BarrierOpenFactor, 1.0f, dt * 6.0f);
                     if (EarmuffTimer <= 0f)
                     {
+                        DeferOccupiedBlockers();
                         EarmuffState = CityEarmuffState.Recharging;
                         EarmuffTimer = EarmuffRechargeDuration;
                         EarmuffNormalizedCharge = 0f;
@@ -422,6 +479,7 @@ namespace YunaLegend.City.Core
 
         private void UpdateMovementAndCollisions(float moveX, float moveZ, float dt)
         {
+            LastMovementBlockerId = string.Empty;
             float mag = (float)Math.Sqrt(moveX * moveX + moveZ * moveZ);
             if (mag < 0.05f)
             {
@@ -466,6 +524,38 @@ namespace YunaLegend.City.Core
                 }
             }
 
+            if (IsPlayerPositionBlocked(targetX, targetZ))
+            {
+                // A narrow curb/object wedge is not a valid walkable position.
+                targetX = PlayerX;
+                targetZ = PlayerZ;
+            }
+
+            int crossedGateIndex = _barrierProgression.NextBlockerIndex;
+            if (crossedGateIndex >= 0)
+            {
+                CityStreetBlocker gate = _catalog.StreetBlockers[crossedGateIndex];
+                bool occupiesGate = IsCircleOverlappingAabb(targetX, targetZ, PlayerRadius + 0.05f,
+                    gate.CenterX, gate.CenterZ, gate.HalfWidth, gate.HalfDepth);
+                if (!IsBlockerPhysicallyBlocking(crossedGateIndex) && occupiesGate)
+                {
+                    _barrierPassageInProgress = true;
+                }
+
+                // A pulse expiring in the last centimeters must not lose a valid crossing.
+                if (_barrierPassageInProgress
+                    && _barrierProgression.TryAdvance(PlayerX, PlayerZ, targetX, targetZ, StoryStage))
+                {
+                    _blockerClosingDeferred[crossedGateIndex] = false;
+                    _barrierPassageInProgress = false;
+                    BarrierOpenFactor = 0f;
+                }
+                else if (!occupiesGate && _barrierProgression.IsOnApproachSide(targetX, targetZ))
+                {
+                    _barrierPassageInProgress = false;
+                }
+            }
+
             float actualDx = targetX - PlayerX;
             float actualDz = targetZ - PlayerZ;
             PlayerX = targetX;
@@ -481,6 +571,31 @@ namespace YunaLegend.City.Core
                 FacingX = nx / dirLen;
                 FacingZ = nz / dirLen;
             }
+        }
+
+        private bool IsPlayerPositionBlocked(float x, float z)
+        {
+            if (IsPenetratingSolidObstacle(x, z, PlayerRadius, 0.002f))
+            {
+                return true;
+            }
+
+            if (_catalog.IsAllowedSidewalkStepUp(x, z))
+            {
+                return false;
+            }
+
+            for (int i = 0; i < _catalog.Sidewalks.Count; i++)
+            {
+                CitySidewalkSegment sidewalk = _catalog.Sidewalks[i];
+                if (IsCircleOverlappingAabb(x, z, PlayerRadius - 0.002f,
+                    sidewalk.CenterX, sidewalk.CenterZ, sidewalk.Width * 0.5f, sidewalk.Depth * 0.5f))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private void ResolveWorldBounds(ref float x, ref float z, float radius = PlayerRadius)
@@ -526,14 +641,24 @@ namespace YunaLegend.City.Core
         {
             for (int i = 0; i < _catalog.StreetBlockers.Count; i++)
             {
-                if (!IsBlockerPhysicallyBlocking(i))
+                if (!IsBlockerBodyPresent(i))
                 {
                     continue;
                 }
 
-                CityStreetBlocker sb = _catalog.StreetBlockers[i];
-                GetBlockerCurrentCenter(i, out float bx, out float bz);
-                ResolveAabbPush(ref x, ref z, bx, bz, sb.HalfWidth, sb.HalfDepth, radius);
+                CityStreetBlocker spec = _catalog.StreetBlockers[i];
+                for (int body = 0; body < CityBlockerGeometry.GetBodyCount(spec); body++)
+                {
+                    CityBlockerGeometry.GetBody(spec, _blockerArrivalFactors[i], GetBlockerOpenFactor(i), body,
+                        out float bx, out float bz, out float hw, out float hd);
+                    float previousX = x;
+                    float previousZ = z;
+                    ResolveAabbPush(ref x, ref z, bx, bz, hw, hd, radius);
+                    if (Math.Abs(x - previousX) > 0.00001f || Math.Abs(z - previousZ) > 0.00001f)
+                    {
+                        LastMovementBlockerId = spec.Id;
+                    }
+                }
             }
         }
 
@@ -729,16 +854,20 @@ namespace YunaLegend.City.Core
 
             for (int i = 0; i < _catalog.StreetBlockers.Count; i++)
             {
-                if (!IsBlockerPhysicallyBlocking(i))
+                if (!IsBlockerBodyPresent(i))
                 {
                     continue;
                 }
 
-                CityStreetBlocker sb = _catalog.StreetBlockers[i];
-                GetBlockerCurrentCenter(i, out float bx, out float bz);
-                if (IsCircleOverlappingAabb(x, z, testR, bx, bz, sb.HalfWidth, sb.HalfDepth))
+                CityStreetBlocker spec = _catalog.StreetBlockers[i];
+                for (int body = 0; body < CityBlockerGeometry.GetBodyCount(spec); body++)
                 {
-                    return true;
+                    CityBlockerGeometry.GetBody(spec, _blockerArrivalFactors[i], GetBlockerOpenFactor(i), body,
+                        out float bx, out float bz, out float hw, out float hd);
+                    if (IsCircleOverlappingAabb(x, z, testR, bx, bz, hw, hd))
+                    {
+                        return true;
+                    }
                 }
             }
 

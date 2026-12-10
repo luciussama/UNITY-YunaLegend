@@ -34,7 +34,13 @@ Abra `http://127.0.0.1:8080`. O servidor aceita apenas GET/HEAD, limita acesso a
 
 ## Avaliar
 
-Dê foco ao canvas e teste Espaço/W, clique e diálogos. Pode ser necessária interação para liberar áudio no navegador. Compare a build Unity com a URL legada em abas separadas, sem transferir implementação. Após alterar código ou cena, recompile: o navegador não reflete automaticamente mudanças feitas no Editor.
+Toda verificação de gameplay usa exclusivamente o Auto-Play QA em localhost, conforme [AGENTS.md §14](../../AGENTS.md) e [yuna-localhost-autoplay](../../skills/yuna-localhost-autoplay/SKILL.md). Não conduzir a personagem manualmente. Disponibilize a build com:
+
+```sh
+node skills/yuna-localhost-autoplay/scripts/serve.cjs --build WebGL --port 8080 --scene City_Gameplay
+```
+
+A URL inclui `qa=1&qa_autoplay=1&qa_scene=City_Gameplay`. Confirme os eventos QA e preserve logs e capturas reais; abrir a URL ou obter HTTP 200 não comprova conclusão da fase. Escolha a cena e pasta adequadas e recompile quando os fontes mudarem.
 
 A avaliação Web complementa, mas não substitui, testes de Windows e Android. Desempenho, áudio, foco, toque e recursos gráficos podem diferir. Registre no diário os testes realmente executados e suas limitações.
 

@@ -109,3 +109,12 @@ Esta seção registra decisão permanente do usuário válida para **todas as fa
 - Antes de criar uma nova textura de material, informar ao usuário **qual material e superfície** ela deve representar, aparência pretendida e canais necessários (por exemplo: albedo/cor, normal/relevo, roughness). O usuário pesquisará as referências na internet e fornecerá as imagens.
 - Não gerar novas famílias de texturas por iniciativa própria. Reutilizar primeiro os assets visuais aprovados disponíveis; não recriar por aproximação uma imagem fornecida quando o pedido é substituí-la exatamente.
 - Ao substituir PNGs fornecidos pelo usuário, preservar os `.meta`/GUIDs e conferir importação/canais corretos na Unity. Informar quando o caminho dado contém a versão anterior e o arquivo original novo ainda não está acessível.
+
+
+## 14. Verificação de Gameplay em Localhost com Auto-Play (10/12/2026)
+
+- Toda verificação de gameplay deve ser executada na build Unity WebGL servida em **localhost**, exclusivamente pelo **Modo QA Auto-Play opt-in** (`?qa=1&qa_autoplay=1&qa_scene=NOME_DA_CENA`; acrescentar `qa_arena_final=1` no corte final da Arena).
+- Aplicar a skill [yuna-localhost-autoplay](skills/yuna-localhost-autoplay/SKILL.md): disponibilizar a porta e a URL efetiva, confirmar carregamento da fase e coletar logs `[QA_EVENT]` e capturas atuais em `Evidence/`.
+- Não substituir a execução por condução manual, inputs aleatórios, inspeção estática ou testes EditMode/PlayMode. Os testes e a inspeção continuam obrigatórios quando pertinentes como complemento.
+- Bloqueios esperados devem ser registrados como esperados e tratados pelo piloto. Quando faltar cobertura determinística ou o executor estiver indisponível, registrar a limitação e não declarar o gameplay validado.
+- Esta regra se aplica a todas as fases atuais e futuras. O Auto-Play permanece estritamente opt-in, sem alterar a experiência normal do jogador.

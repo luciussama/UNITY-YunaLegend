@@ -41,9 +41,12 @@ namespace YunaLegend.City.Runtime
             public float DriveSign;
             public Light Headlight;
             public List<CrowdMemberEntry> CrowdMembers;
+            public CityTheaterQueueView TheaterQueue;
         }
 
         private readonly List<BlockerEntry> _entries = new List<BlockerEntry>();
+
+        public int TheaterVisitorCount { get; private set; }
 
         public CityStreetBlockersView(Transform parent, CityMazeCatalog catalog)
         {
@@ -56,6 +59,7 @@ namespace YunaLegend.City.Runtime
             Material ironMat = CityMeshAssets.CreateLitMaterial(new Color(0.12f, 0.14f, 0.18f, 1f), smoothness: 0.60f, metallic: 0.65f);
 
             CityAdultRigHelper.SharedAdultRigTemplate sharedAdultTemplate = CityAdultRigHelper.PrepareSharedTemplate();
+            CityTheaterQueueView.SharedQueueAssets queueAssets = null;
 
             for (int i = 0; i < catalog.StreetBlockers.Count; i++)
             {
@@ -85,16 +89,27 @@ namespace YunaLegend.City.Runtime
 
                 Light headlight = null;
                 List<CrowdMemberEntry> crowdMembers = null;
+                CityTheaterQueueView theaterQueue = null;
 
                 switch (spec.Kind)
                 {
+                    case CityBlockerKind.CrowdQueue:
+                        if (queueAssets == null)
+                        {
+                            queueAssets = CityTheaterQueueView.PrepareSharedAssets(root, sharedAdultTemplate);
+                        }
+                        float queueYaw = spanAlongX ? (spec.CenterX < 0f ? 90f : -90f) : 0f;
+                        theaterQueue = new CityTheaterQueueView(bRoot, span, depth, queueAssets, queueYaw);
+                        TheaterVisitorCount += theaterQueue.VisitorCount;
+                        break;
+
                     case CityBlockerKind.VintageCar:
                         bool allowGuardProps = !spec.IsDynamic && !spec.ClearsWithEarmuffs;
-                        BuildVintageCar(bRoot, span, woodMat, ironMat, carNavyMat, allowGuardProps, out headlight);
+                        BuildVintageCar(bRoot, spec, span, woodMat, ironMat, carNavyMat, allowGuardProps, out headlight);
                         break;
 
                     case CityBlockerKind.FlowerCart:
-                        BuildFlowerCart(bRoot, span, woodMat);
+                        BuildFlowerCart(bRoot, spec, span, woodMat);
                         break;
 
                     case CityBlockerKind.CrowdCluster:
@@ -122,7 +137,8 @@ namespace YunaLegend.City.Runtime
                     BaseRot = baseRot,
                     DriveSign = driveSign,
                     Headlight = headlight,
-                    CrowdMembers = crowdMembers
+                    CrowdMembers = crowdMembers,
+                    TheaterQueue = theaterQueue
                 });
             }
         }
@@ -141,12 +157,14 @@ namespace YunaLegend.City.Runtime
             }
 
             float openT = Mathf.Clamp01(run.BarrierOpenFactor);
-            float smoothOpen = openT * openT * (3f - 2f * openT);
+            float smoothOpen = CityBlockerGeometry.GetSmoothOpen(openT);
             float elapsed = run.ElapsedSeconds;
 
             for (int i = 0; i < _entries.Count; i++)
             {
                 BlockerEntry e = _entries[i];
+                openT = run.GetBlockerOpenFactor(e.Index);
+                smoothOpen = CityBlockerGeometry.GetSmoothOpen(openT);
                 bool present = e.Spec.IsPresentInStage(run.StoryStage);
                 float arrivalRaw = e.Spec.IsDynamic ? run.GetBlockerArrivalFactor(e.Index) : 1f;
                 bool visible = present && (!e.Spec.IsDynamic || arrivalRaw > 0.01f);
@@ -173,8 +191,17 @@ namespace YunaLegend.City.Runtime
                 // Cubic ease-out arrival for dynamic cars, carts & pedestrian huddles
                 float inv = 1f - Mathf.Clamp01(arrivalRaw);
                 float arrivalEase = 1f - inv * inv * inv;
-                Vector3 currentClosed = Vector3.Lerp(e.StagedPos, e.ClosedPos, arrivalEase);
+                CityBlockerGeometry.GetClosedCenter(e.Spec, arrivalRaw, out float closedX, out float closedZ);
+                Vector3 currentClosed = new Vector3(closedX, e.ClosedPos.y, closedZ);
                 bool isArriving = e.Spec.IsDynamic && arrivalRaw < 0.99f;
+
+                if (e.TheaterQueue != null)
+                {
+                    e.Root.localPosition = currentClosed;
+                    e.Root.localRotation = e.BaseRot;
+                    e.TheaterQueue.Sync(smoothOpen, elapsed);
+                    continue;
+                }
 
                 if (e.Spec.Kind == CityBlockerKind.CrowdCluster && e.CrowdMembers != null)
                 {
@@ -182,9 +209,8 @@ namespace YunaLegend.City.Runtime
                     continue;
                 }
 
-                Vector3 targetPos = e.Spec.CanOpenInStage(run.StoryStage) && !isArriving
-                    ? Vector3.Lerp(currentClosed, e.OpenPos, smoothOpen)
-                    : currentClosed;
+                CityBlockerGeometry.GetSingleBodyCenter(e.Spec, arrivalRaw, openT, out float bodyX, out float bodyZ);
+                Vector3 targetPos = new Vector3(bodyX, e.ClosedPos.y, bodyZ);
 
                 // Subtle cobblestone wheel bounce for arriving carts
                 if (e.Spec.Kind == CityBlockerKind.FlowerCart && isArriving)
@@ -331,6 +357,7 @@ namespace YunaLegend.City.Runtime
 
         private static void BuildVintageCar(
             Transform parent,
+            CityStreetBlocker spec,
             float span,
             Material woodMat,
             Material ironMat,
@@ -340,11 +367,14 @@ namespace YunaLegend.City.Runtime
         {
             headlight = null;
 
-            // Rotate car 90 deg locally so it sits cleanly in the center of the street (bumpers end at ~+-1.35m)
+            float modelScale = CityBlockerGeometry.GetUniformModelScale(spec);
+            float relativeScale = modelScale / 1.42f;
+
+            // Preserve the original model proportions; its bumpers span the same footprint as Core.
             GameObject model = CityMeshAssets.TryInstantiatePropModel(
                 "prop_vintage_car",
                 parent,
-                scale: 1.42f,
+                scale: modelScale,
                 tint: new Color(0.90f, 0.92f, 0.98f, 1f),
                 smoothness: 0.36f,
                 yawOffsetDegrees: 90f);
@@ -354,7 +384,7 @@ namespace YunaLegend.City.Runtime
                 // Real warm vintage car headlights casting directional beams & soft shadows across the street
                 var lightGo = new GameObject("CarHeadlightSpot");
                 lightGo.transform.SetParent(parent, false);
-                lightGo.transform.localPosition = new Vector3(1.48f, 0.78f, 0f);
+                lightGo.transform.localPosition = new Vector3(1.48f, 0.78f, 0f) * relativeScale;
                 lightGo.transform.localRotation = Quaternion.Euler(14f, 90f, 0f);
                 var spot = lightGo.AddComponent<Light>();
                 spot.type = LightType.Spot;
@@ -371,7 +401,9 @@ namespace YunaLegend.City.Runtime
             }
             else
             {
-                CityMeshAssets.CreateMeshPart("Chassis", parent, CityMeshAssets.Cube, bodyMat, new Vector3(0f, 0.56f, 0f), new Vector3(2.65f, 0.58f, 1.35f));
+                CityMeshAssets.CreateMeshPart("Chassis", parent, CityMeshAssets.Cube, bodyMat,
+                    new Vector3(0f, 0.56f, 0f) * relativeScale,
+                    new Vector3(2.65f, 0.58f, 1.35f) * relativeScale);
             }
 
             // Place small separated street objects near the front & rear ONLY on static decoy cars when there is clearance
@@ -416,21 +448,27 @@ namespace YunaLegend.City.Runtime
 
         private static void BuildFlowerCart(
             Transform parent,
+            CityStreetBlocker spec,
             float span,
             Material woodMat)
         {
-            // Flower cart naturally spans cleanly along Local X (zero glued flank boxes!)
+            float modelScale = CityBlockerGeometry.GetUniformModelScale(spec);
+            float relativeScale = modelScale / 1.56f;
+
+            // Match the same uniform source-model scale used to derive its collision footprint.
             GameObject model = CityMeshAssets.TryInstantiatePropModel(
                 "prop_flower_cart",
                 parent,
-                scale: 1.56f,
+                scale: modelScale,
                 tint: new Color(0.92f, 0.92f, 0.98f, 1f),
                 smoothness: 0.20f,
                 yawOffsetDegrees: 0f);
 
             if (model == null)
             {
-                CityMeshAssets.CreateMeshPart("CartBed", parent, CityMeshAssets.Cube, woodMat, new Vector3(0f, 0.68f, 0f), new Vector3(Mathf.Min(span, 2.8f), 0.44f, 1.32f));
+                CityMeshAssets.CreateMeshPart("CartBed", parent, CityMeshAssets.Cube, woodMat,
+                    new Vector3(0f, 0.68f, 0f) * relativeScale,
+                    new Vector3(2.8f, 0.44f, 1.32f) * relativeScale);
             }
         }
 
@@ -477,7 +515,7 @@ namespace YunaLegend.City.Runtime
         private static void BuildStreetCrates(Transform parent, float span, float depth, Material woodMat, Material ironMat)
         {
             // Full street-width wooden barricade: continuous row of crates, stacked top crates, barrels, and a timber barrier beam
-            int crateCount = Mathf.Clamp(Mathf.RoundToInt(span / 0.80f), 3, 9);
+            int crateCount = Mathf.Clamp(Mathf.CeilToInt(span / 0.78f), 3, 64);
             float halfUsable = Mathf.Max(0.42f, span * 0.5f - 0.40f);
             float beamLen = Mathf.Max(1.6f, span - 0.12f);
 

@@ -24,6 +24,7 @@ enquanto uma skill descreve como executar uma atividade.
 | [yuna-project](skills/yuna-project/SKILL.md) | Entrada no projeto, C#/Unity, coordenação, diário, implementação e retomada | Checkout do projeto; Python 3 ou cliente SQLite; Unity quando a tarefa exigir |
 | [imagegen](skills/imagegen/SKILL.md) | Criar/editar pinturas, personagens, poses, sprites e conceitos raster | Ferramenta de geração/edição de imagens disponível no ambiente; fallback de API somente conforme a própria skill |
 | [yuna-visual-validation](skills/yuna-visual-validation/SKILL.md) | Rever animação, câmera, contato, apoios, cenas de prova e evidência em movimento | Unity e ferramentas de captura/análise adequadas; controle de UI quando necessário |
+| [yuna-localhost-autoplay](skills/yuna-localhost-autoplay/SKILL.md) | Servir build local, disponibilizar porta/URL e executar toda verificacao de gameplay em WebGL Auto-Play | Node.js, build Unity WebGL e navegador/executor de testes |
 | [yuna-webgl](skills/yuna-webgl/SKILL.md) | Exportar, servir, testar ou publicar a build Web da Unity | Unity com suporte WebGL; Node para o servidor local; acesso ao destino somente para publicação autorizada |
 | [audiovisual-parity-audit](skills/audiovisual-parity-audit/SKILL.md) | Auditar paridade visual/sonora entre a referência autorizada e a implementação Unity | Unity, captura/observação visual e ferramentas de medição adequadas |
 

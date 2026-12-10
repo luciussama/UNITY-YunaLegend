@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -28,6 +29,11 @@ namespace YunaLegend.City.Runtime
 
         private CityPhase _lastLoggedPhase;
         private int _lastLoggedEarmuffCount;
+        private int _lastVerifiedGateCount;
+        private float _qaNextSnapshot;
+        private int _lastVerifiedWrongRouteCount;
+        private bool _auditFailureLogged;
+        private int _lastPassedBarrierCount;
 
         public CityRun Run => _run;
 
@@ -37,7 +43,7 @@ namespace YunaLegend.City.Runtime
             EnsureCameraAndLighting();
 
             _run = new CityRun(CityMazeCatalog.CreateDefault());
-            _qaPilot = new CityQaPilot();
+            _qaPilot = new CityQaPilot(auditGates: true);
 
             _mazeView = new CityMazeView(transform, _run.Catalog);
             _yunaView = new CityYuna3DView(transform);
@@ -213,6 +219,53 @@ namespace YunaLegend.City.Runtime
                 return;
             }
 
+            if (_run.PassedBarrierCount != _lastPassedBarrierCount)
+            {
+                _lastPassedBarrierCount = _run.PassedBarrierCount;
+                Debug.Log("[QA_EVENT] city_barrier_passed count=" + _run.PassedBarrierCount
+                    + " total=" + _run.TotalBarrierCount + " next=" + _run.NextBarrierId);
+            }
+
+            int openCount = 0;
+            for (int i = 0; i < _run.Catalog.StreetBlockers.Count; i++)
+            {
+                if (_run.GetBlockerOpenFactor(i) > 0f)
+                {
+                    openCount++;
+                }
+            }
+            if (openCount > 1)
+            {
+                Debug.LogError("[QA_EVENT] city_audit_failed simultaneous_open_barriers=" + openCount);
+            }
+
+            if (_qaPilot.VerifiedWrongRouteCount != _lastVerifiedWrongRouteCount)
+            {
+                _lastVerifiedWrongRouteCount = _qaPilot.VerifiedWrongRouteCount;
+                Debug.Log("[QA_EVENT] city_wrong_route_verified id=" + _qaPilot.LastVerifiedWrongRouteId
+                    + " count=" + _lastVerifiedWrongRouteCount);
+            }
+
+            if (!_auditFailureLogged && !string.IsNullOrEmpty(_qaPilot.AuditFailure))
+            {
+                _auditFailureLogged = true;
+                Debug.LogError("[QA_EVENT] city_audit_failed " + _qaPilot.AuditFailure);
+            }
+
+            if (_qaPilot.VerifiedClosedGateCount != _lastVerifiedGateCount)
+            {
+                _lastVerifiedGateCount = _qaPilot.VerifiedClosedGateCount;
+                Debug.Log("[QA_EVENT] city_gate_closed_verified id=" + _qaPilot.LastVerifiedGateId
+                    + " count=" + _lastVerifiedGateCount);
+            }
+
+            if (_run.ElapsedSeconds >= _qaNextSnapshot)
+            {
+                _qaNextSnapshot = _run.ElapsedSeconds + 1f;
+                Debug.Log(FormattableString.Invariant(
+                    $"[QA_EVENT] city_snapshot phase={_run.Phase} stage={_run.StoryStage} x={_run.PlayerX:F3} z={_run.PlayerZ:F3} fone={_run.EarmuffState} progress={_run.LabyrinthProgress} waypoint={_qaPilot.CurrentWaypointIndex} blocker={_run.LastMovementBlockerId} next={_run.NextBarrierId} passed={_run.PassedBarrierCount} open={openCount}"));
+            }
+
             if (_run.Phase != _lastLoggedPhase)
             {
                 _lastLoggedPhase = _run.Phase;
@@ -230,6 +283,12 @@ namespace YunaLegend.City.Runtime
         {
             _run.Reset();
             _qaPilot.Reset();
+            _qaNextSnapshot = 0f;
+            _lastVerifiedGateCount = 0;
+            _lastVerifiedWrongRouteCount = 0;
+            _lastLoggedEarmuffCount = 0;
+            _auditFailureLogged = false;
+            _lastPassedBarrierCount = 0;
             SyncVisuals(0.016f);
         }
 

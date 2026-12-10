@@ -30,10 +30,7 @@ Use o servidor do projeto na interface loopback:
 node tools/serve_web_preview.cjs Build/WebPreview 8080
 ```
 
-A saída de uma build pode ser outra: confira e passe o diretório correto. Teste
-menu→fase, foco/entrada, salto por toque curto, morte/retry, diálogos e áudio
-pertinentes ao escopo. Recompile depois de mudar fontes; a página não reflete
-automaticamente alterações do Editor. Registre navegador, orientação e dispositivo.
+A saída de uma build pode ser outra: confira e passe o diretório correto. Para toda verificação de gameplay, aplicar [yuna-localhost-autoplay](../yuna-localhost-autoplay/SKILL.md) e AGENTS.md §14: executar exclusivamente o piloto QA Auto-Play em localhost, com `?qa=1&qa_autoplay=1&qa_scene=NOME_DA_CENA`. Não conduzir a personagem manualmente. Registrar navegador, viewport, orientação, logs e capturas. Recompilar depois de mudar fontes; a página não reflete automaticamente alterações do Editor.
 
 Se a captura Web parecer corrompida, verifique a técnica de captura/buffer WebGL
 e compare com observação real antes de alterar arte/shaders. O guia de preview

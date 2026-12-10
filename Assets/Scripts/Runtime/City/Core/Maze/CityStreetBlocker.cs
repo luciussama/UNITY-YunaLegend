@@ -22,6 +22,8 @@ namespace YunaLegend.City.Core
         public CityStoryStage? VisibleFromStage { get; }
         public CityStoryStage? VisibleUntilStage { get; }
         public bool IsDynamic { get; }
+        public CityStoryStage? EarmuffClearUntilStage { get; }
+        public int MinOpenProgress { get; }
         public int TriggerMinProgress { get; }
         public float StagingOffsetX { get; }
         public float StagingOffsetZ { get; }
@@ -44,9 +46,13 @@ namespace YunaLegend.City.Core
             int triggerMinProgress = 0,
             float stagingOffsetX = 0f,
             float stagingOffsetZ = 0f,
-            CityStoryStage? visibleUntilStage = null)
+            CityStoryStage? visibleUntilStage = null,
+            CityStoryStage? earmuffClearUntilStage = null,
+            int minOpenProgress = 0)
         {
             Id = id;
+            EarmuffClearUntilStage = earmuffClearUntilStage;
+            MinOpenProgress = minOpenProgress;
             Kind = kind;
             CenterX = centerX;
             CenterZ = centerZ;
@@ -83,7 +89,9 @@ namespace YunaLegend.City.Core
 
         public bool CanOpenInStage(CityStoryStage stage)
         {
-            return ClearsWithEarmuffs && (!EarmuffClearStage.HasValue || EarmuffClearStage.Value == stage);
+            return ClearsWithEarmuffs
+                && (!EarmuffClearStage.HasValue || EarmuffClearStage.Value == stage)
+                && (!EarmuffClearUntilStage.HasValue || stage <= EarmuffClearUntilStage.Value);
         }
 
         public bool IsOpenFor(CityStoryStage stage, bool isEarmuffActive)
