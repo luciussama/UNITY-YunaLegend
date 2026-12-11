@@ -47,6 +47,8 @@ namespace YunaLegend.City.Runtime
         private readonly List<BlockerEntry> _entries = new List<BlockerEntry>();
 
         public int TheaterVisitorCount { get; private set; }
+        private readonly Transform _enclosureRoot;
+        private readonly CityTheaterQueueView _enclosure;
 
         public CityStreetBlockersView(Transform parent, CityMazeCatalog catalog)
         {
@@ -99,7 +101,8 @@ namespace YunaLegend.City.Runtime
                             queueAssets = CityTheaterQueueView.PrepareSharedAssets(root, sharedAdultTemplate);
                         }
                         float queueYaw = spanAlongX ? (spec.CenterX < 0f ? 90f : -90f) : 0f;
-                        theaterQueue = new CityTheaterQueueView(bRoot, span, depth, queueAssets, queueYaw);
+                        theaterQueue = new CityTheaterQueueView(bRoot, span, depth, queueAssets, queueYaw,
+                            CityCrowdVariation.StableSeed(spec.Id));
                         TheaterVisitorCount += theaterQueue.VisitorCount;
                         break;
 
@@ -141,6 +144,15 @@ namespace YunaLegend.City.Runtime
                     TheaterQueue = theaterQueue
                 });
             }
+
+            if (queueAssets == null)
+            {
+                queueAssets = CityTheaterQueueView.PrepareSharedAssets(root, sharedAdultTemplate);
+            }
+            _enclosureRoot = new GameObject("OrganicPlazaEnclosure").transform;
+            _enclosureRoot.SetParent(root, false);
+            _enclosure = new CityTheaterQueueView(_enclosureRoot, catalog.PlazaEnclosure, queueAssets, catalog);
+            TheaterVisitorCount += _enclosure.VisitorCount;
         }
 
         public void Sync(CityRun run)
@@ -151,6 +163,11 @@ namespace YunaLegend.City.Runtime
 
         public void Sync(CityRun run, float dt)
         {
+            _enclosureRoot.gameObject.SetActive(run.StoryStage == CityStoryStage.GoingToTheater);
+            if (_enclosureRoot.gameObject.activeSelf)
+            {
+                _enclosure.Sync(0f, run.ElapsedSeconds);
+            }
             if (dt <= 0f)
             {
                 dt = 0.016f;

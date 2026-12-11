@@ -9,7 +9,10 @@ namespace YunaLegend.City.Core
         {
             (2, CityStoryStage.GoingToCasa1, -6.2f, 20f, "blk_route_03_crowd"),
             (18, CityStoryStage.GoingToCasa2, -12f, 22.8f, "blk_portal_casa2_approach"),
-            (49, CityStoryStage.GoingToTheater, 5.2f, 51f, "blk_theater_gate_east_flank")
+            (29, CityStoryStage.GoingToTheater, -17.4f, 38.4f, "plaza_enclosure"),
+            (35, CityStoryStage.GoingToTheater, -20f, 44f, "plaza_enclosure"),
+            (39, CityStoryStage.GoingToTheater, 9.2f, 34.4f, "plaza_enclosure"),
+            (49, CityStoryStage.GoingToTheater, 5.2f, 51f, "plaza_enclosure")
         };
 
         private int _caseIndex;

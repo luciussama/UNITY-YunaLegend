@@ -43,6 +43,7 @@ namespace YunaLegend.City.Core
         public IReadOnlyList<CityStreetBlocker> StreetBlockers { get; }
         public IReadOnlyList<CityWaypoint> CheckpointLamps { get; }
         public IReadOnlyList<CityWaypoint> PlazaBanners { get; }
+        public IReadOnlyList<CityCrowdVisitorSpec> PlazaEnclosure { get; }
 
         private CityMazeCatalog(
             float minX,
@@ -98,6 +99,7 @@ namespace YunaLegend.City.Core
             StreetBlockers = streetBlockers;
             CheckpointLamps = checkpointLamps;
             PlazaBanners = plazaBanners;
+            PlazaEnclosure = CityPlazaEnclosure.Create(this);
         }
 
         public static string GetResourceSlug(CityBuildingKind kind)
@@ -375,12 +377,12 @@ namespace YunaLegend.City.Core
 
                 // Act 4: Expanded Grand Festival Plaza Serpentine (41.6m x 17.0m) -> PREFEITURA Teatro
                 new CityWaypoint(-20.0f, 36.2f, CityDistrict.TownHallPlaza),      // 27 Pass Sakura SW west
-                new CityWaypoint(-17.4f, 36.8f, CityDistrict.TownHallPlaza),      // 28 Curve over Sakura SW
+                new CityWaypoint(-17.4f, 36.2f, CityDistrict.TownHallPlaza),      // 28 Keep clearance from the later return leg.
                 new CityWaypoint(-15.2f, 35.8f, CityDistrict.TownHallPlaza),      // 29 Drop into SW pocket
                 new CityWaypoint(-15.0f, 33.4f, CityDistrict.TownHallPlaza),      // 30 SW pocket south turn
                 new CityWaypoint(-11.4f, 33.4f, CityDistrict.TownHallPlaza),      // 31 SW pocket east turn
                 new CityWaypoint(-10.8f, 37.8f, CityDistrict.TownHallPlaza),      // 32 Climb east of SW pocket
-                new CityWaypoint(-17.4f, 38.2f, CityDistrict.TownHallPlaza),      // 33 Pass under West Statue
+                new CityWaypoint(-17.4f, 38.4f, CityDistrict.TownHallPlaza),      // 33 Pass under West Statue
                 new CityWaypoint(-17.6f, 42.6f, CityDistrict.TownHallPlaza),      // 34 Pass behind West Statue
                 new CityWaypoint(-15.0f, 45.0f, CityDistrict.TownHallPlaza),      // 35 Pass over West Statue
                 new CityWaypoint( -8.8f, 44.8f, CityDistrict.TownHallPlaza),      // 36 East toward West-Fountain corridor
@@ -509,7 +511,7 @@ namespace YunaLegend.City.Core
             var lanterns = new List<CityWaypoint>
             {
                 // Grand Boulevards & Central Spine (tucked cleanly onto raised island/block corners, never obstructing the road!)
-                new CityWaypoint(-3.5f,  2.4f, CityDistrict.HumbleAlley),
+                new CityWaypoint(-8.35f, 5.8f, CityDistrict.HumbleAlley), // Near-side curb: car cue stays visible in portrait.
                 new CityWaypoint( 3.5f,  2.4f, CityDistrict.HumbleAlley),
                 new CityWaypoint( 0.0f,  7.4f, CityDistrict.HumbleAlley),
                 new CityWaypoint(-3.4f, 14.4f, CityDistrict.HumbleAlley),
@@ -539,7 +541,7 @@ namespace YunaLegend.City.Core
                 new CityWaypoint( 16.0f, 61.4f, CityDistrict.TownHallPlaza),
                 new CityWaypoint(-22.4f,  6.0f, CityDistrict.HumbleAlley),
                 new CityWaypoint(-22.4f, 17.8f, CityDistrict.HumbleAlley),
-                new CityWaypoint(-22.4f, 29.4f, CityDistrict.ResidentialQuarter),
+                new CityWaypoint(-21.55f, 30.6f, CityDistrict.ResidentialQuarter), // Near-side promenade: plaza entry cue.
                 new CityWaypoint(-22.4f, 40.5f, CityDistrict.TownHallPlaza),
                 new CityWaypoint(-22.4f, 56.1f, CityDistrict.TownHallPlaza),
                 new CityWaypoint( 22.4f,  6.0f, CityDistrict.HumbleAlley),
@@ -613,6 +615,10 @@ namespace YunaLegend.City.Core
             // 6. Storybook Street Trees, Benches, Flower Planters, Bollards & Crates matching the concept map
             var streetProps = new List<CityStreetPropPlacement>
             {
+                // Former redundant gates remain as sidewalk scenery, clear of the street passage.
+                new CityStreetPropPlacement("outer_east_south_crates", CityStreetPropKind.WoodenCrateCluster, 22.4f, 6.0f, 15f, CityDistrict.HumbleAlley),
+                new CityStreetPropPlacement("outer_east_north_crates", CityStreetPropKind.WoodenCrateCluster, 22.4f, 17.5f, 30f, CityDistrict.ResidentialQuarter),
+                new CityStreetPropPlacement("outer_west_north_crates", CityStreetPropKind.WoodenCrateCluster, -22.4f, 27.0f, -15f, CityDistrict.ResidentialQuarter),
                 // Central Pocket Park (Island 1: benches, twin trees & planters)
                 new CityStreetPropPlacement("park_tree_s",     CityStreetPropKind.StreetTree,    0.0f,  3.2f,   0f, CityDistrict.HumbleAlley),
                 new CityStreetPropPlacement("park_tree_n",     CityStreetPropKind.StreetTree,    0.0f,  5.2f,  45f, CityDistrict.HumbleAlley),

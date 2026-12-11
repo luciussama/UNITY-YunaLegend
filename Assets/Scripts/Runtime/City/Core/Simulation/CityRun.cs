@@ -23,6 +23,7 @@ namespace YunaLegend.City.Core
 
         private readonly CityMazeCatalog _catalog;
         private readonly CityBarrierProgression _barrierProgression;
+        private readonly CityRouteGuidance _routeGuidance;
         private readonly CityPedestrianState[] _pedestrians;
         private readonly float[] _blockerArrivalFactors;
         private readonly bool[] _blockerTriggered;
@@ -73,6 +74,7 @@ namespace YunaLegend.City.Core
         public int PassedBarrierCount => _barrierProgression.PassedCount;
         public int TotalBarrierCount => _barrierProgression.TotalCount;
         public string NextBarrierId => _barrierProgression.NextBarrierId;
+        public int GuidanceWaypointIndex => _routeGuidance.WaypointIndex;
         public string LastMovementBlockerId { get; private set; } = string.Empty;
 
         public bool CanOpenBlocker(int index)
@@ -140,6 +142,7 @@ namespace YunaLegend.City.Core
         {
             _catalog = catalog ?? CityMazeCatalog.CreateDefault();
             _barrierProgression = new CityBarrierProgression(_catalog);
+            _routeGuidance = new CityRouteGuidance(_catalog);
             Opening = new CityOpening();
             CatRoom = new CityCatRoomMiniStage();
             FlowerHouse = new CityFlowerHouseCinematic();
@@ -162,6 +165,7 @@ namespace YunaLegend.City.Core
         public void Reset()
         {
             _barrierProgression.Reset();
+            _routeGuidance.Reset();
             _barrierPassageInProgress = false;
             Opening.Reset();
             CatRoom.Reset();
@@ -208,6 +212,23 @@ namespace YunaLegend.City.Core
                 return;
             }
 
+            // Resolve the exact deadline before simulating any time beyond the active pulse.
+            // A crossing at the deadline wins; a crossing after it keeps the failed-attempt recharge.
+            if (IsEarmuffActive && EarmuffTimer > 0.000001f && EarmuffTimer < dt
+                && (Phase == CityPhase.Exploring || Phase == CityPhase.OverwhelmedPause))
+            {
+                float activeTime = EarmuffTimer;
+                Step(input, activeTime);
+                Step(new CityInputFrame(input.MoveX, input.MoveZ, false, false), dt - activeTime);
+                return;
+            }
+
+            StepSimulation(input, dt);
+            _routeGuidance.Update(PlayerX, PlayerZ, StoryStage, _barrierProgression.NextTargetWaypointIndex);
+        }
+
+        private void StepSimulation(CityInputFrame input, float dt)
+        {
             ElapsedSeconds += dt;
             UpdateLabyrinthProgress();
             UpdateDynamicBlockers(dt);
@@ -273,6 +294,8 @@ namespace YunaLegend.City.Core
 
         private void StepExploring(CityInputFrame input, float dt)
         {
+            bool wasReady = EarmuffState == CityEarmuffState.Ready;
+            int previousPassedCount = PassedBarrierCount;
             if (StreetRevealFade > 0f)
             {
                 StreetRevealFade = Math.Max(0f, StreetRevealFade - dt * 1.55f);
@@ -281,6 +304,7 @@ namespace YunaLegend.City.Core
             UpdateEarmuffLifecycle(dt);
             UpdateBlockerClosingSafety();
             UpdateMovementAndCollisions(input.MoveX, input.MoveZ, dt);
+            ExpireEarmuffsIfNeeded();
             UpdateSensoryOverload(dt);
 
             CurrentDistrict = _catalog.ResolveDistrict(PlayerZ);
@@ -320,7 +344,8 @@ namespace YunaLegend.City.Core
                 return;
             }
 
-            if (!CanOpenDoor && input.TriggerEarmuffs && EarmuffState == CityEarmuffState.Ready)
+            if (!CanOpenDoor && wasReady && PassedBarrierCount == previousPassedCount
+                && input.TriggerEarmuffs && EarmuffState == CityEarmuffState.Ready)
             {
                 ActivateEarmuffs();
             }
@@ -346,6 +371,7 @@ namespace YunaLegend.City.Core
         {
             Speed = 0f;
             UpdateEarmuffLifecycle(dt);
+            ExpireEarmuffsIfNeeded();
 
             // Allow Yuna to rescue herself immediately if earmuffs are ready!
             if (input.TriggerEarmuffs && EarmuffState == CityEarmuffState.Ready)
@@ -398,6 +424,34 @@ namespace YunaLegend.City.Core
             EarmuffActivationsCount++;
         }
 
+        private void CompleteEarmuffPassage()
+        {
+            BarrierOpenFactor = 0f;
+            SilenceWaveRadius = 0f;
+            if (!IsEarmuffActive)
+            {
+                return;
+            }
+
+            EarmuffState = CityEarmuffState.Ready;
+            EarmuffTimer = 0f;
+            EarmuffNormalizedCharge = 1f;
+        }
+
+        private void ExpireEarmuffsIfNeeded()
+        {
+            if (!IsEarmuffActive || EarmuffTimer > 0.000001f)
+            {
+                return;
+            }
+
+            DeferOccupiedBlockers();
+            EarmuffState = CityEarmuffState.Recharging;
+            EarmuffTimer = EarmuffRechargeDuration;
+            EarmuffNormalizedCharge = 0f;
+            BarrierOpenFactor = 0f;
+        }
+
         private void DeferOccupiedBlockers()
         {
             for (int i = 0; i < _catalog.StreetBlockers.Count; i++)
@@ -435,17 +489,7 @@ namespace YunaLegend.City.Core
                     AudioMuffleFactor = MoveTowards(AudioMuffleFactor, 1.0f, dt * 6.0f);
                     PathVisibility = MoveTowards(PathVisibility, 1.0f, dt * 5.0f);
                     BarrierOpenFactor = MoveTowards(BarrierOpenFactor, 1.0f, dt * 6.0f);
-                    if (EarmuffTimer <= 0f)
-                    {
-                        DeferOccupiedBlockers();
-                        EarmuffState = CityEarmuffState.Recharging;
-                        EarmuffTimer = EarmuffRechargeDuration;
-                        EarmuffNormalizedCharge = 0f;
-                    }
-                    else
-                    {
-                        EarmuffNormalizedCharge = Clamp01(EarmuffTimer / EarmuffActiveDuration);
-                    }
+                    EarmuffNormalizedCharge = Clamp01(EarmuffTimer / EarmuffActiveDuration);
                     break;
 
                 case CityEarmuffState.Recharging:
@@ -548,7 +592,7 @@ namespace YunaLegend.City.Core
                 {
                     _blockerClosingDeferred[crossedGateIndex] = false;
                     _barrierPassageInProgress = false;
-                    BarrierOpenFactor = 0f;
+                    CompleteEarmuffPassage();
                 }
                 else if (!occupiesGate && _barrierProgression.IsOnApproachSide(targetX, targetZ))
                 {
@@ -759,6 +803,19 @@ namespace YunaLegend.City.Core
             ResolveCirclePush(ref x, ref z, _catalog.FountainX, _catalog.FountainZ, _catalog.FountainRadius, radius);
             ResolveCirclePush(ref x, ref z, _catalog.WestStatueX, _catalog.StatueZ, _catalog.StatueRadius, radius);
             ResolveCirclePush(ref x, ref z, _catalog.EastStatueX, _catalog.StatueZ, _catalog.StatueRadius, radius);
+            if (StoryStage == CityStoryStage.GoingToTheater)
+            {
+                foreach (CityCrowdVisitorSpec person in _catalog.PlazaEnclosure)
+                {
+                    float beforeX = x;
+                    float beforeZ = z;
+                    ResolveCirclePush(ref x, ref z, person.X, person.Z, CityCrowdVisitorSpec.BodyRadius, radius);
+                    if (Math.Abs(x - beforeX) + Math.Abs(z - beforeZ) > 0.00001f)
+                    {
+                        LastMovementBlockerId = "plaza_enclosure";
+                    }
+                }
+            }
         }
 
         private static void ResolveCirclePush(ref float x, ref float z, float cx, float cz, float obsRadius, float actorRadius)
@@ -798,6 +855,17 @@ namespace YunaLegend.City.Core
         public bool IsPenetratingSolidObstacle(float x, float z, float radius, float epsilon = 0.02f)
         {
             float testR = Math.Max(0.01f, radius - epsilon);
+
+            if (StoryStage == CityStoryStage.GoingToTheater)
+            {
+                foreach (CityCrowdVisitorSpec person in _catalog.PlazaEnclosure)
+                {
+                    if (IsCircleOverlappingCircle(x, z, testR, person.X, person.Z, CityCrowdVisitorSpec.BodyRadius))
+                    {
+                        return true;
+                    }
+                }
+            }
 
             for (int i = 0; i < _catalog.Buildings.Count; i++)
             {

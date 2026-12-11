@@ -651,7 +651,7 @@ namespace YunaLegend.City.Tests
             Assert.AreEqual(CityPhase.Complete, run.Phase,
                 $"Stopped at waypoint {pilot.CurrentWaypointIndex}, blocker {run.LastMovementBlockerId}");
             Assert.IsEmpty(pilot.AuditFailure);
-            Assert.AreEqual(3, pilot.VerifiedWrongRouteCount);
+            Assert.AreEqual(6, pilot.VerifiedWrongRouteCount);
             Assert.Greater(run.PlayerZ, CityMazeCatalog.TheaterGateZ, "Ending must require actually passing the theater gate");
             Assert.GreaterOrEqual(pilot.VerifiedClosedGateCount, 5,
                 "Pilot must attempt closed gates without earmuffs before activating them");
@@ -683,7 +683,7 @@ namespace YunaLegend.City.Tests
                 }
             }
 
-            Assert.GreaterOrEqual(portalCount, 13);
+            Assert.AreEqual(11, portalCount, "Only the three approved redundant portals were removed.");
         }
 
         [Test]

@@ -14,10 +14,13 @@ namespace YunaLegend.City.Core
         private float _dialogueCooldown;
         private readonly bool _auditGates;
         private readonly CityQaRouteProbe _routeProbe = new CityQaRouteProbe();
+        private readonly CityQaEarmuffProbe _earmuffProbe = new CityQaEarmuffProbe();
 
         public int VerifiedWrongRouteCount => _routeProbe.VerifiedCount;
         public string LastVerifiedWrongRouteId => _routeProbe.LastVerifiedId;
-        public string AuditFailure => _routeProbe.Failure;
+        public string AuditFailure => !string.IsNullOrEmpty(_earmuffProbe.Failure)
+            ? _earmuffProbe.Failure : _routeProbe.Failure;
+        public bool VerifiedEarmuffTimeout => _earmuffProbe.IsVerified;
         private readonly HashSet<string> _checkedGates = new HashSet<string>();
         private float _blockedProbeSeconds;
         private string _probeGateId = string.Empty;
@@ -38,6 +41,7 @@ namespace YunaLegend.City.Core
             _dialogueCooldown = 0f;
             _checkedGates.Clear();
             _routeProbe.Reset();
+            _earmuffProbe.Reset();
             _blockedProbeSeconds = 0f;
             _probeGateId = string.Empty;
             LastVerifiedGateId = string.Empty;
@@ -63,6 +67,11 @@ namespace YunaLegend.City.Core
             if (run.Phase == CityPhase.Complete)
             {
                 return default;
+            }
+
+            if (_auditGates && _earmuffProbe.TryDecide(run, dt, out CityInputFrame timeoutInput))
+            {
+                return timeoutInput;
             }
 
             // Open Casa 1 / Casa 2 door immediately when standing in front of it
@@ -107,7 +116,8 @@ namespace YunaLegend.City.Core
                 CityWaypoint wp = path[_waypointIndex];
                 float dx = wp.X - run.PlayerX;
                 float dz = wp.Z - run.PlayerZ;
-                if ((dx * dx + dz * dz) <= 0.75f * 0.75f)
+                float reachRadius = run.StoryStage == CityStoryStage.GoingToTheater ? 0.30f : 0.75f;
+                if ((dx * dx + dz * dz) <= reachRadius * reachRadius)
                 {
                     _waypointIndex++;
                 }

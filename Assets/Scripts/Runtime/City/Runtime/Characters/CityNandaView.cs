@@ -80,7 +80,7 @@ namespace YunaLegend.City.Runtime
             Vector3 yunaFocus = new Vector3(run.PlayerX, groundY + 1.25f, run.PlayerZ);
 
             Vector3 targetPos;
-            if (run.Phase == CityPhase.Ending || run.Phase == CityPhase.Complete || run.CurrentDistrict == CityDistrict.TownHallPlaza)
+            if (run.Phase == CityPhase.Ending || run.Phase == CityPhase.Complete)
             {
                 float plazaY = run.Catalog.GetGroundElevation(run.Catalog.NandaPlazaX, run.Catalog.NandaPlazaZ);
                 targetPos = new Vector3(
@@ -91,9 +91,7 @@ namespace YunaLegend.City.Runtime
             else if (run.IsEarmuffActive)
             {
                 // Lead gently ahead along the mapped path when "Fome de ouvido" clears the way
-                int nearest = run.Catalog.FindNearestWaypointIndex(run.PlayerX, run.PlayerZ);
-                int ahead = Mathf.Min(nearest + 1, run.Catalog.GoldenPath.Count - 1);
-                CityWaypoint wp = run.Catalog.GoldenPath[ahead];
+                CityWaypoint wp = run.Catalog.GoldenPath[run.GuidanceWaypointIndex];
                 Vector3 toWp = new Vector3(wp.X - run.PlayerX, 0f, wp.Z - run.PlayerZ);
                 if (toWp.magnitude > 2.8f)
                 {

@@ -108,6 +108,37 @@ namespace YunaLegend.City.Core
             return rayY <= building.Height + 0.6f;
         }
 
+        /// <summary>Project a world point into the final camera's usable viewport without engine dependencies.</summary>
+        public static bool IsPointVisible(float x, float y, float z, CityCameraPose pose, float aspect)
+        {
+            float fx = pose.LookAtX - pose.CameraX;
+            float fy = pose.LookAtY - pose.CameraY;
+            float fz = pose.LookAtZ - pose.CameraZ;
+            float length = (float)Math.Sqrt(fx * fx + fy * fy + fz * fz);
+            fx /= length;
+            fy /= length;
+            fz /= length;
+            float horizontalLength = (float)Math.Sqrt(fx * fx + fz * fz);
+            float rightX = fz / horizontalLength;
+            float rightZ = -fx / horizontalLength;
+            float upX = fy * rightZ;
+            float upY = fz * rightX - fx * rightZ;
+            float upZ = -fy * rightX;
+            float dx = x - pose.CameraX;
+            float dy = y - pose.CameraY;
+            float dz = z - pose.CameraZ;
+            float depth = dx * fx + dy * fy + dz * fz;
+            if (depth <= 0.1f)
+            {
+                return false;
+            }
+
+            float halfHeight = depth * (float)Math.Tan(pose.FieldOfView * Math.PI / 360f);
+            float screenX = (dx * rightX + dz * rightZ) / (halfHeight * Math.Max(0.1f, aspect));
+            float screenY = (dx * upX + dy * upY + dz * upZ) / halfHeight;
+            return Math.Abs(screenX) <= 0.88f && Math.Abs(screenY) <= 0.88f;
+        }
+
         private static bool ClipAxis(
             float origin,
             float delta,

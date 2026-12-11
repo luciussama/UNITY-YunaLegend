@@ -6,7 +6,7 @@ namespace YunaLegend.City.Runtime
 {
     /// <summary>
     /// Renders the nocturnal 3D isometric city labyrinth using the user's 10 converted .glb/.obj buildings,
-    /// warm street lanterns, expanding cerulean silence wave, luminous path ribbon, and Diablo-style occlusion fading.
+    /// warm street lanterns, local route-light accents, and Diablo-style occlusion fading.
     /// </summary>
     public sealed class CityMazeView
     {
@@ -18,10 +18,11 @@ namespace YunaLegend.City.Runtime
         }
 
         private readonly Transform _root;
+        private readonly CityRouteLightView _routeLightView = new CityRouteLightView();
+
+        public int ActiveRouteLanternIndex => _routeLightView.ActiveLanternIndex;
         private readonly List<BuildingEntry> _buildings = new List<BuildingEntry>();
         private readonly List<Transform> _plazaFireflies = new List<Transform>();
-        private readonly Transform _silenceWaveRing;
-        private readonly Material _silenceWaveMat;
         private readonly Material _plazaSanctuaryMat;
         private readonly CityStreetBlockersView _streetBlockersView;
         private readonly Transform _doorBeacon;
@@ -54,18 +55,6 @@ namespace YunaLegend.City.Runtime
 
             float swTop = CityMazeCatalog.SidewalkElevation;
 
-            // Expanding silence pulse ring around Yuna
-            _silenceWaveMat = CityMeshAssets.CreateTransparentMaterial(new Color(0.32f, 0.78f, 1.0f, 0.0f));
-            var waveGo = CityMeshAssets.CreateMeshPart(
-                "SilenceWaveRing",
-                _root,
-                CityMeshAssets.Cylinder,
-                _silenceWaveMat,
-                new Vector3(catalog.StartX, swTop + 0.035f, catalog.StartZ),
-                new Vector3(0.5f, 0.015f, 0.5f),
-                castShadows: false);
-            _silenceWaveRing = waveGo.transform;
-
             _plazaSanctuaryMat = CityMeshAssets.CreateTransparentMaterial(new Color(0.40f, 0.84f, 1.0f, 0.18f));
             CityMeshAssets.CreateMeshPart(
                 "PlazaSanctuaryGlow",
@@ -77,8 +66,9 @@ namespace YunaLegend.City.Runtime
                 castShadows: false);
         }
 
-        public void Sync(CityRun run, CityCameraPose cameraPose, float dt)
+        public void Sync(CityRun run, CityCameraPose cameraPose, float dt, float viewportAspect = 16f / 9f)
         {
+            _routeLightView.Sync(run, dt, viewportAspect);
             // 1. Diablo-style occlusion fading for 3D buildings between camera and Yuna
             for (int i = 0; i < _buildings.Count; i++)
             {
@@ -104,21 +94,6 @@ namespace YunaLegend.City.Runtime
             float bPulse = 1.0f + 0.14f * Mathf.Sin(run.ElapsedSeconds * 3.8f);
             _doorBeacon.position = new Vector3(bx, run.Catalog.GetGroundElevation(bx, bz) + 0.04f, bz);
             _doorBeacon.localScale = new Vector3(2.3f * bPulse, 0.02f, 2.3f * bPulse);
-
-            // 3. Expanding silence wave ring
-            bool showWave = run.SilenceWaveRadius > 0.6f && run.IsEarmuffActive;
-            _silenceWaveRing.gameObject.SetActive(showWave);
-            if (showWave)
-            {
-                float waveY = run.Catalog.GetGroundElevation(run.PlayerX, run.PlayerZ) + 0.04f;
-                _silenceWaveRing.position = new Vector3(run.PlayerX, waveY, run.PlayerZ);
-                float d = run.SilenceWaveRadius * 0.72f;
-                _silenceWaveRing.localScale = new Vector3(d, 0.015f, d);
-                float fade = Mathf.Clamp01(1f - (run.SilenceWaveRadius / CityRun.MaxSilenceWaveRadius)) * 0.42f;
-                Color wc = new Color(0.35f, 0.82f, 1.0f, fade);
-                if (_silenceWaveMat.HasProperty("_BaseColor")) _silenceWaveMat.SetColor("_BaseColor", wc);
-                if (_silenceWaveMat.HasProperty("_Color")) _silenceWaveMat.SetColor("_Color", wc);
-            }
 
             // 4. Gentle plaza fireflies orbiting PREFEITURA square
             for (int i = 0; i < _plazaFireflies.Count; i++)
@@ -447,7 +422,7 @@ namespace YunaLegend.City.Runtime
 
                 // All street lanterns glow warm amber-gold (blue destination light replaced by prop_checkpoint_light!)
                 CityMeshAssets.CreateMeshPart("CageBase", lantern, CityMeshAssets.Cylinder, ironMat, new Vector3(0f, 3.30f, 0f), new Vector3(0.46f, 0.06f, 0.46f), castShadows: false);
-                CityMeshAssets.CreateMeshPart("LampGlass", lantern, CityMeshAssets.Cylinder, warmBulbMat, new Vector3(0f, 3.62f, 0f), new Vector3(0.36f, 0.26f, 0.36f), castShadows: false);
+                Renderer glass = CityMeshAssets.CreateMeshPart("LampGlass", lantern, CityMeshAssets.Cylinder, warmBulbMat, new Vector3(0f, 3.62f, 0f), new Vector3(0.36f, 0.26f, 0.36f), castShadows: false).GetComponent<Renderer>();
                 CityMeshAssets.CreateMeshPart("CageRoof", lantern, CityMeshAssets.Cylinder, ironMat, new Vector3(0f, 3.92f, 0f), new Vector3(0.54f, 0.08f, 0.54f), castShadows: false);
                 CityMeshAssets.CreateMeshPart("CageFinial", lantern, CityMeshAssets.Sphere, ironMat, new Vector3(0f, 4.08f, 0f), new Vector3(0.14f, 0.20f, 0.14f), castShadows: false);
 
@@ -463,6 +438,7 @@ namespace YunaLegend.City.Runtime
                 pt.shadowStrength = 0.82f;
                 pt.shadowBias = 0.04f;
                 pt.shadowNormalBias = 0.25f;
+                _routeLightView.Register(pt, glass);
             }
         }
 

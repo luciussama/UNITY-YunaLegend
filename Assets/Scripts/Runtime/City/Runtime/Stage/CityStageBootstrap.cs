@@ -34,6 +34,8 @@ namespace YunaLegend.City.Runtime
         private int _lastVerifiedWrongRouteCount;
         private bool _auditFailureLogged;
         private int _lastPassedBarrierCount;
+        private int _lastRouteLanternIndex = -1;
+        private bool _loggedEarmuffTimeout;
 
         public CityRun Run => _run;
 
@@ -89,7 +91,7 @@ namespace YunaLegend.City.Runtime
                 _mainCamera.transform.LookAt(new Vector3(pose.LookAtX, pose.LookAtY, pose.LookAtZ));
             }
 
-            _mazeView.Sync(_run, pose, dt);
+            _mazeView.Sync(_run, pose, dt, aspect);
             _yunaView.Sync(_run, dt);
             _pedestrianView.Sync(_run, dt);
             _nandaView.Sync(_run, dt);
@@ -223,7 +225,21 @@ namespace YunaLegend.City.Runtime
             {
                 _lastPassedBarrierCount = _run.PassedBarrierCount;
                 Debug.Log("[QA_EVENT] city_barrier_passed count=" + _run.PassedBarrierCount
-                    + " total=" + _run.TotalBarrierCount + " next=" + _run.NextBarrierId);
+                    + " total=" + _run.TotalBarrierCount + " next=" + _run.NextBarrierId
+                    + " fone=" + _run.EarmuffState + " timer=" + _run.EarmuffTimer);
+            }
+
+            if (_mazeView.ActiveRouteLanternIndex != _lastRouteLanternIndex)
+            {
+                _lastRouteLanternIndex = _mazeView.ActiveRouteLanternIndex;
+                Debug.Log("[QA_EVENT] city_route_light lamp=" + _lastRouteLanternIndex
+                    + " waypoint=" + _run.GuidanceWaypointIndex + " next=" + _run.NextBarrierId);
+            }
+
+            if (!_loggedEarmuffTimeout && _qaPilot.VerifiedEarmuffTimeout)
+            {
+                _loggedEarmuffTimeout = true;
+                Debug.Log("[QA_EVENT] city_earmuff_timeout_verified active=2 recharge=3");
             }
 
             int openCount = 0;
@@ -289,6 +305,8 @@ namespace YunaLegend.City.Runtime
             _lastLoggedEarmuffCount = 0;
             _auditFailureLogged = false;
             _lastPassedBarrierCount = 0;
+            _lastRouteLanternIndex = -1;
+            _loggedEarmuffTimeout = false;
             SyncVisuals(0.016f);
         }
 

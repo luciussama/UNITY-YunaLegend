@@ -7,6 +7,8 @@ namespace YunaLegend.City.Core
     {
         public static void ReplacePlazaBarriers(List<CityStreetBlocker> blockers)
         {
+            // Replace old rectangular interior walls with the visible, route-derived human enclosure.
+            blockers.RemoveAll(blocker => blocker.Id.StartsWith("blk_plaza_wall_", System.StringComparison.Ordinal));
             for (int i = 0; i < blockers.Count; i++)
             {
                 CityStreetBlocker source = blockers[i];

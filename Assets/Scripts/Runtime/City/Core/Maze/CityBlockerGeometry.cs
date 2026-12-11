@@ -11,6 +11,7 @@ namespace YunaLegend.City.Core
         public const float CarNativeWidth = 1.14784f;
         public const float CartNativeLength = 1.98876f;
         public const float CartNativeWidth = 1.26172f;
+        public const float CrowdPartingDistance = 1.10f;
 
         public static float GetUniformModelScale(CityStreetBlocker spec)
         {
@@ -85,7 +86,7 @@ namespace YunaLegend.City.Core
             float halfSpan = Math.Max(spec.HalfWidth, spec.HalfDepth);
             float innerOverlap = spec.Kind == CityBlockerKind.CrowdCluster && body == 1 ? 0.38f : 0f;
             float side = body == 0 ? -1f : 1f;
-            float partDistance = spec.Kind == CityBlockerKind.CrowdQueue ? halfSpan * 2f + 0.70f : 1.10f;
+            float partDistance = CrowdPartingDistance;
             float center = side * (halfSpan - innerOverlap) * 0.5f + side * partDistance * GetSmoothOpen(open);
             float halfBodySpan = (halfSpan + innerOverlap) * 0.5f;
             if (spansX)

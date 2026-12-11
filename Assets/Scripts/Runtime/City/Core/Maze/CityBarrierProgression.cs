@@ -13,6 +13,8 @@ namespace YunaLegend.City.Core
         public int PassedCount { get; private set; }
         public int TotalCount => _steps.Count;
         public int NextBlockerIndex => PassedCount < _steps.Count ? _steps[PassedCount].Blocker : -1;
+        public int NextTargetWaypointIndex => PassedCount < _steps.Count
+            ? _steps[PassedCount].TargetWaypoint : _catalog.GoldenPath.Count - 1;
         public string NextBarrierId => NextBlockerIndex >= 0 ? _catalog.StreetBlockers[NextBlockerIndex].Id : string.Empty;
 
         public CityBarrierProgression(CityMazeCatalog catalog)
@@ -27,9 +29,7 @@ namespace YunaLegend.City.Core
 
             Add("blk_portal_east_boulevard_south", 11, CityStoryStage.GoingToCasa2);
             Add("blk_portal_southeast", 12, CityStoryStage.GoingToCasa2);
-            Add("blk_portal_outer_east_south", 13, CityStoryStage.GoingToCasa2);
             Add("blk_act2_east_cart", 13, CityStoryStage.GoingToCasa2);
-            Add("blk_portal_outer_east_north", 13, CityStoryStage.GoingToCasa2);
             Add("blk_portal_east_crossing", 14, CityStoryStage.GoingToCasa2);
             Add("blk_act2_casa1_north_car", 15, CityStoryStage.GoingToCasa2);
             Add("blk_route_02_cart", 16, CityStoryStage.GoingToCasa2);
@@ -41,7 +41,6 @@ namespace YunaLegend.City.Core
             Add("blk_portal_casa2_approach", 22, CityStoryStage.GoingToCasa2);
 
             Add("blk_portal_casa2_west", 25, CityStoryStage.GoingToTheater);
-            Add("blk_portal_outer_west_north", 26, CityStoryStage.GoingToTheater);
             Add("blk_portal_plaza_entry", 26, CityStoryStage.GoingToTheater);
             Add("blk_plaza_01_cart", 31, CityStoryStage.GoingToTheater);
             Add("blk_plaza_02_crowd", 37, CityStoryStage.GoingToTheater);
