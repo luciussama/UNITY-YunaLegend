@@ -249,9 +249,9 @@ namespace YunaLegend.Illustrated25D.Environment
                         chapterCardOverlay?.Hide();
                     }
 
-                    if ((IsOpeningYunaInBed == null || !IsOpeningYunaInBed()) && curtainAlpha < 0.25f && chapterAlpha < 0.15f)
+                    if (!isMobile && (IsOpeningYunaInBed == null || !IsOpeningYunaInBed()) && curtainAlpha < 0.25f && chapterAlpha < 0.15f)
                     {
-                        ShowPreJumpCue(isMobile ? "TOQUE NA TELA PARA PULAR" : "[ESPAÇO]  PRESSIONE ESPAÇO", false);
+                        ShowPreJumpCue("[ESPAÇO]  PRESSIONE ESPAÇO", false);
                     }
                     break;
 

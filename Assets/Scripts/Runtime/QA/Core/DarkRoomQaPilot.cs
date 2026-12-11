@@ -9,6 +9,11 @@ namespace YunaLegend.Qa.Core
     /// </summary>
     public static class DarkRoomQaPilot
     {
+        public static bool ShouldAdvanceFlow(bool awaitingInput, float phaseAge, bool presentationReady)
+        {
+            return awaitingInput && presentationReady && phaseAge >= 1f;
+        }
+
         public static bool ShouldJump(
             float playerX,
             float runDirection,

@@ -118,3 +118,16 @@ Esta seção registra decisão permanente do usuário válida para **todas as fa
 - Não substituir a execução por condução manual, inputs aleatórios, inspeção estática ou testes EditMode/PlayMode. Os testes e a inspeção continuam obrigatórios quando pertinentes como complemento.
 - Bloqueios esperados devem ser registrados como esperados e tratados pelo piloto. Quando faltar cobertura determinística ou o executor estiver indisponível, registrar a limitação e não declarar o gameplay validado.
 - Esta regra se aplica a todas as fases atuais e futuras. O Auto-Play permanece estritamente opt-in, sem alterar a experiência normal do jogador.
+
+
+## 15. Contrato Permanente de HUD Mobile — Prioridades (11/12/2026)
+
+Decisão explícita do usuário, obrigatória para todas as fases atuais e futuras no modo mobile, em retrato e paisagem. **A ordem de precedência é absoluta: 1 > 2 > 3 > 4 > 5. Em qualquer conflito, prevalece a prioridade de número menor.**
+
+1. **Tamanho e conforto primeiro:** todos os comandos mobile devem ser grandes e confortáveis ao toque. Na região inferior da tela, o direcional deve ocupar os 50% destinados à mão esquerda, e os botões de ação os outros 50%, destinados à mão direita. Quando houver botões grandes no lado esquerdo, empilhá-los verticalmente, preservando o conforto de uso.
+2. **Qualidade visual e visibilidade:** todos os controles devem ser bem desenhados e visualmente agradáveis, coerentes com a identidade do jogo. Evitar formatos quadrados ou excessivamente simples e botões difíceis de enxergar. O acabamento visual deve respeitar o tamanho e o conforto definidos na prioridade 1.
+3. **Perseguição do urso (`BearChase_Gameplay`):** os comandos de gameplay devem conter apenas duas setas, uma para a esquerda e outra para a direita, no canto inferior da tela. Esta regra específica prevalece sobre os formatos gerais das prioridades 4 e 5, respeitando as prioridades 1 e 2.
+4. **Fases com movimentação 2D:** usar direcional no formato **D-PAD**, com botões de ação arredondados na mão direita. A classificação considera a movimentação da fase, inclusive em cenário 2,5D com física 3D.
+5. **Fases com movimentação 3D:** usar direcional arredondado, no estilo **analógico virtual já presente na Toy Room**, respeitando as prioridades anteriores.
+
+Aplicar este contrato em toda criação, evolução ou refatoração de HUD/controles mobile. Reutilizar os componentes compartilhados existentes; preservar multitouch e os contratos de diálogo e tipografia. Ao implementar, conferir tamanho, distribuição, visibilidade e formato na fase afetada em retrato e paisagem, com evidências atuais e validação de gameplay conforme a seção 14. O registro desta regra, por si só, não comprova adequação dos HUDs existentes.

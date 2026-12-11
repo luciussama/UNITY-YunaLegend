@@ -176,6 +176,7 @@ namespace YunaLegend.BearChase.Runtime
 
                 if (hudController != null)
                 {
+                    hudController.OnLateralInputChanged += HandleTouchAxis;
                     hudController.OnPauseToggled += HandlePauseToggled;
                     hudController.OnMuteToggled += HandleMuteToggled;
                     hudController.OnRetryRequested += HandleRetryRequested;
@@ -192,12 +193,18 @@ namespace YunaLegend.BearChase.Runtime
 
                 if (hudController != null)
                 {
+                    hudController.OnLateralInputChanged -= HandleTouchAxis;
                     hudController.OnPauseToggled -= HandlePauseToggled;
                     hudController.OnMuteToggled -= HandleMuteToggled;
                     hudController.OnRetryRequested -= HandleRetryRequested;
                     hudController.OnReturnToTitleRequested -= HandleReturnToTitleRequested;
                 }
             }
+        }
+
+        private void HandleTouchAxis(float value)
+        {
+            inputAdapter?.SetTouchAxis(value);
         }
 
         private void HandlePhaseChanged(BearChasePhase phase)

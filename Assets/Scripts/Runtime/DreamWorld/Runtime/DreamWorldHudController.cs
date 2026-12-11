@@ -42,7 +42,7 @@ namespace YunaLegend.DreamWorld.Runtime
         private GameObject gameOverPanel;
         private Text gameOverTitle;
         private GameObject touchControlsRoot;
-        private DreamWorldVirtualDPad virtualDPad;
+        private MobileDirectionalPad virtualDPad;
         private RectTransform jumpButtonRect;
         private Text jumpButtonLabel;
 
@@ -356,57 +356,12 @@ namespace YunaLegend.DreamWorld.Runtime
 
         private void LayoutTouchControls()
         {
-            if (virtualDPad == null || jumpButtonRect == null)
+            if (jumpButtonRect == null)
             {
                 return;
             }
 
-            GetSafeAreaCanvasMetrics(out float canvasW, out float canvasH, out float safeLeft, out float safeRight, out float safeBottom, out float safeTop);
-            float safeW = Mathf.Max(240f, canvasW - safeLeft - safeRight);
-            float safeH = Mathf.Max(240f, canvasH - safeBottom - safeTop);
-            float shortSide = Mathf.Min(safeW, safeH);
-            bool isPortrait = canvasH > canvasW;
-
-            // D-Pad amplo (+43% conforme feedback de QA mobile: ~57% do lado menor em retrato, ~60% em paisagem)
-            // + zona de toque proporcionalmente expandida cobrindo toda a borda esquerda/inferior e halo superior/direito.
-            float maxDpadForViewport = isPortrait ? (safeW * 0.56f) : (safeH * 0.62f);
-            float dpadSize = Mathf.Clamp(shortSide * (isPortrait ? 0.57f : 0.60f), 425f, Mathf.Max(425f, Mathf.Min(780f, maxDpadForViewport)));
-            float marginX = Mathf.Max(22f, safeW * 0.026f);
-            float marginBottom = Mathf.Max(24f, safeH * 0.026f);
-
-            Vector2 dpadPos = new Vector2(
-                safeLeft + marginX + dpadSize * 0.5f,
-                safeBottom + marginBottom + dpadSize * 0.5f);
-
-            float visualRightEdge = dpadPos.x + dpadSize * 0.5f;
-            float maxHitRightEdge = canvasW * 0.58f;
-            float extraLeft = Mathf.Max(0f, dpadPos.x - dpadSize * 0.5f);
-            float extraBottom = Mathf.Max(0f, dpadPos.y - dpadSize * 0.5f);
-            float extraRight = Mathf.Clamp(dpadSize * 0.36f, 0f, Mathf.Max(0f, maxHitRightEdge - visualRightEdge));
-            float extraTop = dpadSize * 0.38f;
-            virtualDPad.ApplySizing(dpadSize, dpadPos, new Vector4(extraLeft, extraBottom, extraRight, extraTop));
-
-            float jumpSize = Mathf.Clamp(shortSide * (isPortrait ? 0.25f : 0.27f), 190f, 340f);
-            jumpButtonRect.anchoredPosition = new Vector2(
-                -(safeRight + marginX + jumpSize * 0.5f),
-                safeBottom + marginBottom + dpadSize * 0.5f);
-            jumpButtonRect.sizeDelta = new Vector2(jumpSize, jumpSize);
-
-            Image jumpImg = jumpButtonRect.GetComponent<Image>();
-            if (jumpImg != null)
-            {
-                float jumpPad = jumpSize * 0.26f;
-                jumpImg.raycastPadding = new Vector4(
-                    -jumpPad,
-                    -(safeBottom + marginBottom),
-                    -(safeRight + marginX),
-                    -jumpPad);
-            }
-
-            if (jumpButtonLabel != null)
-            {
-                jumpButtonLabel.fontSize = Mathf.Max(28, Mathf.RoundToInt(jumpSize * 0.19f));
-            }
+            MobileControlLayout.Attach(jumpButtonRect, true);
         }
 
         private void ResizeDialoguePanelToContent()
@@ -720,10 +675,9 @@ namespace YunaLegend.DreamWorld.Runtime
             rootRt.offsetMax = Vector2.zero;
             touchControlsRoot = rootGo;
 
-            virtualDPad = DreamWorldVirtualDPad.Create(rootGo.transform);
-            virtualDPad.Bind(axis => inputAdapter?.SetTouchAxis(axis));
+            virtualDPad = MobileDirectionalPad.Create(rootGo.transform, axis => inputAdapter?.SetTouchAxis(axis));
 
-            var jumpGo = new GameObject("Touch_Jump", typeof(RectTransform), typeof(Image), typeof(DreamWorldJumpTouchButton));
+            var jumpGo = new GameObject("Touch_Jump", typeof(RectTransform), typeof(Image), typeof(MobileHoldButton));
             jumpGo.transform.SetParent(rootGo.transform, false);
             jumpButtonRect = jumpGo.GetComponent<RectTransform>();
             jumpButtonRect.anchorMin = new Vector2(1f, 0f);
@@ -733,11 +687,17 @@ namespace YunaLegend.DreamWorld.Runtime
             jumpButtonRect.sizeDelta = new Vector2(160f, 160f);
 
             var jumpImg = jumpGo.GetComponent<Image>();
-            jumpImg.sprite = CreateJumpButtonSprite(160);
-            jumpImg.raycastTarget = true;
-
-            var jumpBtn = jumpGo.GetComponent<DreamWorldJumpTouchButton>();
-            jumpBtn.Configure(jumpImg, () => inputAdapter?.TriggerTouchJump());
+            var jumpBtn = jumpGo.GetComponent<MobileHoldButton>();
+            jumpBtn.targetGraphic = jumpImg;
+            HudTheme.Button(jumpBtn);
+            MobileControlVisuals.StyleAction(jumpImg);
+            jumpBtn.HeldChanged = held =>
+            {
+                if (held)
+                {
+                    inputAdapter?.TriggerTouchJump();
+                }
+            };
 
             jumpButtonLabel = CreateText(
                 jumpGo.transform,
@@ -752,51 +712,9 @@ namespace YunaLegend.DreamWorld.Runtime
                 Vector2.zero);
             jumpButtonLabel.fontStyle = FontStyle.Bold;
             jumpButtonLabel.text = "PULAR";
-            var jumpShadow = jumpButtonLabel.gameObject.AddComponent<Shadow>();
-            jumpShadow.effectColor = new Color(0f, 0f, 0f, 0.85f);
-            jumpShadow.effectDistance = new Vector2(1.5f, -1.5f);
+            MobileControlLayout.Attach(jumpButtonRect, true);
 
             touchControlsRoot.SetActive(false);
-        }
-
-        private static Sprite CreateJumpButtonSprite(int size)
-        {
-            int s = Mathf.Max(64, size);
-            var tex = new Texture2D(s, s, TextureFormat.RGBA32, false)
-            {
-                wrapMode = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Bilinear
-            };
-            float half = (s - 1) * 0.5f;
-            float invHalf = 1f / half;
-            var pixels = new Color32[s * s];
-            Color fill = new Color(1f, 1f, 1f, 0.94f);
-            Color rim = new Color(0.84f, 0.95f, 1f, 1f);
-
-            for (int y = 0; y < s; y++)
-            {
-                float dy = (y - half) * invHalf;
-                for (int x = 0; x < s; x++)
-                {
-                    float dx = (x - half) * invHalf;
-                    float r = Mathf.Sqrt(dx * dx + dy * dy);
-                    if (r > 0.99f)
-                    {
-                        pixels[y * s + x] = new Color32(0, 0, 0, 0);
-                        continue;
-                    }
-
-                    float edgeAlpha = 1f - Mathf.SmoothStep(0.95f, 0.99f, r);
-                    float rimMask = Mathf.SmoothStep(0.86f, 0.91f, r);
-                    Color col = Color.Lerp(fill, rim, rimMask);
-                    col.a *= edgeAlpha;
-                    pixels[y * s + x] = (Color32)col;
-                }
-            }
-
-            tex.SetPixels32(pixels);
-            tex.Apply(false, true);
-            return Sprite.Create(tex, new Rect(0f, 0f, s, s), new Vector2(0.5f, 0.5f), 100f);
         }
 
         private static GameObject CreatePanel(

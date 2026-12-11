@@ -54,6 +54,8 @@ Toda fase jogável deve possuir um **perfil puro de câmera mobile em `Core`** (
 Para evitar quebra de *game feel* entre fases:
 1. **Paridade Teclado + Touch Mobile:** todas as fases jogáveis devem responder a teclado (`A/D` ou setas + `Espaço/W/Seta Cima`) e controles touch mobile na tela.
 2. **Multitouch obrigatório no mobile:** segurar `ESQ`/`DIR` e tocar em `PULAR` ou botão de ação simultaneamente **nunca** pode cancelar o movimento horizontal nem exigir soltar o direcional.
+**Contrato obrigatório de HUD mobile:** seguir integralmente a [seção 15 do AGENTS.md](../../AGENTS.md#15-contrato-permanente-de-hud-mobile--prioridades-11122026), com precedência absoluta **1 > 2 > 3 > 4 > 5**: (1) comandos grandes e confortáveis, região inferior dividida em 50% para o direcional à esquerda e 50% para ações à direita, empilhando botões grandes à esquerda quando houver; (2) desenho agradável e controles visíveis, evitando quadrados ou formas excessivamente simples; (3) perseguição do urso somente com duas setas de gameplay, esquerda/direita, no canto inferior; (4) movimentação 2D com D-PAD e ações arredondadas à direita; (5) movimentação 3D com analógico virtual arredondado conforme a Toy Room. Em conflitos, prevalece a prioridade de número menor.
+
 3. **Estabilidade física em `30/60/120 Hz`:** manter controlador 3D / simulação determinística em passo estável; proibida dependência de `Time.deltaTime` bruto em aceleração de pulo ou gravidade.
 4. **Apoio real das plataformas:** preservar `PlatformSupportProfile` e superfícies reais de contato (conforme Regra 4 do `AGENTS.md`).
 

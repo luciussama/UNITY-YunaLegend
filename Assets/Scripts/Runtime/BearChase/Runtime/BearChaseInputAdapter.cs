@@ -10,7 +10,13 @@ namespace YunaLegend.BearChase.Runtime
     /// </summary>
     public sealed class BearChaseInputAdapter : MonoBehaviour
     {
+        private float touchAxis;
         public float LateralAxis { get; private set; }
+
+        public void SetTouchAxis(float value)
+        {
+            touchAxis = Mathf.Clamp(value, -1f, 1f);
+        }
 
         public event Action OnPausePressed;
         public event Action OnMutePressed;
@@ -18,7 +24,7 @@ namespace YunaLegend.BearChase.Runtime
         public void PollInput()
         {
             PollUtilityHotkeys();
-            LateralAxis = ReadLateralAxis();
+            LateralAxis = Mathf.Clamp(ReadLateralAxis() + touchAxis, -1f, 1f);
         }
 
         private void PollUtilityHotkeys()
@@ -78,7 +84,7 @@ namespace YunaLegend.BearChase.Runtime
             }
 
             Pointer pointer = Pointer.current;
-            if (pointer != null && pointer.press.isPressed && Screen.width > 0 && !IsPointerOverUi(pointer))
+            if (!Application.isMobilePlatform && Touchscreen.current == null && pointer != null && pointer.press.isPressed && Screen.width > 0 && !IsPointerOverUi(pointer))
             {
                 float x = pointer.position.ReadValue().x;
                 val += x < Screen.width * 0.5f ? -1f : 1f;

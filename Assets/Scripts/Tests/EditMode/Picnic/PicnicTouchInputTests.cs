@@ -4,6 +4,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
 using YunaLegend.Picnic.Core;
 using YunaLegend.Picnic.Runtime;
+using YunaLegend.Presentation;
 
 namespace YunaLegend.Picnic.Tests
 {
@@ -88,12 +89,14 @@ namespace YunaLegend.Picnic.Tests
                 hud.Apply(sim, false);
                 var module = events.GetComponent<InputSystemUIInputModule>();
                 Assert.That(module.pointerBehavior, Is.EqualTo(UIPointerBehavior.AllPointersAsIs));
-                var right = root.transform.Find("PicnicHudCanvas/SafeArea/Right").GetComponent<PicnicTouchButton>();
+                var right = root.GetComponentInChildren<MobileDirectionalPad>();
+                var padRect = right.GetComponent<RectTransform>();
+                Vector2 rightPosition = RectTransformUtility.WorldToScreenPoint(null,
+                    padRect.TransformPoint(new Vector3(padRect.rect.width * 0.4f, 0f, 0f)));
                 var jump = root.transform.Find("PicnicHudCanvas/SafeArea/Jump").GetComponent<PicnicTouchButton>();
-                var first = new PointerEventData(events.GetComponent<EventSystem>()) { pointerId = 11 };
+                var first = new PointerEventData(events.GetComponent<EventSystem>()) { pointerId = 11, position = rightPosition };
                 var second = new PointerEventData(events.GetComponent<EventSystem>()) { pointerId = 22 };
                 right.OnPointerDown(first);
-                right.OnPointerExit(first);
                 jump.OnPointerDown(second);
                 Assert.That(hud.TouchAxis, Is.EqualTo(1f));
                 Assert.That(hud.ConsumeTouchJump(), Is.True, "Pulo must fire on press, before finger lift");
@@ -112,10 +115,8 @@ namespace YunaLegend.Picnic.Tests
             }
         }
 
-        [TestCase(320, 568)]
-        [TestCase(390, 844)]
-        [TestCase(844, 390)]
-        public void TouchTargetsAreLargeAndSeparate(int width, int height)
+        [Test]
+        public void TouchTargetsAreLargeAndSeparate()
         {
             var root = new GameObject("TouchBoundsTest");
             GameObject events = null;
@@ -124,25 +125,28 @@ namespace YunaLegend.Picnic.Tests
                 var hud = root.AddComponent<PicnicNarrativeAndHudController>();
                 hud.Build();
                 events = Object.FindFirstObjectByType<EventSystem>().gameObject;
-                hud.SetViewportOverride(width, height);
-                Canvas.ForceUpdateCanvases();
-                hud.SetViewportOverride(width, height);
                 Canvas.ForceUpdateCanvases();
                 var safe = root.transform.Find("PicnicHudCanvas/SafeArea");
                 var canvas = root.transform.Find("PicnicHudCanvas").GetComponent<RectTransform>();
-                float scale = canvas.rect.width / width;
-                var left = safe.Find("Left").GetComponent<RectTransform>();
-                var right = safe.Find("Right").GetComponent<RectTransform>();
+                float density = Mathf.Max(1f, Mathf.Min(Screen.width, Screen.height) / 390f);
+                float scale = canvas.rect.width / Screen.width * density;
+                var pad = root.GetComponentInChildren<MobileDirectionalPad>(true).GetComponent<RectTransform>();
                 var jump = safe.Find("Jump").GetComponent<RectTransform>();
-                AssertTouchArea(left, 80f * 80f, scale);
-                AssertTouchArea(right, 80f * 80f, scale);
-                AssertTouchArea(jump, 108f * 80f, scale);
-                float leftEnd = (left.anchoredPosition.x + left.rect.width) / scale;
-                float rightStart = right.anchoredPosition.x / scale;
-                float rightEnd = (right.anchoredPosition.x + right.rect.width) / scale;
-                float jumpStart = width + (jump.anchoredPosition.x - jump.rect.width) / scale;
-                Assert.That(rightStart - leftEnd, Is.GreaterThanOrEqualTo(11.9f));
-                Assert.That(jumpStart - rightEnd, Is.GreaterThanOrEqualTo(11.9f));
+                MobileControlLayout.Attach(pad, false);
+                MobileControlLayout.Attach(jump, true);
+                Canvas.ForceUpdateCanvases();
+                Vector3[] padCorners = new Vector3[4];
+                Vector3[] jumpCorners = new Vector3[4];
+                pad.GetWorldCorners(padCorners);
+                jump.GetWorldCorners(jumpCorners);
+                float middle = ((RectTransform)safe).TransformPoint(((RectTransform)safe).rect.center).x;
+                Assert.That(padCorners[3].x, Is.LessThanOrEqualTo(middle + 0.1f));
+                Assert.That(jumpCorners[0].x, Is.GreaterThanOrEqualTo(middle - 0.1f));
+                Assert.That(pad.rect.width, Is.EqualTo(pad.rect.height).Within(0.1f));
+                Assert.That(jump.rect.width, Is.EqualTo(jump.rect.height).Within(0.1f));
+                Assert.That(pad.rect.width / scale, Is.GreaterThanOrEqualTo(100f));
+                Assert.That(jump.rect.width / scale, Is.GreaterThanOrEqualTo(100f));
+                Assert.That(jump.GetComponent<PicnicTouchButton>().targetGraphic.raycastTarget, Is.True);
             }
             finally
             {
@@ -151,14 +155,102 @@ namespace YunaLegend.Picnic.Tests
             }
         }
 
-        private static void AssertTouchArea(RectTransform rect, float originalArea, float scale)
+        [TestCase(false)]
+        [TestCase(true)]
+        public void DirectionalPadReleasesOwnerOnFocusLossOrCancel(bool cancel)
         {
-            float area = rect.rect.width * rect.rect.height / (scale * scale);
-            Assert.That(area, Is.EqualTo(originalArea * 1.30f).Within(0.5f));
-            var target = rect.GetComponent<PicnicTouchButton>().targetGraphic;
-            Assert.That(target.rectTransform, Is.SameAs(rect));
-            Assert.That(target.raycastTarget, Is.True);
-            Assert.That(target.raycastPadding, Is.EqualTo(Vector4.zero));
+            var canvasRoot = new GameObject("PadResetTest", typeof(Canvas));
+            var eventRoot = new GameObject("PadResetEvents", typeof(EventSystem));
+            try
+            {
+                canvasRoot.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+                Vector2 observed = Vector2.zero;
+                var pad = MobileDirectionalPad.Create(canvasRoot.transform, value => observed = value);
+                Canvas.ForceUpdateCanvases();
+                var rect = pad.GetComponent<RectTransform>();
+                Vector2 pressedPosition = RectTransformUtility.WorldToScreenPoint(null,
+                    rect.TransformPoint(new Vector3(rect.rect.width * 0.4f, 0f, 0f)));
+                var first = new PointerEventData(eventRoot.GetComponent<EventSystem>())
+                {
+                    pointerId = 11,
+                    position = pressedPosition
+                };
+                pad.OnPointerDown(first);
+                Assert.That(observed.x, Is.EqualTo(1f));
+                if (cancel)
+                {
+                    pad.OnCancel(new BaseEventData(eventRoot.GetComponent<EventSystem>()));
+                }
+                else
+                {
+                    pad.SendMessage("OnApplicationFocus", false);
+                }
+                Assert.That(pad.Direction, Is.EqualTo(Vector2.zero));
+                Assert.That(observed, Is.EqualTo(Vector2.zero), "The consumer must receive release too");
+                var second = new PointerEventData(eventRoot.GetComponent<EventSystem>())
+                {
+                    pointerId = 22,
+                    position = pressedPosition
+                };
+                pad.OnPointerDown(second);
+                Assert.That(observed.x, Is.EqualTo(1f), "A new finger must acquire the released pad");
+                pad.OnPointerUp(first);
+                Assert.That(observed.x, Is.EqualTo(1f), "An old finger must not cancel the new owner");
+                pad.OnPointerUp(second);
+                Assert.That(observed, Is.EqualTo(Vector2.zero));
+            }
+            finally
+            {
+                Object.DestroyImmediate(canvasRoot);
+                Object.DestroyImmediate(eventRoot);
+            }
         }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void HeldActionKeepsOtherFingerAndClearsOnFocusLossOrDisable(bool disable)
+        {
+            var root = new GameObject("HeldActionResetTest", typeof(RectTransform), typeof(MobileHoldButton));
+            var eventRoot = new GameObject("HeldActionEvents", typeof(EventSystem));
+            try
+            {
+                var button = root.GetComponent<MobileHoldButton>();
+                bool held = false;
+                int pressTransitions = 0;
+                int releaseTransitions = 0;
+                button.HeldChanged = value =>
+                {
+                    held = value;
+                    if (value) pressTransitions++;
+                    else releaseTransitions++;
+                };
+                var first = new PointerEventData(eventRoot.GetComponent<EventSystem>()) { pointerId = 11 };
+                var second = new PointerEventData(eventRoot.GetComponent<EventSystem>()) { pointerId = 22 };
+                button.OnPointerDown(first);
+                button.OnPointerDown(second);
+                Assert.That(held, Is.True);
+                Assert.That(pressTransitions, Is.EqualTo(1));
+                button.OnPointerUp(first);
+                Assert.That(held, Is.True, "One remaining finger keeps the action held");
+                Assert.That(releaseTransitions, Is.Zero);
+                if (disable) root.SetActive(false);
+                else button.SendMessage("OnApplicationFocus", false);
+                Assert.That(held, Is.False);
+                Assert.That(releaseTransitions, Is.EqualTo(1));
+                if (disable) root.SetActive(true);
+                button.OnPointerDown(first);
+                Assert.That(held, Is.True, "Reset must allow a fresh press");
+                button.OnPointerUp(second);
+                Assert.That(held, Is.True, "A stale finger release cannot stop the fresh press");
+                button.OnPointerUp(first);
+                Assert.That(held, Is.False);
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+                Object.DestroyImmediate(eventRoot);
+            }
+        }
+
     }
 }

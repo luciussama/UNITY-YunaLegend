@@ -47,7 +47,7 @@ namespace YunaLegend.Arena.Runtime
         private Text outcomeBodyText;
 
         private GameObject mobileControlsRoot;
-        private ArenaVirtualDPad virtualDPad;
+        private MobileDirectionalPad virtualDPad;
         private Image fadeOverlay;
         private float fadeAlpha = 1f;
         private bool touchAttackQueued;
@@ -431,31 +431,7 @@ namespace YunaLegend.Arena.Runtime
             bool narrowPortrait = isPortrait && canvasSize.x / px < 360f;
 
             // Keep the labels inside the viewport and leave room for both combat actions.
-            if (virtualDPad != null)
-            {
-                float dpadSize = (narrowPortrait ? 84f : 108f) * px;
-                float dpadX = (narrowPortrait ? 58f : 98f) * px;
-                float dpadY = isPortrait ? 94f * px : 92f * px;
-                virtualDPad.ApplyMobileSizing(dpadSize, new Vector2(dpadX, dpadY), f14, px);
 
-                var topHint = virtualDPad.transform.Find("DPad_HintTop")?.GetComponent<Text>();
-                if (topHint != null)
-                {
-                    float labelCenter = Mathf.Max(dpadX, 110f * px);
-                    topHint.rectTransform.anchoredPosition = new Vector2(labelCenter - dpadX, dpadSize * 0.5f + 18f * px);
-                    topHint.rectTransform.sizeDelta = new Vector2(196f * px, 26f * px);
-                    topHint.horizontalOverflow = HorizontalWrapMode.Overflow;
-                }
-
-                var bottomHint = virtualDPad.transform.Find("DPad_HintBottom")?.GetComponent<Text>();
-                if (bottomHint != null)
-                {
-                    float labelCenter = Mathf.Max(dpadX, 92f * px);
-                    bottomHint.rectTransform.anchoredPosition = new Vector2(labelCenter - dpadX, (14f * px) - dpadY);
-                    bottomHint.rectTransform.sizeDelta = new Vector2(168f * px, 24f * px);
-                    bottomHint.horizontalOverflow = HorizontalWrapMode.Overflow;
-                }
-            }
 
             float combatW = (narrowPortrait ? 92f : 100f) * px;
             float combatH = isPortrait ? 68f * px : 72f * px;
@@ -664,7 +640,7 @@ namespace YunaLegend.Arena.Runtime
             mobileControlsRoot.transform.SetParent(root, false);
             Stretch(mobileControlsRoot.GetComponent<RectTransform>());
 
-            virtualDPad = ArenaVirtualDPad.CreateVisualDPad(mobileControlsRoot.transform, uiFont);
+            virtualDPad = MobileDirectionalPad.Create(mobileControlsRoot.transform, null);
 
             attackMobileButton = CreateLegacyCombatButton(
                 "Btn_Attack",
@@ -692,6 +668,22 @@ namespace YunaLegend.Arena.Runtime
                 Color.white,
                 () => touchSpecialQueued = true);
 
+            foreach (var button in new[] { attackMobileButton, specialMobileButton })
+            {
+                MobileControlVisuals.StyleAction(button.GetComponent<Image>());
+                var key = button.transform.Find("KeyHint");
+                if (key != null) key.gameObject.SetActive(false);
+                var sub = button.transform.Find("SubLabel");
+                if (sub != null) sub.gameObject.SetActive(false);
+                var label = button.transform.Find("MainLabel").GetComponent<Text>();
+                label.rectTransform.anchorMin = Vector2.zero;
+                label.rectTransform.anchorMax = Vector2.one;
+                label.rectTransform.offsetMin = Vector2.one * 12f;
+                label.rectTransform.offsetMax = -Vector2.one * 12f;
+                label.color = HudTheme.Ink;
+            }
+            MobileControlLayout.Attach(attackMobileButton.GetComponent<RectTransform>(), true, 0, 2);
+            MobileControlLayout.Attach(specialMobileButton.GetComponent<RectTransform>(), true, 1, 2);
             mobileControlsRoot.SetActive(false);
         }
 

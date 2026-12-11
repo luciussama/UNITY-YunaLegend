@@ -443,21 +443,9 @@ namespace YunaLegend.City.Runtime
             if (width < 650f)
             {
                 ((RectTransform)_districtText.transform.parent).anchoredPosition = new Vector2(-20f, -120f) * unit;
-                LayoutTouchDirection("▲", new Vector2(64f, 116f), unit);
-                LayoutTouchDirection("▼", new Vector2(64f, 20f), unit);
-                LayoutTouchDirection("◄", new Vector2(16f, 68f), unit);
-                LayoutTouchDirection("►", new Vector2(112f, 68f), unit);
             }
             ((RectTransform)_doorPromptPanel.transform).anchoredPosition = new Vector2(0f, 190f) * unit;
             LayoutCompletion(width, unit);
-        }
-
-        private void LayoutTouchDirection(string glyph, Vector2 position, float unit)
-        {
-            var button = (RectTransform)_touchControlsRoot.transform.Find("TouchDir_" + glyph);
-            button.anchoredPosition = position * unit;
-            button.sizeDelta = new Vector2(44f, 44f) * unit;
-            ((RectTransform)button.Find("Glyph")).sizeDelta = button.sizeDelta;
         }
 
         private void LayoutCompletion(float logicalWidth, float unit)
@@ -500,11 +488,7 @@ namespace YunaLegend.City.Runtime
             rt.offsetMin = Vector2.zero;
             rt.offsetMax = Vector2.zero;
 
-            // Simple 4-way touch buttons bottom-left
-            CreateHoldDirButton(root.transform, font, "▲", new Vector2(88f, 148f), new Vector2(0f, 1f));
-            CreateHoldDirButton(root.transform, font, "▼", new Vector2(88f, 28f), new Vector2(0f, -1f));
-            CreateHoldDirButton(root.transform, font, "◄", new Vector2(28f, 88f), new Vector2(-1f, 0f));
-            CreateHoldDirButton(root.transform, font, "►", new Vector2(148f, 88f), new Vector2(1f, 0f));
+            MobileDirectionalPad.Create(root.transform, direction => _touchMove = direction, true);
 
             // Tactile "Fome de ouvido" touch trigger bottom-right
             var earBtn = CreatePanel(
@@ -516,6 +500,8 @@ namespace YunaLegend.City.Runtime
                 new Vector2(-28f, 38f),
                 new Vector2(164f, 64f),
                 new Color(0.22f, 0.64f, 0.92f, 0.90f));
+            MobileControlVisuals.StyleAction(earBtn.GetComponent<Image>());
+            MobileControlLayout.Attach(earBtn.GetComponent<RectTransform>(), true);
             var btn = earBtn.AddComponent<Button>();
             btn.onClick.AddListener(() => _touchEarmuffQueued = true);
             CreateText(
@@ -531,39 +517,6 @@ namespace YunaLegend.City.Runtime
                 new Vector2(152f, 52f));
 
             return root;
-        }
-
-        private void CreateHoldDirButton(Transform parent, Font font, string glyph, Vector2 pos, Vector2 dir)
-        {
-            var go = CreatePanel(
-                "TouchDir_" + glyph,
-                parent,
-                Vector2.zero,
-                Vector2.zero,
-                Vector2.zero,
-                pos,
-                new Vector2(56f, 56f),
-                new Color(0.10f, 0.14f, 0.24f, 0.78f));
-
-            CreateText(
-                "Glyph",
-                go.transform,
-                font,
-                glyph,
-                20,
-                FontStyle.Bold,
-                Color.white,
-                TextAnchor.MiddleCenter,
-                new Vector2(0f, 0f),
-                new Vector2(56f, 56f));
-
-            var trigger = go.AddComponent<EventTrigger>();
-            var down = new EventTrigger.Entry { eventID = EventTriggerType.PointerDown };
-            down.callback.AddListener(_ => _touchMove = dir);
-            var up = new EventTrigger.Entry { eventID = EventTriggerType.PointerUp };
-            up.callback.AddListener(_ => _touchMove = Vector2.zero);
-            trigger.triggers.Add(down);
-            trigger.triggers.Add(up);
         }
 
         private static string GetObjectiveLabel(CityRun run)

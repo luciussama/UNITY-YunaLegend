@@ -5,6 +5,16 @@ namespace YunaLegend.Qa.Tests
 {
     public sealed class DarkRoomQaPilotTests
     {
+        [TestCase(false, 2f, true, false)]
+        [TestCase(true, 0.99f, true, false)]
+        [TestCase(true, 2f, false, false)]
+        [TestCase(true, 1f, true, true)]
+        public void FlowAdvanceRequiresWaitingInputReadyPresentationAndMinimumAge(
+            bool awaitingInput, float phaseAge, bool presentationReady, bool expected)
+        {
+            Assert.That(DarkRoomQaPilot.ShouldAdvanceFlow(awaitingInput, phaseAge, presentationReady), Is.EqualTo(expected));
+        }
+
         [Test]
         public void ShouldJump_WhenApproachingForwardSupportEdge_ReturnsTrue()
         {

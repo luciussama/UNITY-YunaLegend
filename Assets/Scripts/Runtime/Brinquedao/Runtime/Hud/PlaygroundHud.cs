@@ -3,6 +3,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 using YunaLegend.Brinquedao.Core;
+using YunaLegend.Presentation;
 
 namespace YunaLegend.Brinquedao.Runtime
 {
@@ -45,9 +46,16 @@ namespace YunaLegend.Brinquedao.Runtime
             nextStage.SetActive(false);
             menu.SetActive(false);
             if (!mobile) return;
-            Hold(Control("◀", Vector2.zero, new Vector2(52, 61), new Vector2(75, 75), null), value => left = value);
-            Hold(Control("▶", Vector2.zero, new Vector2(137, 61), new Vector2(75, 75), null), value => right = value);
-            Hold(Control("Pular", Vector2.right, new Vector2(-66, 61), new Vector2(98, 75), null), value => jump |= value);
+            MobileDirectionalPad.Create(canvas, direction =>
+            {
+                left = direction.x < 0f;
+                right = direction.x > 0f;
+                jump |= direction.y > 0f;
+            });
+            var jumpControl = Control("PULAR", Vector2.right, new Vector2(-66, 61), new Vector2(98, 75), null);
+            MobileControlVisuals.StyleAction(jumpControl.GetComponent<Image>());
+            MobileControlLayout.Attach(jumpControl.GetComponent<RectTransform>(), true);
+            Hold(jumpControl, value => jump |= value);
         }
 
         public bool IsMenuPointer(Vector2 screenPosition) =>

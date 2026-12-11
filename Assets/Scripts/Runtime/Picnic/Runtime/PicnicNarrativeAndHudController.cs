@@ -256,8 +256,17 @@ namespace YunaLegend.Picnic.Runtime
             hudStatus = CreateText("Status", top.transform, new Vector2(0.04f, 0.05f), new Vector2(0.96f, 0.52f), "0% - O portao de casa", 18, new Color(0.2f, 0.25f, 0.18f));
 
             CreateButton("Pause", hudSafeArea, new Vector2(0.88f, 0.90f), new Vector2(0.98f, 0.98f), "Pausa", () => PauseRequested?.Invoke());
-            CreateHoldButton("Left", hudSafeArea, new Vector2(0.02f, 0.04f), new Vector2(0.12f, 0.16f), "ESQ", -1f);
-            CreateHoldButton("Right", hudSafeArea, new Vector2(0.14f, 0.04f), new Vector2(0.24f, 0.16f), "DIR", 1f);
+            MobileDirectionalPad.Create(hudSafeArea, axis =>
+            {
+                const int directionalPointer = int.MinValue;
+                if (Mathf.Abs(axis.x) < 0.1f)
+                {
+                    touchInput.Release(directionalPointer);
+                    return;
+                }
+
+                touchInput.PressDirection(directionalPointer, axis.x);
+            });
             CreateTouchButton("Jump", hudSafeArea, new Vector2(0.84f, 0.04f), new Vector2(0.98f, 0.16f), "PULAR", touchInput.PressJump);
 
             modalPanel = CreateImage("Modal", hudSafeArea, new Vector2(0.26f, 0.34f), new Vector2(0.74f, 0.68f), HudTheme.Paper).gameObject;
@@ -268,11 +277,6 @@ namespace YunaLegend.Picnic.Runtime
             modalPanel.SetActive(false);
         }
 
-        private void CreateHoldButton(string name, Transform parent, Vector2 min, Vector2 max, string label, float dir)
-        {
-            CreateTouchButton(name, parent, min, max, label, pointer => touchInput.PressDirection(pointer, dir));
-        }
-
         private void CreateTouchButton(string name, Transform parent, Vector2 min, Vector2 max, string label, Action<int> press)
         {
             var image = CreateImage(name, parent, min, max, HudTheme.Plum);
@@ -281,6 +285,8 @@ namespace YunaLegend.Picnic.Runtime
             button.Released = touchInput.Release;
             CreateText("Label", image.transform, Vector2.zero, Vector2.one, label, 20, Color.white);
             HudTheme.Button(button);
+            MobileControlVisuals.StyleAction(image);
+            MobileControlLayout.Attach(image.rectTransform, true);
         }
 
         private void OnApplicationFocus(bool focused)
@@ -407,24 +413,6 @@ namespace YunaLegend.Picnic.Runtime
             hudHearts.fontSize = Mathf.RoundToInt(18 * scale);
             hudStatus.fontSize = Mathf.RoundToInt(16 * scale);
             Place(hudSafeArea.Find("Pause"), Vector2.one, Vector2.one, -12, -12, 60, 52, scale);
-            const float directionWidth = 80f;
-            const float jumpWidth = 108f;
-            const float buttonHeight = 80f;
-            const float touchAreaMultiplier = 1.30f;
-            const float edgeMargin = 12f;
-            const float buttonGap = 12f;
-            float availableButtonWidth = Mathf.Max(1f, width - 2f * (edgeMargin + buttonGap));
-            float widthMultiplier = Mathf.Min(Mathf.Sqrt(touchAreaMultiplier),
-                availableButtonWidth / (2f * directionWidth + jumpWidth));
-            float touchHeight = buttonHeight * touchAreaMultiplier / widthMultiplier;
-            float touchDirectionWidth = directionWidth * widthMultiplier;
-            Place(hudSafeArea.Find("Left"), Vector2.zero, Vector2.zero, edgeMargin, 16,
-                touchDirectionWidth, touchHeight, scale);
-            Place(hudSafeArea.Find("Right"), Vector2.zero, Vector2.zero, edgeMargin + touchDirectionWidth + buttonGap, 16,
-                touchDirectionWidth, touchHeight, scale);
-            Place(hudSafeArea.Find("Jump"), Vector2.right, Vector2.right, -edgeMargin, 16,
-                jumpWidth * widthMultiplier, touchHeight, scale);
-
             float cardWidth = Mathf.Min(width - 32, 540);
             float cardHeight = portrait ? 320 : 232;
             Place(modalPanel.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), 0, 0, cardWidth, cardHeight, scale);

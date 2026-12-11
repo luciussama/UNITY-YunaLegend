@@ -2,7 +2,10 @@
     "name": "YunaLegend.City.Tests",
     "references": [
         "YunaLegend.City.Core",
-        "YunaLegend.Dialogue.Core"
+        "YunaLegend.Dialogue.Core",
+        "YunaLegend.City.Runtime",
+        "YunaLegend.Presentation",
+        "UnityEngine.UI"
     ],
     "includePlatforms": [
         "Editor"

@@ -54,6 +54,18 @@ namespace YunaLegend.DarkRoom
         private Vector3 velocity;
         private float coyoteCounter;
         private float jumpBufferCounter;
+        private DarkRoomMobileControls mobileControls;
+        private bool mobileStartCueVisible;
+
+        public void SetMobileStartCueVisible(bool visible)
+        {
+            mobileStartCueVisible = visible;
+        }
+
+        public bool ConsumeMobileJump()
+        {
+            return mobileControls != null && mobileControls.ConsumeJump();
+        }
         private bool jumpHeld;
         private bool wasGrounded;
         private bool isDead;
@@ -136,6 +148,7 @@ namespace YunaLegend.DarkRoom
         private void Awake()
         {
             controller = GetComponent<CharacterController>();
+            mobileControls = GetComponent<DarkRoomMobileControls>() ?? gameObject.AddComponent<DarkRoomMobileControls>();
             if (audioSource == null)
             {
                 audioSource = GetComponent<AudioSource>();
@@ -192,6 +205,7 @@ namespace YunaLegend.DarkRoom
 
         private void Update()
         {
+            mobileControls?.SetGameplayVisible((autoRunActive || mobileStartCueVisible) && !isDead && !isCinematicFalling && Time.timeScale > 0f);
             if (Time.timeScale == 0f) return;
             if (isDead) return;
 
@@ -467,8 +481,8 @@ namespace YunaLegend.DarkRoom
                 return;
             }
 
-            bool rawJumpHeld = false;
-            bool rawJumpPressed = false;
+            bool rawJumpHeld = mobileControls != null && mobileControls.Held;
+            bool rawJumpPressed = mobileControls != null && mobileControls.ConsumeJump();
 
             if (Keyboard.current != null)
             {
@@ -482,7 +496,7 @@ namespace YunaLegend.DarkRoom
                 }
             }
 
-            if (Mouse.current != null)
+            if (Touchscreen.current == null && !Application.isMobilePlatform && Mouse.current != null)
             {
                 if (Mouse.current.leftButton.wasPressedThisFrame)
                 {
@@ -506,7 +520,7 @@ namespace YunaLegend.DarkRoom
                 }
             }
 
-            if (Touchscreen.current != null)
+            if (mobileControls == null && Touchscreen.current != null)
             {
                 if (Touchscreen.current.primaryTouch.press.wasPressedThisFrame)
                 {
@@ -519,15 +533,15 @@ namespace YunaLegend.DarkRoom
             }
 
 #if ENABLE_LEGACY_INPUT_MANAGER
-            if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W) || Input.GetMouseButtonDown(0))
+            if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W) || (!Application.isMobilePlatform && Touchscreen.current == null && Input.GetMouseButtonDown(0)))
             {
                 rawJumpPressed = true;
             }
-            if (Input.GetKey(KeyCode.Space) || Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.W) || Input.GetMouseButton(0))
+            if (Input.GetKey(KeyCode.Space) || Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.W) || (!Application.isMobilePlatform && Touchscreen.current == null && Input.GetMouseButton(0)))
             {
                 rawJumpHeld = true;
             }
-            if (Input.touchCount > 0)
+            if (mobileControls == null && Input.touchCount > 0)
             {
                 var touch = Input.GetTouch(0);
                 if (touch.phase == UnityEngine.TouchPhase.Began)
@@ -550,11 +564,11 @@ namespace YunaLegend.DarkRoom
             {
                 rawJumpHeld = true;
             }
-            if (Input.GetMouseButtonDown(0))
+            if (!Application.isMobilePlatform && Touchscreen.current == null && Input.GetMouseButtonDown(0))
             {
                 rawJumpPressed = true;
             }
-            if (Input.GetMouseButton(0))
+            if (!Application.isMobilePlatform && Touchscreen.current == null && Input.GetMouseButton(0))
             {
                 rawJumpHeld = true;
             }

@@ -17,6 +17,11 @@ namespace YunaLegend.BearChase.Runtime
         [SerializeField] private Font uiFont;
         private Font functionalFont;
 
+        public event Action<float> OnLateralInputChanged;
+        private GameObject mobileArrows;
+        private bool leftHeld;
+        private bool rightHeld;
+
         private Canvas canvas;
         private RectTransform canvasRect;
         private RectTransform topBar;
@@ -129,6 +134,10 @@ namespace YunaLegend.BearChase.Runtime
         private void Update()
         {
             RefreshResponsiveLayout(force: false);
+            if (mobileArrows != null)
+            {
+                mobileArrows.SetActive(Application.isMobilePlatform || Touchscreen.current != null);
+            }
         }
 
         private void OnDestroy()
@@ -406,9 +415,57 @@ namespace YunaLegend.BearChase.Runtime
             BuildLetterboxAndHearts(root);
             BuildTopRightControls(root);
             BuildBottomHintAndBanners(root);
+            BuildMobileArrows(root);
             BuildModal(root);
             BuildCrossfadeOverlay(root);
             RefreshResponsiveLayout(force: true);
+        }
+
+        private void BuildMobileArrows(Transform root)
+        {
+            mobileArrows = new GameObject("Mobile_Arrows", typeof(RectTransform));
+            mobileArrows.transform.SetParent(root, false);
+            var region = mobileArrows.GetComponent<RectTransform>();
+            region.anchorMin = Vector2.zero;
+            region.anchorMax = Vector2.one;
+            region.offsetMin = region.offsetMax = Vector2.zero;
+            CreateMobileArrow(false);
+            CreateMobileArrow(true);
+            mobileArrows.SetActive(Application.isMobilePlatform || Touchscreen.current != null);
+        }
+
+        private void CreateMobileArrow(bool right)
+        {
+            var go = new GameObject(right ? "Right" : "Left", typeof(RectTransform), typeof(Image), typeof(MobileHoldButton));
+            go.transform.SetParent(mobileArrows.transform, false);
+            MobileControlVisuals.StyleAction(go.GetComponent<Image>());
+            MobileControlLayout.Attach(go.GetComponent<RectTransform>(), right);
+            var arrowGo = new GameObject("Arrow", typeof(RectTransform), typeof(MobileArrowGraphic));
+            arrowGo.transform.SetParent(go.transform, false);
+            var arrowRect = arrowGo.GetComponent<RectTransform>();
+            arrowRect.anchorMin = Vector2.one * 0.2f;
+            arrowRect.anchorMax = Vector2.one * 0.8f;
+            arrowRect.offsetMin = arrowRect.offsetMax = Vector2.zero;
+            var arrow = arrowGo.GetComponent<MobileArrowGraphic>();
+            arrow.Right = right;
+            arrow.color = HudTheme.Ink;
+            arrow.raycastTarget = false;
+            var button = go.GetComponent<MobileHoldButton>();
+            button.targetGraphic = go.GetComponent<Image>();
+            HudTheme.Button(button);
+            MobileControlVisuals.StyleAction(go.GetComponent<Image>());
+            button.HeldChanged = held =>
+            {
+                if (right)
+                {
+                    rightHeld = held;
+                }
+                else
+                {
+                    leftHeld = held;
+                }
+                OnLateralInputChanged?.Invoke((rightHeld ? 1f : 0f) - (leftHeld ? 1f : 0f));
+            };
         }
 
         private void BuildLetterboxAndHearts(Transform root)

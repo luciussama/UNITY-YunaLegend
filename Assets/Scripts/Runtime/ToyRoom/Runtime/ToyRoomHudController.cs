@@ -44,7 +44,7 @@ namespace YunaLegend.ToyRoom.Runtime
         private GameObject joystickRoot;
         private RectTransform joystickRect;
         private RectTransform joystickHandleRect;
-        private ToyRoomVirtualJoystick joystickComponent;
+        private MobileDirectionalPad joystickComponent;
 
         private GameObject dialogueRoot;
         private RectTransform dialogueRect;
@@ -432,7 +432,6 @@ namespace YunaLegend.ToyRoom.Runtime
             joystickRect.anchoredPosition = new Vector2(marginX + joySize * 0.5f + 6f * px, 68f * px);
             joystickRect.sizeDelta = new Vector2(joySize, joySize);
             joystickHandleRect.sizeDelta = new Vector2(44f * px, 44f * px);
-            joystickComponent.Configure(joystickRect, joystickHandleRect, 34f * px, 0.1f);
 
             float orbSize = 104f * px;
             float haloSize = 120f * px;
@@ -504,7 +503,6 @@ namespace YunaLegend.ToyRoom.Runtime
             joystickRect.anchoredPosition = new Vector2(168f, 158f);
             joystickRect.sizeDelta = new Vector2(224f, 224f);
             joystickHandleRect.sizeDelta = new Vector2(92f, 92f);
-            joystickComponent.Configure(joystickRect, joystickHandleRect, 72f, 0.1f);
 
             // Desktop: place DialogueBox & PoeticNarration in the top-center safe band between Counter and Pause/Mute
             // so they stay crisp and legible without ever covering Yuna or the room art.
@@ -696,39 +694,11 @@ namespace YunaLegend.ToyRoom.Runtime
 
         private void BuildVirtualJoystick(Transform parent)
         {
-            joystickRoot = new GameObject("VirtualJoystick");
-            joystickRoot.transform.SetParent(parent, false);
-            joystickRect = joystickRoot.AddComponent<RectTransform>();
-            joystickRect.anchorMin = new Vector2(0f, 0f);
-            joystickRect.anchorMax = new Vector2(0f, 0f);
-            joystickRect.pivot = new Vector2(0.5f, 0.5f);
-            joystickRect.anchoredPosition = new Vector2(168f, 158f);
-            joystickRect.sizeDelta = new Vector2(224f, 224f);
-
-            var baseImg = joystickRoot.AddComponent<Image>();
-            baseImg.sprite = ToyRoomVirtualJoystick.CreateLegacyJoystickBaseSprite(256);
-            baseImg.color = Color.white;
-            baseImg.raycastTarget = true;
-
-            var handleGo = new GameObject("JoystickHandle");
-            handleGo.transform.SetParent(joystickRoot.transform, false);
-            joystickHandleRect = handleGo.AddComponent<RectTransform>();
-            joystickHandleRect.anchorMin = new Vector2(0.5f, 0.5f);
-            joystickHandleRect.anchorMax = new Vector2(0.5f, 0.5f);
-            joystickHandleRect.pivot = new Vector2(0.5f, 0.5f);
-            joystickHandleRect.anchoredPosition = Vector2.zero;
-            joystickHandleRect.sizeDelta = new Vector2(92f, 92f);
-            var handleImg = handleGo.AddComponent<Image>();
-            handleImg.sprite = ToyRoomVirtualJoystick.CreateGoldenOrbSprite(128, 0.075f);
-            handleImg.color = Color.white;
-            handleImg.raycastTarget = false;
-            var handleShadow = handleGo.AddComponent<Shadow>();
-            handleShadow.effectColor = new Color(0f, 0f, 0f, 0.45f);
-            handleShadow.effectDistance = new Vector2(0f, -4f);
-
-            joystickComponent = joystickRoot.AddComponent<ToyRoomVirtualJoystick>();
-            joystickComponent.Configure(joystickRect, joystickHandleRect, 70f, 0.1f);
-            joystickComponent.OnValueChanged += value => OnMoveInputChanged?.Invoke(value);
+            joystickComponent = MobileDirectionalPad.Create(parent, value => OnMoveInputChanged?.Invoke(value), true);
+            joystickRoot = joystickComponent.gameObject;
+            joystickRect = joystickComponent.GetComponent<RectTransform>();
+            joystickHandleRect = joystickRoot.transform.Find("Thumb").GetComponent<RectTransform>();
+            MobileControlLayout.Attach(promptRect, true, onlyMobile: true);
         }
 
         private static void EnsureEventSystem()
