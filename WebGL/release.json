@@ -1,0 +1,51 @@
+{
+  "release": "city-approved-gameplay-2026-12-11",
+  "sourceCommit": "64945fe597fa4f70bd7a87237c088956d5ddca19",
+  "unity": "6000.3.28f1",
+  "buildTarget": "WebGL",
+  "compression": "gzip",
+  "decompressionFallback": true,
+  "binariesSHA256": {
+    "WebGL/Build/WebGL.wasm.unityweb": "4a27fca758ecaf42271715615a482bd0aa786bf5b69b5217be6c3a3673e51e7b",
+    "WebGL/Build/WebGL.data.unityweb": "d7123eb853f1f834163d69130a83e0e4d8ea89927d9266db36f68953b503eaca",
+    "WebGL/Build/WebGL.framework.js.unityweb": "9c472149011ed679a92b6f8be1599eda58c4c80135c8fe01c0d960d0bc67a960",
+    "WebGL/Build/WebGL.loader.js": "ca5fba7c6d4071771dd774436af9782f980136e5829cb6a4cd2781b994d58419"
+  },
+  "validation": {
+    "editMode": {
+      "result": "Passed",
+      "total": "529",
+      "failed": "0"
+    },
+    "sourcesUnchangedDuringBuild": true,
+    "localhostQa": [
+      {
+        "format": "desktop",
+        "complete": true,
+        "crossings": 24,
+        "blockedShortcuts": 6,
+        "maxOpen": 1,
+        "timeoutVerified": true,
+        "errors": []
+      },
+      {
+        "format": "portrait",
+        "complete": true,
+        "crossings": 24,
+        "blockedShortcuts": 6,
+        "maxOpen": 1,
+        "timeoutVerified": true,
+        "errors": []
+      },
+      {
+        "format": "landscape",
+        "complete": true,
+        "crossings": 24,
+        "blockedShortcuts": 6,
+        "maxOpen": 1,
+        "timeoutVerified": true,
+        "errors": []
+      }
+    ]
+  }
+}
