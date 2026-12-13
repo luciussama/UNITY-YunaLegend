@@ -58,6 +58,54 @@ namespace YunaLegend.Tests
         }
 
         [Test]
+        public void PhaseSelector_ClipsScrollableRowsAndRevealsCityOnKeyboardFocus()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/Scenes/TitleScreen.unity");
+            try
+            {
+                var selector = UnityEngine.Object.FindFirstObjectByType<TitlePhaseSelector>();
+                var events = UnityEngine.Object.FindFirstObjectByType<EventSystem>();
+                typeof(EventSystem).GetMethod("OnEnable",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(events, null);
+                selector.Open();
+                var scroll = UnityEngine.Object.FindFirstObjectByType<ScrollRect>();
+                Assert.IsNotNull(scroll);
+                Assert.IsFalse(scroll.horizontal);
+                Assert.IsTrue(scroll.vertical);
+                Assert.IsNotNull(scroll.verticalScrollbar);
+                Assert.AreEqual(Vector2.zero, scroll.verticalScrollbar.handleRect.sizeDelta);
+                Assert.IsNotNull(scroll.viewport.GetComponent<RectMask2D>());
+                Assert.Greater(scroll.content.rect.height, scroll.viewport.rect.height);
+                var buttons = scroll.content.GetComponentsInChildren<Button>();
+                Assert.AreEqual(selector.ItemCount, buttons.Length);
+                var last = buttons[buttons.Length - 1];
+                StringAssert.Contains("Cidade", last.GetComponentInChildren<Text>().text);
+                EventSystem.current.SetSelectedGameObject(last.gameObject);
+                typeof(TitlePhaseSelector).GetMethod("LateUpdate",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(selector, null);
+                Bounds bounds = RectTransformUtility.CalculateRelativeRectTransformBounds(scroll.viewport, last.transform);
+                Assert.GreaterOrEqual(bounds.min.y, scroll.viewport.rect.yMin - 0.1f);
+                Assert.LessOrEqual(bounds.max.y, scroll.viewport.rect.yMax + 0.1f);
+                selector.Close();
+                selector.Open();
+                Assert.AreEqual(1f, scroll.verticalNormalizedPosition, 0.001f);
+                Assert.AreEqual(1, scroll.GetComponents<ScrollRect>().Length);
+            }
+            finally
+            {
+                var events = UnityEngine.Object.FindFirstObjectByType<EventSystem>();
+                if (events != null)
+                {
+                    events.SetSelectedGameObject(null);
+                    typeof(EventSystem).GetMethod("OnDisable",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(events, null);
+                }
+                UnityEditor.SceneManagement.EditorSceneManager.NewScene(
+                    UnityEditor.SceneManagement.NewSceneSetup.EmptyScene);
+            }
+        }
+
+        [Test]
         public void TitleScene_IsFirstInBuildSettings()
         {
             var scenes = UnityEditor.EditorBuildSettings.scenes;

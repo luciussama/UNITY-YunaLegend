@@ -12,6 +12,8 @@ namespace YunaLegend.City.Core
     /// </summary>
     public static class CityPedestrianAi
     {
+        private static readonly float[] ProbeSteps = { 0.65f, 1.25f, 2.0f, 3.0f, 4.2f };
+
         public delegate bool ObstacleProbe(float x, float z, float radius);
 
         private const float LookAheadDist = 0.88f;
@@ -73,16 +75,17 @@ namespace YunaLegend.City.Core
             CityMazeCatalog catalog,
             ObstacleProbe isBlocked,
             CityPedestrianState[] allPedestrians,
-            int selfIndex)
+            int selfIndex,
+            CitySpatialIndex peers = null)
         {
             float leftX = -state.DirZ;
             float leftZ = state.DirX;
             float rightX = state.DirZ;
             float rightZ = -state.DirX;
 
-            float straightScore = ScoreDirection(state.X, state.Z, state.DirX, state.DirZ, catalog, isBlocked, allPedestrians, selfIndex);
-            float leftScore = ScoreDirection(state.X, state.Z, leftX, leftZ, catalog, isBlocked, allPedestrians, selfIndex);
-            float rightScore = ScoreDirection(state.X, state.Z, rightX, rightZ, catalog, isBlocked, allPedestrians, selfIndex);
+            float straightScore = ScoreDirection(state.X, state.Z, state.DirX, state.DirZ, catalog, isBlocked, allPedestrians, selfIndex, peers);
+            float leftScore = ScoreDirection(state.X, state.Z, leftX, leftZ, catalog, isBlocked, allPedestrians, selfIndex, peers);
+            float rightScore = ScoreDirection(state.X, state.Z, rightX, rightZ, catalog, isBlocked, allPedestrians, selfIndex, peers);
 
             bool leftOpen = leftScore >= 3.2f;
             bool rightOpen = rightScore >= 3.2f;
@@ -129,11 +132,12 @@ namespace YunaLegend.City.Core
             CityMazeCatalog catalog,
             ObstacleProbe isBlocked,
             CityPedestrianState[] allPedestrians,
-            int selfIndex)
+            int selfIndex,
+            CitySpatialIndex peers = null)
         {
             float probeX = state.X + state.DirX * LookAheadDist;
             float probeZ = state.Z + state.DirZ * LookAheadDist;
-            if (IsPointBlocked(probeX, probeZ, catalog, isBlocked, allPedestrians, selfIndex))
+            if (IsPointBlocked(probeX, probeZ, catalog, isBlocked, allPedestrians, selfIndex, peers))
             {
                 return true;
             }
@@ -146,7 +150,8 @@ namespace YunaLegend.City.Core
             CityMazeCatalog catalog,
             ObstacleProbe isBlocked,
             CityPedestrianState[] allPedestrians,
-            int selfIndex)
+            int selfIndex,
+            CitySpatialIndex peers = null)
         {
             float bestScore = -1e9f;
             float bestX = -state.DirX;
@@ -161,7 +166,7 @@ namespace YunaLegend.City.Core
                 float candX = state.DirX * cos - state.DirZ * sin;
                 float candZ = state.DirX * sin + state.DirZ * cos;
 
-                float score = ScoreDirection(state.X, state.Z, candX, candZ, catalog, isBlocked, allPedestrians, selfIndex);
+                float score = ScoreDirection(state.X, state.Z, candX, candZ, catalog, isBlocked, allPedestrians, selfIndex, peers);
                 // Prefer perpendicular street turns over immediate U-turn when both are open
                 if (i == 0 || i == 1) score += 0.45f;
                 else if (i == 6) score -= 0.15f;
@@ -187,7 +192,7 @@ namespace YunaLegend.City.Core
                     continue; // Skip blocked current direction
                 }
 
-                float score = ScoreDirection(state.X, state.Z, cx, cz, catalog, isBlocked, allPedestrians, selfIndex) + 0.55f;
+                float score = ScoreDirection(state.X, state.Z, cx, cz, catalog, isBlocked, allPedestrians, selfIndex, peers) + 0.55f;
                 score += NextFloat01(state) * 0.25f;
                 if (score > bestScore)
                 {
@@ -256,20 +261,20 @@ namespace YunaLegend.City.Core
             CityMazeCatalog catalog,
             ObstacleProbe isBlocked,
             CityPedestrianState[] allPedestrians,
-            int selfIndex)
+            int selfIndex,
+            CitySpatialIndex peers = null)
         {
             // Ray-probe at increasing distances to find how far open street extends in this direction
-            float[] steps = { 0.65f, 1.25f, 2.0f, 3.0f, 4.2f };
             float clearDist = 0f;
             float streetBonus = 0f;
 
-            for (int i = 0; i < steps.Length; i++)
+            for (int i = 0; i < ProbeSteps.Length; i++)
             {
-                float d = steps[i];
+                float d = ProbeSteps[i];
                 float px = x + dirX * d;
                 float pz = z + dirZ * d;
 
-                if (IsPointBlocked(px, pz, catalog, isBlocked, allPedestrians, selfIndex))
+                if (IsPointBlocked(px, pz, catalog, isBlocked, allPedestrians, selfIndex, peers))
                 {
                     break;
                 }
@@ -290,7 +295,8 @@ namespace YunaLegend.City.Core
             CityMazeCatalog catalog,
             ObstacleProbe isBlocked,
             CityPedestrianState[] allPedestrians,
-            int selfIndex)
+            int selfIndex,
+            CitySpatialIndex peers = null)
         {
             float margin = CityRun.PedestrianRadius + 0.15f;
             if (x < catalog.MinX + margin || x > catalog.MaxX - margin ||
@@ -307,7 +313,9 @@ namespace YunaLegend.City.Core
             if (allPedestrians != null)
             {
                 float minDistSq = PeerMinDistance * PeerMinDistance;
-                for (int i = 0; i < allPedestrians.Length; i++)
+                for (int i = peers == null ? 0 : peers.Next(x, z, PeerMinDistance);
+                    i >= 0 && i < allPedestrians.Length;
+                    i = peers == null ? i + 1 : peers.Next(x, z, PeerMinDistance, i))
                 {
                     if (i == selfIndex)
                     {

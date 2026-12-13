@@ -323,34 +323,16 @@ namespace YunaLegend.City.Runtime
         public void Sync(CityRun run)
         {
             ApplyResponsiveHud();
-            // Earmuff gauge & label
-            switch (run.EarmuffState)
-            {
-                case CityEarmuffState.Active:
-                    _earmuffStatusText.text = string.Format("Fome de ouvido • {0:0.0}s", Mathf.Max(0f, run.EarmuffTimer));
-                    _earmuffStatusText.color = new Color(0.45f, 0.92f, 1.0f, 1f);
-                    _earmuffFillImage.color = new Color(0.32f, 0.88f, 1.0f, 1f);
-                    break;
-                case CityEarmuffState.Recharging:
-                    _earmuffStatusText.text = string.Format("Recarregando • {0:0.0}s", Mathf.Max(0f, run.EarmuffTimer));
-                    _earmuffStatusText.color = new Color(0.76f, 0.82f, 0.92f, 1f);
-                    _earmuffFillImage.color = new Color(0.42f, 0.54f, 0.72f, 1f);
-                    break;
-                case CityEarmuffState.Ready:
-                default:
-                    _earmuffStatusText.text = _responsiveLayout ? "Fome de ouvido • Pronto" : "Fome de ouvido • Pronto [Espaço]";
-                    _earmuffStatusText.color = new Color(0.65f, 0.92f, 1.0f, 1f);
-                    _earmuffFillImage.color = new Color(0.28f, 0.78f, 1.0f, 1f);
-                    break;
-            }
+            SyncEarmuffLabel(run);
 
-            _earmuffFillImage.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(run.EarmuffNormalizedCharge), 1f);
-            _overloadFillImage.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(run.Overload), 1f);
-            _overloadFillImage.color = run.IsEarmuffActive
+            // WebGL perf: only dirty the canvas when a value visibly changes.
+            SetAnchorMaxX(_earmuffFillImage.rectTransform, Mathf.Clamp01(run.EarmuffNormalizedCharge));
+            SetAnchorMaxX(_overloadFillImage.rectTransform, Mathf.Clamp01(run.Overload));
+            SetColor(_overloadFillImage, run.IsEarmuffActive
                 ? new Color(0.38f, 0.78f, 1.0f, 0.85f)
-                : Color.Lerp(new Color(0.95f, 0.65f, 0.30f, 1f), new Color(1.0f, 0.28f, 0.22f, 1f), run.Overload);
+                : Color.Lerp(new Color(0.95f, 0.65f, 0.30f, 1f), new Color(1.0f, 0.28f, 0.22f, 1f), run.Overload));
 
-            _districtText.text = GetObjectiveLabel(run);
+            SetText(_districtText, GetObjectiveLabel(run));
 
             // Dialogue visibility & content-sized layout across all 4 acts (AGENTS.md §11 & §12)
             bool showOpening = run.Phase == CityPhase.Opening && run.Opening.HasVisibleDialogue;
@@ -358,7 +340,11 @@ namespace YunaLegend.City.Runtime
             bool showFlowerHouse = run.Phase == CityPhase.FlowerHouseCinematic && !run.FlowerHouse.IsComplete;
             bool showEnding = run.Phase == CityPhase.Ending && run.Ending.HasVisibleDialogue;
             bool showDialogue = showOpening || showCatRoom || showFlowerHouse || showEnding;
-            _dialoguePanel.SetActive(showDialogue);
+            SetActive(_dialoguePanel, showDialogue);
+            if (!showDialogue)
+            {
+                _lastDialogueKey = null;
+            }
 
             if (showDialogue)
             {
@@ -370,17 +356,96 @@ namespace YunaLegend.City.Runtime
                 ApplyDialogueLine(line);
             }
 
-            _completePanel.SetActive(run.Phase == CityPhase.Complete);
-            _doorPromptPanel.SetActive(run.Phase == CityPhase.Exploring && run.CanOpenDoor);
+            SetActive(_completePanel, run.Phase == CityPhase.Complete);
+            SetActive(_doorPromptPanel, run.Phase == CityPhase.Exploring && run.CanOpenDoor);
 
             bool showTouch = (Input.touchSupported || Screen.width < 900)
                 && (run.Phase == CityPhase.Exploring || (run.Phase == CityPhase.CatRoomMiniStage && !run.CatRoom.HasVisibleDialogue));
-            _touchControlsRoot.SetActive(showTouch);
+            SetActive(_touchControlsRoot, showTouch);
+        }
+
+        private void SyncEarmuffLabel(CityRun run)
+        {
+            int tenths = Mathf.RoundToInt(Mathf.Max(0f, run.EarmuffTimer) * 10f);
+            int key = ((int)run.EarmuffState * 100000) + (run.EarmuffState == CityEarmuffState.Ready ? (_responsiveLayout ? 1 : 2) : tenths);
+            if (key == _lastEarmuffLabelKey)
+            {
+                return;
+            }
+
+            _lastEarmuffLabelKey = key;
+            string seconds = (tenths / 10) + "," + (tenths % 10) + "s";
+            switch (run.EarmuffState)
+            {
+                case CityEarmuffState.Active:
+                    _earmuffStatusText.text = "Fome de ouvido • " + seconds;
+                    _earmuffStatusText.color = new Color(0.45f, 0.92f, 1.0f, 1f);
+                    _earmuffFillImage.color = new Color(0.32f, 0.88f, 1.0f, 1f);
+                    break;
+                case CityEarmuffState.Recharging:
+                    _earmuffStatusText.text = "Recarregando • " + seconds;
+                    _earmuffStatusText.color = new Color(0.76f, 0.82f, 0.92f, 1f);
+                    _earmuffFillImage.color = new Color(0.42f, 0.54f, 0.72f, 1f);
+                    break;
+                case CityEarmuffState.Ready:
+                default:
+                    _earmuffStatusText.text = _responsiveLayout ? "Fome de ouvido • Pronto" : "Fome de ouvido • Pronto [Espaço]";
+                    _earmuffStatusText.color = new Color(0.65f, 0.92f, 1.0f, 1f);
+                    _earmuffFillImage.color = new Color(0.28f, 0.78f, 1.0f, 1f);
+                    break;
+            }
+        }
+
+        private int _lastEarmuffLabelKey = int.MinValue;
+        private string _lastDialogueKey;
+        private int _lastLayoutWidth = -1;
+        private int _lastLayoutHeight = -1;
+        private float _lastLayoutScale = -1f;
+
+        private static void SetText(Text text, string value)
+        {
+            if (!string.Equals(text.text, value))
+            {
+                text.text = value;
+            }
+        }
+
+        private static void SetActive(GameObject go, bool active)
+        {
+            if (go.activeSelf != active)
+            {
+                go.SetActive(active);
+            }
+        }
+
+        private static void SetColor(Graphic graphic, Color color)
+        {
+            Color c = graphic.color;
+            if (Mathf.Abs(c.r - color.r) + Mathf.Abs(c.g - color.g) + Mathf.Abs(c.b - color.b) + Mathf.Abs(c.a - color.a) > 0.004f)
+            {
+                graphic.color = color;
+            }
+        }
+
+        private static void SetAnchorMaxX(RectTransform rect, float x)
+        {
+            Vector2 current = rect.anchorMax;
+            if (Mathf.Abs(current.x - x) > 0.002f || current.y != 1f)
+            {
+                rect.anchorMax = new Vector2(x, 1f);
+            }
         }
 
         private void ApplyDialogueLine(CityDialogueLine line)
         {
             string displayName = DialogueVoicePolicy.GetDisplayName(line.Voice, line.ChapterHeader);
+            string dialogueKey = displayName + "|" + (int)line.Voice + "|" + line.Text + "|" + _logicalUnit + "|" + Screen.width + "x" + Screen.height;
+            if (string.Equals(dialogueKey, _lastDialogueKey))
+            {
+                return;
+            }
+
+            _lastDialogueKey = dialogueKey;
             bool hasHeader = !string.IsNullOrEmpty(displayName);
 
             _speakerText.gameObject.SetActive(hasHeader);
@@ -414,6 +479,16 @@ namespace YunaLegend.City.Runtime
 
         private void ApplyResponsiveHud()
         {
+            if (Screen.width == _lastLayoutWidth && Screen.height == _lastLayoutHeight
+                && Mathf.Approximately(_canvas.scaleFactor, _lastLayoutScale))
+            {
+                return;
+            }
+
+            _lastLayoutWidth = Screen.width;
+            _lastLayoutHeight = Screen.height;
+            _lastLayoutScale = _canvas.scaleFactor;
+            _lastDialogueKey = null;
             bool mobileViewport = Application.isMobilePlatform || Screen.width < 900 || Screen.height < 600;
             _responsiveLayout = mobileViewport || _canvas.scaleFactor < 1f;
             // Match the logical viewport convention used by MobileDialoguePresenter.

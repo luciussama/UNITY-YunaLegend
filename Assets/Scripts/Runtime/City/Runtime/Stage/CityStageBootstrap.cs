@@ -26,6 +26,8 @@ namespace YunaLegend.City.Runtime
         private CityHudController _hudController;
         private CityInteriorOverlayView _interiorOverlayView;
         private Camera _mainCamera;
+        private CityLightingPilotView _lightingPilot;
+        private readonly CityQaPerformanceView _qaPerformance = new CityQaPerformanceView();
 
         private CityPhase _lastLoggedPhase;
         private int _lastLoggedEarmuffCount;
@@ -36,6 +38,14 @@ namespace YunaLegend.City.Runtime
         private int _lastPassedBarrierCount;
         private int _lastRouteLanternIndex = -1;
         private bool _loggedEarmuffTimeout;
+        private CityStoryStage _lastPerfStage;
+        private int _qaPerfFrames;
+        private float _qaPerfElapsed;
+        private float _qaPerfWorstMs;
+        private int _qaPerfSpikes50Ms;
+        private int _qaWinFrames;
+        private float _qaWinElapsed;
+        private float _qaWinWorstMs;
 
         public CityRun Run => _run;
 
@@ -60,7 +70,10 @@ namespace YunaLegend.City.Runtime
             _hudController.RestartRequested += HandleRestart;
             _hudController.MenuRequested += HandleReturnToMenu;
 
+            _lightingPilot = CityLightingPilotView.TryApply(transform);
+
             _lastLoggedPhase = _run.Phase;
+            _lastPerfStage = _run.StoryStage;
             SyncVisuals(0.016f);
         }
 
@@ -69,8 +82,11 @@ namespace YunaLegend.City.Runtime
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             CityInputFrame input = ReadInput(dt);
 
+            _qaPerformance.BeginFrame();
             _run.Step(input, dt);
+            _qaPerformance.SimulationFinished();
             SyncVisuals(dt);
+            _qaPerformance.EndFrame(_run);
             EmitQaTelemetryIfEnabled();
         }
 
@@ -98,6 +114,7 @@ namespace YunaLegend.City.Runtime
             _audioController.Sync(_run);
             _hudController.Sync(_run);
             _interiorOverlayView.Sync(_run);
+            _lightingPilot?.Sync();
         }
 
         private CityInputFrame ReadInput(float dt)
@@ -275,17 +292,44 @@ namespace YunaLegend.City.Runtime
                     + " count=" + _lastVerifiedGateCount);
             }
 
+            float unscaledMs = Time.unscaledDeltaTime * 1000f;
+            if (unscaledMs > 0f && unscaledMs < 5000f)
+            {
+                _qaPerfFrames++;
+                _qaPerfElapsed += Time.unscaledDeltaTime;
+                if (unscaledMs > _qaPerfWorstMs) _qaPerfWorstMs = unscaledMs;
+                if (unscaledMs >= 50f) _qaPerfSpikes50Ms++;
+
+                _qaWinFrames++;
+                _qaWinElapsed += Time.unscaledDeltaTime;
+                if (unscaledMs > _qaWinWorstMs) _qaWinWorstMs = unscaledMs;
+            }
+
+            if (_run.StoryStage != _lastPerfStage)
+            {
+                LogPerfSummary(_lastPerfStage.ToString());
+                _lastPerfStage = _run.StoryStage;
+            }
+
             if (_run.ElapsedSeconds >= _qaNextSnapshot)
             {
                 _qaNextSnapshot = _run.ElapsedSeconds + 1f;
+                float winFps = _qaWinElapsed > 0.001f ? _qaWinFrames / _qaWinElapsed : 0f;
                 Debug.Log(FormattableString.Invariant(
-                    $"[QA_EVENT] city_snapshot phase={_run.Phase} stage={_run.StoryStage} x={_run.PlayerX:F3} z={_run.PlayerZ:F3} fone={_run.EarmuffState} progress={_run.LabyrinthProgress} waypoint={_qaPilot.CurrentWaypointIndex} blocker={_run.LastMovementBlockerId} next={_run.NextBarrierId} passed={_run.PassedBarrierCount} open={openCount}"));
+                    $"[QA_EVENT] city_snapshot phase={_run.Phase} stage={_run.StoryStage} x={_run.PlayerX:F3} z={_run.PlayerZ:F3} fone={_run.EarmuffState} progress={_run.LabyrinthProgress} waypoint={_qaPilot.CurrentWaypointIndex} blocker={_run.LastMovementBlockerId} next={_run.NextBarrierId} passed={_run.PassedBarrierCount} open={openCount} fps={winFps:F1} worst_ms={_qaWinWorstMs:F1}"));
+                _qaWinFrames = 0;
+                _qaWinElapsed = 0f;
+                _qaWinWorstMs = 0f;
             }
 
             if (_run.Phase != _lastLoggedPhase)
             {
                 _lastLoggedPhase = _run.Phase;
                 Debug.Log("[QA_EVENT] city_phase=" + _run.Phase + " district=" + _run.CurrentDistrict);
+                if (_run.Phase == CityPhase.Complete)
+                {
+                    LogPerfSummary(_lastPerfStage.ToString() + "_Final");
+                }
             }
 
             if (_run.EarmuffActivationsCount != _lastLoggedEarmuffCount)
@@ -293,6 +337,22 @@ namespace YunaLegend.City.Runtime
                 _lastLoggedEarmuffCount = _run.EarmuffActivationsCount;
                 Debug.Log("[QA_EVENT] city_earmuff_pulse=" + _run.EarmuffActivationsCount);
             }
+        }
+
+        private void LogPerfSummary(string label)
+        {
+            if (_qaPerfFrames <= 0 || _qaPerfElapsed <= 0.001f)
+            {
+                return;
+            }
+
+            float avgFps = _qaPerfFrames / _qaPerfElapsed;
+            Debug.Log(FormattableString.Invariant(
+                $"[QA_EVENT] city_perf_stage label={label} frames={_qaPerfFrames} avg_fps={avgFps:F1} worst_ms={_qaPerfWorstMs:F1} spikes_50ms={_qaPerfSpikes50Ms}"));
+            _qaPerfFrames = 0;
+            _qaPerfElapsed = 0f;
+            _qaPerfWorstMs = 0f;
+            _qaPerfSpikes50Ms = 0;
         }
 
         private void HandleRestart()

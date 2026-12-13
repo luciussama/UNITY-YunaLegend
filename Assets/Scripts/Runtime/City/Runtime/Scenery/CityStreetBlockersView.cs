@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using YunaLegend.City.Core;
+using YunaLegend.Qa.Runtime;
 
 namespace YunaLegend.City.Runtime
 {
@@ -101,8 +102,8 @@ namespace YunaLegend.City.Runtime
                             queueAssets = CityTheaterQueueView.PrepareSharedAssets(root, sharedAdultTemplate);
                         }
                         float queueYaw = spanAlongX ? (spec.CenterX < 0f ? 90f : -90f) : 0f;
-                        theaterQueue = new CityTheaterQueueView(bRoot, span, depth, queueAssets, queueYaw,
-                            CityCrowdVariation.StableSeed(spec.Id));
+                        theaterQueue = new CityTheaterQueueView(bRoot, spec.WaitingPeople, queueAssets, queueYaw, catalog);
+                        theaterQueue.InstallCordons(bRoot, spec);
                         TheaterVisitorCount += theaterQueue.VisitorCount;
                         break;
 
@@ -152,7 +153,10 @@ namespace YunaLegend.City.Runtime
             _enclosureRoot = new GameObject("OrganicPlazaEnclosure").transform;
             _enclosureRoot.SetParent(root, false);
             _enclosure = new CityTheaterQueueView(_enclosureRoot, catalog.PlazaEnclosure, queueAssets, catalog);
+            CityCordonView.Build(_enclosureRoot, catalog.PlazaCordons, catalog);
             TheaterVisitorCount += _enclosure.VisitorCount;
+            WebQaRuntime.LogEvent("city_crowd_ready",
+                $"enclosure={_enclosure.VisitorCount} queue={TheaterVisitorCount - _enclosure.VisitorCount} valid_poses={queueAssets.IdlePoses.Length} cordons={catalog.PlazaCordons.Count}");
         }
 
         public void Sync(CityRun run)
@@ -163,7 +167,12 @@ namespace YunaLegend.City.Runtime
 
         public void Sync(CityRun run, float dt)
         {
-            _enclosureRoot.gameObject.SetActive(run.StoryStage == CityStoryStage.GoingToTheater);
+            bool enclosureActive = run.StoryStage == CityStoryStage.GoingToTheater;
+            if (_enclosureRoot.gameObject.activeSelf != enclosureActive)
+            {
+                _enclosureRoot.gameObject.SetActive(enclosureActive);
+                WebQaRuntime.LogEvent("city_crowd_visibility", $"active={enclosureActive} enclosure={_enclosure.VisitorCount}");
+            }
             if (_enclosureRoot.gameObject.activeSelf)
             {
                 _enclosure.Sync(0f, run.ElapsedSeconds);
@@ -347,6 +356,10 @@ namespace YunaLegend.City.Runtime
                 }
 
                 float effectiveWalkCycle = m.WalkPhase + m.PivotWalkOffset;
+                if (!m.Rig.NeedsPoseUpdate)
+                {
+                    continue;
+                }
 
                 CityYunaSkeletonPose pose = CityYunaSkeletonSolver.Evaluate(
                     effectiveWalkCycle,
@@ -410,10 +423,7 @@ namespace YunaLegend.City.Runtime
                 spot.range = 11.0f;
                 spot.spotAngle = 68f;
                 spot.innerSpotAngle = 32f;
-                spot.shadows = LightShadows.Soft;
-                spot.shadowStrength = 0.85f;
-                spot.shadowBias = 0.04f;
-                spot.shadowNormalBias = 0.20f;
+                spot.shadows = LightShadows.None;
                 headlight = spot;
             }
             else

@@ -102,22 +102,32 @@ namespace YunaLegend.City.Tests
                     queueCount++;
                 }
 
-                Assert.That(CityBlockerGeometry.GetBodyCount(spec), Is.EqualTo(2), spec.Id);
+                int bodies = CityBlockerGeometry.GetBodyCount(spec);
+                Assert.That(bodies, Is.GreaterThanOrEqualTo(2), spec.Id);
 
-                CityBlockerGeometry.GetBody(spec, 1f, 0f, 0, out float cx0, out float cz0, out float hw0, out float hd0);
-                CityBlockerGeometry.GetBody(spec, 1f, 0f, 1, out float cx1, out float cz1, out float hw1, out float hd1);
-                CityBlockerGeometry.GetBody(spec, 1f, 1f, 0, out float ox0, out float oz0, out _, out _);
-                CityBlockerGeometry.GetBody(spec, 1f, 1f, 1, out float ox1, out float oz1, out _, out _);
+                int left = spec.Kind == CityBlockerKind.CrowdQueue ? spec.WaitingPeople.Count : 0;
+                int right = spec.Kind == CityBlockerKind.CrowdQueue ? left + 1 : bodies - 1;
+                CityBlockerGeometry.GetBody(spec, 1f, 0f, left, out float cx0, out float cz0, out float hw0, out float hd0);
+                CityBlockerGeometry.GetBody(spec, 1f, 0f, right, out float cx1, out float cz1, out float hw1, out float hd1);
+                CityBlockerGeometry.GetBody(spec, 1f, 1f, left, out float ox0, out float oz0, out _, out _);
+                CityBlockerGeometry.GetBody(spec, 1f, 1f, right, out float ox1, out float oz1, out _, out _);
 
                 float closedSeparation = Distance(cx0, cz0, cx1, cz1);
                 float openSeparation = Distance(ox0, oz0, ox1, oz1);
                 Assert.That(openSeparation, Is.GreaterThan(closedSeparation + 1.5f),
                     spec.Id + " halves must move apart when open.");
 
+                // The opening follows the route crossing, which can be offset from the prop center.
+                float passageX = spec.CenterX;
+                float passageZ = spec.CenterZ;
+                if (spec.Kind == CityBlockerKind.CrowdQueue)
+                {
+                    CityBlockerGeometry.GetQueuePassageCenter(spec, out passageX, out passageZ);
+                }
                 // Center of passage must be clear of both parted halves when fully open.
-                Assert.That(IsCircleOverlappingAabb(spec.CenterX, spec.CenterZ, CityRun.PlayerRadius, ox0, oz0, hw0, hd0),
+                Assert.That(IsCircleOverlappingAabb(passageX, passageZ, CityRun.PlayerRadius, ox0, oz0, hw0, hd0),
                     Is.False, spec.Id + " body 0 must clear center passage when open.");
-                Assert.That(IsCircleOverlappingAabb(spec.CenterX, spec.CenterZ, CityRun.PlayerRadius, ox1, oz1, hw1, hd1),
+                Assert.That(IsCircleOverlappingAabb(passageX, passageZ, CityRun.PlayerRadius, ox1, oz1, hw1, hd1),
                     Is.False, spec.Id + " body 1 must clear center passage when open.");
             }
 

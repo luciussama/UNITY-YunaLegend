@@ -44,6 +44,7 @@ namespace YunaLegend.City.Core
         public IReadOnlyList<CityWaypoint> CheckpointLamps { get; }
         public IReadOnlyList<CityWaypoint> PlazaBanners { get; }
         public IReadOnlyList<CityCrowdVisitorSpec> PlazaEnclosure { get; }
+        public IReadOnlyList<CityCordonSegment> PlazaCordons { get; }
 
         private CityMazeCatalog(
             float minX,
@@ -100,6 +101,8 @@ namespace YunaLegend.City.Core
             CheckpointLamps = checkpointLamps;
             PlazaBanners = plazaBanners;
             PlazaEnclosure = CityPlazaEnclosure.Create(this);
+            PlazaCordons = CityPlazaEnclosure.GetCordons(this);
+            StreetBlockers = CityCrowdStaging.StageQueues(this);
         }
 
         public static string GetResourceSlug(CityBuildingKind kind)

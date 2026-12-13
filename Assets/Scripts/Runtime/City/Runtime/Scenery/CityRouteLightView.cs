@@ -14,6 +14,7 @@ namespace YunaLegend.City.Runtime
             public float BaseIntensity;
             public Color BaseColor;
             public Color BaseEmission;
+            public float LastAccent;
         }
 
         private readonly List<Lantern> _lanterns = new List<Lantern>();
@@ -61,6 +62,12 @@ namespace YunaLegend.City.Runtime
             {
                 Lantern lamp = _lanterns[i];
                 float accent = i == ActiveLanternIndex ? _strength : 0f;
+                if (accent == lamp.LastAccent)
+                {
+                    continue;
+                }
+
+                lamp.LastAccent = accent;
                 lamp.Light.intensity = lamp.BaseIntensity * (1f + 0.45f * accent);
                 lamp.Light.color = Color.Lerp(lamp.BaseColor, new Color(1f, 0.86f, 0.59f), accent);
                 lamp.Glass.SetColor("_EmissionColor", Color.Lerp(lamp.BaseEmission,

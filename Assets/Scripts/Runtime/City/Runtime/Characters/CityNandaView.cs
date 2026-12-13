@@ -68,10 +68,7 @@ namespace YunaLegend.City.Runtime
             _auraLight.color = new Color(0.36f, 0.86f, 1.0f);
             _auraLight.intensity = 1.65f;
             _auraLight.range = 4.2f;
-            _auraLight.shadows = LightShadows.Soft;
-            _auraLight.shadowStrength = 0.68f;
-            _auraLight.shadowBias = 0.03f;
-            _auraLight.shadowNormalBias = 0.15f;
+            _auraLight.shadows = LightShadows.None;
         }
 
         public void Sync(CityRun run, float dt)

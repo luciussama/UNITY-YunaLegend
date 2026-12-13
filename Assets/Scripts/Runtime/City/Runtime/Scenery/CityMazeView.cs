@@ -27,7 +27,7 @@ namespace YunaLegend.City.Runtime
         private readonly CityStreetBlockersView _streetBlockersView;
         private readonly Transform _doorBeacon;
 
-        public CityMazeView(Transform parent, CityMazeCatalog catalog)
+        public CityMazeView(Transform parent, CityMazeCatalog catalog, bool includeDynamicScenery = true)
         {
             _root = new GameObject("CityMazeScenery").transform;
             _root.SetParent(parent, false);
@@ -39,7 +39,10 @@ namespace YunaLegend.City.Runtime
             new CityBuildingYardsView(_root, catalog);
             BuildStreetLanterns(catalog);
             new CityStreetPropsView(_root, catalog);
-            _streetBlockersView = new CityStreetBlockersView(_root, catalog);
+            if (includeDynamicScenery)
+            {
+                _streetBlockersView = new CityStreetBlockersView(_root, catalog);
+            }
             BuildPlazaFireflies(catalog);
 
             // Soft welcoming doorway halo marking the active destination house (Casa 1 -> Casa 2 -> Teatro)
@@ -80,8 +83,12 @@ namespace YunaLegend.City.Runtime
                     cameraPose);
 
                 float targetAlpha = occluding ? 0.34f : 1.0f;
-                entry.CurrentAlpha = Mathf.MoveTowards(entry.CurrentAlpha, targetAlpha, dt * 4.5f);
-                CityMeshAssets.SetMaterialAlpha(entry.Material, entry.CurrentAlpha);
+                float alpha = Mathf.MoveTowards(entry.CurrentAlpha, targetAlpha, dt * 4.5f);
+                if (alpha != entry.CurrentAlpha)
+                {
+                    entry.CurrentAlpha = alpha;
+                    CityMeshAssets.SetMaterialAlpha(entry.Material, alpha);
+                }
             }
 
             // 2. Active destination doorway beacon (Casa 1 -> Casa 2 -> Casa 3 Teatro)
@@ -109,7 +116,7 @@ namespace YunaLegend.City.Runtime
             }
 
             // 5. Diegetic street blockers (vintage cars, flower carts, crowds) yield only on true route when earmuffs active
-            _streetBlockersView.Sync(run, dt);
+            _streetBlockersView?.Sync(run, dt);
         }
 
         private void BuildGroundAndPlaza(CityMazeCatalog catalog)
@@ -433,11 +440,9 @@ namespace YunaLegend.City.Runtime
                 pt.type = LightType.Point;
                 pt.color = new Color(1.0f, 0.74f, 0.38f);
                 pt.intensity = 9.0f;
-                pt.range = 12.5f;
-                pt.shadows = LightShadows.Soft;
-                pt.shadowStrength = 0.82f;
-                pt.shadowBias = 0.04f;
-                pt.shadowNormalBias = 0.25f;
+                // WebGL perf: shadowed point lights cost 6 cube-face passes each; only the moon casts shadows.
+                pt.range = 8.0f;
+                pt.shadows = LightShadows.None;
                 _routeLightView.Register(pt, glass);
             }
         }
@@ -481,11 +486,8 @@ namespace YunaLegend.City.Runtime
                 pt.type = LightType.Point;
                 pt.color = new Color(1.0f, 0.86f, 0.48f);
                 pt.intensity = 20.0f;
-                pt.range = 16.5f;
-                pt.shadows = LightShadows.Soft;
-                pt.shadowStrength = 0.80f;
-                pt.shadowBias = 0.04f;
-                pt.shadowNormalBias = 0.22f;
+                pt.range = 11.0f;
+                pt.shadows = LightShadows.None;
             }
         }
 
@@ -517,8 +519,7 @@ namespace YunaLegend.City.Runtime
             pt.color = new Color(0.45f, 0.88f, 1.0f);
             pt.intensity = 3.6f;
             pt.range = 8.5f;
-            pt.shadows = LightShadows.Soft;
-            pt.shadowStrength = 0.65f;
+            pt.shadows = LightShadows.None;
         }
 
         private void BuildGrandPlazaStatues(CityMazeCatalog catalog, Material stoneMat, float baseY)

@@ -13,6 +13,7 @@ namespace YunaLegend.City.Core
         private const int Columns = 126;
         private const int Rows = 64;
         private static readonly object CacheLock = new object();
+        private static IReadOnlyList<CityCordonSegment> _cachedCordons;
         private static CityWaypoint[] _cachedPath;
         private static IReadOnlyList<CityCrowdVisitorSpec> _cachedPeople;
 
@@ -37,6 +38,15 @@ namespace YunaLegend.City.Core
                     _cachedPath[i] = catalog.GoldenPath[i];
                 }
                 return _cachedPeople;
+            }
+        }
+
+        public static IReadOnlyList<CityCordonSegment> GetCordons(CityMazeCatalog catalog)
+        {
+            lock (CacheLock)
+            {
+                Create(catalog);
+                return _cachedCordons;
             }
         }
 
@@ -71,6 +81,7 @@ namespace YunaLegend.City.Core
                 }
             }
 
+            var cordons = new List<CityCordonSegment>();
             var people = new List<CityCrowdVisitorSpec>();
             var adjacency = new Dictionary<int, List<int>>();
             for (int i = 0; i < edges.Count; i++)
@@ -112,7 +123,21 @@ namespace YunaLegend.City.Core
                 }
                 while (edge >= 0);
 
-                int intervals = Math.Max(1, (int)Math.Ceiling((chain.Count - 1) * Grid / 0.90f));
+                var run = new List<CityCordonSegment>();
+                for (int j = 1; j < chain.Count; j++)
+                {
+                    Point(chain[j - 1], out float ax, out float az);
+                    Point(chain[j], out float bx, out float bz);
+                    float x = (ax + bx) * 0.5f;
+                    float z = (az + bz) * 0.5f;
+                    if (x >= -21.7f && x <= 21.7f && z <= 52.3f && !CoveredByMonument(catalog, x, z))
+                    {
+                        run.Add(new CityCordonSegment(ax, az, bx, bz));
+                    }
+                }
+                cordons.AddRange(CityCordonLayout.Simplify(run, 0.26f));
+
+                int intervals = Math.Max(1, (int)Math.Ceiling((chain.Count - 1) * Grid / 1.10f));
                 for (int j = 0; j <= intervals; j++)
                 {
                     float position = (chain.Count - 1f) * j / intervals;
@@ -120,10 +145,9 @@ namespace YunaLegend.City.Core
                     Point(chain[index], out float ax, out float az);
                     Point(chain[index + 1], out float bx, out float bz);
                     float t = position - index;
-                    int seed = chain[index] * 37 + j;
-                    float wx = ax + (bx - ax) * t + (CityCrowdVariation.Unit(seed, 0) - 0.5f) * 0.24f;
-                    float wz = az + (bz - az) * t + (CityCrowdVariation.Unit(seed, 1) - 0.5f) * 0.24f;
-                    AddPerson(catalog, people, wx, wz, 0.70f);
+                    float wx = ax + (bx - ax) * t;
+                    float wz = az + (bz - az) * t;
+                    AddPerson(catalog, people, wx, wz, 0.02f);
                 }
             }
 
@@ -133,40 +157,124 @@ namespace YunaLegend.City.Core
             {
                 Point(edge.A, out float ax, out float az);
                 Point(edge.B, out float bx, out float bz);
-                for (int sample = 0; sample <= 5; sample++)
+                for (int sample = 0; sample <= 10; sample++)
                 {
-                    float t = sample / 5f;
-                    AddPerson(catalog, people, ax + (bx - ax) * t, az + (bz - az) * t, 0.54f);
-                }
-            }
-            AddConversationGroups(catalog, people);
-            return people.AsReadOnly();
-        }
-
-        private static void AddConversationGroups(CityMazeCatalog catalog, List<CityCrowdVisitorSpec> people)
-        {
-            int boundaryCount = people.Count;
-            for (int i = 0; i < boundaryCount; i += 7)
-            {
-                CityCrowdVisitorSpec anchor = people[i];
-                float distance = DistanceToRoute(catalog, anchor.X, anchor.Z, out _, out float nearX, out float nearZ);
-                if (distance < 0.5f)
-                {
-                    continue;
-                }
-                float nx = (anchor.X - nearX) / distance;
-                float nz = (anchor.Z - nearZ) / distance;
-                for (int side = -1; side <= 1; side += 2)
-                {
-                    float x = anchor.X + nx * 0.95f - nz * side * 0.45f;
-                    float z = anchor.Z + nz * 0.95f + nx * side * 0.45f;
-                    if (DistanceToRoute(catalog, x, z, out _, out _, out _) < 1.95f)
+                    float t = sample / 10f;
+                    float x = ax + (bx - ax) * t;
+                    float z = az + (bz - az) * t;
+                    if (BoundaryCovered(catalog, people, x, z))
                     {
                         continue;
                     }
-                    float yaw = (float)(Math.Atan2(nz * side, -nx * side) * 180f / Math.PI);
-                    AddPerson(catalog, people, x, z, 0.80f, yaw);
+                    ProjectOutsideMonuments(catalog, ref x, ref z);
+                    AddPerson(catalog, people, x, z, 0.02f);
                 }
+            }
+
+            RemoveRedundantPeople(people, edges);
+            _cachedCordons = cordons.AsReadOnly();
+            var selected = CityOrganicCrowdLayout.SelectDistributed(people, (people.Count + 1) / 2);
+            return CityCrowdStaging.PlaceInFront(selected, _cachedCordons, catalog);
+        }
+
+        private static void RemoveRedundantPeople(List<CityCrowdVisitorSpec> people, List<(int A, int B)> edges)
+        {
+            // Keep the same physical boundary: remove a body only when every
+            // boundary sample it protects is also protected by another body.
+            var coverage = new List<int>();
+            var protectedSamples = new List<int>[people.Count];
+            for (int i = 0; i < people.Count; i++)
+            {
+                protectedSamples[i] = new List<int>();
+            }
+            float reach = CityCrowdVisitorSpec.BodyRadius + CityRun.PlayerRadius - 0.02f;
+            foreach (var edge in edges)
+            {
+                Point(edge.A, out float ax, out float az);
+                Point(edge.B, out float bx, out float bz);
+                for (int sample = 0; sample <= 20; sample++)
+                {
+                    float t = sample / 20f;
+                    float x = ax + (bx - ax) * t;
+                    float z = az + (bz - az) * t;
+                    int index = coverage.Count;
+                    int count = 0;
+                    for (int i = 0; i < people.Count; i++)
+                    {
+                        float dx = people[i].X - x;
+                        float dz = people[i].Z - z;
+                        if (dx * dx + dz * dz <= reach * reach)
+                        {
+                            protectedSamples[i].Add(index);
+                            count++;
+                        }
+                    }
+                    coverage.Add(count);
+                }
+            }
+            for (int i = people.Count - 1; i >= 0; i--)
+            {
+                bool redundant = true;
+                foreach (int sample in protectedSamples[i])
+                {
+                    if (coverage[sample] <= 1)
+                    {
+                        redundant = false;
+                        break;
+                    }
+                }
+                if (!redundant)
+                {
+                    continue;
+                }
+                foreach (int sample in protectedSamples[i])
+                {
+                    coverage[sample]--;
+                }
+                people.RemoveAt(i);
+            }
+        }
+
+        private static bool BoundaryCovered(CityMazeCatalog catalog, List<CityCrowdVisitorSpec> people, float x, float z)
+        {
+            float reach = CityCrowdVisitorSpec.BodyRadius + CityRun.PlayerRadius - 0.04f;
+            foreach (CityCrowdVisitorSpec person in people)
+            {
+                float dx = person.X - x;
+                float dz = person.Z - z;
+                if (dx * dx + dz * dz <= reach * reach)
+                {
+                    return true;
+                }
+            }
+            return InsideMonument(x, z, catalog.FountainX, catalog.FountainZ, catalog.FountainRadius + 0.24f)
+                || InsideMonument(x, z, catalog.WestStatueX, catalog.StatueZ, catalog.StatueRadius + 0.24f)
+                || InsideMonument(x, z, catalog.EastStatueX, catalog.StatueZ, catalog.StatueRadius + 0.24f);
+        }
+
+        private static void ProjectOutsideMonuments(CityMazeCatalog catalog, ref float x, ref float z)
+        {
+            ProjectCircle(ref x, ref z, catalog.FountainX, catalog.FountainZ, catalog.FountainRadius + 0.35f);
+            ProjectCircle(ref x, ref z, catalog.WestStatueX, catalog.StatueZ, catalog.StatueRadius + 0.35f);
+            ProjectCircle(ref x, ref z, catalog.EastStatueX, catalog.StatueZ, catalog.StatueRadius + 0.35f);
+        }
+
+        private static bool InsideMonument(float x, float z, float cx, float cz, float radius)
+        {
+            float dx = x - cx;
+            float dz = z - cz;
+            return dx * dx + dz * dz < radius * radius;
+        }
+
+        private static void ProjectCircle(ref float x, ref float z, float cx, float cz, float radius)
+        {
+            float dx = x - cx;
+            float dz = z - cz;
+            float distance = (float)Math.Sqrt(dx * dx + dz * dz);
+            if (distance > 0.001f && distance < radius)
+            {
+                x = cx + dx / distance * radius;
+                z = cz + dz / distance * radius;
             }
         }
 
