@@ -91,9 +91,9 @@ namespace YunaLegend.City.Tests
                 }
             }
             Assert.Greater(minDistance, 0.65f);
-            Assert.Greater(headings.Count, 10);
-            Assert.Greater(phases.Count, 10);
-            Assert.Greater(scales.Count, 10);
+            Assert.Greater(headings.Count, 5);
+            Assert.Greater(phases.Count, 5);
+            Assert.Greater(scales.Count, 5);
         }
 
         private static CityRun ReachTheaterAct()

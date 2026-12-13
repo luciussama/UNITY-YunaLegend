@@ -438,22 +438,34 @@ namespace YunaLegend.BearChase.Runtime
         {
             var go = new GameObject(right ? "Right" : "Left", typeof(RectTransform), typeof(Image), typeof(MobileHoldButton));
             go.transform.SetParent(mobileArrows.transform, false);
-            MobileControlVisuals.StyleAction(go.GetComponent<Image>());
+            // The transparent rectangle keeps a generous touch target; only the arrow is visible.
+            Image hitArea = go.GetComponent<Image>();
+            hitArea.color = Color.clear;
+            hitArea.raycastTarget = true;
             MobileControlLayout.Attach(go.GetComponent<RectTransform>(), right);
             var arrowGo = new GameObject("Arrow", typeof(RectTransform), typeof(MobileArrowGraphic));
             arrowGo.transform.SetParent(go.transform, false);
             var arrowRect = arrowGo.GetComponent<RectTransform>();
-            arrowRect.anchorMin = Vector2.one * 0.2f;
-            arrowRect.anchorMax = Vector2.one * 0.8f;
+            arrowRect.anchorMin = Vector2.one * 0.25f;
+            arrowRect.anchorMax = Vector2.one * 0.75f;
             arrowRect.offsetMin = arrowRect.offsetMax = Vector2.zero;
             var arrow = arrowGo.GetComponent<MobileArrowGraphic>();
             arrow.Right = right;
-            arrow.color = HudTheme.Ink;
+            Color arrowColor = HudTheme.Paper;
+            arrowColor.a = 0.25f;
+            arrow.color = arrowColor;
             arrow.raycastTarget = false;
             var button = go.GetComponent<MobileHoldButton>();
-            button.targetGraphic = go.GetComponent<Image>();
-            HudTheme.Button(button);
-            MobileControlVisuals.StyleAction(go.GetComponent<Image>());
+            button.targetGraphic = arrow;
+            button.transition = Selectable.Transition.ColorTint;
+            ColorBlock colors = button.colors;
+            colors.normalColor = Color.white;
+            colors.highlightedColor = Color.white;
+            colors.selectedColor = Color.white;
+            colors.pressedColor = new Color(1f, 1f, 1f, 0.7f);
+            colors.disabledColor = new Color(1f, 1f, 1f, 0.4f);
+            colors.fadeDuration = 0.08f;
+            button.colors = colors;
             button.HeldChanged = held =>
             {
                 if (right)

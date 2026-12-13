@@ -12,6 +12,7 @@ namespace YunaLegend.City.Core
         public const float CartNativeLength = 1.98876f;
         public const float CartNativeWidth = 1.26172f;
         public const float CrowdPartingDistance = 1.10f;
+        public const float QueueVisitorPartingDistance = 0.22f;
 
         public static float GetUniformModelScale(CityStreetBlocker spec)
         {
@@ -65,9 +66,30 @@ namespace YunaLegend.City.Core
             z += spec.SlideOffsetZ * shift;
         }
 
+        public static CityCordonSegment GetQueueCordonLocal(CityStreetBlocker spec, float open, int half)
+        {
+            float span = Math.Max(spec.HalfWidth, spec.HalfDepth);
+            float side = half == 0 ? -1f : 1f;
+            float shift = side * CrowdPartingDistance * GetSmoothOpen(open);
+            return new CityCordonSegment((half == 0 ? -span : spec.QueueSplitX) + shift, 0f,
+                (half == 0 ? spec.QueueSplitX : span) + shift, 0f);
+        }
+
+        public static void GetQueuePassageCenter(CityStreetBlocker spec, out float x, out float z)
+        {
+            bool acrossX = spec.HalfWidth >= spec.HalfDepth;
+            x = spec.CenterX + (acrossX ? spec.QueueSplitX : 0f);
+            z = spec.CenterZ - (acrossX ? 0f : spec.QueueSplitX);
+        }
+
         public static int GetBodyCount(CityStreetBlocker spec)
         {
-            return spec.Kind == CityBlockerKind.CrowdCluster || spec.Kind == CityBlockerKind.CrowdQueue ? 2 : 1;
+            if (spec.Kind == CityBlockerKind.CrowdQueue)
+            {
+                return spec.WaitingPeople.Count + 2;
+            }
+
+            return spec.Kind == CityBlockerKind.CrowdCluster ? 2 : 1;
         }
 
         public static void GetBody(CityStreetBlocker spec, float arrival, float open, int body,
@@ -75,6 +97,31 @@ namespace YunaLegend.City.Core
         {
             halfWidth = spec.HalfWidth;
             halfDepth = spec.HalfDepth;
+            if (spec.Kind == CityBlockerKind.CrowdQueue)
+            {
+                GetClosedCenter(spec, arrival, out x, out z);
+                bool acrossX = spec.HalfWidth >= spec.HalfDepth;
+                if (body >= spec.WaitingPeople.Count)
+                {
+                    CityCordonSegment rope = GetQueueCordonLocal(spec, open, body - spec.WaitingPeople.Count);
+                    float localCenter = (rope.AX + rope.BX) * 0.5f;
+                    x += acrossX ? localCenter : 0f;
+                    z += acrossX ? 0f : -localCenter;
+                    float ropeHalfSpan = System.Math.Abs(rope.BX - rope.AX) * 0.5f + CityCordonSegment.Radius;
+                    halfWidth = acrossX ? ropeHalfSpan : CityCordonSegment.Radius;
+                    halfDepth = acrossX ? CityCordonSegment.Radius : ropeHalfSpan;
+                    return;
+                }
+                CityCrowdVisitorSpec visitor = spec.WaitingPeople[body];
+                float queueSide = visitor.PartingSide;
+                float localX = visitor.X + queueSide * QueueVisitorPartingDistance * GetSmoothOpen(open);
+                x += acrossX ? localX : visitor.Z;
+                z += acrossX ? visitor.Z : -localX;
+                halfWidth = CityCrowdVisitorSpec.BodyRadius;
+                halfDepth = CityCrowdVisitorSpec.BodyRadius;
+                return;
+            }
+
             if (GetBodyCount(spec) == 1)
             {
                 GetSingleBodyCenter(spec, arrival, open, out x, out z);

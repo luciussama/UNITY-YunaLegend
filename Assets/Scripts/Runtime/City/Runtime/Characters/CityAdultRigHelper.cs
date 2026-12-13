@@ -43,6 +43,10 @@ namespace YunaLegend.City.Runtime
             public Transform RigRoot;
             public Transform[] Bones;
             public Vector3 HipsBaseLocalPos;
+            public Renderer SkinnedRenderer;
+
+            /// <summary>Off-screen rigs keep their root transform but skip the skeletal solver and bone writes.</summary>
+            public bool NeedsPoseUpdate => SkinnedRenderer == null || SkinnedRenderer.isVisible;
         }
 
         public static SharedAdultRigTemplate PrepareSharedTemplate()
@@ -154,6 +158,7 @@ namespace YunaLegend.City.Runtime
 
             Transform[] bones = BuildBoneHierarchy(rigRoot, template.JointPositions, out Vector3 hipsBasePos);
 
+            Renderer skinnedRenderer = null;
             if (template.SkinnedMesh != null)
             {
                 var meshGo = new GameObject("PedestrianSkinnedMesh");
@@ -167,10 +172,14 @@ namespace YunaLegend.City.Runtime
                 smr.sharedMaterial = template.AdultMaterial;
                 smr.bones = bones;
                 smr.rootBone = bones[BoneHips];
+                // The approved weights use all four slots; truncating to Bone2 can produce zero-sum vertices.
+                // Stationary queues bake this once; moving rigs retain off-screen culling.
                 smr.quality = SkinQuality.Bone4;
-                smr.localBounds = template.LocalBounds;
-                smr.updateWhenOffscreen = true;
-                smr.forceMatrixRecalculationPerRender = true;
+                Bounds padded = template.LocalBounds;
+                padded.Expand(0.6f);
+                smr.localBounds = padded;
+                smr.updateWhenOffscreen = false;
+                skinnedRenderer = smr;
             }
             else
             {
@@ -187,7 +196,8 @@ namespace YunaLegend.City.Runtime
             {
                 RigRoot = rigRoot,
                 Bones = bones,
-                HipsBaseLocalPos = hipsBasePos
+                HipsBaseLocalPos = hipsBasePos,
+                SkinnedRenderer = skinnedRenderer
             };
         }
 

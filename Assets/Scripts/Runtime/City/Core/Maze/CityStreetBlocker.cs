@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+
 namespace YunaLegend.City.Core
 {
     /// <summary>
@@ -7,6 +10,8 @@ namespace YunaLegend.City.Core
     /// </summary>
     public sealed class CityStreetBlocker
     {
+        public IReadOnlyList<CityCrowdVisitorSpec> WaitingPeople { get; }
+        public float QueueSplitX { get; }
         public string Id { get; }
         public CityBlockerKind Kind { get; }
         public float CenterX { get; }
@@ -48,8 +53,14 @@ namespace YunaLegend.City.Core
             float stagingOffsetZ = 0f,
             CityStoryStage? visibleUntilStage = null,
             CityStoryStage? earmuffClearUntilStage = null,
-            int minOpenProgress = 0)
+            int minOpenProgress = 0,
+            IReadOnlyList<CityCrowdVisitorSpec> waitingPeople = null, float queueSplitX = 0f)
         {
+            QueueSplitX = queueSplitX;
+            WaitingPeople = waitingPeople ?? (kind == CityBlockerKind.CrowdQueue
+                ? CityOrganicCrowdLayout.CreateQueue(2f * Math.Max(halfWidth, halfDepth),
+                    2f * Math.Min(halfWidth, halfDepth), CityCrowdVariation.StableSeed(id))
+                : Array.Empty<CityCrowdVisitorSpec>());
             Id = id;
             EarmuffClearUntilStage = earmuffClearUntilStage;
             MinOpenProgress = minOpenProgress;
@@ -70,6 +81,15 @@ namespace YunaLegend.City.Core
             TriggerMinProgress = triggerMinProgress;
             StagingOffsetX = stagingOffsetX;
             StagingOffsetZ = stagingOffsetZ;
+        }
+
+        public CityStreetBlocker WithQueueStaging(IReadOnlyList<CityCrowdVisitorSpec> people, float splitX)
+        {
+            return new CityStreetBlocker(Id, Kind, CenterX, CenterZ, HalfWidth, HalfDepth,
+                YawDegrees, ClearsWithEarmuffs, SlideOffsetX, SlideOffsetZ, District,
+                EarmuffClearStage, VisibleFromStage, IsDynamic, TriggerMinProgress,
+                StagingOffsetX, StagingOffsetZ, VisibleUntilStage, EarmuffClearUntilStage,
+                MinOpenProgress, people, splitX);
         }
 
         public bool IsPresentInStage(CityStoryStage stage)

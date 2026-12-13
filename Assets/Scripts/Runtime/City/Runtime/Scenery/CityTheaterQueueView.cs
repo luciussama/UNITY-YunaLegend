@@ -20,6 +20,7 @@ namespace YunaLegend.City.Runtime
             public int Variation;
             public float Phase;
             public float Scale;
+            public float PartingSide;
         }
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
@@ -27,7 +28,10 @@ namespace YunaLegend.City.Runtime
         private readonly Mesh[] _idlePoses;
         private readonly Mesh[] _walkingPoses;
         private readonly float _clearance;
-        private float _lastOpen;
+        private readonly CityMazeCatalog _groundCatalog;
+        private Transform[] _cordonHalves;
+        private float _lastOpen = -1f;
+        private bool _wasMoving;
 
         public int VisitorCount => _visitors.Count;
 
@@ -47,7 +51,7 @@ namespace YunaLegend.City.Runtime
             var skinned = rig.RigRoot.GetComponentInChildren<SkinnedMeshRenderer>();
             if (skinned == null)
             {
-                Object.Destroy(scratch.gameObject);
+                DestroyScratch(scratch.gameObject);
                 Debug.LogError("City theater queue requires the approved readable adult mesh.");
                 return null;
             }
@@ -86,8 +90,20 @@ namespace YunaLegend.City.Runtime
                 materials[i].enableInstancing = true;
                 materials[i].SetColor(BaseColorId, tints[i]);
             }
-            Object.Destroy(scratch.gameObject);
+            DestroyScratch(scratch.gameObject);
             return new SharedQueueAssets { IdlePoses = idle, WalkingPoses = walking, Materials = materials };
+        }
+
+        private static void DestroyScratch(GameObject scratch)
+        {
+            if (Application.isPlaying)
+            {
+                Object.Destroy(scratch);
+            }
+            else
+            {
+                Object.DestroyImmediate(scratch);
+            }
         }
 
         private static Mesh BakePose(SkinnedMeshRenderer renderer, string name)
@@ -95,22 +111,35 @@ namespace YunaLegend.City.Runtime
             var mesh = new Mesh { name = name };
             renderer.BakeMesh(mesh);
             mesh.RecalculateBounds();
+            Vector3 size = mesh.bounds.size;
+            if (float.IsNaN(size.sqrMagnitude) || float.IsInfinity(size.sqrMagnitude)
+                || size.y < 0.1f || mesh.subMeshCount == 0 || mesh.GetIndexCount(0) == 0)
+            {
+                throw new System.InvalidOperationException("Invalid crowd pose geometry: " + name);
+            }
             return mesh;
         }
 
         public CityTheaterQueueView(Transform parent, float span, float depth,
             SharedQueueAssets assets, float globalYaw, int seed = 17)
+            : this(parent, CityOrganicCrowdLayout.CreateQueue(span, depth, seed), assets, globalYaw)
         {
-            _clearance = CityBlockerGeometry.CrowdPartingDistance;
+        }
+
+        public CityTheaterQueueView(Transform parent, IReadOnlyList<CityCrowdVisitorSpec> people,
+            SharedQueueAssets assets, float globalYaw, CityMazeCatalog catalog = null)
+        {
+            _groundCatalog = catalog;
+            _clearance = CityBlockerGeometry.QueueVisitorPartingDistance;
             if (assets == null)
             {
                 return;
             }
             _idlePoses = assets.IdlePoses;
             _walkingPoses = assets.WalkingPoses;
-            foreach (CityCrowdVisitorSpec spec in CityOrganicCrowdLayout.CreateQueue(span, depth, seed))
+            foreach (CityCrowdVisitorSpec spec in people)
             {
-                AddVisitor(parent, spec, 0.004f, globalYaw - parent.eulerAngles.y, assets);
+                AddVisitor(parent, spec, GroundHeight(parent, spec.X, spec.Z), globalYaw - parent.eulerAngles.y, assets);
             }
         }
 
@@ -126,6 +155,26 @@ namespace YunaLegend.City.Runtime
             foreach (CityCrowdVisitorSpec spec in people)
             {
                 AddVisitor(parent, spec, catalog.GetGroundElevation(spec.X, spec.Z) + 0.004f, 0f, assets);
+            }
+        }
+
+        private float GroundHeight(Transform parent, float x, float z)
+        {
+            if (_groundCatalog == null)
+            {
+                return 0.004f;
+            }
+            Vector3 world = parent.TransformPoint(new Vector3(x, 0f, z));
+            return _groundCatalog.GetGroundElevation(world.x, world.z) - parent.position.y + 0.004f;
+        }
+
+        public void InstallCordons(Transform parent, CityStreetBlocker spec)
+        {
+            _cordonHalves = new Transform[2];
+            for (int half = 0; half < 2; half++)
+            {
+                var segment = CityBlockerGeometry.GetQueueCordonLocal(spec, 0f, half);
+                _cordonHalves[half] = CityCordonView.Build(parent, new[] { segment });
             }
         }
 
@@ -154,6 +203,7 @@ namespace YunaLegend.City.Runtime
                 FacingYaw = yaw,
                 Variation = variation,
                 Phase = spec.Phase,
+                PartingSide = spec.PartingSide,
                 Scale = spec.Scale
             });
         }
@@ -164,19 +214,32 @@ namespace YunaLegend.City.Runtime
             {
                 return;
             }
-            bool moving = Mathf.Abs(openFactor - _lastOpen) > 0.0001f;
+            bool moving = _lastOpen >= 0f && Mathf.Abs(openFactor - _lastOpen) > 0.0001f;
+            if (!moving && !_wasMoving && _lastOpen >= 0f)
+            {
+                return;
+            }
+            if (_cordonHalves != null)
+            {
+                for (int half = 0; half < 2; half++)
+                {
+                    float side = half == 0 ? -1f : 1f;
+                    _cordonHalves[half].localPosition = Vector3.right * (side * CityBlockerGeometry.CrowdPartingDistance * openFactor);
+                }
+            }
             for (int i = 0; i < _visitors.Count; i++)
             {
                 Visitor person = _visitors[i];
-                float individualTime = elapsed * (0.82f + person.Variation % 5 * 0.09f);
-                float side = person.ClosedPosition.x < 0f ? -1f : 1f;
-                person.Root.localPosition = person.ClosedPosition + Vector3.right * (side * _clearance * openFactor);
+                float side = person.PartingSide;
+                Vector3 position = person.ClosedPosition + Vector3.right * (side * _clearance * openFactor);
+                if (_groundCatalog != null)
+                {
+                    position.y = GroundHeight(person.Root.parent, position.x, position.z);
+                }
+                person.Root.localPosition = position;
                 person.Root.localRotation = Quaternion.Euler(0f,
-                    moving ? (side > 0f ? 90f : -90f)
-                        : person.FacingYaw + Mathf.Sin(individualTime * 0.41f + person.Phase) * 3f,
-                    moving ? 0f : Mathf.Sin(individualTime * 0.57f + person.Phase) * 0.7f);
-                person.Root.localScale = new Vector3(person.Scale,
-                    person.Scale * (1f + Mathf.Sin(individualTime * 1.4f + person.Phase) * 0.003f), person.Scale);
+                    moving ? (side > 0f ? 90f : -90f) : person.FacingYaw,
+                    0f);
                 Mesh pose = moving
                     ? _walkingPoses[(Mathf.FloorToInt(elapsed * 9f) + i) & 3]
                     : _idlePoses[person.Variation];
@@ -186,6 +249,7 @@ namespace YunaLegend.City.Runtime
                 }
             }
             _lastOpen = openFactor;
+            _wasMoving = moving;
         }
     }
 }

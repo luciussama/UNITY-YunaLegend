@@ -125,6 +125,10 @@ namespace YunaLegend.City.Runtime
                 }
 
                 float effectiveWalkCycle = state.WalkPhase + entry.PivotWalkOffset;
+                if (!entry.Rig.NeedsPoseUpdate)
+                {
+                    continue;
+                }
 
                 // Reuse the exact shared pure Core 15-bone skeletal solver
                 CityYunaSkeletonPose pose = CityYunaSkeletonSolver.Evaluate(

@@ -3,10 +3,13 @@ using UnityEngine.UI;
 
 namespace YunaLegend.Presentation
 {
-    /// <summary>Places controls inside equal left/right lower safe-area regions, in logical pixels.</summary>
+    /// <summary>Places controls inside 40%-wide left/right lower safe-area regions, in logical pixels.</summary>
     [DefaultExecutionOrder(1000)]
     public sealed class MobileControlLayout : MonoBehaviour
     {
+        public const float SideScreenFraction = 0.4f;
+        public const float RelativeControlScale = 0.8f;
+
         private RectTransform control;
         private bool rightSide;
         private int slot;
@@ -51,13 +54,16 @@ namespace YunaLegend.Presentation
             float density = Mathf.Max(1f, Mathf.Min(Screen.width, Screen.height) / 390f);
             float unit = density / scale;
             Rect safe = Screen.safeArea;
-            float halfWidth = safe.width / density * 0.5f;
+            float sideWidth = safe.width / density * SideScreenFraction;
             float logicalHeight = safe.height / density;
-            float diameter = Mathf.Min(halfWidth - 24f, logicalHeight * (count > 1 ? 0.27f : 0.44f), count > 1 ? 116f : 188f);
-            float bottom = 16f;
-            float x = rightSide ? safe.xMax / scale - (12f + diameter * 0.5f) * unit
-                : safe.xMin / scale + (12f + diameter * 0.5f) * unit;
-            float y = safe.yMin / scale + (bottom + diameter * 0.5f + slot * (diameter + 12f)) * unit;
+            float diameter = Mathf.Min(sideWidth - 24f * RelativeControlScale,
+                logicalHeight * (count > 1 ? 0.27f : 0.44f) * RelativeControlScale,
+                (count > 1 ? 116f : 188f) * RelativeControlScale);
+            float bottom = 16f * RelativeControlScale;
+            float margin = 12f * RelativeControlScale;
+            float x = rightSide ? safe.xMax / scale - (margin + diameter * 0.5f) * unit
+                : safe.xMin / scale + (margin + diameter * 0.5f) * unit;
+            float y = safe.yMin / scale + (bottom + diameter * 0.5f + slot * (diameter + margin)) * unit;
             Vector2 screenPoint = new Vector2(x * scale, y * scale);
             Camera camera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
             RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, screenPoint, camera, out Vector2 local);
@@ -68,15 +74,16 @@ namespace YunaLegend.Presentation
             var texts = control.GetComponentsInChildren<Text>();
             foreach (Text text in texts)
             {
-                text.fontSize = Mathf.RoundToInt(Mathf.Max(14f, text.name == "Glyph" ? 36f : 16f) * unit);
+                text.fontSize = Mathf.CeilToInt(Mathf.Max(14f, (text.name == "Glyph" ? 36f : 16f) * RelativeControlScale) * unit);
                 text.resizeTextForBestFit = false;
                 text.raycastTarget = false;
                 if (texts.Length == 1)
                 {
                     text.rectTransform.anchorMin = Vector2.zero;
                     text.rectTransform.anchorMax = Vector2.one;
-                    text.rectTransform.offsetMin = Vector2.one * 16f * unit;
-                    text.rectTransform.offsetMax = -Vector2.one * 16f * unit;
+                    Vector2 inset = new Vector2(8f, 16f) * RelativeControlScale * unit;
+                    text.rectTransform.offsetMin = inset;
+                    text.rectTransform.offsetMax = -inset;
                     text.alignment = TextAnchor.MiddleCenter;
                     text.color = HudTheme.Ink;
                 }
