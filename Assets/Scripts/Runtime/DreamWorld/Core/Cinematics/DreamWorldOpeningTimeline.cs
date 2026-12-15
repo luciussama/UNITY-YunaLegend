@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using YunaLegend.Dialogue.Core;
+using YunaLegend.Cinematics.Core;
 
 namespace YunaLegend.DreamWorld.Core
 {
@@ -24,8 +25,8 @@ namespace YunaLegend.DreamWorld.Core
     }
 
     /// <summary>
-    /// Abertura silenciosa de 7 beats (38s) com Nanda dormindo em tamanho humano.
-    /// Avanco manual permitido apos o minimo de leitura de cada beat.
+    /// Abertura de 7 beats com Nanda dormindo em tamanho humano.
+    /// Falas seguem a leitura global; acoes silenciosas preservam sua duracao autoral.
     /// </summary>
     public sealed class DreamWorldOpeningTimeline
     {
@@ -53,14 +54,15 @@ namespace YunaLegend.DreamWorld.Core
                 float total = 0f;
                 foreach (DreamWorldBeat beat in Beats)
                 {
-                    total += beat.Duration;
+                    total += beat.HasDialogue ? DialogueCommandContract.ReadingSeconds(beat.Text) : beat.Duration;
                 }
 
                 return total;
             }
         }
 
-        public bool CanAdvance => !IsFinished && BeatElapsed >= Beats[BeatIndex].Minimum;
+        public bool CanAdvance => !IsFinished && Current.HasDialogue
+            && BeatElapsed >= DialogueCommandContract.MinimumAdvanceSeconds;
 
         /// <summary>Avanca o tempo; retorna true quando muda de beat.</summary>
         public bool Tick(float dt, bool advancePressed)
@@ -71,8 +73,10 @@ namespace YunaLegend.DreamWorld.Core
             }
 
             BeatElapsed += dt;
-            bool manual = advancePressed && CanAdvance;
-            if (!manual && BeatElapsed < Beats[BeatIndex].Duration)
+            bool advance = Current.HasDialogue
+                ? CinematicCommandController.ShouldAdvanceDialogue(Current.Text, BeatElapsed, advancePressed, CanAdvance)
+                : BeatElapsed >= Current.Duration;
+            if (!advance)
             {
                 return false;
             }
@@ -105,7 +109,8 @@ namespace YunaLegend.DreamWorld.Core
         public float BeatElapsed { get; private set; }
         public bool IsFinished => BeatIndex >= Beats.Count;
         public DreamWorldBeat Current => IsFinished ? null : Beats[BeatIndex];
-        public bool CanAdvance => !IsFinished && BeatElapsed >= Beats[BeatIndex].Minimum;
+        public bool CanAdvance => !IsFinished && Current.HasDialogue
+            && BeatElapsed >= DialogueCommandContract.MinimumAdvanceSeconds;
 
         public void Reset()
         {
@@ -121,8 +126,10 @@ namespace YunaLegend.DreamWorld.Core
             }
 
             BeatElapsed += dt;
-            bool manual = advancePressed && CanAdvance;
-            if (!manual && BeatElapsed < Beats[BeatIndex].Duration)
+            bool advance = Current.HasDialogue
+                ? CinematicCommandController.ShouldAdvanceDialogue(Current.Text, BeatElapsed, advancePressed, CanAdvance)
+                : BeatElapsed >= Current.Duration;
+            if (!advance)
             {
                 return false;
             }

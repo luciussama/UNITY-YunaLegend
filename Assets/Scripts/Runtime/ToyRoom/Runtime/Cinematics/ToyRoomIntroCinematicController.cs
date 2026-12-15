@@ -3,6 +3,8 @@ using UnityEngine;
 using UnityEngine.UI;
 using YunaLegend.Presentation;
 using YunaLegend.ToyRoom.Core;
+using YunaLegend.Cinematics.Core;
+using YunaLegend.Qa.Runtime;
 
 namespace YunaLegend.ToyRoom.Runtime
 {
@@ -12,6 +14,9 @@ namespace YunaLegend.ToyRoom.Runtime
     /// </summary>
     public sealed class ToyRoomIntroCinematicController : MonoBehaviour
     {
+        public const string CommandContext = "toyroom/intro";
+        private readonly CinematicCommandController commandClock = new CinematicCommandController();
+
         private const string RoomResourcePath = "ToyRoomIntro/room-v1";
         private const string GirlResourcePath = "ToyRoomIntro/girl-acting-v1";
         private const string FairyResourcePath = "ToyRoomIntro/illustrated-fairy-v1";
@@ -109,6 +114,7 @@ namespace YunaLegend.ToyRoom.Runtime
             EnsureBuilt();
             onSequenceComplete = onComplete;
             elapsedSeconds = 0f;
+            commandClock.Reset();
             musicStarted = false;
             isActive = true;
 
@@ -152,31 +158,28 @@ namespace YunaLegend.ToyRoom.Runtime
 
         public bool TryAdvanceDialogue()
         {
-            if (!isActive)
+            if (!isActive || !ToyRoomIntroTimeline.TryGetDialogueWindow(elapsedSeconds, out _, out _, out _))
             {
                 return false;
             }
-
-            if (!ToyRoomIntroTimeline.TryAdvanceDialogue(elapsedSeconds, out float nextTime))
-            {
-                return false;
-            }
-
-            EvaluateAtTime(nextTime);
+            NarrativeCommandInput.RequestAdvance(CommandContext);
             return true;
         }
 
         public void SkipCinematic()
         {
-            if (!isActive)
+            if (isActive)
             {
-                return;
+                NarrativeCommandInput.RequestSkip(CommandContext);
             }
-
-            EndIntroCinematic();
         }
 
         public void EvaluateAtTime(float timeSeconds)
+        {
+            EvaluateFrame(timeSeconds, -1f);
+        }
+
+        private void EvaluateFrame(float timeSeconds, float visualSeconds)
         {
             EnsureBuilt();
             elapsedSeconds = Mathf.Max(0f, timeSeconds);
@@ -191,7 +194,8 @@ namespace YunaLegend.ToyRoom.Runtime
                 elapsedSeconds,
                 canvasSize.x,
                 canvasSize.y,
-                cssScale);
+                cssScale,
+                visualSeconds);
 
             CurrentSample = sample;
 
@@ -216,12 +220,19 @@ namespace YunaLegend.ToyRoom.Runtime
 
         private void Update()
         {
-            if (!isActive)
+            if (!isActive || Time.timeScale <= 0f)
             {
                 return;
             }
-
-            EvaluateAtTime(elapsedSeconds + Time.deltaTime);
+            if (CinematicCommandController.CanSkip(true, NarrativeCommandInput.Skip(CommandContext)))
+            {
+                EndIntroCinematic();
+                return;
+            }
+            ToyRoomIntroTimeline.TryGetDialogueWindow(elapsedSeconds, out string cueKey, out string text, out float cueEnd);
+            bool requested = NarrativeCommandInput.Advance(CommandContext, WebQaRuntime.Current.AutoPlay);
+            float next = commandClock.AdvanceTimeline(elapsedSeconds, Time.deltaTime, cueKey, text, cueEnd, requested);
+            EvaluateFrame(next, commandClock.VisualElapsed);
         }
 
         private Vector2 ResolveCanvasDimensions(out float cssScale)
@@ -391,63 +402,11 @@ namespace YunaLegend.ToyRoom.Runtime
 
             narrationCardRoot.SetActive(true);
 
-            bool isMobile = IsMobileViewport();
-            float pxScale = isMobile ? ComputeMobileLogicalPxScale(canvasSize) : cssScale;
-
-            // Regressao 1: No modo mobile, todas as fontes da cena da Sala de Brinquedos respeitam 14 a 16 px logicos
-            int headingFontPx = isMobile
-                ? Mathf.RoundToInt(15f * pxScale)
-                : Mathf.Max(12, Mathf.RoundToInt(Mathf.Min(21f * cssScale, Mathf.Min(25f * cssScale, canvasSize.x * 0.061f))));
-            int bodyFontPx = isMobile
-                ? Mathf.RoundToInt(16f * pxScale)
-                : Mathf.Max(13, Mathf.RoundToInt(Mathf.Min(25f * cssScale, canvasSize.x * 0.061f)));
-            float width = isMobile
-                ? Mathf.Min(560f * pxScale, canvasSize.x - (24f * pxScale))
-                : Mathf.Min(680f * cssScale, canvasSize.x - (32f * cssScale));
-            float lineHeight = bodyFontPx * (isMobile ? 1.32f : 1.22f);
-
-            string[] rawLines = sample.DialogueText.Split('\n');
-            int lineCount = Mathf.Max(1, rawLines.Length);
             bool hasHeading = !string.IsNullOrEmpty(sample.DialogueHeading);
-            float headingHeight = hasHeading ? (isMobile ? 24f * pxScale : 30f * cssScale) : 0f;
-            float verticalPad = isMobile ? 32f * pxScale : 38f * cssScale;
-            float height = (lineCount * lineHeight) + verticalPad + headingHeight;
-
-            float xCenter = canvasSize.x * 0.5f;
-            float yTop = (isMobile ? 10f : 16f) * pxScale;
-            float left = xCenter - (width * 0.5f);
-
-            narrationCardRect.anchoredPosition = new Vector2(left, -yTop);
-            narrationCardRect.sizeDelta = new Vector2(width, height);
-
-            float borderInset = 7f * pxScale;
-            narrationInnerRect.anchoredPosition = new Vector2(borderInset, -borderInset);
-            narrationInnerRect.sizeDelta = new Vector2(width - (borderInset * 2f), height - (borderInset * 2f));
-
-            float flowerOffset = 15f * pxScale;
-            flowerLeftRect.anchoredPosition = new Vector2(flowerOffset, -flowerOffset);
-            flowerLeftRect.localScale = Vector3.one * pxScale;
-            flowerRightRect.anchoredPosition = new Vector2(width - flowerOffset, -flowerOffset);
-            flowerRightRect.localScale = Vector3.one * pxScale;
-
             narrationHeadingText.gameObject.SetActive(hasHeading);
-            if (hasHeading)
-            {
-                narrationHeadingText.text = sample.DialogueHeading;
-                narrationHeadingText.fontSize = headingFontPx;
-                narrationHeadingText.rectTransform.anchoredPosition = new Vector2(0f, -(9f * pxScale));
-                narrationHeadingText.rectTransform.sizeDelta = new Vector2(width, 24f * pxScale);
-            }
-
+            narrationHeadingText.text = hasHeading ? sample.DialogueHeading : string.Empty;
             narrationBodyText.text = sample.DialogueText;
-            narrationBodyText.fontSize = bodyFontPx;
-            float bodyTop = ((isMobile ? 13f : 19f) * pxScale) + headingHeight;
-            float bodyHeight = lineCount * lineHeight;
-            narrationBodyText.rectTransform.anchoredPosition = new Vector2(16f * pxScale, -bodyTop);
-            narrationBodyText.rectTransform.sizeDelta = new Vector2(width - (56f * pxScale), bodyHeight + (6f * pxScale));
-
-            HudTheme.EnsureCornerTapCue(narrationCardRoot.transform, 18f * pxScale,
-                12f * pxScale, 10f * pxScale, HudTheme.Plum);
+            // Geometry, typography and corner cue belong to the shared controller.
 
         }
 
@@ -491,6 +450,7 @@ namespace YunaLegend.ToyRoom.Runtime
             StretchFull(bgGo.GetComponent<RectTransform>());
             var advanceBgBtn = bgGo.AddComponent<Button>();
             advanceBgBtn.transition = Selectable.Transition.None;
+            NarrativeCommandInput.RegisterAdvanceSurface(bgGo.transform);
             advanceBgBtn.onClick.AddListener(() => TryAdvanceDialogue());
 
             // Viewport com RectMask2D que recorta o plano cinematografico
@@ -662,6 +622,9 @@ namespace YunaLegend.ToyRoom.Runtime
                 new Color(81f / 255f, 62f / 255f, 56f / 255f, 1f));
 
             HudTheme.EnsureCornerTapCue(narrationCardRoot.transform, 18f, 12f, 10f, HudTheme.Plum);
+
+            DialoguePanelView.Bind(narrationCardRect, narrationHeadingText, narrationBodyText,
+                YunaLegend.Dialogue.Core.DialoguePresentationRole.PoeticNarration);
 
             var clickBtn = narrationCardRoot.AddComponent<Button>();
             clickBtn.transition = Selectable.Transition.None;

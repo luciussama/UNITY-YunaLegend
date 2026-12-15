@@ -32,6 +32,8 @@ namespace YunaLegend.DreamWorld.Runtime
         private Text speakerText;
         private Text dialogueText;
         private Image tapCueIcon;
+        private Image retryCueIcon;
+        private Button retryButton;
 
         private GameObject toastPanel;
         private Text toastText;
@@ -170,6 +172,10 @@ namespace YunaLegend.DreamWorld.Runtime
                 || sim.Phase == DreamWorldPhase.Finished
                 || cockroachStrikeGameOver;
             gameOverPanel.SetActive(showGameOver);
+            bool canRetry = (sim.Phase == DreamWorldPhase.GameOver && sim.PhaseTimer > 0.5f)
+                || cockroachStrikeGameOver;
+            retryButton.interactable = canRetry;
+            retryCueIcon.gameObject.SetActive(canRetry);
             if (cockroachStrikeGameOver)
             {
                 toastRemaining = 0f;
@@ -184,7 +190,7 @@ namespace YunaLegend.DreamWorld.Runtime
                     panelBg.color = new Color(0.10f, 0.02f, 0.03f, 0.78f);
                 }
 
-                gameOverTitle.text = "GAME OVER\nA barata alcançou Yuna...\nPressione ESPAÇO ou R para tentar do último checkpoint";
+                gameOverTitle.text = "GAME OVER\nA barata alcançou Yuna...";
             }
             else if (sim.Phase == DreamWorldPhase.GameOver)
             {
@@ -194,7 +200,7 @@ namespace YunaLegend.DreamWorld.Runtime
                     panelBg.color = new Color(0.03f, 0.05f, 0.12f, 0.88f);
                 }
 
-                gameOverTitle.text = "O SONHO SE DESFEZ\nPressione ESPAÇO ou R para tentar do último checkpoint";
+                gameOverTitle.text = "O SONHO SE DESFEZ";
             }
             else if (sim.Phase == DreamWorldPhase.Finished)
             {
@@ -238,8 +244,7 @@ namespace YunaLegend.DreamWorld.Runtime
             else if (sim.IsNightmareWakeDialogueVisible)
             {
                 DreamWorldNightmareWakeTimeline.Beat wakeBeat = sim.NightmareWake.CurrentBeat;
-                bool canAdvanceWake = sim.NightmareWake.BeatIndex > 0
-                    || sim.NightmareWake.BeatElapsed >= DreamWorldNightmareWakeTimeline.MandatoryScreamHoldSeconds;
+                bool canAdvanceWake = sim.NightmareWake.CanAdvance;
                 ApplyDialogueContent(wakeBeat.Voice, wakeBeat.Text, canAdvanceWake, viewportChanged);
                 return;
             }
@@ -366,72 +371,7 @@ namespace YunaLegend.DreamWorld.Runtime
 
         private void ResizeDialoguePanelToContent()
         {
-            if (dialoguePanelRect == null || speakerText == null || dialogueText == null)
-            {
-                return;
-            }
-
-            GetSafeAreaCanvasMetrics(out float canvasW, out float canvasH, out float safeLeft, out float safeRight, out float safeBottom, out float safeTop);
-            float safeW = Mathf.Max(260f, canvasW - safeLeft - safeRight);
-            bool isPortrait = canvasH > canvasW;
-
-            // 1. Primeiro resolve a largura util dentro da area segura (com margens laterais).
-            float sideMargin = isPortrait ? Mathf.Max(22f, safeW * 0.035f) : Mathf.Max(44f, safeW * 0.055f);
-            float panelWidth = Mathf.Clamp(safeW - sideMargin * 2f, 260f, 1180f);
-            float padLeft = isPortrait ? 28f : 34f;
-            float padRight = isPortrait ? 64f : 76f;
-            float padTop = 18f;
-            float padBottom = 20f;
-            float speakerBodyGap = 8f;
-
-            dialoguePanelRect.anchorMin = new Vector2(0.5f, 0f);
-            dialoguePanelRect.anchorMax = new Vector2(0.5f, 0f);
-            dialoguePanelRect.pivot = new Vector2(0.5f, 0f);
-            dialoguePanelRect.sizeDelta = new Vector2(panelWidth, dialoguePanelRect.sizeDelta.y);
-
-            RectTransform speakerRt = speakerText.rectTransform;
-            speakerRt.anchorMin = new Vector2(0f, 1f);
-            speakerRt.anchorMax = new Vector2(1f, 1f);
-            speakerRt.pivot = new Vector2(0f, 1f);
-            speakerRt.anchoredPosition = new Vector2(padLeft, -padTop);
-            speakerRt.sizeDelta = new Vector2(-(padLeft + padRight), 40f);
-
-            RectTransform bodyRt = dialogueText.rectTransform;
-            bodyRt.anchorMin = new Vector2(0f, 1f);
-            bodyRt.anchorMax = new Vector2(1f, 1f);
-            bodyRt.pivot = new Vector2(0f, 1f);
-            bodyRt.anchoredPosition = new Vector2(padLeft, -(padTop + 40f));
-            bodyRt.sizeDelta = new Vector2(-(padLeft + padRight), 80f);
-
-            // 2. Depois mede a quebra de linha e altura real do conteudo renderizado.
-            //    Quando o narrador e implicito (speaker vazio), colapsa a linha de nome sem deixar espaco residual.
-            Canvas.ForceUpdateCanvases();
-            bool hasSpeaker = !string.IsNullOrEmpty(speakerText.text);
-            speakerText.gameObject.SetActive(hasSpeaker);
-            float speakerH = hasSpeaker ? Mathf.Max(speakerText.fontSize * 1.25f, speakerText.preferredHeight) : 0f;
-            float gap = hasSpeaker ? speakerBodyGap : 0f;
-            float bodyH = Mathf.Max(dialogueText.fontSize * 1.32f, dialogueText.preferredHeight);
-            float totalH = Mathf.Ceil(padTop + speakerH + gap + bodyH + padBottom);
-
-            dialoguePanelRect.sizeDelta = new Vector2(panelWidth, totalH);
-            speakerRt.sizeDelta = new Vector2(-(padLeft + padRight), speakerH);
-            bodyRt.anchoredPosition = new Vector2(padLeft, -(padTop + speakerH + gap));
-            bodyRt.sizeDelta = new Vector2(-(padLeft + padRight), bodyH);
-
-            // 3. Posiciona junto a borda inferior da ilustracao em retrato (eliminando a faixa preta vazia)
-            //    ou acima da area segura inferior em paisagem, sempre preservando os rostos visiveis.
-            float centerOffsetX = (safeLeft - safeRight) * 0.5f;
-            float targetBottomY = safeBottom + (isPortrait ? 24f : 36f);
-            if (isPortrait && TryGetIllustrationBottomInCanvas(canvasH, out float illustrationBottomY))
-            {
-                float belowIllustrationY = illustrationBottomY - totalH - 18f;
-                if (belowIllustrationY >= safeBottom + 16f)
-                {
-                    targetBottomY = belowIllustrationY;
-                }
-            }
-
-            dialoguePanelRect.anchoredPosition = new Vector2(centerOffsetX, targetBottomY);
+            // The shared presentation controller measures and places this panel.
         }
 
         private bool TryGetIllustrationBottomInCanvas(float canvasH, out float bottomFromCanvasBottom)
@@ -463,8 +403,6 @@ namespace YunaLegend.DreamWorld.Runtime
 
             ApplyMinFont(sectionTitleText, 28, floorPx);
             ApplyMinFont(modeBadgeText, 22, floorPx);
-            ApplyMinFont(speakerText, 26, floorPx);
-            ApplyMinFont(dialogueText, 30, floorPx);
             ApplyMinFont(toastText, 26, floorPx);
             ApplyMinFont(gameOverTitle, 32, floorPx);
             ApplyMinFont(jumpButtonLabel, 28, floorPx);
@@ -507,6 +445,12 @@ namespace YunaLegend.DreamWorld.Runtime
                     toastPanel.SetActive(false);
                 }
 
+                return;
+            }
+
+            if (sim.CheckpointIndex >= 2)
+            {
+                lastTutorialTier = 2;
                 return;
             }
 
@@ -572,6 +516,7 @@ namespace YunaLegend.DreamWorld.Runtime
             var btn = dialoguePanel.AddComponent<Button>();
             btn.targetGraphic = panelImg;
             btn.onClick.AddListener(() => inputAdapter?.TriggerTouchAdvance());
+            NarrativeCommandInput.RegisterAdvanceSurface(dialoguePanel.transform);
 
             speakerText = CreateText(
                 dialoguePanel.transform,
@@ -609,6 +554,7 @@ namespace YunaLegend.DreamWorld.Runtime
                 14f,
                 new Color(0.72f, 0.88f, 1f, 0.88f));
 
+            DialoguePanelView.Bind(dialoguePanelRect, speakerText, dialogueText);
             dialoguePanel.SetActive(false);
         }
 
@@ -661,6 +607,11 @@ namespace YunaLegend.DreamWorld.Runtime
                 Vector2.zero,
                 new Vector2(-48f, -32f));
 
+            retryButton = gameOverPanel.AddComponent<Button>();
+            retryButton.targetGraphic = gameOverPanel.GetComponent<Image>();
+            retryButton.onClick.AddListener(() => inputAdapter?.TriggerTouchRetry());
+            NarrativeCommandInput.RegisterAdvanceSurface(gameOverPanel.transform);
+            retryCueIcon = HudTheme.EnsureCornerTapCue(gameOverPanel.transform, 24f, 12f, 12f, HudTheme.Paper);
             gameOverPanel.SetActive(false);
         }
 

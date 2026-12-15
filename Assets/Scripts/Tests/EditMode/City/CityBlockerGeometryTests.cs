@@ -331,9 +331,9 @@ namespace YunaLegend.City.Tests
 
         private static void SkipOpening(CityRun run)
         {
-            for (int i = 0; i < 40 && run.Phase == CityPhase.Opening; i++)
+            for (int i = 0; i < 80 && run.Phase == CityPhase.Opening; i++)
             {
-                run.Step(new CityInputFrame(0f, 0f, false, true), 0.25f);
+                run.Step(new CityInputFrame(0f, 0f, false, i % 2 == 0), 0.25f);
             }
 
             Assert.That(run.Phase, Is.EqualTo(CityPhase.Exploring));

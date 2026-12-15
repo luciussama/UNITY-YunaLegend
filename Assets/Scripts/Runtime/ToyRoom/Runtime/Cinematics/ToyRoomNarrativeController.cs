@@ -1,6 +1,9 @@
 using System;
 using UnityEngine;
 using YunaLegend.ToyRoom.Core;
+using YunaLegend.Cinematics.Core;
+using YunaLegend.Presentation;
+using YunaLegend.Qa.Runtime;
 
 namespace YunaLegend.ToyRoom.Runtime
 {
@@ -11,6 +14,8 @@ namespace YunaLegend.ToyRoom.Runtime
     {
         [SerializeField] private ToyRoomHudController hud;
         [SerializeField] private ToySwordView swordView;
+
+        public const string CommandContext = "toyroom/narrative";
 
         private readonly ToyRoomBeatPlayer beatPlayer = new();
         private Action onCurrentSequenceComplete;
@@ -41,7 +46,16 @@ namespace YunaLegend.ToyRoom.Runtime
 
         private void Update()
         {
-            beatPlayer.Tick(Time.deltaTime);
+            if (!beatPlayer.IsPlaying || Time.timeScale <= 0f)
+            {
+                return;
+            }
+            if (CinematicCommandController.CanSkip(true, NarrativeCommandInput.Skip(CommandContext)))
+            {
+                beatPlayer.SkipAll();
+                return;
+            }
+            beatPlayer.Tick(Time.deltaTime, NarrativeCommandInput.Advance(CommandContext, WebQaRuntime.Current.AutoPlay));
         }
 
         public void PlayIntro(Action onComplete)
@@ -70,12 +84,15 @@ namespace YunaLegend.ToyRoom.Runtime
 
         public void AdvanceActiveBeat()
         {
-            beatPlayer.AdvanceCurrentBeat();
+            NarrativeCommandInput.RequestAdvance(CommandContext);
         }
 
         public void SkipActiveSequence()
         {
-            beatPlayer.SkipAll();
+            if (beatPlayer.IsPlaying)
+            {
+                NarrativeCommandInput.RequestSkip(CommandContext);
+            }
         }
 
         private void HandleBeatEntered(ToyRoomNarrativeBeat beat)

@@ -295,6 +295,16 @@ namespace YunaLegend.BearChase.Runtime
 
         private void HandleEndingCompleted()
         {
+            // Standard continuous flow: completing a stage directly begins the next stage.
+            if (Application.CanStreamedLevelBeLoaded("Picnic_Gameplay"))
+            {
+                isPaused = false;
+                Time.timeScale = 1f;
+                endingController?.StopEnding();
+                CheckpointSave.LoadFresh("Picnic_Gameplay");
+                return;
+            }
+
             hudController?.ShowChapterCompletedModal();
         }
 

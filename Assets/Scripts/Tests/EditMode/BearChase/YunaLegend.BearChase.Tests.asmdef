@@ -4,7 +4,9 @@
     "references": [
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
-        "YunaLegend.BearChase.Core"
+        "YunaLegend.BearChase.Core",
+        "YunaLegend.Dialogue.Core",
+        "YunaLegend.Cinematics.Core"
     ],
     "includePlatforms": [
         "Editor"

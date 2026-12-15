@@ -81,11 +81,12 @@ namespace YunaLegend.Brinquedao.Runtime
             status.color = run.Hits == 0 ? Color.white : run.Hits == 1
                 ? new Color(1f, 0.85f, 0.54f) : new Color(1f, 0.63f, 0.68f);
             bool finished = run.Section == PlaygroundSection.Finished;
-            bool showResult = finished || run.Lost && (run.LostToCollapse ? run.CollapseFinished : run.LoseTime >= 0.65f);
+            // Standard continuous flow: victory advances straight into City_Gameplay without a "Next stage" menu.
+            bool showResult = !finished && run.Lost && (run.LostToCollapse ? run.CollapseFinished : run.LoseTime >= 0.65f);
             end.transform.parent.gameObject.SetActive(showResult);
             menu.SetActive(showResult);
-            retry.SetActive(showResult && !finished);
-            nextStage.SetActive(finished);
+            retry.SetActive(showResult);
+            nextStage.SetActive(false);
             if (showResult)
             {
                 var endRect = (RectTransform)end.transform.parent;

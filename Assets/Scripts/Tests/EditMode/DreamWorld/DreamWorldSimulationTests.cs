@@ -1,6 +1,7 @@
 using NUnit.Framework;
 using YunaLegend.DreamWorld.Core;
 using YunaLegend.Picnic.Core;
+using YunaLegend.Dialogue.Core;
 
 namespace YunaLegend.DreamWorld.Tests
 {
@@ -178,22 +179,90 @@ namespace YunaLegend.DreamWorld.Tests
         }
 
         [Test]
-        public void OpeningTimelineHasSevenBeatsAndTotal38Seconds()
+        public void OpeningTimelineUsesGlobalReadingPolicyAndAuthoredSilentActions()
         {
             Assert.AreEqual(7, DreamWorldOpeningTimeline.Beats.Count);
-            Assert.AreEqual(38f, DreamWorldOpeningTimeline.TotalDuration, 0.01f);
+            float expectedDuration = 0f;
+            foreach (DreamWorldBeat beat in DreamWorldOpeningTimeline.Beats)
+            {
+                expectedDuration += beat.HasDialogue ? DialogueCommandContract.ReadingSeconds(beat.Text) : beat.Duration;
+            }
+            Assert.AreEqual(expectedDuration, DreamWorldOpeningTimeline.TotalDuration, 0.01f);
 
             var timeline = new DreamWorldOpeningTimeline();
             Assert.IsFalse(timeline.MusicStarted);
             for (int i = 0; i < 6; i++)
             {
-                float min = timeline.Current.Minimum;
-                timeline.Tick(min + 0.05f, true);
+                float hold = timeline.Current.HasDialogue ? DialogueCommandContract.MinimumAdvanceSeconds : timeline.Current.Duration;
+                timeline.Tick(hold + 0.05f, true);
             }
 
             Assert.IsTrue(timeline.MusicStarted);
             timeline.Tick(4.1f, true);
             Assert.IsTrue(timeline.IsFinished);
+        }
+
+        [Test]
+        public void JumpCannotAdvanceDialogueButDedicatedAdvanceCan()
+        {
+            var sim = new DreamWorldSimulation();
+            sim.Step(DreamWorldInput.None, DreamWorldOpeningTimeline.Beats[0].Duration + 0.01f);
+            int firstDialogue = sim.Opening.BeatIndex;
+            sim.Step(new DreamWorldInput(0f, 0f, true), 0.21f);
+            Assert.AreEqual(firstDialogue, sim.Opening.BeatIndex);
+            sim.Step(new DreamWorldInput(0f, 0f, false, advancePressed: true), 0.01f);
+            Assert.AreEqual(firstDialogue + 1, sim.Opening.BeatIndex);
+            Assert.AreEqual(DreamWorldPhase.Opening, sim.Phase);
+        }
+
+        [TestCase(30)]
+        [TestCase(60)]
+        [TestCase(120)]
+        public void OpeningAdvancesAutomaticallyAfterGlobalReadingTime(int rate)
+        {
+            var timeline = new DreamWorldOpeningTimeline();
+            timeline.Tick(timeline.Current.Duration + 0.01f, false);
+            float reading = DialogueCommandContract.ReadingSeconds(timeline.Current.Text);
+            float dt = 1f / rate;
+            while (timeline.BeatElapsed + dt < reading)
+            {
+                Assert.IsFalse(timeline.Tick(dt, false));
+            }
+            Assert.IsTrue(timeline.Tick(dt + 0.001f, false));
+            Assert.AreEqual(2, timeline.BeatIndex);
+        }
+
+        [Test]
+        public void WakeScreamCannotBeSkippedAndRejectedCommandsDoNotFreezeItsClock()
+        {
+            var timeline = new DreamWorldNightmareWakeTimeline();
+            float dt = 1f / 120f;
+            while (timeline.BeatElapsed + dt < DreamWorldNightmareWakeTimeline.MandatoryScreamHoldSeconds)
+            {
+                Assert.IsFalse(timeline.Step(dt, true));
+                Assert.AreEqual(0, timeline.BeatIndex);
+            }
+            timeline.Step(dt + 0.001f, true);
+            Assert.AreEqual(1, timeline.BeatIndex);
+            timeline.Step(0.1f, true);
+            Assert.AreEqual(1, timeline.BeatIndex, "Every new dialogue also respects the shared minimum.");
+        }
+
+        [Test]
+        public void RetryRequiresDedicatedConfirmationInsteadOfJumpOrAdvance()
+        {
+            var sim = new DreamWorldSimulation(skipOpening: true) { UsesCameraFallBoundary = true };
+            for (int i = 0; i < 360; i++)
+            {
+                sim.Step(new DreamWorldInput(-1f, 0f, false), 1f / 60f);
+            }
+            sim.ResolveFallBoundary(true);
+            Assert.AreEqual(DreamWorldPhase.GameOver, sim.Phase);
+            sim.Step(new DreamWorldInput(0f, 0f, true, advancePressed: true), 0.6f);
+            Assert.AreEqual(DreamWorldPhase.GameOver, sim.Phase);
+            sim.Step(new DreamWorldInput(0f, 0f, false, advancePressed: false, confirmPressed: true), 0.01f);
+            Assert.AreEqual(DreamWorldPhase.Grounded, sim.Phase);
+            Assert.AreEqual(0f, sim.VelocityY, "Retry must not also jump on the restored checkpoint.");
         }
 
         [Test]
@@ -467,8 +536,8 @@ namespace YunaLegend.DreamWorld.Tests
             Assert.IsFalse(spider.HasSilkAt(8f));
             Assert.IsTrue(spider.HasSilkAt(0.9f));
             Assert.Greater(spider.YAt(1.4f), spider.YAt(0.9f));
-            Assert.AreEqual(spider.YAt(1.8f), spider.YAt(5.2f), 0.01f);
-            Assert.Less(spider.YAt(6.6f), spider.YAt(5.8f));
+            Assert.AreEqual(spider.YAt(1.8f), spider.YAt(DreamWorldSpiderRhythm.RetractionStart), 0.01f);
+            Assert.Less(spider.YAt(3.75f), spider.YAt(3.4f));
 
             var launchPlatform = layout.FindCheckpoint(DreamWorldConfig.GlideCheckpointIndex);
             var finalWeb = layout.Climbers[layout.Spiders[^1].ClimberIndex];

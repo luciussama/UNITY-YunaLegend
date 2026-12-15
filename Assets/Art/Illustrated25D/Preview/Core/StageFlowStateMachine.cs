@@ -1,4 +1,6 @@
 using System;
+using YunaLegend.Dialogue.Core;
+using YunaLegend.Cinematics.Core;
 
 namespace YunaLegend.Illustrated25D.Environment
 {
@@ -29,9 +31,41 @@ namespace YunaLegend.Illustrated25D.Environment
             TruePortalVictory
         }
 
-        private const float NandaWake1Duration = 4.4f;
-        private const float PoeticIntroDuration = 4.4f;
-        private const float NandaWake2Duration = 3.4f;
+        private Func<FlowPhase, int, string> narrativeContent;
+        public int DialogueBeat { get; private set; }
+        public float DialogueAge { get; private set; }
+        public string CurrentDialogueText => narrativeContent != null ? narrativeContent(Phase, DialogueBeat) : string.Empty;
+
+        public void ConfigureNarrativeContent(Func<FlowPhase, int, string> content)
+        {
+            narrativeContent = content;
+        }
+
+        private bool ShouldAdvanceDialogue(bool requested, bool available)
+        {
+            // Unconfigured legacy test fixtures can still drive explicit state transitions.
+            // Runtime binds the canonical text resolver and always uses the shared reading controller.
+            if (narrativeContent == null)
+            {
+                return available && requested && DialogueAge >= DialogueCommandContract.MinimumAdvanceSeconds;
+            }
+            return CinematicCommandController.ShouldAdvanceDialogue(CurrentDialogueText, DialogueAge, requested, available);
+        }
+
+        private bool AdvanceOpeningBeat(bool requested, bool available)
+        {
+            if (!ShouldAdvanceDialogue(requested, available))
+            {
+                return false;
+            }
+            if (DialogueBeat == 0)
+            {
+                DialogueBeat = 1;
+                DialogueAge = 0f;
+                return false;
+            }
+            return true;
+        }
 
         public FlowPhase Phase { get; private set; } = FlowPhase.OpeningNandaWake1;
         public float StepTimer { get; private set; }
@@ -59,28 +93,32 @@ namespace YunaLegend.Illustrated25D.Environment
             SetPhase(FlowPhase.OpeningNandaWake1);
         }
 
-        public void Tick(float deltaTime, bool confirmPressed, bool jumpOrStartPressed)
+        public void Tick(float deltaTime, bool confirmPressed, bool jumpOrStartPressed, bool canAdvance = true)
         {
-            StepTimer += deltaTime;
+            StepTimer += Math.Max(0f, deltaTime);
+            if (canAdvance)
+            {
+                DialogueAge += Math.Max(0f, deltaTime);
+            }
 
             switch (Phase)
             {
                 case FlowPhase.OpeningNandaWake1:
-                    if (StepTimer >= NandaWake1Duration || confirmPressed)
+                    if (ShouldAdvanceDialogue(confirmPressed, canAdvance))
                     {
                         SetPhase(FlowPhase.OpeningPoeticIntro);
                     }
                     break;
 
                 case FlowPhase.OpeningPoeticIntro:
-                    if (StepTimer >= PoeticIntroDuration || confirmPressed)
+                    if (AdvanceOpeningBeat(confirmPressed, canAdvance))
                     {
                         SetPhase(FlowPhase.OpeningNandaWake2);
                     }
                     break;
 
                 case FlowPhase.OpeningNandaWake2:
-                    if (StepTimer >= NandaWake2Duration || confirmPressed)
+                    if (AdvanceOpeningBeat(confirmPressed, canAdvance))
                     {
                         SetPhase(FlowPhase.PreJumpCue);
                     }
@@ -94,14 +132,14 @@ namespace YunaLegend.Illustrated25D.Environment
                     break;
 
                 case FlowPhase.CastleCutsceneStep0:
-                    if (confirmPressed)
+                    if (ShouldAdvanceDialogue(confirmPressed, canAdvance))
                     {
                         SetPhase(FlowPhase.CastleCutsceneStep1);
                     }
                     break;
 
                 case FlowPhase.CastleCutsceneStep1:
-                    if (confirmPressed)
+                    if (ShouldAdvanceDialogue(confirmPressed, canAdvance))
                     {
                         Stage2CheckpointReached = true;
                         SetPhase(FlowPhase.Stage2Gameplay);
@@ -109,14 +147,14 @@ namespace YunaLegend.Illustrated25D.Environment
                     break;
 
                 case FlowPhase.FalseDoorCutsceneStep0:
-                    if (confirmPressed)
+                    if (ShouldAdvanceDialogue(confirmPressed, canAdvance))
                     {
                         SetPhase(FlowPhase.FalseDoorCutsceneStep1);
                     }
                     break;
 
                 case FlowPhase.FalseDoorCutsceneStep1:
-                    if (confirmPressed)
+                    if (ShouldAdvanceDialogue(confirmPressed, canAdvance))
                     {
                         Stage3CheckpointReached = true;
                         SetPhase(FlowPhase.Stage3Gameplay);
@@ -247,6 +285,8 @@ namespace YunaLegend.Illustrated25D.Environment
         {
             Phase = next;
             StepTimer = 0f;
+            DialogueAge = 0f;
+            DialogueBeat = 0;
             OnPhaseChanged?.Invoke(next);
         }
     }

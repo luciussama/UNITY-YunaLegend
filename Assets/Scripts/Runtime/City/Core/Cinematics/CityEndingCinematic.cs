@@ -1,3 +1,4 @@
+using YunaLegend.Cinematics.Core;
 using System.Collections.Generic;
 using YunaLegend.Dialogue.Core;
 
@@ -64,7 +65,7 @@ namespace YunaLegend.City.Core
             switch (Beat)
             {
                 case CityEndingBeat.ApproachingPlaza:
-                    if (_beatTimer >= 0.85f || advanceRequested)
+                    if (_beatTimer >= 0.85f)
                     {
                         Beat = CityEndingBeat.LoweringEarmuffs;
                         CurrentLineIndex = 0;
@@ -73,7 +74,7 @@ namespace YunaLegend.City.Core
                     break;
 
                 case CityEndingBeat.LoweringEarmuffs:
-                    if (advanceRequested || _beatTimer >= 5.2f)
+                    if (CinematicCommandController.ShouldAdvanceDialogue(CurrentLine.Text, _beatTimer, advanceRequested))
                     {
                         Beat = CityEndingBeat.NandaReunion;
                         CurrentLineIndex = 1;
@@ -82,7 +83,7 @@ namespace YunaLegend.City.Core
                     break;
 
                 case CityEndingBeat.NandaReunion:
-                    if (advanceRequested || _beatTimer >= 5.2f)
+                    if (CinematicCommandController.ShouldAdvanceDialogue(CurrentLine.Text, _beatTimer, advanceRequested))
                     {
                         if (CurrentLineIndex + 1 < _lines.Count)
                         {

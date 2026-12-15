@@ -10,7 +10,8 @@
         "UnityEngine.UI",
         "Unity.RenderPipelines.Universal.Runtime",
         "Unity.RenderPipelines.Core.Runtime",
-        "YunaLegend.Presentation"
+        "YunaLegend.Presentation",
+        "YunaLegend.Cinematics.Core"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

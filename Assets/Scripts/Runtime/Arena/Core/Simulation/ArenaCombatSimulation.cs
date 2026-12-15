@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using YunaLegend.Shared.Core;
 
 namespace YunaLegend.Arena.Core
 {
@@ -8,7 +9,7 @@ namespace YunaLegend.Arena.Core
     /// Mantem fisica 1D/2D (x, y), defesa direcional, transferencia de coracoes,
     /// IA dos 4 brinquedos e especial da Espada Arco-Iris sem dependencias de engine.
     /// </summary>
-    public sealed class ArenaCombatSimulation
+    public sealed class ArenaCombatSimulation : IStageSimulation<ArenaInputState>
     {
         private const float FixedStepSeconds = 1f / 60f;
         public const float ChestDepositTargetSimX = 270f;
@@ -31,6 +32,8 @@ namespace YunaLegend.Arena.Core
         public ArenaTuning Tuning => tuning;
         public ArenaEnemySpec CurrentEnemySpec { get; private set; }
         public ArenaBattleOutcome Outcome { get; private set; } = ArenaBattleOutcome.Ongoing;
+        public bool IsComplete => Outcome != ArenaBattleOutcome.Ongoing;
+        public float ElapsedSeconds { get; private set; }
         public bool EasyMode { get; }
         public int WaveIndex => waveIndex;
         public int TotalWaves => ArenaCatalog.WaveOrder.Length;
@@ -102,9 +105,20 @@ namespace YunaLegend.Arena.Core
             ResetBattle();
         }
 
+        public void Reset()
+        {
+            ResetBattle();
+        }
+
+        public void Advance(ArenaInputState input, float dt)
+        {
+            Step(dt, input);
+        }
+
         public void ResetBattle()
         {
             accumulator = 0f;
+            ElapsedSeconds = 0f;
             waveIndex = 0;
             Outcome = ArenaBattleOutcome.Ongoing;
             SpecialUsed = false;
@@ -159,6 +173,7 @@ namespace YunaLegend.Arena.Core
             while (accumulator >= FixedStepSeconds)
             {
                 accumulator -= FixedStepSeconds;
+                ElapsedSeconds += FixedStepSeconds;
                 TickFixed(input);
                 ticksExecuted++;
                 if (Outcome != ArenaBattleOutcome.Ongoing)

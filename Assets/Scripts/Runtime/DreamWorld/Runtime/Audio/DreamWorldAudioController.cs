@@ -16,6 +16,7 @@ namespace YunaLegend.DreamWorld.Runtime
         private const float MusicTargetVolume = 0.44f;
         private const float MusicFadeInRate = 0.24f;
         private const float MusicFadeOutRate = 0.28f;
+        private const float EffectsVolumeMultiplier = 0.90f;
 
         [SerializeField] private AudioClip mistyBluesMusic;
         [SerializeField] private AudioClip bugAttackMusic;
@@ -79,7 +80,7 @@ namespace YunaLegend.DreamWorld.Runtime
             musicSource = CreateSource(loop: true, volume: 0f);
             ambienceSource = CreateSource(loop: true, volume: 0f);
             insectLoopSource = CreateSource(loop: true, volume: 0f);
-            sfxSource = CreateSource(loop: false, volume: 0.70f);
+            sfxSource = CreateSource(loop: false, volume: 0.70f * EffectsVolumeMultiplier);
 
             LoadMissingClips();
             BuildProceduralClips();
@@ -112,7 +113,7 @@ namespace YunaLegend.DreamWorld.Runtime
             if (ambienceSource != null && proceduralColdWindClip != null)
             {
                 ambienceSource.clip = proceduralColdWindClip;
-                ambienceSource.volume = 0.08f;
+                ambienceSource.volume = 0.08f * EffectsVolumeMultiplier;
                 if (!ambienceSource.isPlaying)
                 {
                     ambienceSource.Play();
@@ -259,7 +260,8 @@ namespace YunaLegend.DreamWorld.Runtime
             float targetVol = sim.Phase == DreamWorldPhase.Opening
                 ? 0.09f
                 : (gliding ? 0.34f : (sim.Phase == DreamWorldPhase.GlideLanding || sim.Phase == DreamWorldPhase.NightmareIntro ? 0.025f : 0.045f));
-            ambienceSource.volume = Mathf.MoveTowards(ambienceSource.volume, targetVol, 0.35f * dt);
+            ambienceSource.volume = Mathf.MoveTowards(ambienceSource.volume,
+                targetVol * EffectsVolumeMultiplier, 0.35f * EffectsVolumeMultiplier * dt);
         }
 
         private void UpdateInsectProximityLoop(DreamWorldSimulation sim, float dt)
@@ -320,7 +322,8 @@ namespace YunaLegend.DreamWorld.Runtime
                 }
             }
 
-            insectLoopSource.volume = Mathf.MoveTowards(insectLoopSource.volume, targetVol, 0.65f * dt);
+            insectLoopSource.volume = Mathf.MoveTowards(insectLoopSource.volume,
+                targetVol * EffectsVolumeMultiplier, 0.65f * EffectsVolumeMultiplier * dt);
             if (insectLoopSource.volume <= 0.002f && targetVol <= 0f && insectLoopSource.isPlaying)
             {
                 insectLoopSource.Stop();

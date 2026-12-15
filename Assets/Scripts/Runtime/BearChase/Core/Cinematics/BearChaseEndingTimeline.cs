@@ -58,8 +58,14 @@ namespace YunaLegend.BearChase.Core
 
         public static BearChaseEndingSample Evaluate(float elapsedSeconds)
         {
+            return Evaluate(elapsedSeconds, -1f);
+        }
+
+        public static BearChaseEndingSample Evaluate(float elapsedSeconds, float visualElapsedSeconds)
+        {
             float t = Math.Max(0f, Math.Min(TotalDuration, elapsedSeconds));
-            float bob = (float)Math.Sin(t * 3.4) * 0.010f;
+            float visual = visualElapsedSeconds >= 0f ? visualElapsedSeconds : t;
+            float bob = (float)Math.Sin(visual * 3.4) * 0.010f;
             float fadeIn = t < 0.45f ? (1f - SmoothStep(t / 0.45f)) : 0f;
 
             if (t < Beat0End)
@@ -173,6 +179,15 @@ namespace YunaLegend.BearChase.Core
                 nandaBobY: 0f,
                 fadeAlpha: 1f,
                 isCompleted: true);
+        }
+
+        public static bool TryGetDialogueWindow(float elapsedSeconds, out string cueKey, out string text, out float cueEnd)
+        {
+            BearChaseEndingSample sample = Evaluate(elapsedSeconds);
+            cueKey = sample.Beat.ToString();
+            text = sample.DialogueText;
+            cueEnd = GetNextAdvanceTime(elapsedSeconds);
+            return sample.ShowDialogue && !string.IsNullOrEmpty(text);
         }
 
         public static float GetNextAdvanceTime(float elapsedSeconds)

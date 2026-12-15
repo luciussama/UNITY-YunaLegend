@@ -1,0 +1,48 @@
+using UnityEngine;
+using UnityEngine.Rendering;
+using YunaLegend.DreamWorld.Core;
+
+namespace YunaLegend.DreamWorld.Runtime
+{
+    /// <summary>Fits existing sculpted artwork to the shared exposed shelter profile, once per scene.</summary>
+    public static class DreamWorldShelterView
+    {
+        public static void Fit(Transform scenery, DreamWorldLayoutSpec layout)
+        {
+            for (int i = 0; i < layout.CoverRocks.Count; i++)
+            {
+                DreamWorldCoverRockSpec rock = layout.CoverRocks[i];
+                Transform root = scenery.Find("Cover3D_" + i + "_" + rock.Id);
+                if (root == null)
+                {
+                    continue;
+                }
+                Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
+                if (renderers.Length == 0)
+                {
+                    continue;
+                }
+                Bounds bounds = renderers[0].bounds;
+                foreach (Renderer renderer in renderers)
+                {
+                    bounds.Encapsulate(renderer.bounds);
+                    renderer.shadowCastingMode = ShadowCastingMode.On;
+                    renderer.receiveShadows = true;
+                }
+                float bottom = DreamWorldCoordinates.ToWorldY(DreamWorldShelterProfile.BaseY(rock)) - 0.18f;
+                float top = DreamWorldCoordinates.ToWorldY(DreamWorldShelterProfile.TopY(rock));
+                float targetWidth = DreamWorldCoordinates.ToWorldLength(rock.Width) * 1.18f;
+                float heightScale = (top - bottom) / Mathf.Max(0.01f, bounds.size.y);
+                Vector3 scale = root.localScale;
+                root.localScale = Vector3.Scale(scale, new Vector3(targetWidth / Mathf.Max(0.01f, bounds.size.x), heightScale, 1f));
+                Bounds fitted = renderers[0].bounds;
+                foreach (Renderer renderer in renderers)
+                {
+                    fitted.Encapsulate(renderer.bounds);
+                }
+                root.position += new Vector3(DreamWorldCoordinates.ToWorldX(rock.CenterX) - fitted.center.x,
+                    bottom - fitted.min.y, 0f);
+            }
+        }
+    }
+}

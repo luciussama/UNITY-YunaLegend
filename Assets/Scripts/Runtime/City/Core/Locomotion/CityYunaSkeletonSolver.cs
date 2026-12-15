@@ -155,12 +155,14 @@ namespace YunaLegend.City.Core
             float elapsedSeconds,
             bool isOverwhelmed,
             float turnRateDegreesPerSec,
-            float turnHeadingDeltaDegrees)
+            float turnHeadingDeltaDegrees,
+            float sensoryTension = 0f)
         {
             float stride = Clamp01(speedNormalized);
+            float tension = Clamp01(sensoryTension);
 
-            // Natural 5-year-old rhythmic respiratory wave (gentle inhale rise, soft exhale settle)
-            float breathPhase = elapsedSeconds * (2.3f + stride * 0.65f);
+            // Natural 5-year-old rhythmic respiratory wave (faster shallow breaths under sensory tension)
+            float breathPhase = elapsedSeconds * (2.3f + stride * 0.65f + tension * 1.1f);
             float breathWave = (float)Math.Sin(breathPhase) - 0.16f * (float)Math.Sin(breathPhase * 2f);
             float breath01 = Clamp01(0.5f + 0.45f * breathWave);
 
@@ -184,24 +186,24 @@ namespace YunaLegend.City.Core
             float hipsRoll = -cosL * 3.8f * stride + turnBank;
 
             // Chest: rhythmic breathing pitch & ribcage expansion + upper-body follow-through leading hips into lateral turns
-            float chestPitch = 5.0f * stride - breathWave * (2.6f + 0.5f * stride);
+            float chestPitch = 5.0f * stride + tension * 4.5f - breathWave * (2.6f + 0.5f * stride);
             float chestYaw = -hipsYaw * 0.72f + turnFactor * 9.5f;
             float chestRoll = cosL * 2.2f * stride - turnFactor * 4.2f * (0.4f + 0.6f * stride);
             float chestBreathScale = 1.0f + breath01 * (0.028f + 0.008f * stride);
 
-            // Head: stabilized dead-straight in world space while walking/idle (zero stiff-neck drift);
-            // on turns, head leads FIRST toward the new heading while chest, hips, and feet follow behind.
+            // Head: head leads FIRST into turns (natural anticipation) while staying horizon-level
+            // (HeadRoll compensates HipsRoll + ChestRoll so the neck never tilts into a stiff-neck posture).
             float stepNod = -(float)Math.Cos(walkCycle * 2f) * 1.8f * stride;
             float headLeadYaw = Clamp(turnHeadingDeltaDegrees * 0.45f + rateFactor * 5.0f, -24f, 24f);
             float headPitch = isOverwhelmed
                 ? 12f
-                : (-chestPitch * 0.35f + stepNod + breathWave * 1.0f);
+                : (-chestPitch * 0.35f + tension * 7.5f + stepNod + breathWave * 1.0f);
             float headYaw = isOverwhelmed
                 ? (float)Math.Sin(elapsedSeconds * 14f) * 9f
                 : (-(hipsYaw + chestYaw) + headLeadYaw);
             float headRoll = isOverwhelmed
-                ? (float)Math.Sin(elapsedSeconds * 10f) * 4f
-                : (-turnFactor * 1.8f);
+                ? (float)Math.Sin(elapsedSeconds * 10f) * 3f
+                : -(hipsRoll + chestRoll);
 
             // Symmetric 180-degree alternating 5-year-old walk stride + organic lateral step-out & foot pivoting during turns
             float swingLiftL = Math.Max(0f, -cosL);
@@ -244,14 +246,16 @@ namespace YunaLegend.City.Core
             else
             {
                 float breathShoulderRoll = breathWave * 1.6f;
-                shoulderLPitch = sinR * 26f * turnMotion + breathWave * 1.3f + turnFactor * 5f;
-                shoulderLRoll = 5f + turnMotion * 3.5f + breathShoulderRoll;
-                elbowLPitch = -(8f + Math.Max(0f, -sinR) * 16f * turnMotion);
+                float tensionGuardPitch = -tension * 8.0f;
+                float tensionGuardRoll = tension * 5.5f;
+                shoulderLPitch = sinR * 26f * turnMotion + breathWave * 1.3f + turnFactor * 5f + tensionGuardPitch;
+                shoulderLRoll = 5f + turnMotion * 3.5f + breathShoulderRoll - tensionGuardRoll;
+                elbowLPitch = -(8f + Math.Max(0f, -sinR) * 16f * turnMotion + tension * 10f);
                 wristLPitch = -cosR * 8f * turnMotion;
 
-                shoulderRPitch = sinL * 26f * turnMotion + breathWave * 1.3f - turnFactor * 5f;
-                shoulderRRoll = -(5f + turnMotion * 3.5f + breathShoulderRoll);
-                elbowRPitch = -(8f + Math.Max(0f, -sinL) * 16f * turnMotion);
+                shoulderRPitch = sinL * 26f * turnMotion + breathWave * 1.3f - turnFactor * 5f + tensionGuardPitch;
+                shoulderRRoll = -(5f + turnMotion * 3.5f + breathShoulderRoll - tensionGuardRoll);
+                elbowRPitch = -(8f + Math.Max(0f, -sinL) * 16f * turnMotion + tension * 10f);
                 wristRPitch = -cosL * 8f * turnMotion;
             }
 

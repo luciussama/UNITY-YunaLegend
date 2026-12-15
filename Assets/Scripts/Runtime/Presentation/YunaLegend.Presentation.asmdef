@@ -1,7 +1,14 @@
 {
     "name": "YunaLegend.Presentation",
     "rootNamespace": "YunaLegend.Presentation",
-    "references": ["UnityEngine.UI"],
+    "references": [
+        "UnityEngine.UI",
+        "YunaLegend.Dialogue.Core",
+        "YunaLegend.Qa.Runtime",
+        "YunaLegend.Qa.Core",
+        "Unity.InputSystem",
+        "YunaLegend.Cinematics.Core"
+    ],
     "autoReferenced": true,
     "noEngineReferences": false
 }

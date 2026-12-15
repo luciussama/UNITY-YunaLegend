@@ -218,6 +218,15 @@ namespace YunaLegend.City.Runtime
             _root.SetActive(false);
         }
 
+        private CityPhase _activeInteriorPhase = CityPhase.Exploring;
+        private float _interiorSceneStartTime;
+        private float _smoothedFocusX = 0.5f;
+        private float _smoothedFocusY = 0.3f;
+        private bool _focusInitialized;
+
+        /// <summary>True on mobile during the opening wide-to-close push-in so room dialogue waits for zoom-in.</summary>
+        public bool IsHoldingDialogueForMobilePushIn { get; private set; }
+
         public void Sync(CityRun run)
         {
             bool isOpening = run.Phase == CityPhase.Opening;
@@ -231,13 +240,16 @@ namespace YunaLegend.City.Runtime
             {
                 _chapterCardOverlay.Hide();
                 _nandaInitialized = false;
+                _focusInitialized = false;
+                _activeInteriorPhase = CityPhase.Exploring;
+                IsHoldingDialogueForMobilePushIn = false;
                 return;
             }
 
-            SyncInteriorFraming();
-
             if (isOpening && run.Opening.IsShowingChapterCard)
             {
+                IsHoldingDialogueForMobilePushIn = false;
+                SyncInteriorFraming(0.5f, 0.5f, 0f);
                 // Seamless handoff from dark fade-out -> full-screen "Capítulo 2" card -> fade-out into live 3D street
                 SetInteriorElementsVisible(false);
                 bool holdDarkBehindFadeIn = run.Opening.ChapterCardProgress < 0.25f;
@@ -255,11 +267,21 @@ namespace YunaLegend.City.Runtime
 
             if (isStreetFade)
             {
+                IsHoldingDialogueForMobilePushIn = false;
+                SyncInteriorFraming(0.5f, 0.5f, 0f);
                 // Keep only the dissolving nocturnal indigo curtain over the live 3D street
                 SetInteriorElementsVisible(false);
                 _fadeCurtainImg.gameObject.SetActive(true);
                 _fadeCurtainImg.color = new Color(0.03f, 0.05f, 0.11f, Mathf.Clamp01(run.StreetRevealFade));
                 return;
+            }
+
+            // Start the establishing-shot timer only once the room itself is actually visible on screen.
+            if (run.Phase != _activeInteriorPhase)
+            {
+                _activeInteriorPhase = run.Phase;
+                _interiorSceneStartTime = run.ElapsedSeconds;
+                _focusInitialized = false;
             }
 
             SetInteriorElementsVisible(true);
@@ -280,13 +302,42 @@ namespace YunaLegend.City.Runtime
                 _fadeCurtainImg.gameObject.SetActive(false);
                 SyncFlowerHouse(run.FlowerHouse, t);
             }
+
+            // Mobile establishing-shot -> push-in + smooth pan following Yuna (desktop remains untouched 16:9).
+            float targetFocusX = _yunaRect != null ? _yunaRect.anchorMin.x : 0.5f;
+            float targetFocusY = _yunaRect != null ? Mathf.Clamp01(_yunaRect.anchorMin.y + 0.14f) : 0.35f;
+            float dt = Time.deltaTime > 0f ? Mathf.Min(Time.deltaTime, 0.05f) : 0.016f;
+            if (!_focusInitialized)
+            {
+                _smoothedFocusX = targetFocusX;
+                _smoothedFocusY = targetFocusY;
+                _focusInitialized = true;
+            }
+            else
+            {
+                float follow = Mathf.Clamp01(dt * 4.5f);
+                _smoothedFocusX = Mathf.Lerp(_smoothedFocusX, targetFocusX, follow);
+                _smoothedFocusY = Mathf.Lerp(_smoothedFocusY, targetFocusY, follow);
+            }
+
+            float sceneElapsed = Mathf.Max(0f, t - _interiorSceneStartTime);
+            SyncInteriorFraming(_smoothedFocusX, _smoothedFocusY, sceneElapsed);
         }
 
-        private void SyncInteriorFraming()
+        private void SyncInteriorFraming(float focusNormX, float focusNormY, float sceneElapsed)
         {
             Vector2 viewport = _canvasRect.rect.size;
-            float scale = CityInteriorFraming.EvaluateScale(viewport.x, viewport.y);
-            _interiorRect.localScale = new Vector3(scale, scale, 1f);
+            bool isMobileViewport = Application.isMobilePlatform || Screen.width < 900 || Screen.height < 600;
+            IsHoldingDialogueForMobilePushIn = CityInteriorFraming.ShouldHoldDialogueForPushIn(sceneElapsed, isMobileViewport);
+            CityInteriorCameraTransform cam = CityInteriorFraming.EvaluateMobileCamera(
+                viewport.x,
+                viewport.y,
+                focusNormX,
+                focusNormY,
+                sceneElapsed,
+                isMobileViewport);
+            _interiorRect.localScale = new Vector3(cam.Scale, cam.Scale, 1f);
+            _interiorRect.anchoredPosition = new Vector2(cam.OffsetX, cam.OffsetY);
         }
 
         private void SetInteriorElementsVisible(bool visible)

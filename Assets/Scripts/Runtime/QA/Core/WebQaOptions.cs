@@ -19,11 +19,20 @@ namespace YunaLegend.Qa.Core
         public bool AutoPlay { get; }
         public bool ArenaFinalWave { get; }
         public string StartScene { get; }
+        public bool NarrativeInputAudit { get; }
+        public bool NarrativeRetryAudit { get; }
+        public string DreamScenario { get; }
+        public bool DreamScenarioEasy { get; }
 
-        public WebQaOptions(bool enabled, bool autoPlay, bool arenaFinalWave, string startScene)
+        public WebQaOptions(bool enabled, bool autoPlay, bool arenaFinalWave, string startScene, bool narrativeInputAudit = false, bool narrativeRetryAudit = false, string dreamScenario = "", bool dreamScenarioEasy = false)
         {
             Enabled = enabled;
             AutoPlay = enabled && autoPlay;
+            NarrativeInputAudit = AutoPlay && narrativeInputAudit;
+            NarrativeRetryAudit = NarrativeInputAudit && narrativeRetryAudit;
+            DreamScenario = AutoPlay && (dreamScenario == "webs" || dreamScenario == "glide"
+                || dreamScenario == "shelters" || dreamScenario == "thorn-contact") ? dreamScenario : string.Empty;
+            DreamScenarioEasy = DreamScenario.Length > 0 && dreamScenarioEasy;
             ArenaFinalWave = enabled && arenaFinalWave;
             StartScene = enabled && !string.IsNullOrWhiteSpace(startScene)
                 ? startScene.Trim()
@@ -58,6 +67,10 @@ namespace YunaLegend.Qa.Core
             bool qaFlag = false;
             bool autoPlay = false;
             bool arenaFinalWave = false;
+            bool narrativeInputAudit = false;
+            bool narrativeRetryAudit = false;
+            string dreamScenario = string.Empty;
+            bool dreamScenarioEasy = false;
             string startScene = string.Empty;
 
             string[] pairs = query.Split('&');
@@ -90,6 +103,22 @@ namespace YunaLegend.Qa.Core
                         arenaFinalWave = IsTruthy(value);
                         break;
 
+                    case "qa_retry":
+                        narrativeRetryAudit = IsTruthy(value);
+                        break;
+
+                    case "qa_controls":
+                        narrativeInputAudit = IsTruthy(value);
+                        break;
+
+                    case "qa_dream":
+                        dreamScenario = value.ToLowerInvariant();
+                        break;
+
+                    case "qa_dream_easy":
+                        dreamScenarioEasy = IsTruthy(value);
+                        break;
+
                     case "qa_scene":
                         startScene = value;
                         break;
@@ -106,7 +135,10 @@ namespace YunaLegend.Qa.Core
                 enabled: true,
                 autoPlay: autoPlay,
                 arenaFinalWave: arenaFinalWave,
-                startScene: startScene);
+                startScene: startScene,
+                narrativeInputAudit: narrativeInputAudit,
+                narrativeRetryAudit: narrativeRetryAudit,
+                dreamScenario: dreamScenario, dreamScenarioEasy: dreamScenarioEasy);
         }
 
         private static bool IsTruthy(string value)

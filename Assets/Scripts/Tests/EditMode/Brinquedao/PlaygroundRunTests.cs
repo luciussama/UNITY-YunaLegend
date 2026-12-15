@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using YunaLegend.Brinquedao.Core;
+using YunaLegend.Dialogue.Core;
 using YunaLegend.Picnic.Core;
 
 namespace YunaLegend.Brinquedao.Tests
@@ -12,9 +13,9 @@ namespace YunaLegend.Brinquedao.Tests
         public void OpeningSupportsFullAndCampaignTimingsAndReadingWindow()
         {
             var full = new PlaygroundOpening(false);
-            full.Step(1f, true);
+            full.Step(0.1f, true);
             Assert.That(full.Index, Is.Zero);
-            full.Step(1.5f, false);
+            full.Step(DialogueCommandContract.MinimumAdvanceSeconds, false);
             full.Step(0f, true);
             Assert.That(full.Index, Is.EqualTo(1));
             Assert.That(full.Elapsed, Is.Zero);

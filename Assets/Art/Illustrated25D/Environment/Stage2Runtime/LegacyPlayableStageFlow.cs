@@ -1,4 +1,5 @@
 using UnityEngine;
+using YunaLegend.Presentation;
 using UnityEngine.InputSystem;
 using YunaLegend.Camera25D;
 using YunaLegend.DarkRoom;
@@ -110,11 +111,12 @@ namespace YunaLegend.Illustrated25D.Environment
             hud.GetStage2BannerTimer = () => stage2BannerTimer;
             hud.GetOpeningChapterBannerAlpha = () => openingCinematic != null ? openingCinematic.ChapterBannerAlpha : 0f;
             hud.GetOpeningCurtainAlpha = () => openingCinematic != null ? openingCinematic.CurtainFadeAlpha : 0f;
-            hud.GetOpeningDialogueBeat = () => openingCinematic != null ? openingCinematic.DialogueBeat : 0;
+            stateMachine.ConfigureNarrativeContent(StageHudController.ResolveNarrativeText);
+            hud.GetOpeningDialogueBeat = () => stateMachine.DialogueBeat;
             hud.IsOpeningYunaInBed = () => openingCinematic != null && openingCinematic.IsYunaInBed;
             hud.GetPlayerWorldPosition = () => player != null ? player.transform.position : Vector3.zero;
             hud.GetBearTopWorldPosition = () => bearTopWorld;
-            hud.OnAdvanceRequested += AdvanceStepForAutomation;
+            hud.OnAdvanceRequested += () => NarrativeCommandInput.RequestAdvance("darkroom/narrative");
             hud.OnTogglePauseRequested += TogglePause;
             hud.OnToggleMuteRequested += ToggleMute;
             hud.OnRetryFromBeginningRequested += () => preview.Retry();
@@ -168,6 +170,11 @@ namespace YunaLegend.Illustrated25D.Environment
 
         public void AdvanceStepForAutomation()
         {
+            if (!Application.isEditor && !WebQaRuntime.Current.AutoPlay)
+            {
+                NarrativeCommandInput.RequestAdvance("darkroom/narrative");
+                return;
+            }
             if (stateMachine.Phase == StageFlowStateMachine.FlowPhase.FalseDoorCutsceneStep0
                 && falseDoorCutsceneElapsed < FalseDoorDialogueDelay)
             {
@@ -185,7 +192,7 @@ namespace YunaLegend.Illustrated25D.Environment
             }
 
             if (CheckKey(Key.M)) ToggleMute();
-            if (CheckKey(Key.R)) { preview.Retry(); return; }
+            if (!player.IsDead && CheckKey(Key.R)) { preview.Retry(); return; }
 
             var currentPhase = stateMachine.Phase;
             if ((CheckKey(Key.P) || CheckKey(Key.Escape))
@@ -202,7 +209,7 @@ namespace YunaLegend.Illustrated25D.Environment
 
             if (player.IsDead)
             {
-                if (CheckConfirmInput()) RetryFromCheckpoint();
+                if (NarrativeCommandInput.Retry("darkroom/retry")) RetryFromCheckpoint();
                 return;
             }
 
@@ -244,21 +251,18 @@ namespace YunaLegend.Illustrated25D.Environment
                 reportedStartCueReady = true;
                 WebQaRuntime.LogEvent("darkroom_start_cue_ready", $"phase={currentPhase}");
             }
-            bool awaitingNarrativeInput = currentPhase == StageFlowStateMachine.FlowPhase.PreJumpCue
-                || currentPhase == StageFlowStateMachine.FlowPhase.CastleCutsceneStep0
-                || currentPhase == StageFlowStateMachine.FlowPhase.CastleCutsceneStep1
-                || currentPhase == StageFlowStateMachine.FlowPhase.FalseDoorCutsceneStep0
-                || currentPhase == StageFlowStateMachine.FlowPhase.FalseDoorCutsceneStep1;
+            bool awaitingNarrativeInput = !string.IsNullOrEmpty(stateMachine.CurrentDialogueText);
             bool qaAdvance = WebQaRuntime.Current.AutoPlay && DarkRoomQaPilot.ShouldAdvanceFlow(
-                awaitingNarrativeInput,
+                awaitingNarrativeInput || currentPhase == StageFlowStateMachine.FlowPhase.PreJumpCue,
                 stateMachine.StepTimer,
                 currentPhase != StageFlowStateMachine.FlowPhase.PreJumpCue || startCueReady);
 
             bool allowConfirm = currentPhase != StageFlowStateMachine.FlowPhase.FalseDoorCutsceneStep0
                 || falseDoorCutsceneElapsed >= FalseDoorDialogueDelay;
-            stateMachine.Tick(Time.deltaTime,
-                allowConfirm && (CheckConfirmInput() || qaAdvance),
-                CheckJumpOrStartInput() || (qaAdvance && startCueReady));
+            bool advance = awaitingNarrativeInput && NarrativeCommandInput.Advance("darkroom/narrative", qaAdvance);
+            bool start = currentPhase == StageFlowStateMachine.FlowPhase.PreJumpCue && startCueReady
+                && (NarrativeCommandInput.Confirm("darkroom/start", qaAdvance) || CheckJumpOrStartInput());
+            stateMachine.Tick(Time.deltaTime, advance, start, allowConfirm);
 
             if (stateMachine.Phase == StageFlowStateMachine.FlowPhase.Stage1Gameplay)
             {
@@ -640,37 +644,6 @@ namespace YunaLegend.Illustrated25D.Environment
             return Keyboard.current != null && Keyboard.current[key].wasPressedThisFrame;
         }
 
-        private static bool CheckConfirmInput()
-        {
-            if (Keyboard.current != null
-                && (Keyboard.current.spaceKey.wasPressedThisFrame
-                    || Keyboard.current.enterKey.wasPressedThisFrame
-                    || Keyboard.current.numpadEnterKey.wasPressedThisFrame))
-            {
-                return true;
-            }
-
-            if (Gamepad.current != null && Gamepad.current.buttonSouth.wasPressedThisFrame)
-            {
-                return true;
-            }
-
-            // No modo mobile, toque em qualquer area da tela (exceto botoes do topo direito) passa as falas rapido
-            if ((Application.isMobilePlatform || Touchscreen.current != null)
-                && Touchscreen.current != null
-                && Touchscreen.current.primaryTouch.press.wasPressedThisFrame)
-            {
-                Vector2 touchPos = Touchscreen.current.primaryTouch.position.ReadValue();
-                bool inTopRightHud = touchPos.x > Screen.width - 180f && touchPos.y > Screen.height - 96f;
-                if (!inTopRightHud)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
         private bool IsStartCueReady()
         {
             return stateMachine.Phase == StageFlowStateMachine.FlowPhase.PreJumpCue
@@ -681,20 +654,16 @@ namespace YunaLegend.Illustrated25D.Environment
 
         private bool CheckJumpOrStartInput()
         {
-            if (stateMachine.Phase == StageFlowStateMachine.FlowPhase.PreJumpCue
-                && (Application.isMobilePlatform || Touchscreen.current != null))
+            if (!IsStartCueReady() || NarrativeCommandInput.ConsumedThisFrame)
             {
-                return IsStartCueReady() && player != null && player.ConsumeMobileJump();
+                return false;
             }
-
-            if (CheckConfirmInput()) return true;
-            if (Keyboard.current != null
-                && (Keyboard.current.upArrowKey.wasPressedThisFrame || Keyboard.current.wKey.wasPressedThisFrame))
+            if (player != null && player.ConsumeMobileJump())
             {
                 return true;
             }
-            if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) return true;
-            return Touchscreen.current != null && Touchscreen.current.primaryTouch.press.wasPressedThisFrame;
+            return Keyboard.current != null
+                && (Keyboard.current.upArrowKey.wasPressedThisFrame || Keyboard.current.wKey.wasPressedThisFrame);
         }
     }
 }

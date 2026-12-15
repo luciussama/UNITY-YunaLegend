@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using YunaLegend.Dialogue.Core;
+using YunaLegend.Cinematics.Core;
 
 namespace YunaLegend.City.Core
 {
@@ -39,6 +40,7 @@ namespace YunaLegend.City.Core
 
         private float _coyoteTimer;
         private float _exitDialogueTimer;
+        private float _introDialogueTimer;
         private bool _wasJumpHeld;
 
         public IReadOnlyList<CatRoomPlatform> Platforms => _platforms;
@@ -113,6 +115,7 @@ namespace YunaLegend.City.Core
             IsComplete = false;
             _coyoteTimer = CoyoteSeconds;
             _exitDialogueTimer = 0f;
+            _introDialogueTimer = 0f;
             _wasJumpHeld = false;
         }
 
@@ -130,9 +133,11 @@ namespace YunaLegend.City.Core
 
             if (InIntro)
             {
-                if (advanceDialogue)
+                _introDialogueTimer += dt;
+                if (CinematicCommandController.ShouldAdvanceDialogue(CurrentDialogue.Text, _introDialogueTimer, advanceDialogue))
                 {
                     IntroIndex++;
+                    _introDialogueTimer = 0f;
                 }
                 return;
             }
@@ -140,7 +145,7 @@ namespace YunaLegend.City.Core
             if (ReachedSkylight)
             {
                 _exitDialogueTimer += dt;
-                if (advanceDialogue || _exitDialogueTimer >= 3.2f)
+                if (CinematicCommandController.ShouldAdvanceDialogue(CurrentDialogue.Text, _exitDialogueTimer, advanceDialogue))
                 {
                     IsComplete = true;
                 }

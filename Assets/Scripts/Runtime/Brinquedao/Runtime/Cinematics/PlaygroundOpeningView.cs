@@ -55,6 +55,7 @@ namespace YunaLegend.Brinquedao.Runtime
             card = paper.rectTransform;
             nameLabel = Label(card, "Speaker", FontStyle.Bold);
             speech = Label(card, "Body", FontStyle.Normal);
+            DialoguePanelView.Bind(card, nameLabel, speech);
             HudTheme.EnsureCornerTapCue(card, 12f, 7f, 7f, HudTheme.Ink);
         }
 
@@ -115,27 +116,7 @@ namespace YunaLegend.Brinquedao.Runtime
                 nameLabel.gameObject.SetActive(!string.IsNullOrEmpty(speaker));
                 speech.text = opening.Current.Text;
             }
-            card.anchorMin = new Vector2(0.5f, 0f);
-            card.anchorMax = card.anchorMin;
-            card.pivot = new Vector2(0.5f, 0f);
-            card.anchoredPosition = new Vector2(0f, 18f);
-            float width = Mathf.Max(120f, Mathf.Min(screen.width - 30f, 610f));
-            nameLabel.fontSize = speech.fontSize = screen.width >= 1000 ? 22 : 16;
-            Measure(nameLabel, width, 10f);
-            float top = nameLabel.gameObject.activeSelf ? nameLabel.preferredHeight + 13f : 10f;
-            Measure(speech, width, top);
-            card.sizeDelta = new Vector2(width, top + speech.preferredHeight + 14f);
-
-        }
-
-        private static void Measure(Text label, float width, float top)
-        {
-            RectTransform rect = label.rectTransform;
-            rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
-            rect.pivot = new Vector2(0f, 1f);
-            rect.anchoredPosition = new Vector2(12f, -top);
-            rect.sizeDelta = new Vector2(width - 37f, 1f);
-            rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, label.preferredHeight);
+            // Shared controller owns card and text layout, including scroll position.
         }
 
         private void PlaceActor(RectTransform actor, Vector2 anchor, float fraction)

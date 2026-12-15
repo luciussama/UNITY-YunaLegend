@@ -212,11 +212,6 @@ namespace YunaLegend.DreamWorld.Core
     /// <summary>Aranhazinha que patrulha um fio de teia em ciclo de 9s.</summary>
     public sealed class DreamWorldSpiderSpec
     {
-        private const float TravelSeconds = 1.8f;
-        private const float AscentStart = 5.2f;
-        private const float ApproachReferenceY = -180f;
-        private const float OffscreenTravelSeconds = 0.6f;
-
         public DreamWorldSpiderSpec(string id, int climberIndex, float timeOffset)
         {
             Id = id;
@@ -228,57 +223,13 @@ namespace YunaLegend.DreamWorld.Core
         public int ClimberIndex { get; }
         public float TimeOffset { get; }
 
-        public float CycleTime(float time)
-        {
-            float cycle = DreamWorldConfig.SpiderCycle;
-            float t = (time + TimeOffset) % cycle;
-            return t < 0f ? t + cycle : t;
-        }
-
-        public DreamWorldSpiderState StateAt(float time)
-        {
-            float t = CycleTime(time);
-            if (t < TravelSeconds)
-            {
-                return DreamWorldSpiderState.Descending;
-            }
-
-            if (t < AscentStart)
-            {
-                return DreamWorldSpiderState.Low;
-            }
-
-            return t < AscentStart + TravelSeconds ? DreamWorldSpiderState.Ascending : DreamWorldSpiderState.High;
-        }
-
+        public float CycleTime(float time) => DreamWorldSpiderRhythm.CycleTime(time, TimeOffset);
+        public DreamWorldSpiderState StateAt(float time) => DreamWorldSpiderRhythm.StateAt(time, TimeOffset);
+        public float YAt(float time) => DreamWorldSpiderRhythm.YAt(time, TimeOffset);
+        public float WarningAt(float time) => DreamWorldSpiderRhythm.WarningAt(time, TimeOffset);
         public bool HasSilkAt(float time) => YAt(time) > DreamWorldConfig.SpiderHighY;
-
-        public float YAt(float time)
-        {
-            float t = CycleTime(time);
-            switch (StateAt(time))
-            {
-                case DreamWorldSpiderState.Descending:
-                    return TravelY(t);
-                case DreamWorldSpiderState.Low:
-                    return DreamWorldConfig.SpiderLowY;
-                case DreamWorldSpiderState.Ascending:
-                    return TravelY(AscentStart + TravelSeconds - t);
-                default:
-                    return DreamWorldConfig.SpiderHighY;
-            }
-        }
-
-        private static float TravelY(float elapsed)
-        {
-            // Extend the route above the frame without changing the traversal window below it.
-            float visibleY = DreamWorldMath.Lerp(ApproachReferenceY, DreamWorldConfig.SpiderLowY, elapsed / TravelSeconds);
-            float hiddenWeight = 1f - DreamWorldMath.Clamp01(elapsed / OffscreenTravelSeconds);
-            return visibleY + (DreamWorldConfig.SpiderHighY - ApproachReferenceY) * hiddenWeight * hiddenWeight;
-        }
     }
 
-    /// <summary>Par de galhos espinhosos (superior e inferior) com abertura central.</summary>
     public sealed class DreamWorldThornPairSpec
     {
         public DreamWorldThornPairSpec(

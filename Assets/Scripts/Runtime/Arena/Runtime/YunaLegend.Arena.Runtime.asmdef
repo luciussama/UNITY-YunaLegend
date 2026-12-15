@@ -2,6 +2,7 @@
     "name": "YunaLegend.Arena.Runtime",
     "rootNamespace": "YunaLegend.Arena.Runtime",
     "references": [
+        "YunaLegend.Shared.Core",
         "YunaLegend.Arena.Core",
         "YunaLegend.Qa.Core",
         "YunaLegend.Qa.Runtime",

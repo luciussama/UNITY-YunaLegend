@@ -5,6 +5,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.SceneManagement;
 using YunaLegend.City.Core;
+using YunaLegend.Presentation;
 using YunaLegend.Qa.Runtime;
 
 namespace YunaLegend.City.Runtime
@@ -102,9 +103,23 @@ namespace YunaLegend.City.Runtime
 
             if (_mainCamera != null)
             {
+                CitySensoryFrame sensory = CitySensoryEvaluator.Evaluate(_run);
+                Vector3 camPos = new Vector3(pose.CameraX, pose.CameraY, pose.CameraZ);
+                Vector3 lookAt = new Vector3(pose.LookAtX, pose.LookAtY, pose.LookAtZ);
+                Vector3 viewBack = (camPos - lookAt).normalized;
+
+                // Subtle camera breath pullback on earmuff relief ("room to breathe") + micro-shake under overload.
+                camPos += viewBack * sensory.CameraBreathPullback;
+                if (sensory.CameraMicroShake > 0.0001f)
+                {
+                    float t = _run.ElapsedSeconds;
+                    camPos.x += Mathf.Sin(t * 27.3f) * sensory.CameraMicroShake;
+                    camPos.y += Mathf.Cos(t * 33.7f) * sensory.CameraMicroShake * 0.65f;
+                }
+
                 _mainCamera.fieldOfView = pose.FieldOfView;
-                _mainCamera.transform.position = new Vector3(pose.CameraX, pose.CameraY, pose.CameraZ);
-                _mainCamera.transform.LookAt(new Vector3(pose.LookAtX, pose.LookAtY, pose.LookAtZ));
+                _mainCamera.transform.position = camPos;
+                _mainCamera.transform.LookAt(lookAt);
             }
 
             _mazeView.Sync(_run, pose, dt, aspect);
@@ -119,18 +134,27 @@ namespace YunaLegend.City.Runtime
 
         private CityInputFrame ReadInput(float dt)
         {
+            bool holdForMobilePushIn = _interiorOverlayView != null && _interiorOverlayView.IsHoldingDialogueForMobilePushIn;
+            bool reading = !holdForMobilePushIn
+                && (_run.Opening.HasVisibleDialogue && _run.Phase == CityPhase.Opening
+                    || _run.Phase == CityPhase.FlowerHouseCinematic && !_run.FlowerHouse.IsComplete
+                    || _run.Phase == CityPhase.Ending && _run.Ending.HasVisibleDialogue
+                    || _run.Phase == CityPhase.CatRoomMiniStage && _run.CatRoom.HasVisibleDialogue);
+            bool canOpenDoorNow = _run.Phase == CityPhase.Exploring && _run.CanOpenDoor;
             if (WebQaRuntime.Current.AutoPlay)
             {
-                return _qaPilot.Decide(_run, dt);
+                CityInputFrame qa = _qaPilot.Decide(_run, dt);
+                bool advance = reading && NarrativeCommandInput.Advance("city.dialogue", qa.AdvanceDialogue);
+                bool confirm = canOpenDoorNow && NarrativeCommandInput.Confirm("city.door", qa.OpenDoor);
+                return new CityInputFrame(qa.MoveX, qa.MoveZ,
+                    qa.TriggerEarmuffs && !NarrativeCommandInput.ConsumedThisFrame, advance, confirm);
             }
 
             float moveX = 0f;
             float moveZ = 0f;
             bool triggerEarmuffs = _hudController.ConsumeTouchEarmuffTrigger();
-            bool advanceDialogue = _hudController.ConsumeDialogueAdvance();
-            bool openDoor = _hudController.ConsumeDoorOpenTrigger();
-
-            bool canOpenDoorNow = _run.Phase == CityPhase.Exploring && _run.CanOpenDoor;
+            bool advanceDialogue = reading && NarrativeCommandInput.Advance("city.dialogue");
+            bool openDoor = canOpenDoorNow && NarrativeCommandInput.Confirm("city.door");
 
             Keyboard kb = Keyboard.current;
             if (kb != null)
@@ -140,48 +164,16 @@ namespace YunaLegend.City.Runtime
                 if (kb.wKey.isPressed || kb.upArrowKey.isPressed) moveZ += 1f;
                 if (kb.sKey.isPressed || kb.downArrowKey.isPressed) moveZ -= 1f;
 
-                if (kb.spaceKey.wasPressedThisFrame || kb.eKey.wasPressedThisFrame || kb.fKey.wasPressedThisFrame)
+                if (!reading && !canOpenDoorNow && !NarrativeCommandInput.ConsumedThisFrame
+                    && (kb.spaceKey.wasPressedThisFrame || kb.eKey.wasPressedThisFrame || kb.fKey.wasPressedThisFrame))
                 {
-                    if (_run.Phase == CityPhase.Opening
-                        || _run.Phase == CityPhase.FlowerHouseCinematic
-                        || _run.Phase == CityPhase.Ending
-                        || (_run.Phase == CityPhase.CatRoomMiniStage && _run.CatRoom.HasVisibleDialogue))
-                    {
-                        advanceDialogue = true;
-                    }
-                    else if (canOpenDoorNow)
-                    {
-                        openDoor = true;
-                    }
-                    else
-                    {
-                        triggerEarmuffs = true;
-                    }
-                }
-
-                if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)
-                {
-                    if (canOpenDoorNow)
-                    {
-                        openDoor = true;
-                    }
-                    else
-                    {
-                        advanceDialogue = true;
-                    }
+                    triggerEarmuffs = true;
                 }
             }
 
-            if (canOpenDoorNow)
+            if (reading || NarrativeCommandInput.ConsumedThisFrame)
             {
-                if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
-                {
-                    openDoor = true;
-                }
-                else if (Touchscreen.current != null && Touchscreen.current.primaryTouch.press.wasPressedThisFrame)
-                {
-                    openDoor = true;
-                }
+                triggerEarmuffs = false;
             }
 
             Vector2 touchMove = _hudController.GetTouchMove();
@@ -194,7 +186,8 @@ namespace YunaLegend.City.Runtime
             // In 2.5D side-scrolling Cat Room, keep raw horizontal moveX & jump directly!
             if (_run.Phase == CityPhase.CatRoomMiniStage)
             {
-                bool jump = triggerEarmuffs || moveZ > 0.35f;
+                bool jump = !reading && !NarrativeCommandInput.ConsumedThisFrame
+                    && (triggerEarmuffs || moveZ > 0.35f);
                 return new CityInputFrame(moveX, moveZ, jump, advanceDialogue);
             }
 

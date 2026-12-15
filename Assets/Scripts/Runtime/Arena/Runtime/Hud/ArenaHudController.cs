@@ -5,6 +5,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using YunaLegend.Presentation;
 using YunaLegend.Arena.Core;
+using YunaLegend.Shared.Core;
 
 namespace YunaLegend.Arena.Runtime
 {
@@ -15,7 +16,7 @@ namespace YunaLegend.Arena.Runtime
     /// - Prioridade 3: preserva estetica original (coracoes creme/coral, D-Pad cruz, botoes X/Y).
     /// - Prioridade 4: paineis e controles cabem integralmente no enquadramento do celular.
     /// </summary>
-    public sealed class ArenaHudController : MonoBehaviour
+    public sealed class ArenaHudController : MonoBehaviour, IStageHudView<ArenaCombatSimulation>
     {
         [SerializeField] private Font uiFont;
         [SerializeField] private Sprite eyesCutinSprite;
@@ -131,6 +132,11 @@ namespace YunaLegend.Arena.Runtime
             bool v = touchSpecialQueued;
             touchSpecialQueued = false;
             return v;
+        }
+
+        public void Sync(ArenaCombatSimulation state)
+        {
+            Refresh(state);
         }
 
         public void Refresh(ArenaCombatSimulation sim)

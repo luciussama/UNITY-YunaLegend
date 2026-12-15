@@ -1,3 +1,4 @@
+using YunaLegend.Presentation;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -141,41 +142,12 @@ namespace YunaLegend.ToyRoom.Runtime
                 return;
             }
 
-            // No modo mobile, tocar em qualquer ponto da tela durante falas/narracoes avanca imediatamente
             bool introOrNarrativePlaying = (introCinematic != null && introCinematic.IsActive)
                 || (narrative != null && narrative.IsPlaying);
-            if (introOrNarrativePlaying
-                && (Application.isMobilePlatform || Touchscreen.current != null)
-                && Touchscreen.current != null
-                && Touchscreen.current.primaryTouch.press.wasPressedThisFrame)
+            if (!introOrNarrativePlaying && !NarrativeCommandInput.ConsumedThisFrame && keyboard != null
+                && (keyboard.eKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame))
             {
-                Vector2 touchPos = Touchscreen.current.primaryTouch.position.ReadValue();
-                bool inTopRightHud = touchPos.x > Screen.width - 260f && touchPos.y > Screen.height - 100f;
-                if (!inTopRightHud)
-                {
-                    HandleAdvanceDialogueRequested();
-                    return;
-                }
-            }
-
-            if (keyboard != null && (keyboard.eKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame || keyboard.enterKey.wasPressedThisFrame))
-            {
-                if (introCinematic != null && introCinematic.IsActive && (keyboard.spaceKey.wasPressedThisFrame || keyboard.enterKey.wasPressedThisFrame))
-                {
-                    introCinematic.TryAdvanceDialogue();
-                    return;
-                }
-
-                if (narrative != null && narrative.IsPlaying && (keyboard.spaceKey.wasPressedThisFrame || keyboard.enterKey.wasPressedThisFrame))
-                {
-                    narrative.AdvanceActiveBeat();
-                    return;
-                }
-
-                if (keyboard.eKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame)
-                {
-                    RequestPlayerInteraction();
-                }
+                RequestPlayerInteraction();
             }
 
             if (chest != null)
@@ -258,15 +230,6 @@ namespace YunaLegend.ToyRoom.Runtime
             if (decision.ShouldAdvanceDialogue)
             {
                 player.ScriptedMoveInput = Vector2.zero;
-                if (introCinematic != null && introCinematic.IsActive)
-                {
-                    introCinematic.TryAdvanceDialogue();
-                }
-                else if (narrative != null && narrative.IsPlaying)
-                {
-                    narrative.AdvanceActiveBeat();
-                }
-
                 return;
             }
 
@@ -303,9 +266,10 @@ namespace YunaLegend.ToyRoom.Runtime
             if (introCinematic != null && introCinematic.IsActive)
             {
                 introCinematic.SkipCinematic();
+                return;
             }
 
-            if (narrative != null)
+            if (narrative != null && narrative.IsPlaying)
             {
                 narrative.SkipActiveSequence();
             }
@@ -357,26 +321,16 @@ namespace YunaLegend.ToyRoom.Runtime
             }
         }
 
-        private float lastDialogueAdvanceTime = -10f;
-
         private void HandleAdvanceDialogueRequested()
         {
-            if ((Time.unscaledTime - lastDialogueAdvanceTime) < 0.18f)
-            {
-                return;
-            }
-
             if (introCinematic != null && introCinematic.IsActive)
             {
-                lastDialogueAdvanceTime = Time.unscaledTime;
-                introCinematic.TryAdvanceDialogue();
+                NarrativeCommandInput.RequestAdvance(ToyRoomIntroCinematicController.CommandContext);
                 return;
             }
-
             if (narrative != null && narrative.IsPlaying)
             {
-                lastDialogueAdvanceTime = Time.unscaledTime;
-                narrative.AdvanceActiveBeat();
+                NarrativeCommandInput.RequestAdvance(ToyRoomNarrativeController.CommandContext);
             }
         }
 

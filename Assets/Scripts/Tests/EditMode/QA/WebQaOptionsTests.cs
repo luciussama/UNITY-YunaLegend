@@ -5,6 +5,15 @@ namespace YunaLegend.Qa.Tests
 {
     public sealed class WebQaOptionsTests
     {
+        [TestCase("?qa_dream=webs", "")]
+        [TestCase("?qa=1&qa_dream=webs", "")]
+        [TestCase("?qa_autoplay=1&qa_dream=webs", "webs")]
+        [TestCase("?qa_autoplay=1&qa_dream=invalid", "")]
+        public void DreamScenariosRequireExplicitAutoPlay(string query, string expected)
+        {
+            Assert.AreEqual(expected, WebQaOptions.ParseFromUrl("http://localhost/" + query).DreamScenario ?? "");
+        }
+
         [Test]
         public void ParseFromUrl_WithoutQuery_ReturnsDisabled()
         {

@@ -259,7 +259,18 @@ namespace YunaLegend.ToyRoom.Core
             float canvasHeight,
             float cssScale = 1f)
         {
+            return Evaluate(elapsedSeconds, canvasWidth, canvasHeight, cssScale, -1f);
+        }
+
+        public static ToyRoomIntroSample Evaluate(
+            float elapsedSeconds,
+            float canvasWidth,
+            float canvasHeight,
+            float cssScale,
+            float visualElapsedSeconds)
+        {
             float safeTime = Math.Max(0f, elapsedSeconds);
+            float visualTime = visualElapsedSeconds >= 0f ? visualElapsedSeconds : safeTime;
             float safeW = Math.Max(1f, canvasWidth);
             float safeH = Math.Max(1f, canvasHeight);
             float safeCss = Math.Max(0.1f, cssScale);
@@ -305,7 +316,7 @@ namespace YunaLegend.ToyRoom.Core
                 out float camY,
                 out float camScale);
 
-            float breath = 1f + (float)Math.Sin(safeTime * 2.1f) * 0.003f;
+            float breath = 1f + (float)Math.Sin(visualTime * 2.1f) * 0.003f;
             float entry = stage.Id == ToyRoomIntroStageId.Tr003 ? 1f - SmoothStep01(stageTime / 1.8f) : 0f;
             float girlX = 710f - (entry * 110f);
 
@@ -316,10 +327,10 @@ namespace YunaLegend.ToyRoom.Core
                 ? (float)Math.Sin(stageProgress * Math.PI)
                 : 0f;
             float fairyX = 990f + (fairyArc * 170f);
-            float fairyY = 385f + ((float)Math.Sin(safeTime * 3.0f) * 9f) - (fairyArc * 80f);
-            float fairyRot = (float)Math.Sin(safeTime * 3.0f) * 0.045f;
+            float fairyY = 385f + ((float)Math.Sin(visualTime * 3.0f) * 9f) - (fairyArc * 80f);
+            float fairyRot = (float)Math.Sin(visualTime * 3.0f) * 0.045f;
             float wingFreq = stage.Id == ToyRoomIntroStageId.Tr007 ? 32f : 18f;
-            float wingBeat = 0.72f + (0.28f * Math.Abs((float)Math.Sin(safeTime * wingFreq)));
+            float wingBeat = 0.72f + (0.28f * Math.Abs((float)Math.Sin(visualTime * wingFreq)));
 
             float curtainAlpha = ComputeWarmCurtainAlpha(stage.Id, stageTime, stage.DurationSeconds);
             bool startMusic = stage.Id == ToyRoomIntroStageId.Tr008;
@@ -352,6 +363,25 @@ namespace YunaLegend.ToyRoom.Core
                 musicFade: musicFade,
                 dialogueText: dialogueText,
                 dialogueHeading: dialogueHeading);
+        }
+
+        public static bool TryGetDialogueWindow(float elapsedSeconds, out string cueKey, out string text, out float cueEnd)
+        {
+            float safeTime = Math.Max(0f, elapsedSeconds);
+            ResolveStage(safeTime, out ToyRoomIntroStageSpec stage, out float stageTime);
+            ResolveDialogue(stage.Id, stageTime, out text, out _);
+            cueKey = stage.Id.ToString();
+            cueEnd = safeTime + Math.Max(0f, stage.DurationSeconds - stageTime);
+            if (stage.Id == ToyRoomIntroStageId.Tr006)
+            {
+                bool first = stageTime < 3.1f;
+                cueKey += first ? "/first" : "/second";
+                if (first)
+                {
+                    cueEnd = safeTime + 3.1f - stageTime;
+                }
+            }
+            return !string.IsNullOrEmpty(text);
         }
 
         public static bool TryAdvanceDialogue(float currentElapsedSeconds, out float nextElapsedSeconds)

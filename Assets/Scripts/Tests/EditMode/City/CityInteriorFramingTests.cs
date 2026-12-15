@@ -41,5 +41,50 @@ namespace YunaLegend.City.Tests
         {
             Assert.AreEqual(1f, CityInteriorFraming.EvaluateScale(width, height));
         }
+
+        [Test]
+        public void DesktopViewportStaysAtExactWideCompositionWithoutPushIn()
+        {
+            CityInteriorCameraTransform cam = CityInteriorFraming.EvaluateMobileCamera(
+                1280f, 720f, focusNormX: 0.2f, focusNormY: 0.25f, sceneElapsedSeconds: 10f, isMobileViewport: false);
+
+            Assert.AreEqual(1f, cam.Scale, 0.0001f);
+            Assert.AreEqual(1f, cam.ZoomFactor, 0.0001f);
+            Assert.AreEqual(0f, cam.OffsetX, 0.0001f);
+            Assert.AreEqual(0f, cam.OffsetY, 0.0001f);
+        }
+
+        [Test]
+        public void MobilePortrait_StartsWideThenPushesInOnYunaWithClampedPan()
+        {
+            float baseScale = CityInteriorFraming.EvaluateScale(390f, 844f);
+
+            // Establishing wide shot before push-in starts
+            CityInteriorCameraTransform wide = CityInteriorFraming.EvaluateMobileCamera(
+                390f, 844f, focusNormX: 0.25f, focusNormY: 0.2f, sceneElapsedSeconds: 0.4f, isMobileViewport: true);
+            Assert.AreEqual(baseScale, wide.Scale, 0.0001f);
+            Assert.AreEqual(1f, wide.ZoomFactor, 0.0001f);
+            Assert.AreEqual(0f, wide.OffsetX, 0.0001f);
+
+            // Dialogue advance is held on mobile while push-in is in progress, never on desktop
+            Assert.IsTrue(CityInteriorFraming.ShouldHoldDialogueForPushIn(0.4f, isMobileViewport: true));
+            Assert.IsTrue(CityInteriorFraming.ShouldHoldDialogueForPushIn(1.2f, isMobileViewport: true));
+            Assert.IsFalse(CityInteriorFraming.ShouldHoldDialogueForPushIn(1.7f, isMobileViewport: true));
+            Assert.IsFalse(CityInteriorFraming.ShouldHoldDialogueForPushIn(0.4f, isMobileViewport: false));
+
+            // After push-in completes, Yuna is enlarged uniformly and panned toward her side without exposing empty edges
+            CityInteriorCameraTransform closeLeft = CityInteriorFraming.EvaluateMobileCamera(
+                390f, 844f, focusNormX: 0.15f, focusNormY: 0.2f, sceneElapsedSeconds: 4.0f, isMobileViewport: true);
+            CityInteriorCameraTransform closeRight = CityInteriorFraming.EvaluateMobileCamera(
+                390f, 844f, focusNormX: 0.85f, focusNormY: 0.2f, sceneElapsedSeconds: 4.0f, isMobileViewport: true);
+
+            Assert.AreEqual(CityInteriorFraming.PortraitTargetZoom, closeLeft.ZoomFactor, 0.001f);
+            Assert.Greater(closeLeft.OffsetX, 0f, "Focusing left side of room must shift art right.");
+            Assert.Less(closeRight.OffsetX, 0f, "Focusing right side of room must shift art left.");
+
+            float maxPanX = (CityInteriorFraming.ReferenceWidth * closeLeft.Scale - 390f) * 0.5f;
+            Assert.LessOrEqual(System.Math.Abs(closeLeft.OffsetX), maxPanX + 0.001f);
+            Assert.LessOrEqual(System.Math.Abs(closeRight.OffsetX), maxPanX + 0.001f);
+        }
     }
 }

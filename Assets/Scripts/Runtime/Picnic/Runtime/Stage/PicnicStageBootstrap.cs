@@ -1,6 +1,8 @@
+using YunaLegend.Dialogue.Core;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using YunaLegend.Picnic.Core;
+using YunaLegend.Presentation;
 using YunaLegend.Progress;
 using YunaLegend.Qa.Runtime;
 
@@ -19,6 +21,7 @@ namespace YunaLegend.Picnic.Runtime
         [SerializeField] private PicnicNarrativeAndHudController ui;
         [SerializeField] private PicnicAudioController audioController;
 
+        private const string StoryContext = "picnic.story";
         private bool paused;
         private float qaAccumulatedTime;
         public PicnicSimulation Simulation { get; private set; }
@@ -75,6 +78,8 @@ namespace YunaLegend.Picnic.Runtime
             WebQaRuntime.LogEvent("picnic_1b_ready", "platforms=" + Simulation.Level.StaticPlatforms.Count);
         }
 
+        private readonly NarrativeCommandBuffer qaCommandBuffer = new NarrativeCommandBuffer();
+
         private void Update()
         {
             if (Simulation == null) return;
@@ -84,7 +89,16 @@ namespace YunaLegend.Picnic.Runtime
             float dt = Mathf.Min(0.1f, UnityEngine.Time.deltaTime);
             if (WebQaRuntime.Current.AutoPlay)
             {
-                PicnicQaPilot.Advance(Simulation, dt, ref qaAccumulatedTime);
+                if (Simulation.IsReadingStory)
+                {
+                    bool skip = NarrativeCommandInput.Skip(StoryContext);
+                    qaCommandBuffer.Queue(!skip && NarrativeCommandInput.Advance(StoryContext), skipRequested: skip);
+                }
+                else
+                {
+                    qaCommandBuffer.Clear();
+                }
+                PicnicQaPilot.Advance(Simulation, dt, ref qaAccumulatedTime, FilterQaNarrativeInput);
             }
             else
             {
@@ -92,11 +106,27 @@ namespace YunaLegend.Picnic.Runtime
                              - (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow) ? 1f : 0f);
                 float axis = Mathf.Abs(kbAxis) > 0.01f ? kbAxis : ui.TouchAxis;
                 bool jump = Input.GetKey(KeyCode.Space) || Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow) || ui.ConsumeTouchJump();
-                bool advance = Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return);
-                Simulation.Step(dt, new PicnicInput(axis, jump, advance, false));
+                bool reading = Simulation.IsReadingStory;
+                bool advance = reading && NarrativeCommandInput.Advance(StoryContext);
+                bool skip = reading && NarrativeCommandInput.Skip(StoryContext);
+                jump &= !reading && !NarrativeCommandInput.GameplayInputBlocked;
+                Simulation.Step(dt, new PicnicInput(axis, jump, advance, skip));
             }
 
             ApplyViews();
+        }
+
+        private PicnicInput FilterQaNarrativeInput(PicnicSimulation simulation, PicnicInput input)
+        {
+            if (!simulation.IsReadingStory)
+            {
+                qaCommandBuffer.Clear();
+                return input;
+            }
+            NarrativeCommandFrame pending = qaCommandBuffer.Take();
+            bool skip = pending.Skip || NarrativeCommandInput.Skip(StoryContext);
+            bool advance = !skip && (pending.Advance || NarrativeCommandInput.Advance(StoryContext, input.Advance));
+            return new PicnicInput(0f, false, advance, skip);
         }
 
         private void ApplyViews()
@@ -117,14 +147,12 @@ namespace YunaLegend.Picnic.Runtime
 
         private void HandleAdvance()
         {
-            Simulation.AdvanceStory();
-            ApplyViews();
+            NarrativeCommandInput.RequestAdvance(StoryContext);
         }
 
         private void HandleSkip()
         {
-            Simulation.SkipStory();
-            ApplyViews();
+            NarrativeCommandInput.RequestSkip(StoryContext);
         }
 
         private void HandleRetry()

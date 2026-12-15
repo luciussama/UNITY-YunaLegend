@@ -8,7 +8,8 @@
         "YunaLegend.Qa.Core",
         "YunaLegend.Qa.Runtime",
         "YunaLegend.Presentation",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "YunaLegend.Cinematics.Core"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

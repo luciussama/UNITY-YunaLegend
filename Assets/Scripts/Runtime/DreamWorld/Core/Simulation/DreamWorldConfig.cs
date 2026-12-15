@@ -35,7 +35,7 @@ namespace YunaLegend.DreamWorld.Core
         public const float BeeBaseY = 560f;
 
         public const float SpiderCycle = 9f;
-        public const float SpiderPhaseStep = -1.8f;
+        public const float SpiderPhaseStep = DreamWorldSpiderRhythm.RecommendedPhaseStep;
         public const float SpiderHighY = -450f;
         public const float SpiderClimbTopY = 60f;
         public const float SpiderLowY = 700f;

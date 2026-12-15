@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 using YunaLegend.DreamWorld.Core;
+using YunaLegend.Presentation;
 
 namespace YunaLegend.DreamWorld.Runtime
 {
@@ -16,6 +17,9 @@ namespace YunaLegend.DreamWorld.Runtime
         private bool touchDown;
         private Vector2 touchDpadAxis;
         private bool touchJumpQueued;
+        private string advanceContext;
+        private string confirmContext;
+        private bool blockGameplayJump;
 
         public bool ToggleEasyPressed { get; private set; }
         public bool RetryPressed { get; private set; }
@@ -26,7 +30,28 @@ namespace YunaLegend.DreamWorld.Runtime
         public void SetTouchDown(bool held) => touchDown = held;
         public void SetTouchAxis(Vector2 axis) => touchDpadAxis = axis;
         public void TriggerTouchJump() => touchJumpQueued = true;
-        public void TriggerTouchAdvance() => touchJumpQueued = true;
+        public void TriggerTouchAdvance()
+        {
+            if (!string.IsNullOrEmpty(advanceContext))
+            {
+                NarrativeCommandInput.RequestAdvance(advanceContext);
+            }
+        }
+
+        public void TriggerTouchRetry()
+        {
+            if (!string.IsNullOrEmpty(confirmContext))
+            {
+                NarrativeCommandInput.RequestRetry(confirmContext);
+            }
+        }
+
+        public void ConfigureNarrativeCommands(string dialogueContext, string retryContext, bool blockJump)
+        {
+            advanceContext = dialogueContext;
+            confirmContext = retryContext;
+            blockGameplayJump = blockJump;
+        }
 
         public void ClearTouchState()
         {
@@ -38,7 +63,7 @@ namespace YunaLegend.DreamWorld.Runtime
             touchJumpQueued = false;
         }
 
-        public DreamWorldInput Sample()
+        public DreamWorldInput Sample(bool qaAdvanceRequested = false, bool qaConfirmRequested = false)
         {
             ToggleEasyPressed = false;
             RetryPressed = false;
@@ -91,21 +116,25 @@ namespace YunaLegend.DreamWorld.Runtime
                     vertical -= 1f;
                 }
 
-                if (keyboard.spaceKey.wasPressedThisFrame
+                if (!blockGameplayJump && (keyboard.spaceKey.wasPressedThisFrame
                     || keyboard.enterKey.wasPressedThisFrame
-                    || keyboard.numpadEnterKey.wasPressedThisFrame)
+                    || keyboard.numpadEnterKey.wasPressedThisFrame))
                 {
                     jumpPressed = true;
                 }
 
                 ToggleEasyPressed = keyboard.f2Key.wasPressedThisFrame;
-                RetryPressed = keyboard.rKey.wasPressedThisFrame;
+
             }
 
+            bool advance = !string.IsNullOrEmpty(advanceContext) && NarrativeCommandInput.Advance(advanceContext, qaAdvanceRequested);
+            RetryPressed = !string.IsNullOrEmpty(confirmContext) && NarrativeCommandInput.Retry(confirmContext, qaConfirmRequested);
             return new DreamWorldInput(
                 Mathf.Clamp(move, -1f, 1f),
                 Mathf.Clamp(vertical, -1f, 1f),
-                jumpPressed);
+                jumpPressed && !blockGameplayJump && !NarrativeCommandInput.ConsumedThisFrame,
+                advance,
+                RetryPressed);
         }
     }
 }

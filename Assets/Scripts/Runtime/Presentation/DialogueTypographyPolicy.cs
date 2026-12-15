@@ -12,7 +12,7 @@ namespace YunaLegend.Presentation
         /// <summary>
         /// Absolute project-wide floor: NO dialogue, subtitle, or UI text may ever render smaller than 14 logical px.
         /// </summary>
-        public const float AbsoluteMinLogicalPx = 14.0f;
+        public const float AbsoluteMinLogicalPx = YunaLegend.Dialogue.Core.DialoguePresentationContract.MinimumFontSize;
 
         public const float MobileSpeakerLogicalPx = 14.0f;
         public const float MobileBodyLogicalPx = 15.0f;

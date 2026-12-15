@@ -20,17 +20,16 @@ namespace YunaLegend.DreamWorld.Core
             switch (simulation.Phase)
             {
                 case DreamWorldPhase.Opening:
-                    return new DreamWorldInput(0f, 0f, simulation.Opening.CanAdvance);
+                    return new DreamWorldInput(0f, 0f, false, advancePressed: simulation.Opening.CanAdvance);
                 case DreamWorldPhase.NightmareIntro:
-                    return new DreamWorldInput(0f, 0f, simulation.NightmareIntro.CanAdvance);
+                    return new DreamWorldInput(0f, 0f, false, advancePressed: simulation.NightmareIntro.CanAdvance);
                 case DreamWorldPhase.NightmareReveal:
                 case DreamWorldPhase.NightmareFinalCapture:
                     return DreamWorldInput.None;
                 case DreamWorldPhase.NightmareWake:
                     bool canAdvanceWake = simulation.IsNightmareWakeDialogueVisible
-                        && (simulation.NightmareWake.BeatIndex > 0
-                            || simulation.NightmareWake.BeatElapsed >= DreamWorldNightmareWakeTimeline.MandatoryScreamHoldSeconds);
-                    return new DreamWorldInput(0f, 0f, canAdvanceWake);
+                        && simulation.NightmareWake.CanAdvance;
+                    return new DreamWorldInput(0f, 0f, false, advancePressed: canAdvanceWake);
                 case DreamWorldPhase.Grounded:
                     return ComputeGroundedInput(simulation);
                 case DreamWorldPhase.Airborne:
@@ -49,7 +48,7 @@ namespace YunaLegend.DreamWorld.Core
                 case DreamWorldPhase.MudExit:
                     return new DreamWorldInput(1f, 0f, false);
                 case DreamWorldPhase.GameOver:
-                    return new DreamWorldInput(0f, 0f, simulation.PhaseTimer > 0.6f);
+                    return new DreamWorldInput(0f, 0f, false, advancePressed: false, confirmPressed: simulation.PhaseTimer > 0.6f);
                 default:
                     return DreamWorldInput.None;
             }
@@ -169,7 +168,7 @@ namespace YunaLegend.DreamWorld.Core
         private static DreamWorldInput ComputeGlidingInput(DreamWorldSimulation sim)
         {
             float lookAhead = sim.X + DreamWorldConfig.GlideForwardSpeed * 0.25f;
-            float targetY = sim.Layout.CorridorCenterAt(lookAhead) + DreamWorldConfig.YunaBodyHeight * 0.5f;
+            float targetY = sim.Layout.CorridorCenterAt(lookAhead) + DreamWorldGlideContactProfile.CenterOffset;
 
             // Y grows downward; positive Vertical moves Yuna UP (decreases Y).
             float error = sim.Y - targetY;

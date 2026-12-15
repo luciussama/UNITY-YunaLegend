@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using YunaLegend.Cinematics.Core;
 
 namespace YunaLegend.Picnic.Core
 {
@@ -359,7 +360,8 @@ namespace YunaLegend.Picnic.Core
                 var cards = intro ? PicnicNarrativeData.Opening : PicnicNarrativeData.Ending;
                 int idx = intro ? OpeningIndex : EndingIndex;
                 CardAge += dt;
-                if (advance || CardAge >= cards[idx].Duration || input.Skip)
+                if (CinematicCommandController.ShouldAdvanceDialogue(cards[idx].Text, CardAge, advance)
+                    || CinematicCommandController.CanSkip(IsReadingStory, input.Skip))
                 {
                     if (input.Skip)
                     {

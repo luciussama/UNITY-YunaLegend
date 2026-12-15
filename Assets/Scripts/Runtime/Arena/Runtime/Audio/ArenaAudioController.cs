@@ -1,5 +1,6 @@
 using UnityEngine;
 using YunaLegend.Arena.Core;
+using YunaLegend.Shared.Core;
 
 namespace YunaLegend.Arena.Runtime
 {
@@ -7,7 +8,7 @@ namespace YunaLegend.Arena.Runtime
     /// Audio da Arena Imaginaria: mantem Circular Dissonance (1).mp3 em loop e dispara
     /// os efeitos sonoros canonicos de espada, defesa, especial e golpes dos 4 brinquedos.
     /// </summary>
-    public sealed class ArenaAudioController : MonoBehaviour
+    public sealed class ArenaAudioController : MonoBehaviour, IStageAudioPort
     {
         [SerializeField] private AudioSource musicSource;
         [SerializeField] private AudioSource sfxSource;

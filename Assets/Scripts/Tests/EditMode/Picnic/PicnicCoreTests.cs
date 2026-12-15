@@ -1,3 +1,4 @@
+using YunaLegend.Dialogue.Core;
 using System.Linq;
 using NUnit.Framework;
 using YunaLegend.Picnic.Core;
@@ -71,12 +72,14 @@ namespace YunaLegend.Picnic.Tests
         [TestCase(120, 4, "aereo-nuvem-0")]
         public void QaPilot_LandsOnCloudAfterRotatingPlatform(int hz, int checkpoint, string cloud)
         {
-            var sim = new PicnicSimulation(initialCheckpoint: checkpoint);
+            // Match the opt-in runtime QA configuration; this case verifies cloud reachability.
+            var sim = new PicnicSimulation(initialCheckpoint: checkpoint, qaInvulnerable: true);
             bool landed = false;
             float accumulatedTime = 0f;
             sim.Event += evt => landed |= evt == "cloud_armed:" + cloud;
 
-            for (int frame = 0; frame < 45 * hz && !landed && sim.Stage != PicnicStage.GameOver; frame++)
+            float budget = 45f + (checkpoint == 0 ? PicnicNarrativeData.OpeningDuration : 0f);
+            for (int frame = 0; frame < budget * hz && !landed && sim.Stage != PicnicStage.GameOver; frame++)
             {
                 PicnicQaPilot.Advance(sim, 1f / hz, ref accumulatedTime);
             }
@@ -128,7 +131,8 @@ namespace YunaLegend.Picnic.Tests
                 if (evt.StartsWith("hurt:", System.StringComparison.Ordinal)) damageEvents++;
             };
 
-            for (int frame = 0; frame < 360 * hz && !sim.EndingDone && sim.Stage != PicnicStage.GameOver; frame++)
+            float budget = 360f + PicnicNarrativeData.OpeningDuration + PicnicNarrativeData.EndingDuration;
+            for (int frame = 0; frame < budget * hz && !sim.EndingDone && sim.Stage != PicnicStage.GameOver; frame++)
             {
                 PicnicQaPilot.Advance(sim, 1f / hz, ref accumulatedTime);
             }
@@ -204,17 +208,58 @@ namespace YunaLegend.Picnic.Tests
         }
 
         [Test]
-        public void QaPilot_SkipsStoryAndAdvancesInRunning()
+        public void OpeningAdvancesAfterTheSharedReadingWindow()
+        {
+            var simulation = new PicnicSimulation();
+            float duration = DialogueCommandContract.ReadingSeconds(PicnicNarrativeData.Opening[0].Text);
+            int framesBeforeAdvance = (int)((duration - 0.1f) * 60f);
+            for (int frame = 0; frame < framesBeforeAdvance; frame++)
+            {
+                simulation.Step(1f / 60f, default);
+            }
+            Assert.That(simulation.OpeningIndex, Is.Zero);
+            simulation.Step(0.15f, default);
+            Assert.That(simulation.OpeningIndex, Is.EqualTo(1));
+        }
+
+        [TestCase(30)]
+        [TestCase(60)]
+        [TestCase(120)]
+        public void QaPilot_HoldsEveryOpeningCardBeforeAdvancingInOrder(int hz)
         {
             var sim = new PicnicSimulation();
-            var cmd = PicnicQaPilot.Read(sim);
-            Assert.That(cmd.Skip, Is.True);
-            sim.Step(0.05f, cmd);
+            float dt = 1f / hz;
+            for (int card = 0; card < PicnicNarrativeData.Opening.Length; card++)
+            {
+                Assert.That(sim.OpeningIndex, Is.EqualTo(card));
+                Assert.That(sim.IsReadingStory, Is.True);
+                Assert.That(sim.CardAge, Is.LessThan(dt + 0.001f));
+                int steps = 0;
+                while (sim.CardAge < 1.5f && steps++ < hz * 2)
+                {
+                    var held = PicnicQaPilot.Read(sim);
+                    Assert.That(held.Skip, Is.False);
+                    Assert.That(held.Advance, Is.False);
+                    sim.Step(dt, held);
+                    Assert.That(sim.OpeningIndex, Is.EqualTo(card), "No card may disappear before its QA dwell time");
+                }
+                Assert.That(sim.CardAge, Is.GreaterThanOrEqualTo(1.5f));
+                var advance = PicnicQaPilot.Read(sim);
+                Assert.That(advance.Skip, Is.False);
+                Assert.That(advance.Advance, Is.True);
+                sim.Step(dt, advance);
+            }
+
+            Assert.That(sim.OpeningDone, Is.True);
+            for (int frame = 0; frame < hz * 4 && sim.Stage != PicnicStage.Running; frame++)
+            {
+                sim.Step(dt, PicnicQaPilot.Read(sim));
+            }
             Assert.That(sim.Stage, Is.EqualTo(PicnicStage.Running));
             float startX = sim.PlayerX;
-            for (int i = 0; i < 120; i++)
+            for (int frame = 0; frame < hz * 2; frame++)
             {
-                sim.Step(1f / 60f, PicnicQaPilot.Read(sim));
+                sim.Step(dt, PicnicQaPilot.Read(sim));
             }
             Assert.That(sim.PlayerX, Is.GreaterThan(startX + 150f));
         }

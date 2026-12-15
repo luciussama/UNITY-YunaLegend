@@ -1,3 +1,4 @@
+using YunaLegend.Cinematics.Core;
 using System.Collections.Generic;
 using YunaLegend.Dialogue.Core;
 
@@ -59,7 +60,7 @@ namespace YunaLegend.City.Core
                 ElapsedSeconds += dt;
             }
 
-            if (advanceRequested || _timer >= 5.2f)
+            if (CinematicCommandController.ShouldAdvanceDialogue(CurrentLine.Text, _timer, advanceRequested))
             {
                 CurrentIndex++;
                 _timer = 0f;

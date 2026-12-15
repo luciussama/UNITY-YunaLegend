@@ -120,8 +120,8 @@ namespace YunaLegend.City.Runtime
                 else
                 {
                     float prevYaw = _currentYawDegrees;
-                    // Body turns slightly slower (0.18s) so head (leading turnHeadingDelta) clearly turns FIRST
-                    _currentYawDegrees = Mathf.SmoothDampAngle(_currentYawDegrees, targetYaw, ref _yawVelocity, 0.18f, 400f, dt);
+                    // Body turns organically (0.22s, 300 deg/s) so head leads FIRST -> chest -> hips -> pivot steps
+                    _currentYawDegrees = Mathf.SmoothDampAngle(_currentYawDegrees, targetYaw, ref _yawVelocity, 0.22f, 300f, dt);
                     float rawTurnRate = dt > 1e-4f ? Mathf.DeltaAngle(prevYaw, _currentYawDegrees) / dt : 0f;
                     _smoothedTurnRate = Mathf.Lerp(_smoothedTurnRate, rawTurnRate, Mathf.Clamp01(dt * 12f));
                     float rawDelta = Mathf.DeltaAngle(_currentYawDegrees, targetYaw);
@@ -149,6 +149,7 @@ namespace YunaLegend.City.Runtime
 
             float effectiveWalkCycle = run.WalkCycle + _pivotWalkOffset;
             bool isOverwhelmed = run.Phase == CityPhase.OverwhelmedPause;
+            CitySensoryFrame sensory = CitySensoryEvaluator.Evaluate(run);
 
             CityYunaSkeletonPose pose = CityYunaSkeletonSolver.Evaluate(
                 effectiveWalkCycle,
@@ -156,7 +157,8 @@ namespace YunaLegend.City.Runtime
                 run.ElapsedSeconds,
                 isOverwhelmed,
                 _smoothedTurnRate,
-                turnHeadingDelta);
+                turnHeadingDelta,
+                sensory.YunaTension);
 
             ApplySkeletonPose(pose);
 

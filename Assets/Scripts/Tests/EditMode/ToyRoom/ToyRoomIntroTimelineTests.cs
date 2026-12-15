@@ -139,5 +139,43 @@ namespace YunaLegend.ToyRoom.Tests
             Assert.IsTrue(ToyRoomIntroTimeline.TryAdvanceDialogue(16.0f, out float nextAfterTr006));
             Assert.AreEqual(18.3f, nextAfterTr006, 0.001f);
         }
+        [Test]
+        public void TwoTr006LinesExposeDistinctWindowsAndPreserveSilentGap()
+        {
+            Assert.That(ToyRoomIntroTimeline.TryGetDialogueWindow(12f, out string first, out string firstText, out float firstEnd), Is.True);
+            Assert.That(firstEnd, Is.EqualTo(14.4f).Within(0.001f));
+            Assert.That(ToyRoomIntroTimeline.TryGetDialogueWindow(14.7f, out _, out _, out _), Is.False);
+            Assert.That(ToyRoomIntroTimeline.TryGetDialogueWindow(16f, out string second, out string secondText, out float secondEnd), Is.True);
+            Assert.That(secondEnd, Is.EqualTo(18.3f).Within(0.001f));
+            Assert.That(second, Is.Not.EqualTo(first));
+            Assert.That(secondText, Is.Not.EqualTo(firstText));
+        }
+
+        [TestCase(30)]
+        [TestCase(60)]
+        [TestCase(120)]
+        public void SharedClockReadsEveryIntroLineWithoutFreezingIdleMotion(int hz)
+        {
+            var clock = new YunaLegend.Cinematics.Core.CinematicCommandController();
+            float authored = 0f;
+            var ages = new System.Collections.Generic.Dictionary<string, float>();
+            for (int frame = 0; frame < hz * 120 && authored < ToyRoomIntroTimeline.TotalDurationSeconds; frame++)
+            {
+                ToyRoomIntroTimeline.TryGetDialogueWindow(authored, out string cue, out string text, out float end);
+                if (!string.IsNullOrEmpty(text))
+                {
+                    ages.TryGetValue(cue, out float age);
+                    ages[cue] = age + 1f / hz;
+                }
+                authored = clock.AdvanceTimeline(authored, 1f / hz, cue, text, end, false);
+            }
+            Assert.That(authored, Is.GreaterThanOrEqualTo(ToyRoomIntroTimeline.TotalDurationSeconds));
+            Assert.That(ages.Count, Is.EqualTo(5));
+            var a = ToyRoomIntroTimeline.Evaluate(13f, 1280f, 720f, 1f, 1f);
+            var b = ToyRoomIntroTimeline.Evaluate(13f, 1280f, 720f, 1f, 2f);
+            Assert.That(a.DialogueText, Is.EqualTo(b.DialogueText));
+            Assert.That(a.FairyWingBeatScaleX, Is.Not.EqualTo(b.FairyWingBeatScaleX));
+        }
+
     }
 }

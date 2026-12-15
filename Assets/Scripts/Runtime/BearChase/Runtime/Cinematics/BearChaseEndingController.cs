@@ -1,8 +1,8 @@
 using System;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using YunaLegend.BearChase.Core;
+using YunaLegend.Cinematics.Core;
 using YunaLegend.Presentation;
 using YunaLegend.Qa.Runtime;
 
@@ -14,6 +14,9 @@ namespace YunaLegend.BearChase.Runtime
     /// </summary>
     public sealed class BearChaseEndingController : MonoBehaviour
     {
+        public const string CommandContext = "bearchase/ending";
+        private readonly CinematicCommandController commandClock = new CinematicCommandController();
+
         private const string EndingResourceRoot = "BearChaseEnding/";
         private const string EntranceFallbackRoot = "BearChaseEntrance/";
 
@@ -51,6 +54,7 @@ namespace YunaLegend.BearChase.Runtime
             EnsureBuilt();
             isActive = true;
             elapsed = 0f;
+            commandClock.Reset();
             lastLoggedBeat = BearChaseEndingBeat.Completed;
 
             if (canvas != null)
@@ -73,36 +77,27 @@ namespace YunaLegend.BearChase.Runtime
 
         public void TryAdvanceBeat()
         {
-            if (!isActive)
+            if (isActive)
             {
-                return;
+                NarrativeCommandInput.RequestAdvance(CommandContext);
             }
-
-            elapsed = BearChaseEndingTimeline.GetNextAdvanceTime(elapsed);
-            ApplySample(BearChaseEndingTimeline.Evaluate(elapsed));
         }
 
         private void Update()
         {
-            if (!isActive)
+            if (!isActive || Time.timeScale <= 0f)
             {
                 return;
             }
-
-            if (WasAdvanceInputPressed())
-            {
-                TryAdvanceBeat();
-                return;
-            }
-
-            elapsed += Mathf.Min(0.1f, Time.deltaTime);
-            BearChaseEndingSample sample = BearChaseEndingTimeline.Evaluate(elapsed);
+            BearChaseEndingTimeline.TryGetDialogueWindow(elapsed, out string cueKey, out string text, out float cueEnd);
+            bool requested = NarrativeCommandInput.Advance(CommandContext, WebQaRuntime.Current.AutoPlay);
+            elapsed = commandClock.AdvanceTimeline(elapsed, Time.deltaTime, cueKey, text, cueEnd, requested);
+            BearChaseEndingSample sample = BearChaseEndingTimeline.Evaluate(elapsed, commandClock.VisualElapsed);
             ApplySample(sample);
-
             if (sample.IsCompleted)
             {
                 isActive = false;
-                WebQaRuntime.LogEvent("bearchase_ending_completed", $"duration={elapsed:F2}");
+                WebQaRuntime.LogEvent("bearchase_ending_completed", $"duration={commandClock.VisualElapsed:F2}");
                 OnEndingCompleted?.Invoke();
             }
         }
@@ -188,23 +183,6 @@ namespace YunaLegend.BearChase.Runtime
             {
                 fadeOverlay.color = new Color(0.03f, 0.02f, 0.02f, Mathf.Clamp01(sample.FadeAlpha));
             }
-        }
-
-        private bool WasAdvanceInputPressed()
-        {
-            Keyboard kb = Keyboard.current;
-            if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame))
-            {
-                return true;
-            }
-
-            Pointer pointer = Pointer.current;
-            if (pointer != null && pointer.press.wasPressedThisFrame)
-            {
-                return true;
-            }
-
-            return false;
         }
 
         private void EnsureBuilt()
@@ -367,7 +345,10 @@ namespace YunaLegend.BearChase.Runtime
 
             Image outerBg = outerRt.gameObject.AddComponent<Image>();
             outerBg.color = new Color(0.84f, 0.76f, 0.80f, 0.96f);
-            outerBg.raycastTarget = false;
+            outerBg.raycastTarget = true;
+            Button advance = outerRt.gameObject.AddComponent<Button>();
+            advance.transition = Selectable.Transition.None;
+            advance.onClick.AddListener(TryAdvanceBeat);
 
             RectTransform innerRt = CreateRect(
                 "InnerCreamCard",
@@ -400,6 +381,7 @@ namespace YunaLegend.BearChase.Runtime
             dialogueBodyText.raycastTarget = false;
 
             YunaLegend.Presentation.HudTheme.EnsureCornerTapCue(outerRt, 22f, 12f, 10f, new Color(0.30f, 0.24f, 0.39f, 0.76f));
+            DialoguePanelView.Bind(outerRt, speakerHeaderText, dialogueBodyText);
         }
 
         private static RectTransform CreateRect(

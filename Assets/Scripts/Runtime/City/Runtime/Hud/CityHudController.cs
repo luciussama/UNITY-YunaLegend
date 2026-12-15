@@ -40,11 +40,10 @@ namespace YunaLegend.City.Runtime
         private readonly Dictionary<RectTransform, Vector2[]> _baseRects = new Dictionary<RectTransform, Vector2[]>();
         private float _logicalUnit = 1f;
         private bool _responsiveLayout;
+        private readonly RawImage _sensoryVignette;
 
         private Vector2 _touchMove;
         private bool _touchEarmuffQueued;
-        private bool _dialogueAdvanceQueued;
-        private bool _doorOpenQueued;
 
         public event Action RestartRequested;
         public event Action MenuRequested;
@@ -64,6 +63,9 @@ namespace YunaLegend.City.Runtime
             scaler.referenceResolution = new Vector2(1280f, 720f);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
             scaler.matchWidthOrHeight = 0.5f;
+
+            // --- Full-screen non-blocking sensory vignette (warm overload edge -> calm breathing blue halo) ---
+            _sensoryVignette = CreateSensoryVignette(canvasGo.transform);
 
             // --- Top-Left: "Fome de ouvido" & Sensory Calm Pill ---
             var statusCard = CreatePanel(
@@ -160,7 +162,8 @@ namespace YunaLegend.City.Runtime
 
             var dlgBtn = _dialoguePanel.AddComponent<Button>();
             dlgBtn.transition = Selectable.Transition.None;
-            dlgBtn.onClick.AddListener(() => _dialogueAdvanceQueued = true);
+            dlgBtn.onClick.AddListener(() => NarrativeCommandInput.RequestAdvance("city.dialogue"));
+            NarrativeCommandInput.RegisterAdvanceSurface(_dialoguePanel.transform);
 
             _speakerText = CreateText(
                 "SpeakerName",
@@ -189,6 +192,7 @@ namespace YunaLegend.City.Runtime
             _bodyText.horizontalOverflow = HorizontalWrapMode.Wrap;
             _bodyText.verticalOverflow = VerticalWrapMode.Overflow;
             _bodyRect = _bodyText.GetComponent<RectTransform>();
+            DialoguePanelView.Bind(_dialogueRect, _speakerText, _bodyText);
 
             // Discreet corner tap icon ONLY (no advance text hints!)
             HudTheme.EnsureCornerTapCue(_dialoguePanel.transform, 24f, 14f, 12f, new Color(0.65f, 0.90f, 1.0f, 0.85f));
@@ -266,7 +270,8 @@ namespace YunaLegend.City.Runtime
             doorOutline.effectDistance = new Vector2(2f, -2f);
 
             var doorBtn = _doorPromptPanel.AddComponent<Button>();
-            doorBtn.onClick.AddListener(() => _doorOpenQueued = true);
+            doorBtn.onClick.AddListener(() => NarrativeCommandInput.RequestConfirm("city.door"));
+            NarrativeCommandInput.RegisterAdvanceSurface(_doorPromptPanel.transform);
 
             CreateText(
                 "DoorOpenLabel",
@@ -308,22 +313,19 @@ namespace YunaLegend.City.Runtime
 
         public bool ConsumeDialogueAdvance()
         {
-            bool v = _dialogueAdvanceQueued;
-            _dialogueAdvanceQueued = false;
-            return v;
+            return NarrativeCommandInput.Advance("city.dialogue");
         }
 
         public bool ConsumeDoorOpenTrigger()
         {
-            bool v = _doorOpenQueued;
-            _doorOpenQueued = false;
-            return v;
+            return NarrativeCommandInput.Confirm("city.door");
         }
 
         public void Sync(CityRun run)
         {
             ApplyResponsiveHud();
             SyncEarmuffLabel(run);
+            SyncSensoryVignette(run);
 
             // WebGL perf: only dirty the canvas when a value visibly changes.
             SetAnchorMaxX(_earmuffFillImage.rectTransform, Mathf.Clamp01(run.EarmuffNormalizedCharge));
@@ -341,6 +343,8 @@ namespace YunaLegend.City.Runtime
             bool showEnding = run.Phase == CityPhase.Ending && run.Ending.HasVisibleDialogue;
             bool showDialogue = showOpening || showCatRoom || showFlowerHouse || showEnding;
             SetActive(_dialoguePanel, showDialogue);
+            SetActive(_earmuffStatusText.transform.parent.gameObject, !showDialogue);
+            SetActive(_districtText.transform.parent.gameObject, !showDialogue);
             if (!showDialogue)
             {
                 _lastDialogueKey = null;
@@ -402,6 +406,79 @@ namespace YunaLegend.City.Runtime
         private int _lastLayoutHeight = -1;
         private float _lastLayoutScale = -1f;
 
+        private void SyncSensoryVignette(CityRun run)
+        {
+            if (_sensoryVignette == null)
+            {
+                return;
+            }
+
+            CitySensoryFrame sensory = CitySensoryEvaluator.Evaluate(run);
+            Color targetColor;
+            if (sensory.ReliefGlow > 0.02f)
+            {
+                // Calm sky-blue breathing edge during "Fome de ouvido" relief or theater sanctuary.
+                float alpha = Mathf.Clamp01(sensory.ReliefGlow * 0.34f);
+                targetColor = new Color(0.28f, 0.72f, 0.98f, alpha);
+            }
+            else if (sensory.OverloadStress > 0.02f)
+            {
+                // Subtle warm claustrophobic edge under rising noise overload.
+                float pulse = 0.88f + 0.12f * Mathf.Sin(run.ElapsedSeconds * 9.5f);
+                float alpha = Mathf.Clamp01(sensory.OverloadStress * 0.42f * pulse);
+                targetColor = Color.Lerp(
+                    new Color(0.88f, 0.42f, 0.16f, alpha),
+                    new Color(0.92f, 0.18f, 0.14f, alpha),
+                    sensory.OverloadStress);
+            }
+            else
+            {
+                targetColor = new Color(0f, 0f, 0f, 0f);
+            }
+
+            SetColor(_sensoryVignette, targetColor);
+        }
+
+        private static RawImage CreateSensoryVignette(Transform parent)
+        {
+            var go = new GameObject("SensoryVignette", typeof(RectTransform), typeof(RawImage));
+            go.transform.SetParent(parent, false);
+            var rect = (RectTransform)go.transform;
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+
+            var tex = new Texture2D(128, 128, TextureFormat.RGBA32, mipChain: false)
+            {
+                name = "CitySensoryVignetteTex",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+
+            Color[] pixels = new Color[128 * 128];
+            for (int y = 0; y < 128; y++)
+            {
+                float ny = (y / 127f) * 2f - 1f;
+                for (int x = 0; x < 128; x++)
+                {
+                    float nx = (x / 127f) * 2f - 1f;
+                    float dist = Mathf.Sqrt(nx * nx + ny * ny);
+                    float edge = Mathf.Clamp01((dist - 0.58f) / 0.72f);
+                    float a = edge * edge * (3f - 2f * edge);
+                    pixels[y * 128 + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+            tex.SetPixels(pixels);
+            tex.Apply(false, true);
+
+            var img = go.GetComponent<RawImage>();
+            img.texture = tex;
+            img.color = new Color(0f, 0f, 0f, 0f);
+            img.raycastTarget = false;
+            return img;
+        }
+
         private static void SetText(Text text, string value)
         {
             if (!string.Equals(text.text, value))
@@ -450,31 +527,9 @@ namespace YunaLegend.City.Runtime
 
             _speakerText.gameObject.SetActive(hasHeader);
             _speakerText.text = displayName;
-            _speakerText.color = line.Voice == DialogueVoice.Yuna
-                ? new Color(1.0f, 0.62f, 0.62f, 1f)
-                : new Color(0.52f, 0.88f, 1.0f, 1f);
-
             _bodyText.text = line.Text ?? string.Empty;
-            float unit = _logicalUnit;
-            float canvasWidth = ((RectTransform)_canvas.transform).rect.width;
-            float width = Mathf.Min(760f * unit, canvasWidth - 24f * unit);
-            float padding = 14f * unit;
-            float left = 22f * unit;
-            float contentWidth = Mathf.Max(40f * unit, width - left - 38f * unit);
-            _speakerText.fontSize = Mathf.CeilToInt(Mathf.Max(DialogueTypographyPolicy.AbsoluteMinLogicalPx, 16f) * unit);
-            _bodyText.fontSize = Mathf.CeilToInt(Mathf.Max(DialogueTypographyPolicy.AbsoluteMinLogicalPx, 18f) * unit);
-            _speakerRect.sizeDelta = new Vector2(contentWidth, 0f);
-            _bodyRect.sizeDelta = new Vector2(contentWidth, 0f);
-            float speakerHeight = hasHeader ? _speakerText.preferredHeight : 0f;
-            float bodyHeight = _bodyText.preferredHeight;
-            float bodyTop = padding + speakerHeight + (hasHeader ? 5f * unit : 0f);
-            _speakerRect.anchoredPosition = new Vector2(left, -padding);
-            _speakerRect.sizeDelta = new Vector2(contentWidth, speakerHeight);
-            _bodyRect.anchoredPosition = new Vector2(left, -bodyTop);
-            _bodyRect.sizeDelta = new Vector2(contentWidth, bodyHeight);
-            _dialogueRect.sizeDelta = new Vector2(width, bodyTop + bodyHeight + 16f * unit);
-            HudTheme.EnsureCornerTapCue(_dialoguePanel.transform, 18f * unit, 10f * unit, 8f * unit,
-                new Color(0.65f, 0.90f, 1.0f, 0.85f));
+            // Shared controller owns narrative typography, size and position.
+
         }
 
         private void ApplyResponsiveHud()
@@ -500,11 +555,19 @@ namespace YunaLegend.City.Runtime
                 : 1f;
             foreach (var entry in _baseRects)
             {
+                if (entry.Key == _dialogueRect || entry.Key.IsChildOf(_dialogueRect))
+                {
+                    continue;
+                }
                 entry.Key.anchoredPosition = entry.Value[0] * _logicalUnit;
                 entry.Key.sizeDelta = entry.Value[1] * _logicalUnit;
             }
             foreach (var entry in _baseFontSizes)
             {
+                if (entry.Key.transform.IsChildOf(_dialogueRect))
+                {
+                    continue;
+                }
                 entry.Key.fontSize = Mathf.CeilToInt(Mathf.Max(DialogueTypographyPolicy.AbsoluteMinLogicalPx, entry.Value) * _logicalUnit);
                 entry.Key.resizeTextForBestFit = false;
             }

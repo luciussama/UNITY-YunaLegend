@@ -1,7 +1,10 @@
 {
     "name": "YunaLegend.Illustrated25D.Core",
     "rootNamespace": "YunaLegend.Illustrated25D",
-    "references": [],
+    "references": [
+        "YunaLegend.Dialogue.Core",
+        "YunaLegend.Cinematics.Core"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

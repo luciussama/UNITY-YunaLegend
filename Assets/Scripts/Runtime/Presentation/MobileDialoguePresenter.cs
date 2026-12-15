@@ -375,7 +375,7 @@ namespace YunaLegend.Presentation
             {
                 foreach (RectTransform rect in canvas.GetComponentsInChildren<RectTransform>(true))
                 {
-                    if (Array.IndexOf(PanelNames, rect.name) >= 0)
+                    if (rect.GetComponent<DialoguePanelView>() == null && Array.IndexOf(PanelNames, rect.name) >= 0)
                     {
                         panels.Add(rect);
                     }

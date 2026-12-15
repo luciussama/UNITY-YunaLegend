@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using YunaLegend.Brinquedao.Core;
+using YunaLegend.Presentation;
 using YunaLegend.Picnic.Runtime;
 using YunaLegend.Progress;
 using YunaLegend.Qa.Runtime;
@@ -152,10 +153,7 @@ namespace YunaLegend.Brinquedao.Runtime
             Mouse mouse = Mouse.current;
             if (opening != null)
             {
-                bool advance = (keyboard?.spaceKey.wasPressedThisFrame ?? false) ||
-                    (keyboard?.enterKey.wasPressedThisFrame ?? false) ||
-                    (mouse?.leftButton.wasPressedThisFrame ?? false) ||
-                    (Touchscreen.current?.primaryTouch.press.wasPressedThisFrame ?? false);
+                bool advance = NarrativeCommandInput.Advance("playground.opening");
                 UpdateOpening(advance);
                 return;
             }
@@ -201,6 +199,13 @@ namespace YunaLegend.Brinquedao.Runtime
                 WebQaRuntime.LogEvent(run.Section == PlaygroundSection.Finished ? "playground_finished" : "playground_section",
                     $"section={run.Section} hits={run.Hits}");
                 previousSection = run.Section;
+                if (run.Section == PlaygroundSection.Finished &&
+                    Application.CanStreamedLevelBeLoaded("City_Gameplay"))
+                {
+                    enabled = false;
+                    SceneManager.LoadScene("City_Gameplay");
+                    return;
+                }
             }
 
             facing = PlaygroundMomentum.Facing(run.Speed, facing);
@@ -247,7 +252,7 @@ namespace YunaLegend.Brinquedao.Runtime
 
         private void UpdateOpening(bool advance)
         {
-            opening.Step(Time.unscaledDeltaTime, advance && !autoPlay);
+            opening.Step(Time.unscaledDeltaTime, advance);
             if (opening.Finished)
             {
                 openingView.gameObject.SetActive(false);

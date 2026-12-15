@@ -213,7 +213,7 @@ namespace YunaLegend.Illustrated25D.Environment
                 case StageFlowStateMachine.FlowPhase.OpeningNandaWake1:
                     ShowDialogue(
                         "NANDA",
-                        "Levanta, dorminhoca.\nTemos que brincar.\nVocê dormiu demais.",
+                        ResolveNarrativeText(phase, openingBeat),
                         autoFooter,
                         boldBody: false,
                         stackedBelowPoetic: false);
@@ -221,18 +221,14 @@ namespace YunaLegend.Illustrated25D.Environment
 
                 case StageFlowStateMachine.FlowPhase.OpeningPoeticIntro:
                     ShowPoetic(
-                        openingBeat == 0
-                            ? "O quarto era o mesmo.\nSó não a reconhecia."
-                            : "Cada coisa guardava seu nome.\nEntre elas, nada dizia por onde ir.",
+                        ResolveNarrativeText(phase, openingBeat),
                         autoFooter);
                     break;
 
                 case StageFlowStateMachine.FlowPhase.OpeningNandaWake2:
                     ShowDialogue(
                         "NANDA",
-                        openingBeat == 0
-                            ? "LEVANTA, SUA PREGUIÇOSA!"
-                            : "SENÃO A GENTE NÃO SAI DAQUI NUNQUINHA!",
+                        ResolveNarrativeText(phase, openingBeat),
                         autoFooter,
                         boldBody: true,
                         stackedBelowPoetic: false);
@@ -289,7 +285,7 @@ namespace YunaLegend.Illustrated25D.Environment
                 case StageFlowStateMachine.FlowPhase.FalseDoorCutsceneStep0:
                     if (IsFalseDoorDialogueReady == null || IsFalseDoorDialogueReady())
                     {
-                        ShowDialogue("YUNA", "Mas a porta não era ali...", clickFooter, boldBody: false, stackedBelowPoetic: false);
+                        ShowDialogue("YUNA", ResolveNarrativeText(phase, openingBeat), clickFooter, boldBody: false, stackedBelowPoetic: false);
                     }
                     break;
 
@@ -431,6 +427,7 @@ namespace YunaLegend.Illustrated25D.Environment
             poeticBodyText = CreateText("PoeticBody", go.transform, string.Empty, 16, new Color(0.224f, 0.141f, 0.133f, 1f), TextAnchor.MiddleCenter, FontStyle.Italic);
             poeticFooterText = CreateText("PoeticFooter", go.transform, string.Empty, 14, new Color(0.518f, 0.392f, 0.404f, 0.92f), TextAnchor.LowerCenter, FontStyle.Normal);
             poeticFooterText.gameObject.SetActive(false);
+            DialoguePanelView.Bind(poeticRoot, null, poeticBodyText, YunaLegend.Dialogue.Core.DialoguePresentationRole.PoeticNarration);
             HudTheme.EnsureCornerTapCue(go.transform, 18f, 8f, 6f, new Color(HudTheme.Plum.r, HudTheme.Plum.g, HudTheme.Plum.b, 0.72f));
 
             var btn = go.AddComponent<Button>();
@@ -507,6 +504,7 @@ namespace YunaLegend.Illustrated25D.Environment
             dialogueBodyText = CreateText("Body", go.transform, string.Empty, 16, HudTheme.Ink, TextAnchor.UpperLeft, FontStyle.Normal);
             dialogueFooterText = CreateText("Footer", go.transform, string.Empty, 16, HudTheme.Plum, TextAnchor.LowerRight, FontStyle.Normal);
             dialogueFooterText.gameObject.SetActive(false);
+            DialoguePanelView.Bind(dialogueRoot, dialogueSpeakerText, dialogueBodyText);
             HudTheme.EnsureCornerTapCue(go.transform, 18f, 8f, 6f, new Color(HudTheme.Plum.r, HudTheme.Plum.g, HudTheme.Plum.b, 0.72f));
 
             var btn = go.AddComponent<Button>();
@@ -628,45 +626,7 @@ namespace YunaLegend.Illustrated25D.Environment
 
             float topContentY = -(btnH + 14f * px);
 
-            // Cartao poetico em pergaminho com flores nos cantos (mensagem ocupa o balao inteiro + icone discreto no canto)
-            float poeticH = 88f * px;
-            SetAnchorTopCenter(poeticRoot, 0f, topContentY, maxCardW, poeticH);
-            poeticInnerBorder.offsetMin = new Vector2(5f * px, 5f * px);
-            poeticInnerBorder.offsetMax = new Vector2(-5f * px, -5f * px);
-
-            float flowerOffset = 12f * px;
-            float flowerScale = Mathf.Clamp(px * 0.72f, 0.65f, 1.4f);
-            flowerLeftRect.anchoredPosition = new Vector2(flowerOffset, -flowerOffset);
-            flowerLeftRect.localScale = Vector3.one * flowerScale;
-            flowerRightRect.anchoredPosition = new Vector2(-flowerOffset, -flowerOffset);
-            flowerRightRect.localScale = Vector3.one * flowerScale;
-
-            poeticBodyText.fontSize = f16;
-            SetInsetRect(poeticBodyText.rectTransform, 18f * px, 10f * px, 28f * px, 10f * px);
-            poeticFooterText.gameObject.SetActive(false);
-            HudTheme.EnsureCornerTapCue(poeticRoot, 18f * px, 8f * px, 6f * px, new Color(HudTheme.Plum.r, HudTheme.Plum.g, HudTheme.Plum.b, 0.72f));
-
-            // Caixa de dialogo vitoriana com retrato circular — NO TOPO (mensagem ocupa o balao inteiro + icone discreto no canto)
-            float dlgH = isLandscape ? 92f * px : 108f * px;
-            SetAnchorTopCenter(dialogueRoot, 0f, topContentY, maxCardW, dlgH);
-            dialogueInnerBorder.offsetMin = new Vector2(4f * px, 4f * px);
-            dialogueInnerBorder.offsetMax = new Vector2(-4f * px, -4f * px);
-
-            float portraitSize = isLandscape ? 42f * px : 48f * px;
-            float portraitX = 34f * px;
-            portraitHaloRect.anchoredPosition = new Vector2(portraitX, 0f);
-            portraitHaloRect.sizeDelta = new Vector2(portraitSize + 10f * px, portraitSize + 10f * px);
-            portraitDiscRect.anchoredPosition = new Vector2(portraitX, 0f);
-            portraitDiscRect.sizeDelta = new Vector2(portraitSize, portraitSize);
-            portraitInitialText.fontSize = f16;
-
-            float textLeft = portraitX + portraitSize * 0.5f + 12f * px;
-            dialogueSpeakerText.fontSize = f14;
-            SetInsetRect(dialogueSpeakerText.rectTransform, textLeft, dlgH - 28f * px, 14f * px, 8f * px);
-            dialogueBodyText.fontSize = f15;
-            SetInsetRect(dialogueBodyText.rectTransform, textLeft, 8f * px, 28f * px, 32f * px);
-            dialogueFooterText.gameObject.SetActive(false);
-            HudTheme.EnsureCornerTapCue(dialogueRoot, 18f * px, 8f * px, 6f * px, new Color(HudTheme.Plum.r, HudTheme.Plum.g, HudTheme.Plum.b, 0.72f));
+            // DialoguePresentationController owns all dialogue/narration geometry and typography.
 
             // Banner de fase
             float bannerW = Mathf.Min(340f * px, maxCardW);
@@ -708,48 +668,42 @@ namespace YunaLegend.Illustrated25D.Environment
             chapterCardOverlay?.Hide();
         }
 
+        public static string ResolveNarrativeText(StageFlowStateMachine.FlowPhase phase, int beat)
+        {
+            switch (phase)
+            {
+                case StageFlowStateMachine.FlowPhase.OpeningNandaWake1:
+                    return "Levanta, dorminhoca.\nTemos que brincar.\nVocê dormiu demais.";
+                case StageFlowStateMachine.FlowPhase.OpeningPoeticIntro:
+                    return beat == 0 ? "O quarto era o mesmo.\nSó não a reconhecia."
+                        : "Cada coisa guardava seu nome.\nEntre elas, nada dizia por onde ir.";
+                case StageFlowStateMachine.FlowPhase.OpeningNandaWake2:
+                    return beat == 0 ? "LEVANTA, SUA PREGUIÇOSA!" : "SENÃO A GENTE NÃO SAI DAQUI NUNQUINHA!";
+                case StageFlowStateMachine.FlowPhase.CastleCutsceneStep0:
+                    return DarkRoomDialogueScript.PoeticCastle + "\n" + DarkRoomDialogueScript.CastleNanda.text;
+                case StageFlowStateMachine.FlowPhase.CastleCutsceneStep1:
+                    return DarkRoomDialogueScript.CastleYuna.text;
+                case StageFlowStateMachine.FlowPhase.FalseDoorCutsceneStep0:
+                    return "Mas a porta não era ali...";
+                case StageFlowStateMachine.FlowPhase.FalseDoorCutsceneStep1:
+                    return DarkRoomDialogueScript.PoeticFalseDoor + "\n" + DarkRoomDialogueScript.FalseDoorNanda.text;
+                default:
+                    return string.Empty;
+            }
+        }
+
         private void ShowPoetic(string text, string footer)
         {
             poeticRoot.gameObject.SetActive(true);
             poeticBodyText.text = text;
-            poeticFooterText.gameObject.SetActive(false);
-            poeticFooterText.text = string.Empty;
-
-            float px = ComputePxToCanvas(canvasRect.rect.size);
-            float h = 88f * px;
-            poeticRoot.sizeDelta = new Vector2(poeticRoot.sizeDelta.x, h);
-            SetInsetRect(poeticBodyText.rectTransform, 18f * px, 10f * px, 28f * px, 10f * px);
-            HudTheme.EnsureCornerTapCue(poeticRoot, 18f * px, 8f * px, 6f * px, new Color(HudTheme.Plum.r, HudTheme.Plum.g, HudTheme.Plum.b, 0.72f));
         }
 
         private void ShowDialogue(string speaker, string body, string footer, bool boldBody, bool stackedBelowPoetic)
         {
             dialogueRoot.gameObject.SetActive(true);
-            bool isNanda = string.Equals(speaker, "NANDA", StringComparison.OrdinalIgnoreCase);
-
             dialogueSpeakerText.text = speaker;
-            dialogueSpeakerText.color = isNanda
-                ? new Color(0.08f, 0.34f, 0.48f, 1f)
-                : new Color(0.55f, 0.19f, 0.28f, 1f);
-            portraitRingImg.color = isNanda
-                ? new Color(0.992f, 0.878f, 0.278f, 1f)
-                : new Color(0.96f, 0.45f, 0.71f, 1f);
-            portraitHaloImg.color = isNanda
-                ? new Color(0.02f, 0.71f, 0.83f, 0.35f)
-                : new Color(0.96f, 0.45f, 0.71f, 0.35f);
-            portraitInitialText.text = isNanda ? "N" : "Y";
-            portraitInitialText.color = isNanda ? new Color(0.45f, 0.88f, 1f, 1f) : new Color(1f, 0.72f, 0.78f, 1f);
-
+            dialogueSpeakerText.gameObject.SetActive(!string.IsNullOrEmpty(speaker));
             dialogueBodyText.text = body;
-            dialogueBodyText.fontStyle = boldBody ? FontStyle.Bold : FontStyle.Italic;
-            dialogueFooterText.gameObject.SetActive(false);
-            dialogueFooterText.text = string.Empty;
-
-            float px = ComputePxToCanvas(canvasRect.rect.size);
-            HudTheme.EnsureCornerTapCue(dialogueRoot, 18f * px, 8f * px, 6f * px, new Color(HudTheme.Plum.r, HudTheme.Plum.g, HudTheme.Plum.b, 0.72f));
-            float topContentY = -(48f * px + 14f * px);
-            float y = stackedBelowPoetic ? topContentY - poeticRoot.sizeDelta.y - 6f * px : topContentY;
-            dialogueRoot.anchoredPosition = new Vector2(0f, y);
         }
 
         private void ShowBanner(string title, float alpha)

@@ -16,13 +16,15 @@ namespace YunaLegend.Illustrated25D.Tests
             Assert.AreEqual(StageFlowStateMachine.FlowPhase.OpeningNandaWake1, sm.Phase);
             Assert.IsTrue(sm.ShowIdlePose);
 
-            sm.Tick(4.5f, confirmPressed: false, jumpOrStartPressed: false);
+            sm.ConfigureNarrativeContent((phase, beat) => "Uma fala completa para ler.");
+            sm.Tick(10f, confirmPressed: false, jumpOrStartPressed: false);
             Assert.AreEqual(StageFlowStateMachine.FlowPhase.OpeningPoeticIntro, sm.Phase);
-
-            sm.Tick(4.5f, confirmPressed: false, jumpOrStartPressed: false);
+            sm.Tick(10f, confirmPressed: false, jumpOrStartPressed: false);
+            Assert.AreEqual(1, sm.DialogueBeat);
+            sm.Tick(10f, confirmPressed: false, jumpOrStartPressed: false);
             Assert.AreEqual(StageFlowStateMachine.FlowPhase.OpeningNandaWake2, sm.Phase);
-
-            sm.Tick(3.5f, confirmPressed: false, jumpOrStartPressed: false);
+            sm.Tick(10f, confirmPressed: false, jumpOrStartPressed: false);
+            sm.Tick(10f, confirmPressed: false, jumpOrStartPressed: false);
             Assert.AreEqual(StageFlowStateMachine.FlowPhase.PreJumpCue, sm.Phase);
 
             // PreJumpCue waits indefinitely until player presses jump/start
@@ -58,11 +60,11 @@ namespace YunaLegend.Illustrated25D.Tests
             Assert.IsTrue(sm.ShowIdlePose);
             Assert.IsFalse(sm.TryTriggerCastleCutscene());
 
-            sm.Tick(0.016f, confirmPressed: true, jumpOrStartPressed: false);
+            sm.Tick(0.25f, confirmPressed: true, jumpOrStartPressed: false);
             Assert.AreEqual(StageFlowStateMachine.FlowPhase.CastleCutsceneStep1, sm.Phase);
             Assert.IsFalse(sm.Stage2CheckpointReached);
 
-            sm.Tick(0.016f, confirmPressed: true, jumpOrStartPressed: false);
+            sm.Tick(0.25f, confirmPressed: true, jumpOrStartPressed: false);
             Assert.AreEqual(StageFlowStateMachine.FlowPhase.Stage2Gameplay, sm.Phase);
             Assert.IsTrue(sm.Stage2CheckpointReached);
             Assert.IsFalse(sm.ShowIdlePose);
@@ -103,11 +105,11 @@ namespace YunaLegend.Illustrated25D.Tests
             Assert.AreEqual(StageFlowStateMachine.FlowPhase.FalseDoorCutsceneStep0, sm.Phase);
             Assert.IsTrue(sm.ShowIdlePose);
 
-            sm.Tick(0.016f, confirmPressed: true, jumpOrStartPressed: false);
+            sm.Tick(0.25f, confirmPressed: true, jumpOrStartPressed: false);
             Assert.AreEqual(StageFlowStateMachine.FlowPhase.FalseDoorCutsceneStep1, sm.Phase);
             Assert.IsFalse(sm.Stage3CheckpointReached);
 
-            sm.Tick(0.016f, confirmPressed: true, jumpOrStartPressed: false);
+            sm.Tick(0.25f, confirmPressed: true, jumpOrStartPressed: false);
             Assert.AreEqual(StageFlowStateMachine.FlowPhase.Stage3Gameplay, sm.Phase);
             Assert.IsTrue(sm.Stage3CheckpointReached);
             Assert.IsFalse(sm.ShowIdlePose);

@@ -1,5 +1,6 @@
 using System;
 using YunaLegend.Dialogue.Core;
+using YunaLegend.Cinematics.Core;
 
 namespace YunaLegend.Brinquedao.Core
 {
@@ -21,9 +22,9 @@ namespace YunaLegend.Brinquedao.Core
             }
         }
 
-        public const float ArrivalStartSeconds = 16.6f;
-        public const float FullDurationSeconds = 20.6f;
-        public const float CampaignDurationSeconds = 11.2f;
+        public static float ArrivalStartSeconds => ReadingDuration(0, 5);
+        public static float FullDurationSeconds => ReadingDuration(0, Beats.Length);
+        public static float CampaignDurationSeconds => ReadingDuration(3, Beats.Length);
 
         private static readonly Beat[] Beats =
         {
@@ -42,6 +43,7 @@ namespace YunaLegend.Brinquedao.Core
         public float ArrivalElapsed { get; private set; }
         public bool Finished => Index == Beats.Length;
         public Beat Current => Beats[Math.Min(Index, Beats.Length - 1)];
+        public bool CanAdvance => Index < 5 || Elapsed >= Current.Minimum;
 
         public PlaygroundOpening(bool fromNightmare)
         {
@@ -57,24 +59,33 @@ namespace YunaLegend.Brinquedao.Core
             float local = Elapsed;
             while (remaining > 0f && beat < Beats.Length)
             {
-                float consumed = Math.Min(remaining, Beats[beat].Duration - local);
+                float consumed = Math.Min(remaining, DialogueCommandContract.ReadingSeconds(Beats[beat].Text) - local);
                 if (beat >= 5) ArrivalElapsed += consumed;
                 remaining -= consumed;
                 local = 0f;
                 beat++;
             }
-            if (advance && Elapsed >= Current.Minimum)
+            if (CinematicCommandController.ShouldAdvanceDialogue(Current.Text, Elapsed, advance, CanAdvance) && advance)
             {
                 Index++;
                 Elapsed = 0f;
                 return;
             }
             Elapsed += Math.Max(0f, delta);
-            while (!Finished && Elapsed >= Current.Duration)
+            while (!Finished && CinematicCommandController.ShouldAdvanceDialogue(Current.Text, Elapsed + CinematicCommandContract.BoundaryEpsilon, false, CanAdvance))
             {
-                Elapsed -= Current.Duration;
+                Elapsed = Math.Max(0f, Elapsed - DialogueCommandContract.ReadingSeconds(Current.Text));
                 Index++;
             }
+        }
+        private static float ReadingDuration(int first, int end)
+        {
+            float duration = 0f;
+            for (int index = first; index < end; index++)
+            {
+                duration += DialogueCommandContract.ReadingSeconds(Beats[index].Text);
+            }
+            return duration;
         }
     }
 }

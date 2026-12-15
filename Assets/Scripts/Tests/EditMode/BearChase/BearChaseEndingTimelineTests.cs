@@ -57,5 +57,37 @@ namespace YunaLegend.BearChase.Tests
 
             Assert.AreEqual(BearChaseEndingTimeline.TotalDuration, t, 0.001f);
         }
+        [TestCase(30)]
+        [TestCase(60)]
+        [TestCase(120)]
+        public void SharedClockPreservesFourReadableLinesAndTimedFacepalm(int hz)
+        {
+            var clock = new YunaLegend.Cinematics.Core.CinematicCommandController();
+            float authored = 0f;
+            var ages = new System.Collections.Generic.Dictionary<string, float>();
+            var texts = new System.Collections.Generic.Dictionary<string, string>();
+            for (int frame = 0; frame < hz * 120 && authored < BearChaseEndingTimeline.TotalDuration; frame++)
+            {
+                BearChaseEndingTimeline.TryGetDialogueWindow(authored, out string cue, out string text, out float end);
+                if (!string.IsNullOrEmpty(text))
+                {
+                    ages.TryGetValue(cue, out float age);
+                    ages[cue] = age + 1f / hz;
+                    texts[cue] = text;
+                }
+                authored = clock.AdvanceTimeline(authored, 1f / hz, cue, text, end, false);
+            }
+            Assert.That(authored, Is.GreaterThanOrEqualTo(BearChaseEndingTimeline.TotalDuration));
+            Assert.That(ages.Count, Is.EqualTo(4));
+            foreach (var cue in ages)
+            {
+                Assert.That(cue.Value, Is.GreaterThanOrEqualTo(YunaLegend.Dialogue.Core.DialogueCommandContract.ReadingSeconds(texts[cue.Key]) - 0.002f));
+            }
+            var a = BearChaseEndingTimeline.Evaluate(3f, 1f);
+            var b = BearChaseEndingTimeline.Evaluate(3f, 2f);
+            Assert.That(a.DialogueText, Is.EqualTo(b.DialogueText));
+            Assert.That(a.NandaBobY, Is.Not.EqualTo(b.NandaBobY));
+        }
+
     }
 }

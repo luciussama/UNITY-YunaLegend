@@ -240,9 +240,11 @@ namespace YunaLegend.Picnic.Runtime
             var boxButton = box.gameObject.AddComponent<Button>();
             boxButton.transition = Selectable.Transition.None;
             boxButton.onClick.AddListener(() => AdvanceRequested?.Invoke());
+            NarrativeCommandInput.RegisterAdvanceSurface(box.transform);
 
             storySpeaker = CreateText("Speaker", box.transform, new Vector2(0.03f, 0.72f), new Vector2(0.95f, 0.95f), "", 20, new Color(0.22f, 0.32f, 0.2f));
             storyBody = CreateText("Body", box.transform, new Vector2(0.03f, 0.08f), new Vector2(0.92f, 0.72f), "", 22, new Color(0.18f, 0.16f, 0.12f));
+            DialoguePanelView.Bind(box.rectTransform, storySpeaker, storyBody);
             HudTheme.EnsureCornerTapCue(box.transform, 20f, 10f, 8f, new Color(HudTheme.Plum.r, HudTheme.Plum.g, HudTheme.Plum.b, 0.68f));
             CreateButton("Skip", storySafeArea, new Vector2(0.84f, 0.91f), new Vector2(0.98f, 0.98f), "Pular cena", () => SkipRequested?.Invoke());
         }
@@ -431,20 +433,10 @@ namespace YunaLegend.Picnic.Runtime
                 Place(modalPanel.transform.Find("MenuBtn"), new Vector2(1f, 0f), new Vector2(1f, 0f), -20, 24, (cardWidth - 52) * 0.5f, 52, scale);
             }
 
-            // Place story DialogueBox in the upper sky band so it never covers Yuna, Nanda, or the cottage/garden art.
-            // Message covers the entire balloon with only a discreet corner tap icon in the bottom-right.
-            float storyWidth = portrait ? Mathf.Min(width - 24f, 520f) : Mathf.Min(width - 296f, 680f);
-            float storyHeight = portrait ? 168f : 118f;
-            Transform box = storySafeArea.Find("DialogueBox");
-            Place(box, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), portrait ? 0f : -64f, -12f, storyWidth, storyHeight, scale);
-            Place(storySpeaker.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), 0f, -10f, storyWidth - 28f, 26f, scale);
-            Place(storyBody.transform, new Vector2(0f, 1f), new Vector2(0f, 1f), 14f, -38f, storyWidth - 44f, storyHeight - 48f, scale);
-            HudTheme.EnsureCornerTapCue(box, 22f * scale, 10f * scale, 8f * scale, new Color(HudTheme.Plum.r, HudTheme.Plum.g, HudTheme.Plum.b, 0.78f));
+            // Narrative card geometry and typography are centralized.
             float skipW = portrait ? 88f : 124f;
             float skipH = portrait ? 34f : 44f;
             Place(storySafeArea.Find("Skip"), Vector2.one, Vector2.one, -10, -10, skipW, skipH, scale);
-            storySpeaker.fontSize = Mathf.RoundToInt(18 * scale);
-            storyBody.fontSize = Mathf.RoundToInt(18 * scale);
             foreach (Text label in hudSafeArea.GetComponentsInChildren<Text>(true))
             {
                 if (label.name == "Label")

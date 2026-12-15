@@ -218,7 +218,7 @@ namespace YunaLegend.City.Tests
             // Advance 3 intro dialogues
             for (int i = 0; i < 4 && catRoom.InIntro; i++)
             {
-                catRoom.Step(0f, false, advanceDialogue: true, 0.05f);
+                catRoom.Step(0f, false, advanceDialogue: true, 0.25f);
             }
             Assert.IsFalse(catRoom.InIntro);
 
@@ -351,9 +351,11 @@ namespace YunaLegend.City.Tests
             CityYunaSkeletonPose stepOpposite = CityYunaSkeletonSolver.Evaluate((float)Math.PI, 1f, 0.5f, false, 0f, 0f);
 
             float straightWorldHeadYaw = stepContact.HipsYaw + stepContact.ChestYaw + stepContact.HeadYaw;
+            float straightWorldHeadRollMid = stepMid.HipsRoll + stepMid.ChestRoll + stepMid.HeadRoll;
+            float straightWorldHeadRollOpposite = stepOpposite.HipsRoll + stepOpposite.ChestRoll + stepOpposite.HeadRoll;
             Assert.Less(Math.Abs(straightWorldHeadYaw), 0.05f, "Head must look straight ahead when walking straight");
-            Assert.Less(Math.Abs(stepMid.HeadRoll), 0.05f, "Head must not tilt sideways when walking straight");
-            Assert.Less(Math.Abs(stepOpposite.HeadRoll), 0.05f, "Head must remain level when walking straight");
+            Assert.Less(Math.Abs(straightWorldHeadRollMid), 0.05f, "Head must stay horizon-level in world space when walking straight");
+            Assert.Less(Math.Abs(straightWorldHeadRollOpposite), 0.05f, "Head must remain horizon-level in world space when walking straight");
             Assert.Greater(Math.Abs(stepContact.HeadPitch - stepMid.HeadPitch), 2.0f, "Head pitch must nod coherently with walking cadence");
 
             // 3) Rhythmic chest breathing in both idle and walking
@@ -763,7 +765,7 @@ namespace YunaLegend.City.Tests
             // Advance through all 5 interior dialogue beats
             for (int i = 0; i < run.Opening.LineCount; i++)
             {
-                run.Step(new CityInputFrame(0f, 0f, false, advanceDialogue: true), 0.05f);
+                run.Step(new CityInputFrame(0f, 0f, false, advanceDialogue: true), 0.25f);
             }
 
             Assert.IsTrue(run.Opening.IsWalkingOut, "After interior dialogue, Yuna walks toward the door");
@@ -785,14 +787,66 @@ namespace YunaLegend.City.Tests
             Assert.AreEqual(0f, run.StreetRevealFade, 0.001f);
         }
 
+        [Test]
+        public void OpeningUsesSharedReadingClockAndAdvanceDoesNotSkipWalkOut()
+        {
+            var opening = new CityOpening();
+            opening.Step(0.1f, true);
+            Assert.That(opening.CurrentIndex, Is.Zero);
+            opening.Step(0.11f, true);
+            Assert.That(opening.CurrentIndex, Is.EqualTo(1));
+            for (int beat = 0; beat < opening.LineCount && opening.HasVisibleDialogue; beat++)
+            {
+                opening.Step(DialogueCommandContract.ReadingSeconds(opening.CurrentLine.Text) + 0.01f, false);
+            }
+            Assert.That(opening.HasVisibleDialogue, Is.False);
+            Assert.That(opening.IsWalkingOut, Is.True);
+            Assert.That(opening.WalkOutProgress, Is.Zero);
+            opening.Step(1f, true);
+            Assert.That(opening.IsWalkingOut, Is.True);
+            Assert.That(opening.IsShowingChapterCard, Is.False);
+        }
+
         private static void SkipOpening(CityRun run)
         {
-            for (int i = 0; i < 8 && run.Phase == CityPhase.Opening; i++)
+            for (int i = 0; i < 80 && run.Phase == CityPhase.Opening; i++)
             {
-                run.Step(new CityInputFrame(0f, 0f, false, advanceDialogue: true), 0.05f);
+                run.Step(new CityInputFrame(0f, 0f, false, advanceDialogue: i % 2 == 0), 0.25f);
             }
 
             Assert.AreEqual(CityPhase.Exploring, run.Phase);
+        }
+
+        [Test]
+        public void SkeletonSolver_KeepsHeadHorizonLevelAndPreventsStiffNeckTwist()
+        {
+            float[] turnRates = { -220f, -90f, 0f, 90f, 220f };
+            float[] headingDeltas = { -180f, -90f, 0f, 90f, 180f };
+
+            for (int r = 0; r < turnRates.Length; r++)
+            {
+                for (int h = 0; h < headingDeltas.Length; h++)
+                {
+                    for (int s = 0; s < 12; s++)
+                    {
+                        float cycle = s * 0.52f;
+                        CityYunaSkeletonPose pose = CityYunaSkeletonSolver.Evaluate(
+                            cycle,
+                            speedNormalized: 1f,
+                            elapsedSeconds: s * 0.25f,
+                            isOverwhelmed: false,
+                            turnRateDegreesPerSec: turnRates[r],
+                            turnHeadingDeltaDegrees: headingDeltas[h]);
+
+                        float netWorldHeadRoll = pose.HipsRoll + pose.ChestRoll + pose.HeadRoll;
+                        Assert.AreEqual(0f, netWorldHeadRoll, 0.01f,
+                            "Head roll must compensate hips+chest roll so Yuna never tilts into a stiff-neck posture.");
+                        float netWorldHeadYaw = pose.HipsYaw + pose.ChestYaw + pose.HeadYaw;
+                        Assert.LessOrEqual(Math.Abs(netWorldHeadYaw), 24.01f,
+                            "Head world anticipation yaw must stay within natural +/-24 deg turn lead.");
+                    }
+                }
+            }
         }
 
         private static void StepSeconds(CityRun run, float totalSeconds)

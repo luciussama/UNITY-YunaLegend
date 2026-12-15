@@ -2,7 +2,8 @@
     "name": "YunaLegend.Brinquedao.Core",
     "references": [
         "YunaLegend.Picnic.Core",
-        "YunaLegend.Dialogue.Core"
+        "YunaLegend.Dialogue.Core",
+        "YunaLegend.Cinematics.Core"
     ],
     "noEngineReferences": true
 }

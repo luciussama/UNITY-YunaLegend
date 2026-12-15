@@ -1,3 +1,4 @@
+using YunaLegend.Cinematics.Core;
 using System;
 using System.Collections.Generic;
 using YunaLegend.Dialogue.Core;
@@ -11,6 +12,7 @@ namespace YunaLegend.City.Core
     /// </summary>
     public sealed class CityOpening
     {
+        private float _lineElapsed;
         private const float WalkOutDurationSeconds = 1.65f;
         private const float ChapterCardDurationSeconds = 2.60f;
         private readonly IReadOnlyList<CityDialogueLine> _lines;
@@ -84,9 +86,14 @@ namespace YunaLegend.City.Core
                 ElapsedSeconds += dt;
             }
 
-            if (advanceDialogue)
+            if (HasVisibleDialogue)
             {
-                Advance();
+                _lineElapsed += System.Math.Max(0f, dt);
+                if (CinematicCommandController.ShouldAdvanceDialogue(CurrentLine.Text, _lineElapsed, advanceDialogue))
+                {
+                    Advance();
+                }
+                return;
             }
 
             if (IsWalkingOut && WalkOutProgress < 1f && dt > 0f)
@@ -116,6 +123,7 @@ namespace YunaLegend.City.Core
             if (CurrentIndex < _lines.Count)
             {
                 CurrentIndex++;
+                _lineElapsed = 0f;
                 if (CurrentIndex >= _lines.Count)
                 {
                     IsWalkingOut = true;
@@ -145,6 +153,7 @@ namespace YunaLegend.City.Core
         public void Reset()
         {
             CurrentIndex = 0;
+            _lineElapsed = 0f;
             IsWalkingOut = false;
             WalkOutProgress = 0f;
             IsShowingChapterCard = false;

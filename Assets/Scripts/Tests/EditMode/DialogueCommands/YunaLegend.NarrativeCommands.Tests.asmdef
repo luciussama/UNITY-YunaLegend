@@ -1,0 +1,25 @@
+{
+    "name": "YunaLegend.NarrativeCommands.Tests",
+    "references": [
+        "YunaLegend.Dialogue.Core",
+        "YunaLegend.Cinematics.Core",
+        "YunaLegend.Presentation",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "Unity.InputSystem",
+        "UnityEngine.UI",
+        "YunaLegend.Qa.Core"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "noEngineReferences": false
+}

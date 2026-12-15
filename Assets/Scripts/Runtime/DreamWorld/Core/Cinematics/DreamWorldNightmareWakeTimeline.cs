@@ -1,5 +1,6 @@
 using System;
 using YunaLegend.Dialogue.Core;
+using YunaLegend.Cinematics.Core;
 
 namespace YunaLegend.DreamWorld.Core
 {
@@ -66,7 +67,15 @@ namespace YunaLegend.DreamWorld.Core
             BeatElapsed = 0f;
         }
 
+        public bool CanAdvance => !IsFinished && BeatElapsed >= DialogueCommandContract.MinimumAdvanceSeconds
+            && (BeatIndex > 0 || BeatElapsed >= MandatoryScreamHoldSeconds);
+
         public bool Step(float dt)
+        {
+            return Step(dt, false);
+        }
+
+        public bool Step(float dt, bool advancePressed)
         {
             if (IsFinished)
             {
@@ -74,12 +83,11 @@ namespace YunaLegend.DreamWorld.Core
             }
 
             BeatElapsed += Math.Max(0f, dt);
-            if (BeatElapsed >= Beats[BeatIndex].DurationSeconds)
+            if (CinematicCommandController.ShouldAdvanceDialogue(CurrentBeat.Text, BeatElapsed, advancePressed, CanAdvance))
             {
                 BeatIndex++;
                 BeatElapsed = 0f;
             }
-
             return IsFinished;
         }
 
@@ -91,7 +99,7 @@ namespace YunaLegend.DreamWorld.Core
             }
 
             // Preserva o instante obrigatorio do grito no Beat 0 antes de permitir avanco manual.
-            if (BeatIndex == 0 && BeatElapsed < MandatoryScreamHoldSeconds)
+            if (!CanAdvance)
             {
                 return false;
             }

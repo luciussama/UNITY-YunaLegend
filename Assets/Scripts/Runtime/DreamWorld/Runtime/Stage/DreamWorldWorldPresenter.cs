@@ -509,6 +509,9 @@ namespace YunaLegend.DreamWorld.Runtime
                 float sx = web.XAt(sy, t);
                 Vector3 spiderPosition = DreamWorldCoordinates.ToWorldPoint(sx, sy, -0.12f);
                 b.Root.position = spiderPosition;
+                float warning = spider.WarningAt(t);
+                b.Root.localScale = new Vector3(1f - 0.12f * warning, 1f + 0.08f * warning, 1f);
+                b.Root.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(t * 35f) * warning * 3f);
 
                 Transform strand = silkStrands?[spider.ClimberIndex];
                 if (strand == null)
@@ -528,7 +531,7 @@ namespace YunaLegend.DreamWorld.Runtime
                 Vector3 attachment = new Vector3(spiderPosition.x, spiderPosition.y, ceiling.z);
                 Vector3 span = ceiling - attachment;
                 strand.SetPositionAndRotation(attachment + span * 0.5f, Quaternion.FromToRotation(Vector3.up, span));
-                strand.localScale = new Vector3(0.018f, span.magnitude * 0.5f, 0.018f);
+                strand.localScale = new Vector3(0.018f * (1f + warning * 0.4f), span.magnitude * 0.5f, 0.018f);
             }
         }
 

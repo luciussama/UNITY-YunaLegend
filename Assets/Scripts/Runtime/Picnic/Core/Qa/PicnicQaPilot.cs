@@ -8,12 +8,14 @@ namespace YunaLegend.Picnic.Core
     /// </summary>
     public static class PicnicQaPilot
     {
-        public static void Advance(PicnicSimulation sim, float elapsed, ref float accumulatedTime)
+        public static void Advance(PicnicSimulation sim, float elapsed, ref float accumulatedTime,
+            Func<PicnicSimulation, PicnicInput, PicnicInput> inputFilter = null)
         {
             accumulatedTime += elapsed;
             while (accumulatedTime >= PicnicLevelData.FixedStep)
             {
-                sim.Step(PicnicLevelData.FixedStep, Read(sim));
+                PicnicInput input = Read(sim);
+                sim.Step(PicnicLevelData.FixedStep, inputFilter != null ? inputFilter(sim, input) : input);
                 accumulatedTime -= PicnicLevelData.FixedStep;
             }
         }
@@ -23,7 +25,8 @@ namespace YunaLegend.Picnic.Core
             if (sim == null) return default;
             if (sim.IsReadingStory)
             {
-                return new PicnicInput(0f, false, advance: false, skip: true);
+                // Keep every card on screen long enough for rendered QA evidence.
+                return new PicnicInput(0f, false, advance: sim.CardAge >= 1.5f, skip: false);
             }
             if (sim.Stage != PicnicStage.Running)
             {

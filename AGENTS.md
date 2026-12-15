@@ -131,3 +131,19 @@ Decisão explícita do usuário, atualizada em **12/12/2026**, obrigatória para
 5. **Fases com movimentação 3D:** usar direcional arredondado, no estilo **analógico virtual já presente na Toy Room**, respeitando as prioridades anteriores.
 
 Aplicar este contrato em toda criação, evolução ou refatoração de HUD/controles mobile. Reutilizar os componentes compartilhados existentes; preservar multitouch e os contratos de diálogo e tipografia. Ao implementar, conferir tamanho, distribuição, visibilidade e formato na fase afetada em retrato e paisagem, com evidências atuais e validação de gameplay conforme a seção 14. O registro desta regra, por si só, não comprova adequação dos HUDs existentes.
+
+## 16. Contrato e Controladora Centralizados de Legendas (13/12/2026)
+
+- Toda fala, legenda e narração deve seguir [CONTRATO-LEGENDAS-CENTRALIZADAS.md](docs/ia/CONTRATO-LEGENDAS-CENTRALIZADAS.md).
+- A fonte única de regras visuais é `DialoguePresentationContract` (`YunaLegend.Dialogue.Core`); a aplicação exclusiva é `DialoguePresentationController` (`YunaLegend.Presentation`), por vínculo explícito `DialoguePanelView.Bind(...)`.
+- Controllers de fase fornecem conteúdo, voz, visibilidade e ações/tempos. Não devem manter layouts narrativos locais concorrentes, nem redefinir tipografia, cores, tamanho ou posição dos quadros vinculados. Alterações comuns devem ocorrer no contrato/controladora.
+- Preservar integralmente os contratos das seções11 e12: piso14px lógicos, narrador implícito, conteúdo integral, altura por conteúdo e somente um ícone discreto de avanço. Narração poética deve declarar seu papel no contrato.
+
+## 17. Contratos de Comandos de Diálogos e Cinemáticas (14/12/2026)
+
+- Decisão do usuário: **avanço automático após tempo de leitura, com comando para adiantar**. Clique de mouse/trackpad, toque, Enter e Espaço devem funcionar em todas as fases.
+- Seguir [CONTRATO-COMANDOS-DIALOGOS-CINEMATICAS.md](docs/ia/CONTRATO-COMANDOS-DIALOGOS-CINEMATICAS.md): `DialogueCommandContract`/`DialogueCommandController` para falas; `CinematicCommandContract`/`CinematicCommandController` para cinemáticas; `NarrativeCommandInput` como único leitor Unity de comandos narrativos.
+- UI apenas enfileira pedidos. Não manter leitores locais de teclado/touch nem temporizadores de autoavanço de fala concorrentes. Dados/idade do quadro são fornecidos ao controlador comum.
+- Avançar fala, pular cinemática, confirmar/repetir e pular/atacar no gameplay são ações distintas. Um gesto não pode executar mais de uma ou vazar para a fase seguinte. Clique é processado na liberação, arrastos não adiantam falas, e aliases UI/hardware são deduplicados.
+- Preservar ações obrigatórias e relógio visual independente; a leitura não congela asas/respiração. Grito, queda, caminhada e outras ações silenciosas não são pulados por um pedido de adiantar fala.
+- Toda continuação/retry narrativo deve aceitar os mesmos dispositivos, inclusive a derrota pela barata na DreamWorld. Não escrever dicas exclusivas de Espaço nos quadros. A apresentação e vozes continuam regidas pelas seções11,12e16.

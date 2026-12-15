@@ -363,69 +363,7 @@ namespace YunaLegend.ToyRoom.Runtime
             muteButtonLabel.fontSize = f14;
             pauseButtonLabel.fontSize = f14;
 
-            float belowTopBarY = isLandscape ? topY : -(topBarH + 16f * px);
-            float landscapeCenterW = usableW - counterW - rightBlockW - 16f * px;
-            float cardW = isLandscape
-                ? Mathf.Clamp(landscapeCenterW, 280f * px, 460f * px)
-                : Mathf.Min(460f * px, usableW);
-
-            // Em paisagem mobile, centraliza entre o contador (esq) e Som/Pausa (dir) no topo extremo
-            // para nao encobrir nem Yuna nem Nanda.
-            float cardCenterX = isLandscape ? (counterW - rightBlockW) * 0.5f : 0f;
-
-            // Prioridade 1: Caixa de Dialogo Vitoriana NO TOPO (acima de Yuna e Nanda)
-            float dlgH = isLandscape ? 100f * px : 124f * px;
-            dialogueRect.anchorMin = new Vector2(0.5f, 1f);
-            dialogueRect.anchorMax = new Vector2(0.5f, 1f);
-            dialogueRect.pivot = new Vector2(0.5f, 1f);
-            dialogueRect.anchoredPosition = new Vector2(cardCenterX, belowTopBarY);
-            dialogueRect.sizeDelta = new Vector2(cardW, dlgH);
-            dialogueInnerRect.sizeDelta = new Vector2(-8f * px, -8f * px);
-
-            float portraitSize = isLandscape ? 40f * px : 48f * px;
-            float portraitX = isLandscape ? 28f * px : 34f * px;
-            portraitHaloRect.anchoredPosition = new Vector2(portraitX, 0f);
-            portraitHaloRect.sizeDelta = new Vector2(portraitSize + 10f * px, portraitSize + 10f * px);
-            portraitRingRect.anchoredPosition = new Vector2(portraitX, 0f);
-            portraitRingRect.sizeDelta = new Vector2(portraitSize, portraitSize);
-            portraitInitialText.fontSize = f16;
-
-            float textLeft = portraitX + portraitSize * 0.5f + 12f * px;
-            speakerText.fontSize = f14;
-            speakerText.rectTransform.anchoredPosition = new Vector2(textLeft, isLandscape ? -6f * px : -8f * px);
-            speakerText.rectTransform.sizeDelta = new Vector2(-(textLeft + 10f * px), 20f * px);
-
-            dialogueBodyText.fontSize = f15;
-            dialogueBodyText.rectTransform.offsetMin = new Vector2(textLeft, 8f * px);
-            dialogueBodyText.rectTransform.offsetMax = new Vector2(-26f * px, isLandscape ? -22f * px : -26f * px);
-
-            dialogueHintText.enabled = false;
-            dialogueHintText.text = string.Empty;
-            HudTheme.EnsureCornerTapCue(dialogueRoot.transform, 18f * px, 8f * px, 6f * px, new Color(HudTheme.Plum.r, HudTheme.Plum.g, HudTheme.Plum.b, 0.68f));
-
-            // Quadro Poetico em Pergaminho NO TOPO abaixo da barra superior (zero colisao com Counter/Botoes)
-            float poeticH = 98f * px;
-            poeticRect.anchorMin = new Vector2(0.5f, 1f);
-            poeticRect.anchorMax = new Vector2(0.5f, 1f);
-            poeticRect.pivot = new Vector2(0.5f, 1f);
-            poeticRect.anchoredPosition = new Vector2(0f, belowTopBarY);
-            poeticRect.sizeDelta = new Vector2(cardW, poeticH);
-            poeticInnerRect.sizeDelta = new Vector2(-10f * px, -10f * px);
-
-            float flowerOffset = 12f * px;
-            float flowerScale = Mathf.Clamp(px * 0.65f, 0.55f, 1.35f);
-            flowerLeftRect.anchoredPosition = new Vector2(flowerOffset, -flowerOffset);
-            flowerLeftRect.localScale = Vector3.one * flowerScale;
-            flowerRightRect.anchoredPosition = new Vector2(-flowerOffset, -flowerOffset);
-            flowerRightRect.localScale = Vector3.one * flowerScale;
-
-            poeticText.fontSize = f16;
-            poeticText.rectTransform.offsetMin = new Vector2(18f * px, 10f * px);
-            poeticText.rectTransform.offsetMax = new Vector2(-28f * px, -10f * px);
-
-            poeticHintText.enabled = false;
-            poeticHintText.text = string.Empty;
-            HudTheme.EnsureCornerTapCue(poeticRoot.transform, 18f * px, 8f * px, 6f * px, new Color(HudTheme.Plum.r, HudTheme.Plum.g, HudTheme.Plum.b, 0.68f));
+            // Dialogue panels are laid out exclusively by DialoguePresentationController.
 
             // Controles inferiores (Joystick + Botao Dourado PEGAR/GUARDAR) cabendo integralmente no enquadramento
             float joySize = 104f * px;
@@ -504,45 +442,8 @@ namespace YunaLegend.ToyRoom.Runtime
             joystickRect.sizeDelta = new Vector2(224f, 224f);
             joystickHandleRect.sizeDelta = new Vector2(92f, 92f);
 
-            // Desktop: place DialogueBox & PoeticNarration in the top-center safe band between Counter and Pause/Mute
-            // so they stay crisp and legible without ever covering Yuna or the room art.
-            dialogueRect.anchorMin = new Vector2(0.5f, 1f);
-            dialogueRect.anchorMax = new Vector2(0.5f, 1f);
-            dialogueRect.pivot = new Vector2(0.5f, 1f);
-            dialogueRect.anchoredPosition = new Vector2(0f, -18f);
-            dialogueRect.sizeDelta = new Vector2(560f, 118f);
-            dialogueInnerRect.sizeDelta = new Vector2(-12f, -12f);
-            portraitHaloRect.anchoredPosition = new Vector2(54f, 0f);
-            portraitHaloRect.sizeDelta = new Vector2(80f, 80f);
-            portraitRingRect.anchoredPosition = new Vector2(54f, 0f);
-            portraitRingRect.sizeDelta = new Vector2(68f, 68f);
-            portraitInitialText.fontSize = 28;
-            speakerText.fontSize = 18;
-            speakerText.rectTransform.anchoredPosition = new Vector2(104f, -12f);
-            speakerText.rectTransform.sizeDelta = new Vector2(-124f, 26f);
-            dialogueBodyText.fontSize = 21;
-            dialogueBodyText.rectTransform.offsetMin = new Vector2(104f, 12f);
-            dialogueBodyText.rectTransform.offsetMax = new Vector2(-36f, -38f);
-            dialogueHintText.enabled = false;
-            dialogueHintText.text = string.Empty;
-            HudTheme.EnsureCornerTapCue(dialogueRoot.transform, 22f, 10f, 8f, new Color(HudTheme.Plum.r, HudTheme.Plum.g, HudTheme.Plum.b, 0.78f));
+            // Dialogue panels share the central presentation contract.
 
-            poeticRect.anchorMin = new Vector2(0.5f, 1f);
-            poeticRect.anchorMax = new Vector2(0.5f, 1f);
-            poeticRect.pivot = new Vector2(0.5f, 1f);
-            poeticRect.anchoredPosition = new Vector2(0f, -18f);
-            poeticRect.sizeDelta = new Vector2(560f, 112f);
-            poeticInnerRect.sizeDelta = new Vector2(-12f, -12f);
-            flowerLeftRect.anchoredPosition = new Vector2(16f, -16f);
-            flowerLeftRect.localScale = Vector3.one * 0.85f;
-            flowerRightRect.anchoredPosition = new Vector2(-16f, -16f);
-            flowerRightRect.localScale = Vector3.one * 0.85f;
-            poeticText.fontSize = 26;
-            poeticText.rectTransform.offsetMin = new Vector2(28f, 12f);
-            poeticText.rectTransform.offsetMax = new Vector2(-36f, -12f);
-            poeticHintText.enabled = false;
-            poeticHintText.text = string.Empty;
-            HudTheme.EnsureCornerTapCue(poeticRoot.transform, 20f, 10f, 8f, new Color(HudTheme.Plum.r, HudTheme.Plum.g, HudTheme.Plum.b, 0.68f));
         }
 
         private float ComputePxToCanvas(Vector2 canvasSize)
@@ -794,6 +695,8 @@ namespace YunaLegend.ToyRoom.Runtime
             hRt.offsetMin = new Vector2(138f, 12f);
             hRt.offsetMax = new Vector2(-24f, -12f);
 
+            DialoguePanelView.Bind(dialogueRect, speakerText, dialogueBodyText);
+
             var clickBtn = dialogueRoot.AddComponent<Button>();
             clickBtn.transition = Selectable.Transition.None;
             clickBtn.onClick.AddListener(() => OnAdvanceRequested?.Invoke());
@@ -847,6 +750,8 @@ namespace YunaLegend.ToyRoom.Runtime
             hRt.anchorMax = Vector2.one;
             hRt.offsetMin = new Vector2(20f, 10f);
             hRt.offsetMax = new Vector2(-20f, -10f);
+
+            DialoguePanelView.Bind(poeticRect, null, poeticText, YunaLegend.Dialogue.Core.DialoguePresentationRole.PoeticNarration);
 
             var clickBtn = poeticRoot.AddComponent<Button>();
             clickBtn.transition = Selectable.Transition.None;

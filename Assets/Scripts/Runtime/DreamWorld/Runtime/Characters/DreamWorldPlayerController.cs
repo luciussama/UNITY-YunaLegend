@@ -109,7 +109,7 @@ namespace YunaLegend.DreamWorld.Runtime
                 Debug.LogError("O rig da Yuna do Jardim não carregou.", this);
             }
 
-            yunaVisualPivot.localScale = Vector3.one * 1.48f;
+            yunaVisualPivot.localScale = Vector3.one * DreamWorldGlideContactProfile.RigScale;
             EnsureCrouchSprites();
 
             if (nandaSleepingRenderer == null)

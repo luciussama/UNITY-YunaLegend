@@ -1,7 +1,9 @@
 {
     "name": "YunaLegend.Arena.Core",
     "rootNamespace": "YunaLegend.Arena.Core",
-    "references": [],
+    "references": [
+        "YunaLegend.Shared.Core"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

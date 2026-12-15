@@ -2,8 +2,10 @@
     "name": "YunaLegend.DreamWorld.Core",
     "rootNamespace": "YunaLegend.DreamWorld.Core",
     "references": [
+        "YunaLegend.Shared.Core",
         "YunaLegend.Dialogue.Core",
-        "YunaLegend.Picnic.Core"
+        "YunaLegend.Picnic.Core",
+        "YunaLegend.Cinematics.Core"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

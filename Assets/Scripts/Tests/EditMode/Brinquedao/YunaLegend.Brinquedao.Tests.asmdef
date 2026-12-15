@@ -1,6 +1,14 @@
 {
     "name": "YunaLegend.Brinquedao.Tests",
-    "references": ["YunaLegend.Brinquedao.Core", "YunaLegend.Picnic.Core"],
-    "includePlatforms": ["Editor"],
-    "optionalUnityReferences": ["TestAssemblies"]
+    "references": [
+        "YunaLegend.Brinquedao.Core",
+        "YunaLegend.Picnic.Core",
+        "YunaLegend.Dialogue.Core"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ]
 }

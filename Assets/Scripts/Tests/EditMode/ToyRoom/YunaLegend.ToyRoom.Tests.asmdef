@@ -6,7 +6,8 @@
         "UnityEditor.TestRunner",
         "YunaLegend.Dialogue.Core",
         "YunaLegend.ToyRoom.Core",
-        "YunaLegend.ToyRoom.Runtime"
+        "YunaLegend.ToyRoom.Runtime",
+        "YunaLegend.Cinematics.Core"
     ],
     "includePlatforms": [
         "Editor"

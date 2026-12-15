@@ -1,4 +1,5 @@
 using System;
+using YunaLegend.Shared.Core;
 
 namespace YunaLegend.DreamWorld.Core
 {
@@ -7,7 +8,7 @@ namespace YunaLegend.DreamWorld.Core
     /// (chao, folhas, gramas, besouros, abelhas, teias) e voo planado na folha.
     /// Coordenadas do roteiro (Y para baixo); a posicao de Yuna e a dos pes.
     /// </summary>
-    public sealed class DreamWorldSimulation
+    public sealed class DreamWorldSimulation : IStageSimulation<DreamWorldInput>
     {
         public const string RescueMessage = "O vento do sonho amparou Yuna de volta à folha segura.";
         public const string ThornMessage = "Os espinhos rasgaram o voo da folha...";
@@ -90,6 +91,18 @@ namespace YunaLegend.DreamWorld.Core
             && PhaseTimer >= DreamWorldConfig.NightmareWakeDialogueDelay
             && !NightmareWake.IsFinished;
         public float Time { get; private set; }
+        public bool IsComplete => Phase == DreamWorldPhase.Finished;
+        public float ElapsedSeconds => Time;
+
+        public void Reset()
+        {
+            RetryFromCheckpoint();
+        }
+
+        public void Advance(DreamWorldInput input, float dt)
+        {
+            Step(input, dt);
+        }
         public float PhaseTimer { get; private set; }
         public float X { get; private set; }
         public float Y { get; private set; }
@@ -302,6 +315,11 @@ namespace YunaLegend.DreamWorld.Core
                     StepMudExit(input, dt);
                     break;
                 case DreamWorldPhase.CockroachAttack:
+                    if (input.ConfirmPressed && CockroachStrikeCount > 0)
+                    {
+                        RetryFromCheckpoint();
+                        break;
+                    }
                     StepCockroachAttack(dt);
                     break;
                 case DreamWorldPhase.NightmareFinalCapture:
@@ -311,7 +329,7 @@ namespace YunaLegend.DreamWorld.Core
                     StepNightmareWake(input, dt);
                     break;
                 case DreamWorldPhase.GameOver:
-                    if (input.JumpPressed && PhaseTimer > 0.5f)
+                    if (input.ConfirmPressed && PhaseTimer > 0.5f)
                     {
                         RetryFromCheckpoint();
                     }
@@ -346,7 +364,7 @@ namespace YunaLegend.DreamWorld.Core
 
         private void StepOpening(DreamWorldInput input, float dt)
         {
-            Opening.Tick(dt, input.JumpPressed);
+            Opening.Tick(dt, input.AdvancePressed);
             if (Opening.IsFinished)
             {
                 SetPhase(DreamWorldPhase.Grounded);
@@ -540,6 +558,10 @@ namespace YunaLegend.DreamWorld.Core
 
         private void StepGliding(DreamWorldInput input, float dt)
         {
+            float previousX = X;
+            float previousY = Y;
+            float previousPitch = GlidePitch;
+            Facing = 1;
             glideTimer += dt;
             float vertical = DreamWorldMath.Clamp(input.Vertical, -1f, 1f);
             float targetVy = Math.Abs(vertical) > 0.05f
@@ -551,7 +573,7 @@ namespace YunaLegend.DreamWorld.Core
             Y += VelocityY * dt;
             GlidePitch = DreamWorldConfig.GlideMaxPitchRadians * DreamWorldMath.Clamp(VelocityY / DreamWorldConfig.GlideMaxVertical, -1f, 1f);
 
-            if (HitsThorn() || Math.Abs(GliderCenterY - Layout.CorridorCenterAt(X)) > DreamWorldConfig.CorridorEscapeDistance)
+            if (HitsThorn(previousX, previousY, previousPitch) || Math.Abs(GliderCenterY - Layout.CorridorCenterAt(X)) > DreamWorldConfig.CorridorEscapeDistance)
             {
                 Falls++;
                 MessageRaised?.Invoke(ThornMessage);
@@ -616,7 +638,7 @@ namespace YunaLegend.DreamWorld.Core
             Y = DreamWorldLayout.MudTerrainTopAt(X);
             // Yuna olha ao redor na penumbra escura procurando sinais dos bichos do jardim.
             Facing = (PhaseTimer % 4.2f) < 2.1f ? 1 : -1;
-            NightmareIntro.Tick(dt, input.JumpPressed);
+            NightmareIntro.Tick(dt, input.AdvancePressed);
             if (NightmareIntro.IsFinished)
             {
                 ResetCockroachEscape();
@@ -952,14 +974,7 @@ namespace YunaLegend.DreamWorld.Core
                 return;
             }
 
-            if (input.JumpPressed)
-            {
-                NightmareWake.Advance();
-            }
-            else
-            {
-                NightmareWake.Step(dt);
-            }
+            NightmareWake.Step(dt, input.AdvancePressed);
 
             if (NightmareWake.IsFinished)
             {
@@ -1099,7 +1114,7 @@ namespace YunaLegend.DreamWorld.Core
         {
             for (int i = 0; i < Layout.CoverRocks.Count; i++)
             {
-                if (Layout.CoverRocks[i].CoversX(x))
+                if (DreamWorldShelterProfile.Protects(Layout.CoverRocks[i], x))
                 {
                     return i;
                 }
@@ -1121,31 +1136,17 @@ namespace YunaLegend.DreamWorld.Core
             return -1;
         }
 
-        public float GliderCenterY => Y - (DreamWorldConfig.YunaBodyHeight * 0.5f);
+        public float GliderCenterY => Y - DreamWorldGlideContactProfile.CenterOffset;
 
-        private bool HitsThorn()
+        private bool HitsThorn(float previousX, float previousY, float previousPitch)
         {
-            float center = GliderCenterY;
-            float half = DreamWorldConfig.GliderHalfHeight;
-            float topEdge = center - half;
-            float bottomEdge = center + half;
-
             foreach (DreamWorldThornPairSpec thorn in Layout.Thorns)
             {
-                float upperRoot = thorn.UpperTip - thorn.UpperLength;
-                float lowerRoot = thorn.LowerTip + thorn.LowerLength;
-                bool hitsUpper = Math.Abs(X - thorn.X) <= thorn.UpperHalfThickness
-                    && topEdge < thorn.UpperTip
-                    && bottomEdge > upperRoot;
-                bool hitsLower = Math.Abs(X - thorn.X) <= thorn.LowerHalfThickness
-                    && bottomEdge > thorn.LowerTip
-                    && topEdge < lowerRoot;
-                if (hitsUpper || hitsLower)
+                if (DreamWorldGlideContactProfile.Touches(thorn, previousX, previousY, previousPitch, X, Y, GlidePitch))
                 {
                     return true;
                 }
             }
-
             return false;
         }
 

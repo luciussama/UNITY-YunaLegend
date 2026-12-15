@@ -8,6 +8,7 @@
         "YunaLegend.Qa.Core",
         "YunaLegend.Qa.Runtime",
         "Unity.InputSystem",
-        "UnityEngine.UI"
+        "UnityEngine.UI",
+        "YunaLegend.Cinematics.Core"
     ]
 }

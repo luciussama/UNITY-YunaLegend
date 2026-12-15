@@ -8,8 +8,8 @@ namespace YunaLegend.DreamWorld.Runtime
     /// <summary>
     /// Controlador visual e atmosferico 3D da Sequencia Final "A Barata" no Jardim dos Sonhos:
     /// - Barata colossal ocupando quase todo o fundo entre as arvores mortas 3D, caminhando continuamente.
-    /// - 2 SpotLights URP potentes nos olhos vermelhos projetando sombras fortes reais sobre pedras, troncos e lama.
-    /// - Cones volumetricos 3D ("God Rays") vermelhos saindo dos olhos ate o solo, deixando o campo de visao claro.
+    /// - Feixes e luz do piso recortados pelos abrigos, sem depender de sombras de luzes adicionais.
+    /// - Cones volumetricos 3D vermelhos terminando no primeiro abrigo, com area protegida escura.
     /// - Transicao vertical organica na queda do ceu e impacto das patas (poeira, tremor da floresta e ondulacao).
     /// </summary>
     public sealed class DreamWorldCockroachEscapePresenter : MonoBehaviour
@@ -57,6 +57,11 @@ namespace YunaLegend.DreamWorld.Runtime
         private MaterialPropertyBlock spotBlock;
         private Volume impactBlurVolume;
         private VolumeProfile impactBlurProfile;
+
+        private DreamWorldOccludedGroundView occludedGround;
+        private bool sheltersFitted;
+        private DreamWorldOccludedBeamView leftOccludedBeam;
+        private DreamWorldOccludedBeamView rightOccludedBeam;
 
         private bool capturedDefaults;
         private Color defaultAmbient;
@@ -171,6 +176,14 @@ namespace YunaLegend.DreamWorld.Runtime
                 return;
             }
 
+            if (!sheltersFitted)
+            {
+                DreamWorldShelterView.Fit(transform, sim.Layout);
+                leftOccludedBeam = leftBeamRoot != null ? new DreamWorldOccludedBeamView(leftBeamRoot, sim.Layout) : null;
+                rightOccludedBeam = rightBeamRoot != null ? new DreamWorldOccludedBeamView(rightBeamRoot, sim.Layout) : null;
+                occludedGround = groundSpotRoot != null ? new DreamWorldOccludedGroundView(groundSpotRoot) : null;
+                sheltersFitted = true;
+            }
             CaptureBaselineIfNeeded();
 
             bool isAttack = sim.Phase == DreamWorldPhase.CockroachAttack
@@ -279,22 +292,20 @@ namespace YunaLegend.DreamWorld.Runtime
 
             Vector3 leftTarget = new Vector3(beamTargetX - 0.35f, groundWorldY + 0.05f, 0.0f);
             Vector3 rightTarget = new Vector3(beamTargetX + 0.35f, groundWorldY + 0.05f, 0.0f);
-            float beamScale = (sim.IsCockroachBeamBlockedByRock && !isAttack ? 0.78f : 1.02f) * Mathf.Max(0.2f, eyeIgnite);
+            float halfWidth = DreamWorldCoordinates.ToWorldLength(sim.CockroachBeamHalfWidth);
+            leftOccludedBeam?.Update(leftEyeAnchor, leftTarget, halfWidth);
+            rightOccludedBeam?.Update(rightEyeAnchor, rightTarget, halfWidth);
 
-            AimVolumetricGodRay(leftBeamRoot, leftEyeAnchor, leftTarget, beamScale);
-            AimVolumetricGodRay(rightBeamRoot, rightEyeAnchor, rightTarget, beamScale);
-
+            // Keep both crimson SpotLights illuminating the surrounding forest/mud; when Yuna is
+            // sheltered behind cover, attenuate direct spot intensity slightly while occluded beams
+            // and ground gaps hold the shelter interior in penumbra.
             float attackFlare = isAttack ? (1.35f + (sim.CockroachAttackAdvance * 0.45f) + (sim.CockroachStrikeImpact * 0.65f)) : 1f;
-            float spotIntensity = (88f + (alert * 52f)) * pulse * eyeIgnite * attackFlare;
+            float shelterAttenuation = (sim.IsCockroachBeamBlockedByRock && !isAttack) ? 0.72f : 1f;
+            float spotIntensity = (88f + (alert * 52f)) * pulse * eyeIgnite * attackFlare * shelterAttenuation;
             AimShadowSpotLight(leftEyeSpotLight, leftEyeAnchor, leftTarget, spotIntensity, alert);
             AimShadowSpotLight(rightEyeSpotLight, rightEyeAnchor, rightTarget, spotIntensity, alert);
 
-            if (groundSpotRoot != null)
-            {
-                float spotWidth = DreamWorldCoordinates.ToWorldLength(sim.CockroachBeamHalfWidth * (isAttack ? 2.85f : 2.4f));
-                groundSpotRoot.position = new Vector3(beamTargetX, groundWorldY + 0.08f, SpotWorldZ);
-                groundSpotRoot.localScale = new Vector3(spotWidth, isAttack ? 0.82f : 0.68f, 1f);
-            }
+            occludedGround?.Update(sim);
 
             ApplyCrimsonColors(alert, pulse * Mathf.Max(0.15f, eyeIgnite), sim.IsCockroachBeamBlockedByRock && !isAttack);
             UpdateFootstepImpacts(sim, impact, t);
@@ -431,22 +442,6 @@ namespace YunaLegend.DreamWorld.Runtime
             }
         }
 
-        private static void AimVolumetricGodRay(Transform beamRoot, Transform eyeAnchor, Vector3 targetPos, float lengthScale)
-        {
-            if (beamRoot == null || eyeAnchor == null)
-            {
-                return;
-            }
-
-            Vector3 origin = eyeAnchor.position + new Vector3(0f, 0f, -0.25f);
-            Vector3 delta = targetPos - origin;
-            float distance = Mathf.Max(1.0f, delta.magnitude * lengthScale);
-
-            beamRoot.position = origin;
-            beamRoot.rotation = Quaternion.FromToRotation(Vector3.down, delta.normalized);
-            beamRoot.localScale = new Vector3(1.55f, distance, 1.55f);
-        }
-
         private static void AimShadowSpotLight(Light spot, Transform eyeAnchor, Vector3 targetPos, float intensity, float alert)
         {
             if (spot == null || eyeAnchor == null)
@@ -454,7 +449,6 @@ namespace YunaLegend.DreamWorld.Runtime
                 return;
             }
 
-            // Place the shadow-casting SpotLight slightly in front of the cockroach's eyes so trees/rocks cast crisp shadows onto Yuna's lane!
             spot.transform.position = eyeAnchor.position + new Vector3(0f, 0.15f, -0.55f);
             spot.transform.LookAt(targetPos);
             spot.intensity = intensity;
@@ -583,6 +577,9 @@ namespace YunaLegend.DreamWorld.Runtime
 
         private void OnDestroy()
         {
+            leftOccludedBeam?.Dispose();
+            rightOccludedBeam?.Dispose();
+            occludedGround?.Dispose();
             if (impactBlurProfile != null)
             {
                 if (Application.isPlaying)

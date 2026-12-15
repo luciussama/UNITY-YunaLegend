@@ -1,7 +1,8 @@
 {
     "name": "YunaLegend.City.Core",
     "references": [
-        "YunaLegend.Dialogue.Core"
+        "YunaLegend.Dialogue.Core",
+        "YunaLegend.Cinematics.Core"
     ],
     "noEngineReferences": true
 }

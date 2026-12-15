@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using YunaLegend.Dialogue.Core;
 
 namespace YunaLegend.ToyRoom.Core
 {
@@ -16,9 +17,13 @@ namespace YunaLegend.ToyRoom.Core
         public ToyRoomNarrativeBeat CurrentBeat => IsPlaying ? activeSequence[currentIndex] : default;
         public int CurrentBeatIndex => IsPlaying ? currentIndex : -1;
         public float ElapsedInBeat => IsPlaying ? elapsedInBeat : 0f;
-        public float CurrentBeatProgress => IsPlaying && activeSequence[currentIndex].DurationSeconds > 0.001f
-            ? System.Math.Clamp(elapsedInBeat / activeSequence[currentIndex].DurationSeconds, 0f, 1f)
+        public float CurrentBeatProgress => IsPlaying && CurrentBeatDuration > 0.001f
+            ? System.Math.Clamp(elapsedInBeat / CurrentBeatDuration, 0f, 1f)
             : 0f;
+
+        private float CurrentBeatDuration => string.IsNullOrEmpty(CurrentBeat.Text)
+            ? CurrentBeat.DurationSeconds
+            : DialogueCommandContract.ReadingSeconds(CurrentBeat.Text);
 
         public event Action<ToyRoomNarrativeBeat> OnBeatEntered;
         public event Action OnSequenceCompleted;
@@ -39,7 +44,7 @@ namespace YunaLegend.ToyRoom.Core
             OnBeatEntered?.Invoke(activeSequence[0]);
         }
 
-        public void Tick(float deltaSeconds)
+        public void Tick(float deltaSeconds, bool advanceRequested = false)
         {
             if (!IsPlaying || deltaSeconds <= 0f)
             {
@@ -47,16 +52,20 @@ namespace YunaLegend.ToyRoom.Core
             }
 
             elapsedInBeat += deltaSeconds;
-            while (IsPlaying && elapsedInBeat >= activeSequence[currentIndex].DurationSeconds)
+            bool isSilent = string.IsNullOrEmpty(CurrentBeat.Text);
+            bool advance = isSilent
+                ? elapsedInBeat >= CurrentBeatDuration
+                : DialogueCommandController.ShouldAdvance(CurrentBeat.Text, elapsedInBeat, advanceRequested);
+            if (advance)
             {
-                elapsedInBeat -= activeSequence[currentIndex].DurationSeconds;
+                elapsedInBeat = 0f;
                 Advance();
             }
         }
 
         public void AdvanceCurrentBeat()
         {
-            if (!IsPlaying)
+            if (!IsPlaying || !DialogueCommandController.ShouldAdvance(CurrentBeat.Text, elapsedInBeat, true))
             {
                 return;
             }

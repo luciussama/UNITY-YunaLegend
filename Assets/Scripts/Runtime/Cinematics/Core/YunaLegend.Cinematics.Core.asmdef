@@ -1,0 +1,9 @@
+{
+    "name": "YunaLegend.Cinematics.Core",
+    "rootNamespace": "YunaLegend.Cinematics.Core",
+    "references": [
+        "YunaLegend.Dialogue.Core"
+    ],
+    "autoReferenced": true,
+    "noEngineReferences": true
+}
