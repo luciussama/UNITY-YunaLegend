@@ -1,8 +1,9 @@
-﻿{
+{
     "name": "YunaLegend.Editor",
     "rootNamespace": "YunaLegend.EditorScripts",
     "references": [
         "YunaLegend.Runtime",
+        "YunaLegend.FlowerHouse.Runtime",
         "UnityEngine.UI",
         "Unity.InputSystem",
         "Unity.RenderPipelines.Universal.Runtime",

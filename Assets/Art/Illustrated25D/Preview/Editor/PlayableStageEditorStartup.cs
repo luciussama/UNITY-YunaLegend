@@ -136,7 +136,9 @@ namespace YunaLegend.Illustrated25D.Preview.Editor
                 || activeScene.path == "Assets/Scenes/BearChase_Gameplay.unity"
                 || activeScene.path == "Assets/Scenes/Picnic_Gameplay.unity"
                 || activeScene.path == "Assets/Scenes/DreamWorld_Gameplay.unity"
-                || activeScene.path == "Assets/Scenes/Brinquedao_Gameplay.unity")
+                || activeScene.path == "Assets/Scenes/Brinquedao_Gameplay.unity"
+                || activeScene.path == "Assets/Scenes/City_Gameplay.unity"
+                || activeScene.path == "Assets/Scenes/FlowerHouse_Gameplay.unity")
             {
                 return;
             }
@@ -164,7 +166,9 @@ namespace YunaLegend.Illustrated25D.Preview.Editor
                 || activePath == "Assets/Scenes/BearChase_Gameplay.unity"
                 || activePath == "Assets/Scenes/Picnic_Gameplay.unity"
                 || activePath == "Assets/Scenes/DreamWorld_Gameplay.unity"
-                || activePath == "Assets/Scenes/Brinquedao_Gameplay.unity")
+                || activePath == "Assets/Scenes/Brinquedao_Gameplay.unity"
+                || activePath == "Assets/Scenes/City_Gameplay.unity"
+                || activePath == "Assets/Scenes/FlowerHouse_Gameplay.unity")
             {
                 EditorSceneManager.playModeStartScene = null;
                 return;

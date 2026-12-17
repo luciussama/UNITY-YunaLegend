@@ -1,0 +1,25 @@
+{
+    "name": "YunaLegend.FlowerHouse.Runtime",
+    "rootNamespace": "YunaLegend.FlowerHouse.Runtime",
+    "references": [
+        "YunaLegend.Shared.Core",
+        "YunaLegend.Dialogue.Core",
+        "YunaLegend.FlowerHouse.Core",
+        "YunaLegend.City.Core",
+        "YunaLegend.City.Runtime",
+        "YunaLegend.Qa.Core",
+        "YunaLegend.Qa.Runtime",
+        "YunaLegend.Presentation",
+        "Unity.InputSystem",
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

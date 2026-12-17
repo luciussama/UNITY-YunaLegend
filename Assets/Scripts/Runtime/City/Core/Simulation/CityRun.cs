@@ -259,6 +259,28 @@ namespace YunaLegend.City.Core
             UpdatePedestrians(0f);
         }
 
+        /// <summary>
+        /// Resumes City exploration right outside Casa 2 after completing the playable "A Casa de Flores" stage.
+        /// </summary>
+        public void ResumeAfterFlowerHouse()
+        {
+            _barrierProgression.AdvanceToStage(CityStoryStage.GoingToTheater);
+            StoryStage = CityStoryStage.GoingToTheater;
+            PlayerX = _catalog.Casa2X;
+            PlayerZ = _catalog.Casa2Z - 0.7f;
+            FacingX = 0f;
+            FacingZ = 1f;
+            Speed = 0f;
+            Overload = 0.08f;
+            CanOpenDoor = false;
+            StreetRevealFade = 1f;
+            Phase = CityPhase.Exploring;
+            CurrentDistrict = _catalog.ResolveDistrict(PlayerZ);
+            _routeGuidance.Reset();
+            _routeGuidance.Update(PlayerX, PlayerZ, StoryStage, _barrierProgression.NextTargetWaypointIndex);
+            UpdatePedestrians(0f);
+        }
+
         public void Step(CityInputFrame input, float dt)
         {
             if (dt <= 0f)

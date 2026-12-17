@@ -15,6 +15,11 @@ namespace YunaLegend.EditorScripts
         private const string CityPlay = CityMenu + "Jogar (Play Direto)";
         private const string CityScene = "Assets/Scenes/City_Gameplay.unity";
 
+        private const string FlowerHouseMenu = CityMenu + "Subfase - A Casa de Flores/";
+        private const string FlowerHouseOpen = FlowerHouseMenu + "Abrir Cena";
+        private const string FlowerHousePlay = FlowerHouseMenu + "Jogar (Play Direto)";
+        private const string FlowerHouseScene = "Assets/Scenes/FlowerHouse_Gameplay.unity";
+
         [MenuItem(PlaygroundOpen, false, 20)]
         private static void OpenPlayground() => TryOpenScene(PlaygroundScene);
 
@@ -39,10 +44,24 @@ namespace YunaLegend.EditorScripts
             }
         }
 
+        [MenuItem(FlowerHouseOpen, false, 20)]
+        private static void OpenFlowerHouse() => TryOpenScene(FlowerHouseScene);
+
+        [MenuItem(FlowerHousePlay, false, 10)]
+        private static void PlayFlowerHouse()
+        {
+            if (TryOpenScene(FlowerHouseScene))
+            {
+                EditorApplication.isPlaying = true;
+            }
+        }
+
         [MenuItem(PlaygroundOpen, true)]
         [MenuItem(PlaygroundPlay, true)]
         [MenuItem(CityOpen, true)]
         [MenuItem(CityPlay, true)]
+        [MenuItem(FlowerHouseOpen, true)]
+        [MenuItem(FlowerHousePlay, true)]
         private static bool CanOpenStage() => !EditorApplication.isPlayingOrWillChangePlaymode;
 
         private static bool TryOpenScene(string scenePath)

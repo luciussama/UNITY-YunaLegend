@@ -48,6 +48,11 @@ namespace YunaLegend.City.Runtime
         private float _qaWinElapsed;
         private float _qaWinWorstMs;
 
+        public const string ReturnFromFlowerHouseKey = "YunaLegend.City.ReturnFromFlowerHouse";
+        private const string FlowerHouseSceneName = "FlowerHouse_Gameplay";
+
+        private bool _loadingFlowerHouseScene;
+
         public CityRun Run => _run;
 
         private void Awake()
@@ -56,6 +61,13 @@ namespace YunaLegend.City.Runtime
             EnsureCameraAndLighting();
 
             _run = new CityRun(CityMazeCatalog.CreateDefault());
+            if (PlayerPrefs.GetInt(ReturnFromFlowerHouseKey, 0) == 1)
+            {
+                PlayerPrefs.DeleteKey(ReturnFromFlowerHouseKey);
+                PlayerPrefs.Save();
+                _run.ResumeAfterFlowerHouse();
+            }
+
             _qaPilot = new CityQaPilot(auditGates: true);
 
             _mazeView = new CityMazeView(transform, _run.Catalog);
@@ -80,12 +92,29 @@ namespace YunaLegend.City.Runtime
 
         private void Update()
         {
+            if (_loadingFlowerHouseScene)
+            {
+                return;
+            }
+
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             CityInputFrame input = ReadInput(dt);
 
             _qaPerformance.BeginFrame();
             _run.Step(input, dt);
             _qaPerformance.SimulationFinished();
+
+            // Entering the 2nd door (Casa 2 — A Casa das Flores) launches the playable FlowerHouse stage!
+            if (_run.Phase == CityPhase.FlowerHouseCinematic
+                && Application.CanStreamedLevelBeLoaded(FlowerHouseSceneName))
+            {
+                _loadingFlowerHouseScene = true;
+                PlayerPrefs.SetInt(ReturnFromFlowerHouseKey, 1);
+                PlayerPrefs.Save();
+                SceneManager.LoadScene(FlowerHouseSceneName);
+                return;
+            }
+
             SyncVisuals(dt);
             _qaPerformance.EndFrame(_run);
             EmitQaTelemetryIfEnabled();

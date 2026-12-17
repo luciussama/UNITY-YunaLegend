@@ -53,6 +53,14 @@ namespace YunaLegend.City.Core
             PassedCount = 0;
         }
 
+        public void AdvanceToStage(CityStoryStage stage)
+        {
+            while (PassedCount < _steps.Count && _steps[PassedCount].Stage < stage)
+            {
+                PassedCount++;
+            }
+        }
+
         public bool IsNext(int blockerIndex, CityStoryStage stage)
         {
             return PassedCount < _steps.Count && _steps[PassedCount].Stage == stage

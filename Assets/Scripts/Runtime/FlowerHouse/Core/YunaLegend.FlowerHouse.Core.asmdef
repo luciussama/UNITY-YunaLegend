@@ -1,0 +1,17 @@
+{
+    "name": "YunaLegend.FlowerHouse.Core",
+    "rootNamespace": "YunaLegend.FlowerHouse.Core",
+    "references": [
+        "YunaLegend.Shared.Core",
+        "YunaLegend.Dialogue.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": true
+}

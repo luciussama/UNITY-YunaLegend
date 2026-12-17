@@ -21,7 +21,7 @@ namespace YunaLegend.Tests
             {
                 var controller = UnityEngine.Object.FindFirstObjectByType<TitleScreenController>();
                 Assert.IsNotNull(controller, "TitleScreenController ausente");
-                Assert.AreEqual("City_Gameplay", controller.GameplaySceneName);
+                Assert.AreEqual("FlowerHouse_Gameplay", controller.GameplaySceneName);
 
                 Assert.IsNotNull(UnityEngine.Object.FindFirstObjectByType<Canvas>(), "Canvas ausente");
                 Assert.IsNotNull(UnityEngine.Object.FindFirstObjectByType<EventSystem>(), "EventSystem ausente");
@@ -48,7 +48,7 @@ namespace YunaLegend.Tests
                 var selector = UnityEngine.Object.FindFirstObjectByType<TitlePhaseSelector>();
                 Assert.IsNotNull(selector, "Bandeirinha de fases ausente");
                 Assert.GreaterOrEqual(selector.ItemCount, 1, "Dropdown precisa listar ao menos uma fase");
-                Assert.AreEqual("City_Gameplay", selector.CurrentPhaseScene);
+                Assert.AreEqual("FlowerHouse_Gameplay", selector.CurrentPhaseScene);
             }
             finally
             {
@@ -78,8 +78,10 @@ namespace YunaLegend.Tests
                 Assert.Greater(scroll.content.rect.height, scroll.viewport.rect.height);
                 var buttons = scroll.content.GetComponentsInChildren<Button>();
                 Assert.AreEqual(selector.ItemCount, buttons.Length);
+                var cityButton = buttons[buttons.Length - 2];
+                StringAssert.Contains("Cidade", cityButton.GetComponentInChildren<Text>().text);
                 var last = buttons[buttons.Length - 1];
-                StringAssert.Contains("Cidade", last.GetComponentInChildren<Text>().text);
+                StringAssert.Contains("Casa de Flores", last.GetComponentInChildren<Text>().text);
                 EventSystem.current.SetSelectedGameObject(last.gameObject);
                 typeof(TitlePhaseSelector).GetMethod("LateUpdate",
                     System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(selector, null);

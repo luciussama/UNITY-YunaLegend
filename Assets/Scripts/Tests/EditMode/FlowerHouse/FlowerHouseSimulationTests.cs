@@ -1,0 +1,259 @@
+using System;
+using System.Collections.Generic;
+using NUnit.Framework;
+using YunaLegend.FlowerHouse.Core;
+using YunaLegend.Shared.Core;
+
+namespace YunaLegend.FlowerHouse.Tests
+{
+    [TestFixture]
+    public sealed class FlowerHouseSimulationTests
+    {
+        [Test]
+        public void DefaultLayout_ScalesToApproximatelySixtyPercentOfCityConservatory()
+        {
+            FlowerHouseLayout layout = FlowerHouseLayout.CreateDefault();
+            float width = layout.MaxX - layout.MinX;
+            float depth = layout.MaxZ - layout.MinZ;
+
+            Assert.That(width, Is.EqualTo(25.2f).Within(0.1f));
+            Assert.That(depth, Is.EqualTo(26.95f).Within(0.1f));
+            Assert.That(layout.MaxZ, Is.EqualTo(28.15f).Within(0.05f));
+            Assert.That(layout.ExitZ, Is.EqualTo(27.9f).Within(0.05f));
+            Assert.That(layout.FlowerPois.Count, Is.GreaterThanOrEqualTo(10));
+            Assert.That(layout.Obstacles.Count, Is.GreaterThanOrEqualTo(6));
+        }
+
+        [Test]
+        public void FairyFlight_FliesOverLowFurniture_ButRespectsTallWallsAndBounds()
+        {
+            var layout = new FlowerHouseLayout(
+                -10f, 10f, 0f, 20f,
+                girlStartX: 0f, girlStartZ: 1f,
+                fairyStartX: 0f, fairyStartZ: 3f, fairyStartY: 1.6f,
+                exitX: 0f, exitZ: 19f, exitRadius: 1.5f,
+                flowerPois: new List<FlowerPoiSpec> { new FlowerPoiSpec("p1", 4f, 4f, FlowerRarity.Common) },
+                obstacles: new List<FlowerHouseObstacleSpec>
+                {
+                    new FlowerHouseObstacleSpec("low_table", 0f, 6f, 2f, 1f, 0.9f, blocksFairyFlight: false),
+                    new FlowerHouseObstacleSpec("tall_wall", 0f, 12f, 2f, 1f, 3.0f, blocksFairyFlight: true)
+                });
+
+            var sim = new FlowerHouseSimulation(layout);
+
+            // Fly straight north over the low table (Z=6) until blocked by tall_wall (Z=11).
+            for (int i = 0; i < 120; i++)
+            {
+                sim.Advance(new FlowerHouseInputFrame(0f, 1f, 0f, false), 0.05f);
+            }
+
+            Assert.That(sim.FairyZ, Is.GreaterThan(7.5f), "Fairy must fly freely over low furniture.");
+            Assert.That(sim.FairyZ, Is.LessThan(11.0f), "Fairy must be stopped by tall conservatory walls.");
+        }
+
+        [Test]
+        public void GirlFsm_StartsDistracted_FollowsOnNearbyCall_AndDecaysFocusBackToDistracted()
+        {
+            var sim = new FlowerHouseSimulation(FlowerHouseLayout.CreateDefault());
+            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.Distracted));
+
+            // Call while Nanda is right near Yuna -> transitions to FollowingFairy.
+            sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: true), 0.05f);
+            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.FollowingFairy));
+            Assert.That(sim.FocusRemaining, Is.GreaterThan(FlowerHouseSimulation.BaseFocusDuration - 0.1f));
+
+            // Let ADHD focus timer expire naturally without re-calling -> returns to Distracted.
+            for (int i = 0; i < 140; i++)
+            {
+                sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: false), 0.05f);
+            }
+
+            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.Distracted));
+        }
+
+        [Test]
+        public void GirlFsm_RareFlowerDistractsGirlDuringFollow_AndDoesNotImmediatelyRepeatLastPoi()
+        {
+            var pois = new List<FlowerPoiSpec>
+            {
+                new FlowerPoiSpec("poi_rare", 0f, 5.0f, FlowerRarity.Rare, standRadius: 0.9f, distractionRadius: 2.2f),
+                new FlowerPoiSpec("poi_other", 6f, 5.0f, FlowerRarity.Common, standRadius: 0.9f)
+            };
+            var layout = new FlowerHouseLayout(
+                -10f, 10f, 0f, 20f,
+                girlStartX: 0f, girlStartZ: 2.0f,
+                fairyStartX: 0f, fairyStartZ: 4.0f, fairyStartY: 1.6f,
+                exitX: 0f, exitZ: 18f, exitRadius: 1.5f,
+                flowerPois: pois,
+                obstacles: new List<FlowerHouseObstacleSpec>());
+
+            var sim = new FlowerHouseSimulation(layout);
+            sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: true), 0.05f);
+            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.FollowingFairy));
+
+            // Fly north past the rare flower so Yuna walks right next to it after fresh-call immunity expires.
+            bool distractedByRare = false;
+            for (int i = 0; i < 80; i++)
+            {
+                sim.Advance(new FlowerHouseInputFrame(0f, 0.35f, 0f, callPressed: false), 0.05f);
+                if (sim.GirlState == GirlHerdingState.Distracted && sim.ActivePoiIndex == 0)
+                {
+                    distractedByRare = true;
+                    break;
+                }
+            }
+
+            Assert.That(distractedByRare, Is.True, "Passing close to a Rare flower should pull Yuna into Distracted.");
+
+            // Wait until she finishes admiring poi_rare -> must pick poi_other instead of repeating poi_rare.
+            for (int i = 0; i < 120; i++)
+            {
+                sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, false), 0.05f);
+                if (sim.LastVisitedPoiIndex == 0 && sim.ActivePoiIndex != 0)
+                {
+                    break;
+                }
+            }
+
+            Assert.That(sim.LastVisitedPoiIndex, Is.EqualTo(0));
+            Assert.That(sim.ActivePoiIndex, Is.EqualTo(1), "Yuna should not immediately repeat the last visited pot.");
+        }
+
+        [Test]
+        public void SkipLocomotion_ProducesBuoyantHopsWhileFollowing_AndJoyfulSwayWhileAdmiring()
+        {
+            GirlSkipPose hopping = GirlSkipLocomotion.Evaluate(
+                skipCycle: (float)(Math.PI * 0.5),
+                normalizedSpeed: 1f,
+                state: GirlHerdingState.FollowingFairy,
+                isAdmiring: false,
+                elapsedSeconds: 1.0f);
+
+            GirlSkipPose admiring = GirlSkipLocomotion.Evaluate(
+                skipCycle: 0f,
+                normalizedSpeed: 0f,
+                state: GirlHerdingState.Distracted,
+                isAdmiring: true,
+                elapsedSeconds: 0.4f);
+
+            Assert.That(hopping.VerticalHopOffset, Is.GreaterThan(0.18f));
+            Assert.That(hopping.SpeedMultiplier, Is.GreaterThan(1.05f));
+            Assert.That(Math.Abs(admiring.AdmireSwayDegrees), Is.GreaterThan(5f));
+        }
+
+        [TestCase(30f)]
+        [TestCase(60f)]
+        public void QaPilot_GuidesYunaFromEntranceToTheaterExitDeterministically(float hz)
+        {
+            var sim = new FlowerHouseSimulation(FlowerHouseLayout.CreateDefault());
+            IStageSimulation<FlowerHouseInputFrame> stage = sim;
+            IStageQaPilot<FlowerHouseSimulation, FlowerHouseInputFrame> pilot = new FlowerHouseQaPilot();
+            pilot.Reset();
+
+            float dt = 1f / hz;
+            int maxSteps = (int)(55f * hz);
+            for (int i = 0; i < maxSteps && !stage.IsComplete; i++)
+            {
+                FlowerHouseInputFrame input = pilot.Decide(sim, dt);
+                stage.Advance(input, dt);
+            }
+
+            Assert.That(stage.IsComplete, Is.True, "QA pilot must successfully herd Yuna to the exit door.");
+            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.GoalReached));
+            Assert.That(sim.TotalCallsCount, Is.GreaterThan(0));
+        }
+
+        [Test]
+        public void Yuna4DirSpriteAnimator_ResolvesAllFourDirections_AndAdvancesWalkFrames()
+        {
+            Assert.That(FlowerHouseYunaRigState.ResolveFacing(1f, 0.1f, FlowerHouseFacingDirection.Down),
+                Is.EqualTo(FlowerHouseFacingDirection.Right));
+            Assert.That(FlowerHouseYunaRigState.ResolveFacing(-1f, 0.1f, FlowerHouseFacingDirection.Down),
+                Is.EqualTo(FlowerHouseFacingDirection.Left));
+            Assert.That(FlowerHouseYunaRigState.ResolveFacing(0.1f, 1f, FlowerHouseFacingDirection.Right),
+                Is.EqualTo(FlowerHouseFacingDirection.Up));
+            Assert.That(FlowerHouseYunaRigState.ResolveFacing(0.1f, -1f, FlowerHouseFacingDirection.Right),
+                Is.EqualTo(FlowerHouseFacingDirection.Down));
+
+            FlowerHouseYunaAnimFrame right0 = FlowerHouseYunaRigState.EvaluateFrame(
+                FlowerHouseFacingDirection.Right,
+                skipCycle: 0.1f,
+                normalizedSpeed: 1f,
+                herdingState: GirlHerdingState.FollowingFairy,
+                isAdmiring: false,
+                elapsedSeconds: 0.5f);
+
+            FlowerHouseYunaAnimFrame left0 = FlowerHouseYunaRigState.EvaluateFrame(
+                FlowerHouseFacingDirection.Left,
+                skipCycle: 1.5f,
+                normalizedSpeed: 1f,
+                herdingState: GirlHerdingState.FollowingFairy,
+                isAdmiring: false,
+                elapsedSeconds: 0.9f);
+
+            Assert.That(right0.Clip, Is.EqualTo(FlowerHouseYunaAnimClip.Walk));
+            Assert.That(right0.FlipHorizontal, Is.False);
+            Assert.That(left0.FlipHorizontal, Is.True);
+            Assert.That(left0.FrameIndex, Is.Not.EqualTo(right0.FrameIndex));
+        }
+
+        [Test]
+        public void ExternalGirlStep_AdvancesSkipCycleAndSpeedWhenWalkingSouth()
+        {
+            var sim = new FlowerHouseSimulation(FlowerHouseLayout.CreateDefault());
+            float initialCycle = sim.GirlSkipCycle;
+
+            // Walking directly south (facingZ = -1) with positive speed must advance GirlSkipCycle cleanly.
+            sim.ApplyExternalGirlStep(sim.GirlX, sim.GirlZ - 0.2f, facingX: 0f, facingZ: -1f, speed: 2.5f, dt: 0.1f);
+
+            Assert.That(sim.GirlSpeed, Is.EqualTo(2.5f).Within(0.001f));
+            Assert.That(sim.GirlFacingZ, Is.EqualTo(-1f).Within(0.001f));
+            Assert.That(sim.GirlSkipCycle, Is.GreaterThan(initialCycle + 0.5f));
+        }
+
+        [Test]
+        public void YunaAdmireClip_CyclesJoyfulFramesAndShrinksShadowOnJumpFrame()
+        {
+            FlowerHouseYunaAnimFrame reach = FlowerHouseYunaRigState.EvaluateFrame(
+                FlowerHouseFacingDirection.Down,
+                skipCycle: 0f,
+                normalizedSpeed: 0f,
+                herdingState: GirlHerdingState.Distracted,
+                isAdmiring: true,
+                elapsedSeconds: 0.05f,
+                faceTargetLeftWhenAdmiring: true);
+
+            FlowerHouseYunaAnimFrame jump = FlowerHouseYunaRigState.EvaluateFrame(
+                FlowerHouseFacingDirection.Down,
+                skipCycle: 0f,
+                normalizedSpeed: 0f,
+                herdingState: GirlHerdingState.Distracted,
+                isAdmiring: true,
+                elapsedSeconds: 0.56f,
+                faceTargetLeftWhenAdmiring: false);
+
+            Assert.That(reach.Clip, Is.EqualTo(FlowerHouseYunaAnimClip.Admire));
+            Assert.That(reach.FlipHorizontal, Is.True);
+            Assert.That(jump.Clip, Is.EqualTo(FlowerHouseYunaAnimClip.Admire));
+            Assert.That(jump.FrameIndex, Is.EqualTo(5));
+            Assert.That(jump.ShadowScale, Is.LessThan(0.95f));
+        }
+
+        [Test]
+        public void ExternalGirlStep_PushesYunaOutsideSolidFurnitureObstacles()
+        {
+            var sim = new FlowerHouseSimulation(FlowerHouseLayout.CreateDefault());
+
+            // Attempt to step directly into the center of the central octagonal island (0, 16.45, halfW=4.95, halfD=3.55)
+            sim.ApplyExternalGirlStep(0.5f, 16.45f, 0f, 1f, 2.5f, 0.05f);
+
+            bool insideIsland = Math.Abs(sim.GirlX) < 4.95f && Math.Abs(sim.GirlZ - 16.45f) < 3.55f;
+            Assert.That(insideIsland, Is.False, $"Yuna must be pushed outside the central island, ended at ({sim.GirlX:F2}, {sim.GirlZ:F2}).");
+
+            // Verify the walkable corridor between the octagonal island and upper-right orchid table stays wide open
+            sim.ApplyExternalGirlStep(5.2f, 21.1f, -1f, 1f, 2.5f, 0.05f);
+            Assert.That(sim.GirlX, Is.EqualTo(5.2f).Within(0.05f), "Corridor between island and orchid table must stay unobstructed.");
+            Assert.That(sim.GirlZ, Is.EqualTo(21.1f).Within(0.05f), "Corridor between island and orchid table must stay unobstructed.");
+        }
+    }
+}

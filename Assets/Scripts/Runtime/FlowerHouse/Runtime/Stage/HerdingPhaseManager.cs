@@ -1,0 +1,393 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using YunaLegend.City.Core;
+using YunaLegend.FlowerHouse.Core;
+using YunaLegend.Qa.Runtime;
+
+namespace YunaLegend.FlowerHouse.Runtime
+{
+    /// <summary>
+    /// Composition Root for the playable 2D illustrated "A Casa de Flores" herding stage
+    /// (integrated directly at the 2nd door of City_Gameplay).
+    /// Preserves Casa 2's warm nocturnal music and opening dialogue, displays Nanda's speech bubble
+    /// on Call, and returns seamlessly to City_Gameplay toward the theater upon reaching the exit.
+    /// </summary>
+    public sealed class HerdingPhaseManager : MonoBehaviour
+    {
+        [SerializeField] private string nextStageSceneName = "City_Gameplay";
+
+        private FlowerHouseSimulation _simulation;
+        private FlowerHouseQaPilot _qaPilot;
+        private FlowerHouseNavMeshBuilder _navMeshBuilder;
+        private FlowerHouseSpriteLibrary _sprites;
+        private FairyController _fairyController;
+        private GirlAIController _girlController;
+        private FlowerHouseAmbientLife _ambientLife;
+        private FlowerHouseHudController _hudController;
+        private FlowerHouseExitDoorView _exitDoorView;
+        private CityFlowerHouseCinematic _openingDialogue;
+        private AudioSource _musicSource;
+        private readonly List<FlowerPOI> _pois = new List<FlowerPOI>();
+        private Camera _mainCamera;
+        private bool _exitSequenceActive;
+        private float _exitSequenceTimer;
+        private Vector3 _exitStartGirlPos;
+        private bool _sceneLoadStarted;
+
+        public FlowerHouseSimulation Simulation => _simulation;
+
+        private void Awake()
+        {
+            _simulation = new FlowerHouseSimulation(FlowerHouseLayout.CreateDefault());
+            _qaPilot = new FlowerHouseQaPilot();
+            _sprites = new FlowerHouseSpriteLibrary();
+
+            _openingDialogue = new CityFlowerHouseCinematic();
+            _openingDialogue.Begin();
+
+            _navMeshBuilder = new FlowerHouseNavMeshBuilder();
+            _navMeshBuilder.Build(_simulation.Layout);
+
+            Build2DConservatoryScenery(_simulation.Layout);
+            EnsureCozyToyRoomCameraAndParticles();
+            StartCasa2NocturnalMusic();
+
+            var fairyGo = new GameObject("NandaFairyPlayer");
+            fairyGo.transform.SetParent(transform, false);
+            _fairyController = fairyGo.AddComponent<FairyController>();
+            _fairyController.Initialize(_sprites);
+
+            var girlGo = new GameObject("YunaAutonomousGirl");
+            girlGo.transform.SetParent(transform, false);
+            _girlController = girlGo.AddComponent<GirlAIController>();
+            _girlController.Initialize(_simulation, _sprites);
+
+            var ambientGo = new GameObject("ConservatoryAmbientLife");
+            ambientGo.transform.SetParent(transform, false);
+            _ambientLife = ambientGo.AddComponent<FlowerHouseAmbientLife>();
+            _ambientLife.Initialize(_simulation.Layout, _sprites);
+
+            _hudController = new FlowerHouseHudController(transform);
+            if (!_openingDialogue.IsComplete)
+            {
+                _hudController.ShowOpeningLine(_openingDialogue.CurrentLine);
+            }
+
+            _simulation.FairyCalled += (_, __) =>
+            {
+                _fairyController.PlayCallFeedback();
+                _hudController.ShowFairyCallBubble();
+            };
+            _simulation.GirlStateChanged += state =>
+                WebQaRuntime.LogEvent("flowerhouse_girl_state", state.ToString());
+            _simulation.GoalReached += HandleGoalReached;
+
+            SnapCameraToYuna();
+        }
+
+        private void Update()
+        {
+            if (_sceneLoadStarted)
+            {
+                return;
+            }
+
+            float dt = Mathf.Min(Time.deltaTime, 0.05f);
+
+            // Animated exit sequence: double doors swing open -> Yuna walks north into moonlight -> fade to City!
+            if (_exitSequenceActive)
+            {
+                TickExitSequence(dt);
+                return;
+            }
+
+            // Step Casa 2 opening dialogue (3 lines — stop before the old auto-exit 4th line so gameplay begins!).
+            bool inOpening = _openingDialogue != null && _openingDialogue.CurrentIndex < 3;
+            if (inOpening)
+            {
+                bool advance = _hudController.ConsumeAdvanceClick() || SampleDialogueAdvanceInput() || WebQaRuntime.Current.AutoPlay;
+                _openingDialogue.Step(dt, advance);
+                if (_openingDialogue.CurrentIndex < 3)
+                {
+                    _hudController.ShowOpeningLine(_openingDialogue.CurrentLine);
+                }
+                else
+                {
+                    _hudController.HideOpeningDialogue();
+                }
+
+                // Keep ambient butterflies, Yuna's gentle wonder, and Nanda's hover alive during the intro dialogue!
+                _simulation.Step(new FlowerHouseInputFrame(0f, 0f, 0f, false), dt, driveGirlDirectly: false);
+                _girlController.StepWithNavMesh(_simulation, dt);
+                _fairyController.Sync(_simulation, dt);
+                _ambientLife?.Tick(_simulation, dt);
+                UpdateCozyToyRoomCamera(dt);
+                return;
+            }
+
+            FlowerHouseInputFrame input = WebQaRuntime.Current.AutoPlay
+                ? _qaPilot.Decide(_simulation, dt)
+                : _fairyController.SamplePlayerInput();
+
+            _simulation.Step(input, dt, driveGirlDirectly: false);
+            _girlController.StepWithNavMesh(_simulation, dt);
+            _fairyController.Sync(_simulation, dt);
+            _ambientLife?.Tick(_simulation, dt);
+            _hudController?.TickBubble(_mainCamera, _fairyController.transform.position, dt);
+
+            for (int i = 0; i < _pois.Count; i++)
+            {
+                bool admired = _simulation.IsAdmiringFlower && _simulation.ActivePoiIndex == i;
+                _pois[i].Sync(admired, _simulation.ElapsedSeconds);
+            }
+
+            UpdateCozyToyRoomCamera(dt);
+        }
+
+        private static bool SampleDialogueAdvanceInput()
+        {
+            Keyboard kb = Keyboard.current;
+            if (kb != null && (kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame || kb.eKey.wasPressedThisFrame))
+            {
+                return true;
+            }
+
+            Mouse mouse = Mouse.current;
+            return mouse != null && mouse.leftButton.wasPressedThisFrame;
+        }
+
+        private void StartCasa2NocturnalMusic()
+        {
+            var musicGo = new GameObject("Casa2NocturnalMusic");
+            musicGo.transform.SetParent(transform, false);
+            _musicSource = musicGo.AddComponent<AudioSource>();
+            _musicSource.loop = true;
+            _musicSource.playOnAwake = false;
+            _musicSource.spatialBlend = 0f;
+            _musicSource.volume = 0.48f;
+
+            AudioClip theme = Resources.Load<AudioClip>("CityAudio/city-night-theme");
+            if (theme != null)
+            {
+                _musicSource.clip = theme;
+                _musicSource.Play();
+            }
+        }
+
+        private void HandleGoalReached()
+        {
+            if (_exitSequenceActive)
+            {
+                return;
+            }
+
+            _exitSequenceActive = true;
+            _exitSequenceTimer = 0f;
+            _exitStartGirlPos = new Vector3(_simulation.GirlX, 0f, _simulation.GirlZ);
+            _exitDoorView?.BeginOpen();
+            WebQaRuntime.LogEvent("flowerhouse_complete", $"calls={_simulation.TotalCallsCount} t={_simulation.ElapsedSeconds:F1}");
+        }
+
+        private void TickExitSequence(float dt)
+        {
+            _exitSequenceTimer += dt;
+            _exitDoorView?.Tick(dt);
+            _ambientLife?.Tick(_simulation, dt);
+            _hudController?.TickBubble(_mainCamera, _fairyController.transform.position, dt);
+
+            // 0.30s -> 1.65s: Yuna walks smoothly north in Walk Up from Z ~= 27.6 through the open doorway to Z = 31.4
+            float walkT = Mathf.Clamp01((_exitSequenceTimer - 0.30f) / 1.35f);
+            Vector3 exitTarget = new Vector3(_simulation.Layout.ExitX, 0f, 31.4f);
+            Vector3 girlPos = Vector3.Lerp(_exitStartGirlPos, exitTarget, walkT);
+            float girlAlpha = 1f - Mathf.Clamp01((walkT - 0.55f) / 0.45f);
+            _girlController.StepExitWalk(girlPos, _exitSequenceTimer, girlAlpha);
+
+            // Smooth night-blue fade curtain from 1.40s -> 1.95s
+            float fade = Mathf.Clamp01((_exitSequenceTimer - 1.40f) / 0.55f);
+            _hudController?.SetFadeAlpha(fade);
+
+            if (_exitSequenceTimer >= 1.95f && !_sceneLoadStarted)
+            {
+                _sceneLoadStarted = true;
+                PlayerPrefs.SetInt("YunaLegend.City.ReturnFromFlowerHouse", 1);
+                PlayerPrefs.Save();
+                if (!string.IsNullOrEmpty(nextStageSceneName) && Application.CanStreamedLevelBeLoaded(nextStageSceneName))
+                {
+                    SceneManager.LoadScene(nextStageSceneName);
+                }
+            }
+        }
+
+        private void SnapCameraToYuna()
+        {
+            if (_mainCamera == null)
+            {
+                return;
+            }
+
+            Vector3 pos = ComputeDesiredCameraPosition();
+            _mainCamera.transform.position = pos;
+            _mainCamera.transform.rotation = FlowerHouseSpriteLibrary.CameraTilt;
+        }
+
+        private void UpdateCozyToyRoomCamera(float dt)
+        {
+            if (_mainCamera == null)
+            {
+                return;
+            }
+
+            float aspect = _mainCamera.aspect > 0.1f ? _mainCamera.aspect : (16f / 9f);
+            float targetOrtho = aspect < 1.0f ? 5.15f : 4.35f;
+            _mainCamera.orthographicSize = Mathf.Lerp(_mainCamera.orthographicSize, targetOrtho, Mathf.Clamp01(dt * 4f));
+
+            Vector3 desiredPos = ComputeDesiredCameraPosition();
+            _mainCamera.transform.position = Vector3.Lerp(_mainCamera.transform.position, desiredPos, Mathf.Clamp01(dt * 5.2f));
+            _mainCamera.transform.rotation = FlowerHouseSpriteLibrary.CameraTilt;
+        }
+
+        private Vector3 ComputeDesiredCameraPosition()
+        {
+            float focusX = Mathf.Lerp(_simulation.GirlX, _simulation.FairyX, 0.20f);
+            float focusZ = Mathf.Lerp(_simulation.GirlZ, _simulation.FairyZ, 0.20f) + 0.55f;
+
+            focusX = Mathf.Clamp(focusX, -7.8f, 7.8f);
+            focusZ = Mathf.Clamp(focusZ, 3.6f, 28.5f);
+
+            const float dist = 16.0f;
+            float pitchRad = 55f * Mathf.Deg2Rad;
+            return new Vector3(
+                focusX,
+                Mathf.Sin(pitchRad) * dist,
+                focusZ - Mathf.Cos(pitchRad) * dist);
+        }
+
+        private void Build2DConservatoryScenery(FlowerHouseLayout layout)
+        {
+            var sceneryRoot = new GameObject("Conservatory2DScenery").transform;
+            sceneryRoot.SetParent(transform, false);
+
+            var mapGo = new GameObject("ConservatoryMap2D");
+            mapGo.transform.SetParent(sceneryRoot, false);
+            mapGo.transform.position = new Vector3(0f, 0f, 18.2f);
+            mapGo.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+
+            var mapSr = mapGo.AddComponent<SpriteRenderer>();
+            Sprite mapSprite = _sprites.MapSprite;
+            mapSr.sprite = mapSprite;
+            mapSr.sortingOrder = -200;
+
+            if (mapSprite != null && mapSprite.bounds.size.x > 0.01f && mapSprite.bounds.size.y > 0.01f)
+            {
+                // Canonical painted map footprint: X in [-15.6, +15.6] (31.2m), Z in [-3.0, +39.4] (42.4m)
+                const float mapWorldWidth = 31.2f;
+                const float mapWorldDepth = 42.4f;
+                mapGo.transform.localScale = new Vector3(
+                    mapWorldWidth / mapSprite.bounds.size.x,
+                    mapWorldDepth / mapSprite.bounds.size.y,
+                    1f);
+            }
+
+            // 2. Stylized cartoonish directional shadows fitted snugly under every obstacle footprint
+            for (int i = 0; i < layout.Obstacles.Count; i++)
+            {
+                FlowerHouseObstacleSpec obs = layout.Obstacles[i];
+                var shadowGo = new GameObject($"CartoonShadow_{obs.Id}");
+                shadowGo.transform.SetParent(sceneryRoot, false);
+                // Shift subtly south-east away from the warm upper-left lantern light without overhanging walkways
+                shadowGo.transform.position = new Vector3(obs.CenterX + 0.22f, 0.018f, obs.CenterZ - 0.28f);
+                shadowGo.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+                shadowGo.transform.localScale = new Vector3(obs.HalfWidth * 2.04f, obs.HalfDepth * 2.02f, 1f);
+                var shadowSr = shadowGo.AddComponent<SpriteRenderer>();
+                shadowSr.sprite = _sprites.CartoonShadow;
+                shadowSr.color = new Color(0.14f, 0.08f, 0.12f, 0.32f);
+                shadowSr.sortingOrder = -120;
+            }
+
+            // 3. REAL painted double door sliced directly from flower_house_map_2d.png
+            var doorGo = new GameObject("TheaterExitDoubleDoor");
+            doorGo.transform.SetParent(sceneryRoot, false);
+            _exitDoorView = doorGo.AddComponent<FlowerHouseExitDoorView>();
+            _exitDoorView.Initialize(_sprites);
+
+            // 4. Soft golden-moonlight glow at the top arched exit door (toward the theater)
+            var exitGlowGo = new GameObject("TheaterExitBeacon");
+            exitGlowGo.transform.SetParent(sceneryRoot, false);
+            exitGlowGo.transform.position = new Vector3(layout.ExitX, 0.03f, layout.ExitZ);
+            exitGlowGo.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            exitGlowGo.transform.localScale = new Vector3(3.8f, 2.8f, 1f);
+            var exitGlowSr = exitGlowGo.AddComponent<SpriteRenderer>();
+            exitGlowSr.sprite = _sprites.SoftCircle;
+            exitGlowSr.color = new Color(1.0f, 0.90f, 0.62f, 0.34f);
+            exitGlowSr.sortingOrder = -55;
+
+            for (int i = 0; i < layout.FlowerPois.Count; i++)
+            {
+                var poiGo = new GameObject($"FlowerPOI_{layout.FlowerPois[i].Id}");
+                poiGo.transform.SetParent(sceneryRoot, false);
+                FlowerPOI poi = poiGo.AddComponent<FlowerPOI>();
+                poi.Initialize(layout.FlowerPois[i], i, _sprites);
+                _pois.Add(poi);
+            }
+        }
+
+        private void EnsureCozyToyRoomCameraAndParticles()
+        {
+            _mainCamera = Camera.main;
+            if (_mainCamera == null)
+            {
+                var camGo = new GameObject("FlowerHouse2DCamera");
+                camGo.tag = "MainCamera";
+                _mainCamera = camGo.AddComponent<Camera>();
+                camGo.AddComponent<AudioListener>();
+            }
+
+            _mainCamera.orthographic = true;
+            _mainCamera.orthographicSize = 4.35f;
+            _mainCamera.nearClipPlane = 0.1f;
+            _mainCamera.farClipPlane = 80f;
+            _mainCamera.clearFlags = CameraClearFlags.SolidColor;
+            _mainCamera.backgroundColor = new Color(0.09f, 0.11f, 0.14f);
+            _mainCamera.transform.rotation = FlowerHouseSpriteLibrary.CameraTilt;
+
+            var pollenGo = new GameObject("FloatingPollenParticles");
+            pollenGo.transform.SetParent(transform, false);
+            pollenGo.transform.position = new Vector3(0f, 1.8f, 18f);
+            var ps = pollenGo.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.startLifetime = 6.5f;
+            main.startSpeed = 0.18f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.14f);
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(1.0f, 0.92f, 0.62f, 0.72f),
+                new Color(0.68f, 0.92f, 1.0f, 0.58f));
+            main.maxParticles = 120;
+            var emission = ps.emission;
+            emission.rateOverTime = 18f;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(24f, 2.5f, 34f);
+
+            var renderer = pollenGo.GetComponent<ParticleSystemRenderer>();
+            if (renderer != null)
+            {
+                Shader particleShader = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit");
+                if (particleShader != null)
+                {
+                    var mat = new Material(particleShader);
+                    mat.mainTexture = _sprites.SoftCircle.texture;
+                    renderer.material = mat;
+                }
+
+                renderer.sortingOrder = 600;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            _navMeshBuilder?.Dispose();
+        }
+    }
+}

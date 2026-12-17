@@ -1,0 +1,274 @@
+using UnityEngine;
+using UnityEngine.AI;
+using YunaLegend.FlowerHouse.Core;
+
+namespace YunaLegend.FlowerHouse.Runtime
+{
+    /// <summary>
+    /// Autonomous 2D illustrated Girl (Yuna) controller in "A Casa de Flores".
+    /// Uses NavMeshAgent (updatePosition = false) for smooth obstacle avoidance while rendering
+    /// cohesive hand-drawn frame-by-frame 2D sprite sheets (4 directions + dedicated joyful
+    /// flower-admiring animation) — Legend of Mana style with zero cutout seams.
+    /// </summary>
+    public sealed class GirlAIController : MonoBehaviour
+    {
+        private FlowerHouseSpriteLibrary _sprites;
+        private NavMeshAgent _agent;
+        private Transform _spriteRoot;
+        private SpriteRenderer _yunaRenderer;
+        private SpriteRenderer _shadowRenderer;
+        private SpriteRenderer _attentionHaloRenderer;
+
+        private FlowerHouseFacingDirection _facing = FlowerHouseFacingDirection.Down;
+        private Vector3 _smoothedVelocity;
+        private float _repathCooldown;
+
+        public NavMeshAgent Agent => _agent;
+        public FlowerHouseFacingDirection CurrentFacing => _facing;
+
+        public void Initialize(FlowerHouseSimulation sim, FlowerHouseSpriteLibrary sprites)
+        {
+            _sprites = sprites;
+            transform.position = new Vector3(sim.GirlX, 0f, sim.GirlZ);
+
+            _agent = gameObject.AddComponent<NavMeshAgent>();
+            _agent.radius = 0.48f;
+            _agent.height = 1.4f;
+            _agent.speed = FlowerHouseSimulation.GirlSkipSpeed;
+            _agent.acceleration = 14f;
+            _agent.angularSpeed = 360f;
+            _agent.stoppingDistance = 0.25f;
+            _agent.autoBraking = true;
+            _agent.updatePosition = false;
+            _agent.updateRotation = false;
+
+            if (NavMesh.SamplePosition(transform.position, out NavMeshHit hit, 2.0f, NavMesh.AllAreas))
+            {
+                _agent.Warp(hit.position);
+            }
+
+            Build2DSpriteView();
+        }
+
+        public void StepWithNavMesh(FlowerHouseSimulation sim, float dt)
+        {
+            if (sim.GirlState == GirlHerdingState.GoalReached)
+            {
+                SyncVisuals(sim, Vector3.zero);
+                return;
+            }
+
+            bool shouldStop = sim.IsAdmiringFlower && sim.GirlState == GirlHerdingState.Distracted;
+            if (shouldStop)
+            {
+                _smoothedVelocity = Vector3.Lerp(_smoothedVelocity, Vector3.zero, Mathf.Clamp01(dt * 10f));
+                sim.ApplyExternalGirlStep(sim.GirlX, sim.GirlZ, sim.GirlFacingX, sim.GirlFacingZ, 0f, dt);
+                SyncVisuals(sim, Vector3.zero);
+                return;
+            }
+
+            Vector3 targetPos = new Vector3(sim.GirlTargetX, 0f, sim.GirlTargetZ);
+            _repathCooldown -= dt;
+            if (_agent != null && _agent.isOnNavMesh && _repathCooldown <= 0f)
+            {
+                if (NavMesh.SamplePosition(targetPos, out NavMeshHit destHit, 2.5f, NavMesh.AllAreas))
+                {
+                    _agent.SetDestination(destHit.position);
+                }
+                else
+                {
+                    _agent.SetDestination(targetPos);
+                }
+
+                _repathCooldown = 0.14f;
+            }
+
+            Vector3 currentPos = new Vector3(sim.GirlX, 0f, sim.GirlZ);
+            Vector3 steerDir;
+            if (_agent != null && _agent.isOnNavMesh && _agent.hasPath)
+            {
+                Vector3 nextCorner = _agent.steeringTarget;
+                steerDir = new Vector3(nextCorner.x - currentPos.x, 0f, nextCorner.z - currentPos.z);
+            }
+            else
+            {
+                steerDir = new Vector3(targetPos.x - currentPos.x, 0f, targetPos.z - currentPos.z);
+            }
+
+            float distToCorner = steerDir.magnitude;
+            if (distToCorner > 0.05f)
+            {
+                steerDir /= distToCorner;
+            }
+            else
+            {
+                steerDir = Vector3.zero;
+            }
+
+            float baseSpeed = sim.GirlState == GirlHerdingState.FollowingFairy
+                ? FlowerHouseSimulation.GirlSkipSpeed
+                : FlowerHouseSimulation.GirlDistractedSpeed;
+
+            float modulatedSpeed = baseSpeed * sim.CurrentSkipPose.SpeedMultiplier;
+            Vector3 desiredVel = steerDir * modulatedSpeed;
+            _smoothedVelocity = Vector3.Lerp(_smoothedVelocity, desiredVel, Mathf.Clamp01(dt * 7.5f));
+
+            Vector3 nextPos = currentPos + _smoothedVelocity * dt;
+            if (NavMesh.SamplePosition(nextPos, out NavMeshHit clampedHit, 1.2f, NavMesh.AllAreas))
+            {
+                nextPos = new Vector3(clampedHit.position.x, 0f, clampedHit.position.z);
+            }
+
+            if (_agent != null && _agent.isOnNavMesh)
+            {
+                _agent.nextPosition = nextPos;
+            }
+
+            float actualSpeed = _smoothedVelocity.magnitude;
+            float faceX = actualSpeed > 0.1f ? _smoothedVelocity.x / actualSpeed : sim.GirlFacingX;
+            float faceZ = actualSpeed > 0.1f ? _smoothedVelocity.z / actualSpeed : sim.GirlFacingZ;
+
+            sim.ApplyExternalGirlStep(nextPos.x, nextPos.z, faceX, faceZ, actualSpeed, dt);
+            if (_agent != null && _agent.isOnNavMesh)
+            {
+                _agent.nextPosition = new Vector3(sim.GirlX, 0f, sim.GirlZ);
+            }
+            SyncVisuals(sim, _smoothedVelocity);
+        }
+
+        /// <summary>
+        /// Drives Yuna walking smoothly north through the open arched exit door into the moonlight.
+        /// </summary>
+        public void StepExitWalk(Vector3 worldPos, float elapsedSeconds, float alpha)
+        {
+            transform.position = worldPos;
+            Sprite[] upFrames = _sprites.YunaWalkUpFrames;
+            if (_yunaRenderer != null && upFrames != null && upFrames.Length > 0)
+            {
+                int idx = Mathf.FloorToInt(elapsedSeconds * 10f) % upFrames.Length;
+                _yunaRenderer.sprite = upFrames[idx];
+                _yunaRenderer.flipX = false;
+                _yunaRenderer.color = new Color(1f, 1f, 1f, Mathf.Clamp01(alpha));
+                _yunaRenderer.sortingOrder = FlowerHouseSpriteLibrary.SortingOrderForZ(worldPos.z, layerOffset: 10);
+            }
+
+            if (_shadowRenderer != null)
+            {
+                Color sc = _shadowRenderer.color;
+                sc.a = 0.46f * Mathf.Clamp01(alpha);
+                _shadowRenderer.color = sc;
+            }
+
+            if (_attentionHaloRenderer != null)
+            {
+                _attentionHaloRenderer.gameObject.SetActive(false);
+            }
+        }
+
+        private void Build2DSpriteView()
+        {
+            var shadowGo = new GameObject("YunaShadow");
+            shadowGo.transform.SetParent(transform, false);
+            shadowGo.transform.localPosition = new Vector3(0f, 0.025f, -0.04f);
+            shadowGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            shadowGo.transform.localScale = new Vector3(1.12f, 0.70f, 1f);
+            _shadowRenderer = shadowGo.AddComponent<SpriteRenderer>();
+            _shadowRenderer.sprite = _sprites.CartoonShadow;
+            _shadowRenderer.color = new Color(0.14f, 0.08f, 0.12f, 0.46f);
+            _shadowRenderer.sortingOrder = -70;
+
+            var spriteGo = new GameObject("Yuna2DSprite");
+            spriteGo.transform.SetParent(transform, false);
+            spriteGo.transform.localPosition = new Vector3(0f, 0.03f, 0f);
+            spriteGo.transform.localRotation = FlowerHouseSpriteLibrary.CameraTilt;
+            spriteGo.transform.localScale = Vector3.one * 0.96f;
+            _spriteRoot = spriteGo.transform;
+            _yunaRenderer = spriteGo.AddComponent<SpriteRenderer>();
+
+            var haloGo = new GameObject("AttentionHalo");
+            haloGo.transform.SetParent(_spriteRoot, false);
+            haloGo.transform.localPosition = new Vector3(0f, 2.38f, 0f);
+            haloGo.transform.localScale = new Vector3(0.42f, 0.42f, 1f);
+            _attentionHaloRenderer = haloGo.AddComponent<SpriteRenderer>();
+            _attentionHaloRenderer.sprite = _sprites.SoftCircle;
+            _attentionHaloRenderer.color = new Color(0.55f, 0.90f, 1.0f, 0.72f);
+            haloGo.SetActive(false);
+        }
+
+        private void SyncVisuals(FlowerHouseSimulation sim, Vector3 velocity)
+        {
+            transform.position = new Vector3(sim.GirlX, 0f, sim.GirlZ);
+
+            bool faceTargetLeft = false;
+            if (velocity.sqrMagnitude > 0.04f)
+            {
+                _facing = FlowerHouseYunaRigState.ResolveFacing(velocity.x, velocity.z, _facing);
+            }
+            else if (sim.IsAdmiringFlower && sim.ActivePoiIndex >= 0 && sim.ActivePoiIndex < sim.Layout.FlowerPois.Count)
+            {
+                FlowerPoiSpec poi = sim.Layout.FlowerPois[sim.ActivePoiIndex];
+                float dx = poi.X - sim.GirlX;
+                faceTargetLeft = dx < -0.15f;
+                _facing = FlowerHouseYunaRigState.ResolveFacing(dx, poi.Z - sim.GirlZ, _facing);
+            }
+
+            float maxSpeed = sim.GirlState == GirlHerdingState.FollowingFairy
+                ? FlowerHouseSimulation.GirlSkipSpeed
+                : FlowerHouseSimulation.GirlDistractedSpeed;
+            float normSpeed = Mathf.Clamp01(sim.GirlSpeed / Mathf.Max(0.01f, maxSpeed));
+
+            FlowerHouseYunaAnimFrame anim = FlowerHouseYunaRigState.EvaluateFrame(
+                _facing,
+                sim.GirlSkipCycle,
+                normSpeed,
+                sim.GirlState,
+                sim.IsAdmiringFlower,
+                sim.ElapsedSeconds,
+                faceTargetLeftWhenAdmiring: faceTargetLeft);
+
+            Sprite[] strip = ResolveStrip(anim.Clip, anim.Facing);
+            if (strip != null && strip.Length > 0)
+            {
+                int idx = Mathf.Clamp(anim.FrameIndex, 0, strip.Length - 1);
+                _yunaRenderer.sprite = strip[idx];
+            }
+
+            _yunaRenderer.flipX = anim.FlipHorizontal;
+            int order = FlowerHouseSpriteLibrary.SortingOrderForZ(sim.GirlZ, layerOffset: 10);
+            _yunaRenderer.sortingOrder = order;
+            _spriteRoot.localPosition = new Vector3(0f, 0.03f + anim.SubtleHopY, 0f);
+
+            if (_shadowRenderer != null)
+            {
+                _shadowRenderer.transform.localScale = new Vector3(1.12f * anim.ShadowScale, 0.70f * anim.ShadowScale, 1f);
+            }
+
+            if (_attentionHaloRenderer != null)
+            {
+                bool following = sim.GirlState == GirlHerdingState.FollowingFairy;
+                _attentionHaloRenderer.gameObject.SetActive(following);
+                if (following)
+                {
+                    float pulse = 0.40f + Mathf.Sin(sim.ElapsedSeconds * 5.2f) * 0.08f;
+                    _attentionHaloRenderer.transform.localScale = new Vector3(pulse, pulse, 1f);
+                    _attentionHaloRenderer.sortingOrder = order + 4;
+                }
+            }
+        }
+
+        private Sprite[] ResolveStrip(FlowerHouseYunaAnimClip clip, FlowerHouseFacingDirection facing)
+        {
+            if (clip == FlowerHouseYunaAnimClip.Admire)
+            {
+                return _sprites.YunaAdmireFrames;
+            }
+
+            return facing switch
+            {
+                FlowerHouseFacingDirection.Up => _sprites.YunaWalkUpFrames,
+                FlowerHouseFacingDirection.Right or FlowerHouseFacingDirection.Left => _sprites.YunaWalkSideFrames,
+                _ => _sprites.YunaWalkDownFrames
+            };
+        }
+    }
+}

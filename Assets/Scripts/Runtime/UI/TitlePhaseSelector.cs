@@ -19,6 +19,7 @@ namespace YunaLegend.UI
         [SerializeField] private string[] itemScenes;
 
         private static readonly Color Cream = new Color(0.95f, 0.90f, 0.78f);
+        private static readonly Color SubOptionCream = new Color(0.84f, 0.89f, 0.79f);
         private static readonly Color Gold = new Color(1f, 0.84f, 0.55f);
 
         public bool IsOpen => dropdownRoot != null && dropdownRoot.activeSelf;
@@ -184,8 +185,12 @@ namespace YunaLegend.UI
                 row.sizeDelta = new Vector2(0f, rowStep - 6f * unit);
                 if (itemLabels[i] != null)
                 {
-                    itemLabels[i].fontSize = Mathf.CeilToInt(22f * unit);
+                    bool isSubOption = IsSubOptionLabel(PhaseLabel(i));
+                    float baseSize = isSubOption ? 19f : 22f;
+                    itemLabels[i].fontSize = Mathf.Max(14, Mathf.CeilToInt(baseSize * unit));
                     itemLabels[i].resizeTextForBestFit = false;
+                    itemLabels[i].rectTransform.offsetMin = new Vector2(isSubOption ? 22f * unit : 0f, 0f);
+                    itemLabels[i].rectTransform.offsetMax = Vector2.zero;
                 }
             }
             phaseScroll.scrollSensitivity = 30f * unit;
@@ -320,9 +325,16 @@ namespace YunaLegend.UI
             {
                 if (itemLabels[i] == null) continue;
                 bool selected = itemScenes[i] == CurrentPhaseScene;
-                itemLabels[i].color = selected ? Gold : Cream;
-                itemLabels[i].text = selected ? "• " + PhaseLabel(i) : PhaseLabel(i);
+                string baseLabel = PhaseLabel(i);
+                bool isSubOption = IsSubOptionLabel(baseLabel);
+                itemLabels[i].color = selected ? Gold : (isSubOption ? SubOptionCream : Cream);
+                itemLabels[i].text = selected ? "• " + baseLabel : baseLabel;
             }
+        }
+
+        private static bool IsSubOptionLabel(string label)
+        {
+            return !string.IsNullOrEmpty(label) && label.TrimStart().StartsWith("↳");
         }
 
         private string PhaseLabel(int index)
