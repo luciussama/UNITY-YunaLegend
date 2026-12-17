@@ -69,6 +69,13 @@ namespace YunaLegend.City.Core
                 return default;
             }
 
+            // If City_Gameplay resumed directly after FlowerHouse_Gameplay (GoingToTheater),
+            // align the QA pilot cursor to Leg 3 (Casa 2 exit -> blk_portal_casa2_west -> Theater).
+            if (run.StoryStage == CityStoryStage.GoingToTheater && _waypointIndex < 24)
+            {
+                _waypointIndex = 24;
+            }
+
             if (_auditGates && _earmuffProbe.TryDecide(run, dt, out CityInputFrame timeoutInput))
             {
                 return timeoutInput;
