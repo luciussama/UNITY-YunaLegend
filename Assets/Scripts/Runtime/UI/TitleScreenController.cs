@@ -19,15 +19,37 @@ namespace YunaLegend.UI
         public const string FirstStageSceneName = CheckpointSave.FirstStage;
 
         /// <summary>
-        /// Regra obrigatoria: toda build WebGL deve iniciar Novo Jogo pela primeira fase (Fase-Jogavel-Completa).
+        /// Regra obrigatoria: toda build de jogador (WebGL e Android) deve
+        /// iniciar Novo Jogo pela primeira fase (Fase-Jogavel-Completa).
+        /// No Editor a fase nova continua pre-selecionada para desenvolvimento.
         /// </summary>
         public static bool ShouldForceFirstStageOnStart()
         {
-#if UNITY_WEBGL && !UNITY_EDITOR
-            return true;
+            return ForceFirstStageForPlatform(
+#if UNITY_WEBGL
+                true,
 #else
-            return false;
+                false,
 #endif
+#if UNITY_ANDROID
+                true,
+#else
+                false,
+#endif
+#if UNITY_EDITOR
+                true);
+#else
+                false);
+#endif
+        }
+
+        /// <summary>
+        /// Decisao pura da regra acima, testavel fora da plataforma de build:
+        /// forca a primeira fase apenas em player WebGL/Android fora do Editor.
+        /// </summary>
+        public static bool ForceFirstStageForPlatform(bool webglPlayer, bool androidPlayer, bool isEditor)
+        {
+            return (webglPlayer || androidPlayer) && !isEditor;
         }
 
         [Header("Cena de destino")]

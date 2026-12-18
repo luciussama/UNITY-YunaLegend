@@ -116,6 +116,24 @@ namespace YunaLegend.Tests
             Assert.AreEqual("Assets/Art/Illustrated25D/Environment/Stage2Runtime/Fase-Jogavel-Completa.unity", scenes[1].path);
         }
 
+        [TestCase(true, false, false, true, TestName = "WebGL player forca primeira fase")]
+        [TestCase(false, true, false, true, TestName = "Android player forca primeira fase")]
+        [TestCase(true, false, true, false, TestName = "Editor com target WebGL nao forca")]
+        [TestCase(false, true, true, false, TestName = "Editor com target Android nao forca")]
+        [TestCase(false, false, false, false, TestName = "Player desktop nao forca")]
+        [TestCase(false, false, true, false, TestName = "Editor desktop nao forca")]
+        public void ForceFirstStageForPlatform_OnlyPlayerWebglOrAndroid(bool webgl, bool android, bool editor, bool expected)
+        {
+            Assert.AreEqual(expected, TitleScreenController.ForceFirstStageForPlatform(webgl, android, editor));
+        }
+
+        [Test]
+        public void ShouldForceFirstStageOnStart_IsFalseInEditor()
+        {
+            Assert.IsFalse(TitleScreenController.ShouldForceFirstStageOnStart(),
+                "No Editor a fase nova fica pre-selecionada; a regra so vale em player");
+        }
+
         [Test]
         public void PhaseSelectorInitialization_PreservesNewGameFocus_ButCloseRestoresFlag()
         {
