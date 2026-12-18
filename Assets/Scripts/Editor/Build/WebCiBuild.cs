@@ -214,6 +214,85 @@ namespace YunaLegend.EditorScripts
                     "config.devicePixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);");
             }
 
+            // Pre-warm and share WebAudio AudioContext on ANY user gesture (even during the loading bar,
+            // plus keydown/pointerdown which Unity 6's Audio.js omits), and show a discreet unmute pill
+            // only while the browser keeps AudioContext suspended on external-link launches.
+            const string audioUnlockShim = @"
+<script id=""yuna-webaudio-unlock"">
+(function() {
+  var OrigAC = window.AudioContext || window.webkitAudioContext;
+  if (!OrigAC) return;
+  var sharedCtx = null;
+  var tracked = [];
+  var pill = null;
+  function updatePill() {
+    var running = tracked.some(function(c) { return c.state === 'running'; });
+    if (pill) pill.style.display = running ? 'none' : 'block';
+  }
+  function unlockNow() {
+    try {
+      if (!sharedCtx) sharedCtx = new OrigAC();
+      if (tracked.indexOf(sharedCtx) < 0) {
+        tracked.push(sharedCtx);
+        sharedCtx.addEventListener('statechange', updatePill);
+      }
+      tracked.forEach(function(c) {
+        if (c.state !== 'running' && c.state !== 'closed') {
+          c.resume().then(updatePill).catch(function(){});
+        }
+      });
+      updatePill();
+    } catch (e) {}
+  }
+  var WrappedAC = function(opts) {
+    if (sharedCtx && sharedCtx.state !== 'closed' && !opts) {
+      var c = sharedCtx;
+      sharedCtx = null;
+      return c;
+    }
+    var ctx = opts ? new OrigAC(opts) : new OrigAC();
+    tracked.push(ctx);
+    ctx.addEventListener('statechange', updatePill);
+    setTimeout(updatePill, 50);
+    return ctx;
+  };
+  WrappedAC.prototype = OrigAC.prototype;
+  window.AudioContext = WrappedAC;
+  if (window.webkitAudioContext) window.webkitAudioContext = WrappedAC;
+  ['pointerdown', 'mousedown', 'click', 'keydown', 'touchstart'].forEach(function(ev) {
+    window.addEventListener(ev, unlockNow, { capture: true, passive: true });
+  });
+  window.addEventListener('DOMContentLoaded', function() {
+    pill = document.createElement('div');
+    pill.id = 'yuna-audio-pill';
+    pill.textContent = 'Clique ou pressione qualquer tecla para ativar o som';
+    pill.style.cssText = 'position:fixed;top:12px;right:12px;z-index:45;display:none;padding:7px 13px;' +
+      'border-radius:999px;background:rgba(16,24,38,0.88);border:1px solid rgba(130,205,255,0.55);' +
+      'color:#eaf6ff;font:600 14px/1.2 system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,0.4);';
+    pill.addEventListener('click', unlockNow);
+    document.body.appendChild(pill);
+  });
+})();
+</script>
+";
+            if (!html.Contains("yuna-webaudio-unlock") && html.Contains("</head>"))
+            {
+                html = html.Replace("</head>", audioUnlockShim + "</head>");
+            }
+
+            // Cache-busting query token on loader/data/framework/wasm so browser reloads never serve stale bundles.
+            string cacheToken = DateTime.UtcNow.ToString("yyyyMMddHHmmss");
+            html = html.Replace("/WebPreview.loader.js\"", $"/WebPreview.loader.js?v={cacheToken}\"");
+            html = html.Replace("/WebPreview.data.unityweb\"", $"/WebPreview.data.unityweb?v={cacheToken}\"");
+            html = html.Replace("/WebPreview.framework.js.unityweb\"", $"/WebPreview.framework.js.unityweb?v={cacheToken}\"");
+            html = html.Replace("/WebPreview.wasm.unityweb\"", $"/WebPreview.wasm.unityweb?v={cacheToken}\"");
+            if (indexPath.IndexOf("WebPreview", StringComparison.OrdinalIgnoreCase) >= 0 && !html.Contains("config.cacheControl"))
+            {
+                html = html.Replace(
+                    "showBanner: unityShowBanner,",
+                    "showBanner: unityShowBanner,\n        cacheControl: function() { return \"no-store\"; },");
+            }
+
             File.WriteAllText(indexPath, html);
         }
     }

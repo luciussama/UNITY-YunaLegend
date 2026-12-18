@@ -22,6 +22,11 @@ namespace YunaLegend.FlowerHouse.Runtime
         private FlowerHouseFacingDirection _facing = FlowerHouseFacingDirection.Down;
         private Vector3 _smoothedVelocity;
         private float _repathCooldown;
+        private AudioSource _footstepSource;
+        private AudioClip _woodStepClipA;
+        private AudioClip _woodStepClipB;
+        private int _lastStepHalfCycle = -1;
+        private int _lastExitStepIndex = -1;
 
         public NavMeshAgent Agent => _agent;
         public FlowerHouseFacingDirection CurrentFacing => _facing;
@@ -48,6 +53,7 @@ namespace YunaLegend.FlowerHouse.Runtime
             }
 
             Build2DSpriteView();
+            BuildFootstepAudio();
         }
 
         public void StepWithNavMesh(FlowerHouseSimulation sim, float dt)
@@ -163,6 +169,18 @@ namespace YunaLegend.FlowerHouse.Runtime
             {
                 _attentionHaloRenderer.gameObject.SetActive(false);
             }
+
+            int exitStep = Mathf.FloorToInt(elapsedSeconds * 3.4f);
+            if (exitStep > _lastExitStepIndex && alpha > 0.15f && _footstepSource != null)
+            {
+                _lastExitStepIndex = exitStep;
+                AudioClip clip = (exitStep & 1) == 0 ? _woodStepClipA : _woodStepClipB;
+                if (clip != null)
+                {
+                    _footstepSource.pitch = ((exitStep & 1) == 0 ? 0.96f : 1.04f);
+                    _footstepSource.PlayOneShot(clip, 0.34f * alpha);
+                }
+            }
         }
 
         private void Build2DSpriteView()
@@ -243,6 +261,8 @@ namespace YunaLegend.FlowerHouse.Runtime
                 _shadowRenderer.transform.localScale = new Vector3(1.12f * anim.ShadowScale, 0.70f * anim.ShadowScale, 1f);
             }
 
+            TickFootsteps(sim);
+
             if (_attentionHaloRenderer != null)
             {
                 bool following = sim.GirlState == GirlHerdingState.FollowingFairy;
@@ -269,6 +289,70 @@ namespace YunaLegend.FlowerHouse.Runtime
                 FlowerHouseFacingDirection.Right or FlowerHouseFacingDirection.Left => _sprites.YunaWalkSideFrames,
                 _ => _sprites.YunaWalkDownFrames
             };
+        }
+
+        private void BuildFootstepAudio()
+        {
+            _footstepSource = gameObject.AddComponent<AudioSource>();
+            _footstepSource.playOnAwake = false;
+            _footstepSource.spatialBlend = 0f;
+            _footstepSource.volume = 0.38f;
+            _woodStepClipA = CreateWoodFootstepClip("YunaConservatoryStepA", 255f, 101);
+            _woodStepClipB = CreateWoodFootstepClip("YunaConservatoryStepB", 278f, 202);
+        }
+
+        private void TickFootsteps(FlowerHouseSimulation sim)
+        {
+            if (_footstepSource == null || sim.IsAdmiringFlower || sim.GirlSpeed < 0.35f)
+            {
+                return;
+            }
+
+            int halfCycle = Mathf.FloorToInt(sim.GirlSkipCycle / Mathf.PI);
+            if (halfCycle <= _lastStepHalfCycle)
+            {
+                return;
+            }
+
+            bool playSound = _lastStepHalfCycle >= 0;
+            _lastStepHalfCycle = halfCycle;
+            if (!playSound)
+            {
+                return;
+            }
+
+            bool left = (halfCycle & 1) == 0;
+            AudioClip clip = left ? _woodStepClipA : _woodStepClipB;
+            if (clip != null)
+            {
+                _footstepSource.pitch = (left ? 0.96f : 1.04f) + Random.Range(-0.02f, 0.02f);
+                _footstepSource.PlayOneShot(clip, sim.GirlState == GirlHerdingState.FollowingFairy ? 0.42f : 0.30f);
+            }
+        }
+
+        private static AudioClip CreateWoodFootstepClip(string name, float baseFreq, int seed)
+        {
+            const int sampleRate = 22050;
+            int samples = Mathf.RoundToInt(sampleRate * 0.075f);
+            float[] data = new float[samples];
+            var rng = new System.Random(seed);
+            float lp = 0f;
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)sampleRate;
+                float norm = i / (float)samples;
+                float env = Mathf.Pow(1f - norm, 3.4f) * Mathf.Clamp01(norm * 50f);
+                float woodBody = Mathf.Sin(2f * Mathf.PI * baseFreq * t) * 0.55f
+                               + Mathf.Sin(2f * Mathf.PI * (baseFreq * 1.86f) * t) * 0.26f;
+                float noise = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lp = lp * 0.52f + noise * 0.48f;
+                float tap = lp * Mathf.Pow(1f - norm, 5.2f) * 0.45f;
+                data[i] = Mathf.Clamp((woodBody + tap) * env * 0.80f, -0.9f, 0.9f);
+            }
+
+            var clip = AudioClip.Create(name, samples, 1, sampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
         }
     }
 }

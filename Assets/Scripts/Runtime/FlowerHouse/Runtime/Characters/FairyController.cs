@@ -104,7 +104,7 @@ namespace YunaLegend.FlowerHouse.Runtime
             _callAudioSource = gameObject.AddComponent<AudioSource>();
             _callAudioSource.playOnAwake = false;
             _callAudioSource.spatialBlend = 0f;
-            _callAudioSource.volume = 0.28f;
+            _callAudioSource.volume = 0.62f;
             _callChimeClip = BuildFairyChimeClip();
         }
 
@@ -295,10 +295,10 @@ namespace YunaLegend.FlowerHouse.Runtime
             {
                 float t = i / (float)sampleRate;
                 float env = Mathf.Exp(-t * 6.5f) * Mathf.Clamp01(t / 0.015f);
-                float tone1 = Mathf.Sin(2f * Mathf.PI * 880f * t);
+                    float tone1 = Mathf.Sin(2f * Mathf.PI * 880f * t);
                 float tone2 = Mathf.Sin(2f * Mathf.PI * 1318.5f * t) * 0.55f;
                 float tone3 = Mathf.Sin(2f * Mathf.PI * 1760f * t) * 0.25f;
-                data[i] = (tone1 + tone2 + tone3) * env * 0.35f;
+                data[i] = Mathf.Clamp((tone1 + tone2 + tone3) * env * 0.48f, -0.9f, 0.9f);
             }
 
             var clip = AudioClip.Create("FairyCallChime", samples, 1, sampleRate, false);

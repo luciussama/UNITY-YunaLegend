@@ -29,12 +29,20 @@ namespace YunaLegend.FlowerHouse.Runtime
         private FlowerHouseExitDoorView _exitDoorView;
         private CityFlowerHouseCinematic _openingDialogue;
         private AudioSource _musicSource;
+        private AudioSource _ambienceSource;
+        private AudioSource _admireSfxSource;
+        private AudioClip _admireFlowerClip;
         private readonly List<FlowerPOI> _pois = new List<FlowerPOI>();
         private Camera _mainCamera;
         private bool _exitSequenceActive;
         private float _exitSequenceTimer;
         private Vector3 _exitStartGirlPos;
         private bool _sceneLoadStarted;
+        private float _musicStallTimer;
+        private float _nextVolumeSyncTime;
+        private bool _musicInitialSeekApplied;
+        private bool _wasAdmiringFlower;
+        private bool _qaMusicLogged;
 
         public FlowerHouseSimulation Simulation => _simulation;
 
@@ -95,6 +103,8 @@ namespace YunaLegend.FlowerHouse.Runtime
             }
 
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            SyncMasterVolume();
+            EnsureNocturnalMusicPlaying(HasAnyUserAudioUnlockGesture(), dt);
 
             // Animated exit sequence: double doors swing open -> Yuna walks north into moonlight -> fade to City!
             if (_exitSequenceActive)
@@ -143,6 +153,13 @@ namespace YunaLegend.FlowerHouse.Runtime
                 _pois[i].Sync(admired, _simulation.ElapsedSeconds);
             }
 
+            if (_simulation.IsAdmiringFlower && !_wasAdmiringFlower && _admireSfxSource != null && _admireFlowerClip != null)
+            {
+                _admireSfxSource.pitch = Random.Range(0.97f, 1.05f);
+                _admireSfxSource.PlayOneShot(_admireFlowerClip, 0.52f);
+            }
+            _wasAdmiringFlower = _simulation.IsAdmiringFlower;
+
             UpdateCozyToyRoomCamera(dt);
         }
 
@@ -155,25 +172,231 @@ namespace YunaLegend.FlowerHouse.Runtime
             }
 
             Mouse mouse = Mouse.current;
-            return mouse != null && mouse.leftButton.wasPressedThisFrame;
+            if (mouse != null && mouse.leftButton.wasPressedThisFrame)
+            {
+                return true;
+            }
+
+            Touchscreen touch = Touchscreen.current;
+            return touch != null && touch.primaryTouch.press.wasPressedThisFrame;
+        }
+
+        private static bool HasAnyUserAudioUnlockGesture()
+        {
+            Keyboard kb = Keyboard.current;
+            if (kb != null && kb.anyKey.wasPressedThisFrame)
+            {
+                return true;
+            }
+
+            Mouse mouse = Mouse.current;
+            if (mouse != null && (mouse.leftButton.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame || mouse.middleButton.wasPressedThisFrame))
+            {
+                return true;
+            }
+
+            Touchscreen touch = Touchscreen.current;
+            if (touch != null && touch.primaryTouch.press.wasPressedThisFrame)
+            {
+                return true;
+            }
+
+            Gamepad pad = Gamepad.current;
+            return pad != null && (pad.buttonSouth.wasPressedThisFrame || pad.buttonWest.wasPressedThisFrame || pad.startButton.wasPressedThisFrame);
+        }
+
+        private void SyncMasterVolume()
+        {
+            if (Time.unscaledTime < _nextVolumeSyncTime)
+            {
+                return;
+            }
+
+            _nextVolumeSyncTime = Time.unscaledTime + 0.5f;
+            AudioListener.pause = false;
+            float saved = Mathf.Clamp01(PlayerPrefs.GetFloat("YunaLegend.MasterVolume", 1f));
+            if (WebQaRuntime.Current.Enabled && saved <= 0.05f)
+            {
+                saved = 1f;
+            }
+
+            AudioListener.volume = saved;
         }
 
         private void StartCasa2NocturnalMusic()
         {
+            AudioListener.pause = false;
+            float saved = Mathf.Clamp01(PlayerPrefs.GetFloat("YunaLegend.MasterVolume", 1f));
+            if (WebQaRuntime.Current.Enabled && saved <= 0.05f)
+            {
+                saved = 1f;
+            }
+
+            AudioListener.volume = saved;
+
             var musicGo = new GameObject("Casa2NocturnalMusic");
             musicGo.transform.SetParent(transform, false);
             _musicSource = musicGo.AddComponent<AudioSource>();
             _musicSource.loop = true;
             _musicSource.playOnAwake = false;
             _musicSource.spatialBlend = 0f;
-            _musicSource.volume = 0.48f;
+            _musicSource.volume = 0.76f;
+
+            var ambienceGo = new GameObject("ConservatoryWarmAmbience");
+            ambienceGo.transform.SetParent(transform, false);
+            _ambienceSource = ambienceGo.AddComponent<AudioSource>();
+            _ambienceSource.loop = true;
+            _ambienceSource.playOnAwake = false;
+            _ambienceSource.spatialBlend = 0f;
+            _ambienceSource.volume = 0.14f;
+            _ambienceSource.clip = BuildConservatoryAmbienceClip();
+            _ambienceSource.Play();
+
+            var admireGo = new GameObject("FlowerAdmireSfx");
+            admireGo.transform.SetParent(transform, false);
+            _admireSfxSource = admireGo.AddComponent<AudioSource>();
+            _admireSfxSource.playOnAwake = false;
+            _admireSfxSource.spatialBlend = 0f;
+            _admireSfxSource.volume = 0.55f;
+            _admireFlowerClip = BuildFlowerAdmireChimeClip();
 
             AudioClip theme = Resources.Load<AudioClip>("CityAudio/city-night-theme");
             if (theme != null)
             {
+                if (theme.loadState == AudioDataLoadState.Unloaded)
+                {
+                    theme.LoadAudioData();
+                }
+
                 _musicSource.clip = theme;
-                _musicSource.Play();
+                if (theme.loadState == AudioDataLoadState.Loaded && theme.length > 10f)
+                {
+                    // Skip the -41 dBFS 4.8s fade-in tail so the nocturnal melody is audible immediately on frame 0!
+                    _musicSource.time = 4.8f;
+                    _musicInitialSeekApplied = true;
+                    _musicSource.Play();
+                }
             }
+        }
+
+        private void EnsureNocturnalMusicPlaying(bool userGestureThisFrame, float dt)
+        {
+            if (_ambienceSource != null && _ambienceSource.clip != null && !_ambienceSource.isPlaying)
+            {
+                _ambienceSource.Play();
+            }
+
+            if (_musicSource == null || _musicSource.clip == null)
+            {
+                return;
+            }
+
+            AudioClip clip = _musicSource.clip;
+            if (clip.loadState == AudioDataLoadState.Unloaded)
+            {
+                clip.LoadAudioData();
+                return;
+            }
+
+            if (clip.loadState != AudioDataLoadState.Loaded)
+            {
+                return;
+            }
+
+            if (!_musicSource.isPlaying)
+            {
+                _musicStallTimer = 0f;
+                if (!_musicInitialSeekApplied && clip.length > 10f)
+                {
+                    _musicSource.time = 4.8f;
+                    _musicInitialSeekApplied = true;
+                }
+
+                _musicSource.Play();
+                return;
+            }
+
+            // If WebAudio rejected a pre-gesture Play() on an HTML5 MediaElement (staying at time 0),
+            // re-trigger cleanly once on the user's click/key/touch gesture without interrupting normal playback.
+            if (_musicSource.timeSamples <= 0 && _musicSource.time <= 0.001f)
+            {
+                _musicStallTimer += dt;
+                if (userGestureThisFrame && _musicStallTimer >= 0.10f)
+                {
+                    _musicStallTimer = 0f;
+                    _musicSource.Stop();
+                    if (clip.length > 10f)
+                    {
+                        _musicSource.time = 4.8f;
+                        _musicInitialSeekApplied = true;
+                    }
+
+                    _musicSource.Play();
+                }
+            }
+            else
+            {
+                _musicStallTimer = 0f;
+                if (!_qaMusicLogged && _musicSource.time >= 0.15f)
+                {
+                    _qaMusicLogged = true;
+                    WebQaRuntime.LogEvent("flowerhouse_music_playing", $"t={_musicSource.time:F2}");
+                }
+            }
+        }
+
+        private static AudioClip BuildConservatoryAmbienceClip()
+        {
+            const int sampleRate = 22050;
+            const int samples = sampleRate * 4;
+            float[] data = new float[samples];
+            var rng = new System.Random(20261217);
+            float lp = 0f;
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)sampleRate;
+                float breath = 0.76f + 0.24f * Mathf.Sin(2f * Mathf.PI * t / 4f);
+                // Warm nocturnal conservatory harmonic pad (C4 + G4 + E5 soft glass shimmer) + gentle breeze
+                float pad = Mathf.Sin(2f * Mathf.PI * 261.63f * t) * 0.22f
+                          + Mathf.Sin(2f * Mathf.PI * 392.00f * t) * 0.16f
+                          + Mathf.Sin(2f * Mathf.PI * 659.25f * t) * 0.08f;
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lp = lp * 0.96f + white * 0.04f;
+                data[i] = Mathf.Clamp((pad + lp * 0.18f) * breath * 0.45f, -0.7f, 0.7f);
+            }
+
+            var clip = AudioClip.Create("ConservatoryWarmAmbience", samples, 1, sampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private static AudioClip BuildFlowerAdmireChimeClip()
+        {
+            const int sampleRate = 22050;
+            const float duration = 0.58f;
+            int samples = Mathf.CeilToInt(sampleRate * duration);
+            float[] data = new float[samples];
+            float[] notes = { 659.25f, 783.99f, 987.77f, 1318.51f };
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)sampleRate;
+                float sum = 0f;
+                for (int n = 0; n < notes.Length; n++)
+                {
+                    float nt = t - n * 0.055f;
+                    if (nt >= 0f)
+                    {
+                        float env = Mathf.Exp(-nt * 7.2f) * Mathf.Clamp01(nt / 0.012f);
+                        sum += Mathf.Sin(2f * Mathf.PI * notes[n] * nt) * env * 0.34f;
+                    }
+                }
+
+                data[i] = Mathf.Clamp(sum, -0.85f, 0.85f);
+            }
+
+            var clip = AudioClip.Create("FlowerAdmireChime", samples, 1, sampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
         }
 
         private void HandleGoalReached()
@@ -342,6 +565,10 @@ namespace YunaLegend.FlowerHouse.Runtime
                 camGo.tag = "MainCamera";
                 _mainCamera = camGo.AddComponent<Camera>();
                 camGo.AddComponent<AudioListener>();
+            }
+            else if (_mainCamera.GetComponent<AudioListener>() == null && FindFirstObjectByType<AudioListener>() == null)
+            {
+                _mainCamera.gameObject.AddComponent<AudioListener>();
             }
 
             _mainCamera.orthographic = true;

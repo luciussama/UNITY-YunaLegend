@@ -255,5 +255,33 @@ namespace YunaLegend.FlowerHouse.Tests
             Assert.That(sim.GirlX, Is.EqualTo(5.2f).Within(0.05f), "Corridor between island and orchid table must stay unobstructed.");
             Assert.That(sim.GirlZ, Is.EqualTo(21.1f).Within(0.05f), "Corridor between island and orchid table must stay unobstructed.");
         }
+
+        [Test]
+        public void ConservatoryAssets_MapIs4KUncompressedOnWebGL_AndStageMusicPreloadsCleanly()
+        {
+            var mapTex = UnityEngine.Resources.Load<UnityEngine.Texture2D>("FlowerHouse/flower_house_map_2d");
+            Assert.That(mapTex, Is.Not.Null, "4K conservatory map texture must exist in Resources.");
+            Assert.That(mapTex.width, Is.GreaterThanOrEqualTo(2700), "Conservatory map width must remain 4K-grade to avoid zoom pixelation.");
+            Assert.That(mapTex.height, Is.GreaterThanOrEqualTo(4000), "Conservatory map height must remain 4K-grade to avoid zoom pixelation.");
+
+            var leftDoor = UnityEngine.Resources.Load<UnityEngine.Texture2D>("FlowerHouse/door_leaf_left");
+            var rightDoor = UnityEngine.Resources.Load<UnityEngine.Texture2D>("FlowerHouse/door_leaf_right");
+            Assert.That(leftDoor, Is.Not.Null);
+            Assert.That(rightDoor, Is.Not.Null);
+            Assert.That(leftDoor.height, Is.GreaterThanOrEqualTo(540), "Sliced door leaves must match 4K map density.");
+            Assert.That(rightDoor.height, Is.GreaterThanOrEqualTo(540), "Sliced door leaves must match 4K map density.");
+
+            var mapImporter = UnityEditor.AssetImporter.GetAtPath("Assets/Art/FlowerHouse/Resources/FlowerHouse/flower_house_map_2d.png") as UnityEditor.TextureImporter;
+            Assert.That(mapImporter, Is.Not.Null);
+            UnityEditor.TextureImporterPlatformSettings webSettings = mapImporter.GetPlatformTextureSettings("WebGL");
+            Assert.That(webSettings.overridden, Is.True, "WebGL platform settings must be overridden on conservatory map.");
+            Assert.That(webSettings.maxTextureSize, Is.EqualTo(4096), "WebGL maxTextureSize must allow full 4096px map.");
+            Assert.That(webSettings.textureCompression, Is.EqualTo(UnityEditor.TextureImporterCompression.Uncompressed),
+                "WebGL map texture must stay uncompressed to prevent 4x4 DXT block jaggies on zoomed linework.");
+
+            var theme = UnityEngine.Resources.Load<UnityEngine.AudioClip>("CityAudio/city-night-theme");
+            Assert.That(theme, Is.Not.Null, "FlowerHouse nocturnal theme must be loadable from Resources.");
+            Assert.That(theme.preloadAudioData, Is.True, "Stage music must have preloadAudioData=true so WebGL decodes buffer before Play().");
+        }
     }
 }
