@@ -6,7 +6,8 @@
         "YunaLegend.Arena.Core",
         "YunaLegend.DreamWorld.Core",
         "UnityEngine.TestRunner",
-        "UnityEditor.TestRunner"
+        "UnityEditor.TestRunner",
+        "YunaLegend.Shared.Runtime"
     ],
     "includePlatforms": [
         "Editor"
