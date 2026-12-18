@@ -40,7 +40,7 @@ namespace YunaLegend.City.Runtime
             public Vector3 OpenPos;
             public Quaternion BaseRot;
             public float DriveSign;
-            public Light Headlight;
+            public CityCarLightsView Headlights;
             public List<CrowdMemberEntry> CrowdMembers;
             public CityTheaterQueueView TheaterQueue;
         }
@@ -90,7 +90,7 @@ namespace YunaLegend.City.Runtime
                     ? (Vector3.Dot(arriveDelta, forwardAxis) >= 0f ? 1f : -1f)
                     : 1f;
 
-                Light headlight = null;
+                CityCarLightsView headlights = null;
                 List<CrowdMemberEntry> crowdMembers = null;
                 CityTheaterQueueView theaterQueue = null;
 
@@ -108,8 +108,7 @@ namespace YunaLegend.City.Runtime
                         break;
 
                     case CityBlockerKind.VintageCar:
-                        bool allowGuardProps = !spec.IsDynamic && !spec.ClearsWithEarmuffs;
-                        BuildVintageCar(bRoot, spec, span, woodMat, ironMat, carNavyMat, allowGuardProps, out headlight);
+                        BuildVintageCar(bRoot, spec, carNavyMat, out headlights);
                         break;
 
                     case CityBlockerKind.FlowerCart:
@@ -140,7 +139,7 @@ namespace YunaLegend.City.Runtime
                     OpenPos = openPos,
                     BaseRot = baseRot,
                     DriveSign = driveSign,
-                    Headlight = headlight,
+                    Headlights = headlights,
                     CrowdMembers = crowdMembers,
                     TheaterQueue = theaterQueue
                 });
@@ -249,11 +248,11 @@ namespace YunaLegend.City.Runtime
                 // Dynamic car headlights flare while driving in + directional brake-dip pitch on stop
                 if (e.Spec.Kind == CityBlockerKind.VintageCar)
                 {
-                    if (e.Headlight != null)
+                    if (e.Headlights != null)
                     {
-                        e.Headlight.intensity = isArriving
+                        e.Headlights.SetIntensity(isArriving
                             ? Mathf.Lerp(15.5f, 10.5f, arrivalEase)
-                            : Mathf.Lerp(10.5f, 6.2f, smoothOpen);
+                            : Mathf.Lerp(10.5f, 6.2f, smoothOpen));
                     }
 
                     if (isArriving && arrivalRaw > 0.72f)
@@ -388,15 +387,10 @@ namespace YunaLegend.City.Runtime
         private static void BuildVintageCar(
             Transform parent,
             CityStreetBlocker spec,
-            float span,
-            Material woodMat,
-            Material ironMat,
             Material bodyMat,
-            bool allowGuardProps,
-            out Light headlight)
+            out CityCarLightsView headlights)
         {
-            headlight = null;
-
+            headlights = null;
             float modelScale = CityBlockerGeometry.GetUniformModelScale(spec);
             float relativeScale = modelScale / 1.42f;
 
@@ -411,66 +405,13 @@ namespace YunaLegend.City.Runtime
 
             if (model != null)
             {
-                // Real warm vintage car headlights casting directional beams & soft shadows across the street
-                var lightGo = new GameObject("CarHeadlightSpot");
-                lightGo.transform.SetParent(parent, false);
-                lightGo.transform.localPosition = new Vector3(1.48f, 0.78f, 0f) * relativeScale;
-                lightGo.transform.localRotation = Quaternion.Euler(14f, 90f, 0f);
-                var spot = lightGo.AddComponent<Light>();
-                spot.type = LightType.Spot;
-                spot.color = new Color(1.0f, 0.88f, 0.58f);
-                spot.intensity = 10.5f;
-                spot.range = 11.0f;
-                spot.spotAngle = 68f;
-                spot.innerSpotAngle = 32f;
-                spot.shadows = LightShadows.None;
-                headlight = spot;
-            }
-            else
-            {
-                CityMeshAssets.CreateMeshPart("Chassis", parent, CityMeshAssets.Cube, bodyMat,
-                    new Vector3(0f, 0.56f, 0f) * relativeScale,
-                    new Vector3(2.65f, 0.58f, 1.35f) * relativeScale);
+                headlights = new CityCarLightsView(parent, modelScale);
+                return;
             }
 
-            // Place small separated street objects near the front & rear ONLY on static decoy cars when there is clearance
-            float halfSpan = span * 0.5f;
-            if (allowGuardProps && halfSpan >= 1.85f)
-            {
-                Transform guardPropsRoot = new GameObject("CarGuardProps").transform;
-                guardPropsRoot.SetParent(parent, false);
-                float propX = Mathf.Max(1.88f, halfSpan - 0.28f);
-                AddSeparatedCarGuardProp(guardPropsRoot, -propX, woodMat, ironMat, isFront: false);
-                AddSeparatedCarGuardProp(guardPropsRoot, propX, woodMat, ironMat, isFront: true);
-            }
-        }
-
-        private static void AddSeparatedCarGuardProp(Transform parent, float x, Material woodMat, Material ironMat, bool isFront)
-        {
-            string tag = isFront ? "Front" : "Rear";
-            // Small wooden crate + iron road bollard positioned beside the curb with clear breathing room from the car bumper
-            CityMeshAssets.CreateMeshPart(
-                "CarGuardCrate_" + tag,
-                parent,
-                CityMeshAssets.Cube,
-                woodMat,
-                new Vector3(x, 0.24f, isFront ? 0.16f : -0.14f),
-                new Vector3(0.42f, 0.48f, 0.42f),
-                Quaternion.Euler(0f, isFront ? 14f : -18f, 0f));
-            CityMeshAssets.CreateMeshPart(
-                "CarGuardPost_" + tag,
-                parent,
-                CityMeshAssets.Cylinder,
-                ironMat,
-                new Vector3(x + (isFront ? 0.06f : -0.06f), 0.34f, isFront ? -0.24f : 0.24f),
-                new Vector3(0.14f, 0.34f, 0.14f));
-            CityMeshAssets.CreateMeshPart(
-                "CarGuardPostCap_" + tag,
-                parent,
-                CityMeshAssets.Sphere,
-                ironMat,
-                new Vector3(x + (isFront ? 0.06f : -0.06f), 0.70f, isFront ? -0.24f : 0.24f),
-                new Vector3(0.17f, 0.14f, 0.17f));
+            CityMeshAssets.CreateMeshPart("Chassis", parent, CityMeshAssets.Cube, bodyMat,
+                new Vector3(0f, 0.56f, 0f) * relativeScale,
+                new Vector3(2.65f, 0.58f, 1.35f) * relativeScale);
         }
 
         private static void BuildFlowerCart(

@@ -578,7 +578,7 @@ namespace YunaLegend.City.Core
                 new CityStreetBlocker("blk_route_03_crowd",  CityBlockerKind.CrowdCluster, -6.2f, 17.5f, 2.20f, 0.52f,   0f, true,  -2.6f,  0.0f, CityDistrict.ResidentialQuarter, CityStoryStage.GoingToCasa2, minOpenProgress: 16),
                 // Vintage car + south curb barricade seal Cross-Ave 2 over Island 2 (Z: 19.6..24.7) with zero flank gap!
                 new CityStreetBlocker("blk_route_04_car",    CityBlockerKind.VintageCar,   -3.80f, 23.10f, 0.76f, 1.62f,  0f, true,   0.0f,  4.2f, CityDistrict.ResidentialQuarter, CityStoryStage.GoingToCasa2, null, isDynamic: false, triggerMinProgress: 15, stagingOffsetX: 0.0f, stagingOffsetZ: 5.0f, visibleUntilStage: CityStoryStage.GoingToCasa2, minOpenProgress: 17),
-                new CityStreetBlocker("blk_route_04_south_flank", CityBlockerKind.StreetCrates, -3.80f, 20.55f, 0.54f, 1.05f, 90f, false, 0.0f, 0.0f, CityDistrict.ResidentialQuarter, null, null, visibleUntilStage: CityStoryStage.GoingToCasa2),
+                new CityStreetBlocker("blk_route_04_south_flank", CityBlockerKind.StreetCrates, -3.80f, 20.40f, 0.54f, 1.05f, 90f, false, 0.0f, 0.0f, CityDistrict.ResidentialQuarter, null, null, visibleUntilStage: CityStoryStage.GoingToCasa2),
                 // Pedestrian huddle above Island 3 (parts for 2s with earmuffs in Act 2)
                 new CityStreetBlocker("blk_act2_isl3_huddle", CityBlockerKind.CrowdCluster, 0.0f, 31.15f, 0.52f, 1.05f, 90f, true,   0.0f, -1.6f, CityDistrict.ResidentialQuarter, CityStoryStage.GoingToCasa2, null, isDynamic: false, triggerMinProgress: 18, stagingOffsetX: 2.6f, stagingOffsetZ: 0.0f, minOpenProgress: 19),
 

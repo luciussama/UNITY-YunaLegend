@@ -19,6 +19,63 @@
     z-index: 50; padding: 24px; }
   #unity-footer { display: none; }
 </style>
+
+<script id="yuna-webaudio-unlock">
+(function() {
+  var OrigAC = window.AudioContext || window.webkitAudioContext;
+  if (!OrigAC) return;
+  var sharedCtx = null;
+  var tracked = [];
+  var pill = null;
+  function updatePill() {
+    var running = tracked.some(function(c) { return c.state === 'running'; });
+    if (pill) pill.style.display = running ? 'none' : 'block';
+  }
+  function unlockNow() {
+    try {
+      if (!sharedCtx) sharedCtx = new OrigAC();
+      if (tracked.indexOf(sharedCtx) < 0) {
+        tracked.push(sharedCtx);
+        sharedCtx.addEventListener('statechange', updatePill);
+      }
+      tracked.forEach(function(c) {
+        if (c.state !== 'running' && c.state !== 'closed') {
+          c.resume().then(updatePill).catch(function(){});
+        }
+      });
+      updatePill();
+    } catch (e) {}
+  }
+  var WrappedAC = function(opts) {
+    if (sharedCtx && sharedCtx.state !== 'closed' && !opts) {
+      var c = sharedCtx;
+      sharedCtx = null;
+      return c;
+    }
+    var ctx = opts ? new OrigAC(opts) : new OrigAC();
+    tracked.push(ctx);
+    ctx.addEventListener('statechange', updatePill);
+    setTimeout(updatePill, 50);
+    return ctx;
+  };
+  WrappedAC.prototype = OrigAC.prototype;
+  window.AudioContext = WrappedAC;
+  if (window.webkitAudioContext) window.webkitAudioContext = WrappedAC;
+  ['pointerdown', 'mousedown', 'click', 'keydown', 'touchstart'].forEach(function(ev) {
+    window.addEventListener(ev, unlockNow, { capture: true, passive: true });
+  });
+  window.addEventListener('DOMContentLoaded', function() {
+    pill = document.createElement('div');
+    pill.id = 'yuna-audio-pill';
+    pill.textContent = 'Clique ou pressione qualquer tecla para ativar o som';
+    pill.style.cssText = 'position:fixed;top:12px;right:12px;z-index:45;display:none;padding:7px 13px;' +
+      'border-radius:999px;background:rgba(16,24,38,0.88);border:1px solid rgba(130,205,255,0.55);' +
+      'color:#eaf6ff;font:600 14px/1.2 system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,0.4);';
+    pill.addEventListener('click', unlockNow);
+    document.body.appendChild(pill);
+  });
+})();
+</script>
 </head>
   <body>
     <div id="unity-container" class="unity-desktop">
@@ -65,17 +122,18 @@
       }
 
       var buildUrl = "Build";
-      var loaderUrl = buildUrl + "/WebGL.loader.js";
+      var loaderUrl = buildUrl + "/WebPreview.loader.js?v=20261218032337";
       var config = {
         arguments: [],
-        dataUrl: buildUrl + "/WebGL.data.unityweb",
-        frameworkUrl: buildUrl + "/WebGL.framework.js.unityweb",
-        codeUrl: buildUrl + "/WebGL.wasm.unityweb",
+        dataUrl: buildUrl + "/WebPreview.data.unityweb?v=20261218032337",
+        frameworkUrl: buildUrl + "/WebPreview.framework.js.unityweb?v=20261218032337",
+        codeUrl: buildUrl + "/WebPreview.wasm.unityweb?v=20261218032337",
         streamingAssetsUrl: "StreamingAssets",
         companyName: "DeepMindStudio",
         productName: "Yuna Legend - O Quarto dos Brinquedos",
         productVersion: "0.1.0",
         showBanner: unityShowBanner,
+        cacheControl: function() { return "no-store"; },
         // errorHandler: function(err, url, line) {
         //    alert("error " + err + " occurred at line " + line);
         //    // Return 'true' if you handled this error and don't want Unity

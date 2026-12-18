@@ -15,7 +15,8 @@ namespace YunaLegend.City.Core
             AddGate(blockers, "blk_portal_east_crossing", 14f, 22.8f, 0.48f, 1.42f, CityStoryStage.GoingToCasa2);
             AddGate(blockers, "blk_portal_west_boulevard_north", -6.2f, 27f, 2.15f, 0.48f, CityStoryStage.GoingToCasa2, minOpenProgress: 20);
             AddGate(blockers, "blk_portal_east_boulevard_north", 6.2f, 27f, 2.15f, 0.48f, CityStoryStage.GoingToCasa2, minOpenProgress: 18);
-            AddGate(blockers, "blk_portal_casa2_approach", -8.8f, 22.8f, 0.48f, 1.42f, CityStoryStage.GoingToCasa2, minOpenProgress: 21);
+            AddGate(blockers, "blk_portal_casa2_approach", -8.8f, 22.8f, 0.48f, 1.42f, CityStoryStage.GoingToCasa2,
+                minOpenProgress: 21, visibleUntilStage: CityStoryStage.GoingToCasa2);
             AddGate(blockers, "blk_portal_casa2_west", -14f, 22.8f, 0.48f, 1.42f, CityStoryStage.GoingToTheater);
             AddGate(blockers, "blk_portal_plaza_entry", -20.0f, 32.4f, 1.02f, 0.38f, CityStoryStage.GoingToTheater);
 
@@ -28,7 +29,7 @@ namespace YunaLegend.City.Core
         private static void AddGate(
             List<CityStreetBlocker> blockers, string id, float x, float z, float halfWidth,
             float halfDepth, CityStoryStage? clearStage, CityStoryStage? clearUntilStage = null,
-            int minOpenProgress = 0)
+            int minOpenProgress = 0, CityStoryStage? visibleUntilStage = null)
         {
             bool spansX = halfWidth >= halfDepth;
             float slideX = spansX ? halfWidth * 2f + 0.8f : 0f;
@@ -36,6 +37,7 @@ namespace YunaLegend.City.Core
             blockers.Add(new CityStreetBlocker(
                 id, CityBlockerKind.StreetCrates, x, z, halfWidth, halfDepth, spansX ? 0f : 90f,
                 true, slideX, slideZ, CityDistrict.ResidentialQuarter, clearStage,
+                visibleUntilStage: visibleUntilStage,
                 earmuffClearUntilStage: clearUntilStage, minOpenProgress: minOpenProgress));
         }
 
