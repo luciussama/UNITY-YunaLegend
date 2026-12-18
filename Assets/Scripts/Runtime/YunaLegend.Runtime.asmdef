@@ -10,7 +10,8 @@
         "Unity.TextMeshPro",
         "UnityEngine.UI",
         "Unity.RenderPipelines.Universal.Runtime",
-        "YunaLegend.Presentation"
+        "YunaLegend.Presentation",
+        "YunaLegend.Shared.Runtime"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
