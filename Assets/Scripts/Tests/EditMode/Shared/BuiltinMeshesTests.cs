@@ -49,6 +49,12 @@ namespace YunaLegend.Tests
                 Assert.IsNotNull(renderer);
                 Assert.IsNotNull(renderer.sharedMaterial, "CreateVisual deve aplicar o material padrao");
                 Assert.AreSame(BuiltinMeshes.DefaultMaterial, renderer.sharedMaterial);
+                Color baseColor = renderer.sharedMaterial.HasProperty("_BaseColor")
+                    ? renderer.sharedMaterial.GetColor("_BaseColor")
+                    : renderer.sharedMaterial.GetColor("_Color");
+                Assert.AreEqual(0.5f, baseColor.r, 0.001f, "Material padrao do CreatePrimitive e cinza medio");
+                Assert.AreEqual(0.5f, baseColor.g, 0.001f);
+                Assert.AreEqual(0.5f, baseColor.b, 0.001f);
 
                 Assert.IsNull(go.GetComponent<Collider>(), "CreateVisual nao deve adicionar colisor");
             }

@@ -47,6 +47,16 @@ namespace YunaLegend.Shared.Runtime
                 {
                     var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
                     cachedDefaultMaterial = new Material(shader) { name = "Lit" };
+                    // CreatePrimitive's default material is mid-grey, not white.
+                    var grey = new Color(0.5f, 0.5f, 0.5f, 1f);
+                    if (cachedDefaultMaterial.HasProperty("_BaseColor"))
+                    {
+                        cachedDefaultMaterial.SetColor("_BaseColor", grey);
+                    }
+                    if (cachedDefaultMaterial.HasProperty("_Color"))
+                    {
+                        cachedDefaultMaterial.SetColor("_Color", grey);
+                    }
                 }
 
                 return cachedDefaultMaterial;
