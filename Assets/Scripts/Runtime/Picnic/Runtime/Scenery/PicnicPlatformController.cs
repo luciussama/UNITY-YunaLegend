@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using YunaLegend.Picnic.Core;
+using YunaLegend.Shared.Runtime;
 
 namespace YunaLegend.Picnic.Runtime
 {
@@ -524,14 +525,7 @@ namespace YunaLegend.Picnic.Runtime
             float endX = xMin + width - (rightExposed ? 0.48f : 0.20f);
             for (float x = startX; x < endX; x += step)
             {
-                var post = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                post.name = "DeckPost3D";
-                post.transform.SetParent(parent, false);
-                var col = post.GetComponent<Collider>();
-                if (col != null)
-                {
-                    if (Application.isPlaying) Destroy(col); else DestroyImmediate(col);
-                }
+                var post = BuiltinMeshes.CreateVisual("DeckPost3D", PrimitiveType.Cube, parent);
                 float h = topY - FloorY;
                 post.transform.position = new Vector3(x, FloorY + h * 0.5f - 0.16f, FrontZ + 0.02f);
                 post.transform.localScale = new Vector3(0.20f, h - 0.16f, 0.16f);
@@ -834,10 +828,7 @@ namespace YunaLegend.Picnic.Runtime
             var root = new GameObject("Wheel3D_" + w.Id);
             root.transform.SetParent(transform, false);
 
-            var hub = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            hub.name = "Hub3D";
-            hub.transform.SetParent(root.transform, false);
-            Destroy(hub.GetComponent<Collider>());
+            var hub = BuiltinMeshes.CreateVisual("Hub3D", PrimitiveType.Cylinder, root.transform);
             hub.transform.position = PicnicAtlasCatalog.ToUnity(w.X, w.Y, FrontZ + 0.56f);
             hub.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
             hub.transform.localScale = new Vector3(0.42f, 0.34f, 0.42f);
@@ -848,10 +839,7 @@ namespace YunaLegend.Picnic.Runtime
             var spokes = new Transform[4];
             for (int k = 0; k < 4; k++)
             {
-                var spokeGo = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                spokeGo.name = "Spoke3D_" + k;
-                spokeGo.transform.SetParent(root.transform, false);
-                Destroy(spokeGo.GetComponent<Collider>());
+                var spokeGo = BuiltinMeshes.CreateVisual("Spoke3D_" + k, PrimitiveType.Cube, root.transform);
                 spokeGo.GetComponent<MeshRenderer>().sharedMaterial = spokeMat;
                 spokes[k] = spokeGo.transform;
 

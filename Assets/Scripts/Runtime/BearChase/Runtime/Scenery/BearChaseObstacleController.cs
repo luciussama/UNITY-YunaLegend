@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using YunaLegend.BearChase.Core;
+using YunaLegend.Shared.Runtime;
 
 namespace YunaLegend.BearChase.Runtime
 {
@@ -218,21 +219,7 @@ namespace YunaLegend.BearChase.Runtime
             visual.transform.localPosition = Vector3.zero;
             visual.transform.localRotation = Quaternion.identity;
 
-            GameObject shadowGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            shadowGo.name = "LandingShadow";
-            shadowGo.transform.SetParent(container.transform, false);
-            Collider shadowCol = shadowGo.GetComponent<Collider>();
-            if (shadowCol != null)
-            {
-                if (Application.isPlaying)
-                {
-                    Destroy(shadowCol);
-                }
-                else
-                {
-                    DestroyImmediate(shadowCol);
-                }
-            }
+            GameObject shadowGo = BuiltinMeshes.CreateVisual("LandingShadow", PrimitiveType.Quad, container.transform);
 
             var shadowRend = shadowGo.GetComponent<Renderer>();
             if (shadowRend != null && contactShadowMaterial != null)

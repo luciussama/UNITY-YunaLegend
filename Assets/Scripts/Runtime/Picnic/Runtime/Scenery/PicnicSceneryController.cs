@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using YunaLegend.Picnic.Core;
+using YunaLegend.Shared.Runtime;
 
 namespace YunaLegend.Picnic.Runtime
 {
@@ -517,18 +518,12 @@ namespace YunaLegend.Picnic.Runtime
                 var cp = new GameObject("Checkpoint3D_" + i);
                 cp.transform.SetParent(transform, false);
 
-                var pole = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                pole.name = "Pole3D";
-                pole.transform.SetParent(cp.transform, false);
-                Destroy(pole.GetComponent<Collider>());
+                var pole = BuiltinMeshes.CreateVisual("Pole3D", PrimitiveType.Cylinder, cp.transform);
                 pole.transform.position = PicnicAtlasCatalog.ToUnity(cx, cy - 26f, 0.10f);
                 pole.transform.localScale = new Vector3(0.08f, 0.28f, 0.08f);
                 pole.GetComponent<MeshRenderer>().sharedMaterial = poleMat;
 
-                var flag = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                flag.name = "Flag3D";
-                flag.transform.SetParent(cp.transform, false);
-                Destroy(flag.GetComponent<Collider>());
+                var flag = BuiltinMeshes.CreateVisual("Flag3D", PrimitiveType.Cube, cp.transform);
                 flag.transform.position = PicnicAtlasCatalog.ToUnity(cx + 16f, cy - 38f, 0.10f);
                 flag.transform.localScale = new Vector3(0.32f, 0.22f, 0.04f);
                 var fmr = flag.GetComponent<MeshRenderer>();

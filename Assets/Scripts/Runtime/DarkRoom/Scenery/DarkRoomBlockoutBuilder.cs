@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using YunaLegend.Shared.Runtime;
 
 namespace YunaLegend.DarkRoom
 {
@@ -211,9 +212,9 @@ namespace YunaLegend.DarkRoom
             float worldWidth = 260.0f;
             float worldDepth = 12.0f;
 
-            var floorGo = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            floorGo.name = "Chao_Escuro_Sala";
-            floorGo.transform.SetParent(floorRoot, false);
+            // Visual sem CreatePrimitive (seguro no WebGL); o colisor do chao e
+            // adicionado explicitamente abaixo, como o primitivo fazia.
+            var floorGo = BuiltinMeshes.CreateVisual("Chao_Escuro_Sala", PrimitiveType.Cube, floorRoot);
             floorGo.transform.position = new Vector3(80.0f, worldY, 0f);
             floorGo.transform.localScale = new Vector3(worldWidth, thickness, worldDepth);
 
@@ -223,33 +224,14 @@ namespace YunaLegend.DarkRoom
                 floorRenderer.sharedMaterial = floorMaterial;
             }
 
-            // Colisor de chao
-            var col = floorGo.GetComponent<BoxCollider>();
-            if (col != null) col.isTrigger = false;
+            // Colisor de chao (antes vinha do CreatePrimitive; agora explicito)
+            var col = floorGo.AddComponent<BoxCollider>();
+            col.isTrigger = false;
         }
-
-        private static Mesh cachedCubeMesh;
-        private static Mesh cachedSphereMesh;
-        private static Mesh cachedCylinderMesh;
-        private static Mesh cachedQuadMesh;
 
         private static Mesh GetPrimitiveSharedMesh(PrimitiveType type)
         {
-            if (type == PrimitiveType.Cube && cachedCubeMesh != null) return cachedCubeMesh;
-            if (type == PrimitiveType.Sphere && cachedSphereMesh != null) return cachedSphereMesh;
-            if (type == PrimitiveType.Cylinder && cachedCylinderMesh != null) return cachedCylinderMesh;
-            if (type == PrimitiveType.Quad && cachedQuadMesh != null) return cachedQuadMesh;
-
-            var temp = GameObject.CreatePrimitive(type);
-            Mesh mesh = temp.GetComponent<MeshFilter>().sharedMesh;
-            Object.DestroyImmediate(temp);
-
-            if (type == PrimitiveType.Cube) cachedCubeMesh = mesh;
-            else if (type == PrimitiveType.Sphere) cachedSphereMesh = mesh;
-            else if (type == PrimitiveType.Cylinder) cachedCylinderMesh = mesh;
-            else if (type == PrimitiveType.Quad) cachedQuadMesh = mesh;
-
-            return mesh;
+            return BuiltinMeshes.Get(type);
         }
 
         private GameObject CreateVisualOnlyObject(string objName, Transform parent, Vector3 localPos, Vector3 localScale, Material mat, PrimitiveType type, Quaternion? localRot = null)
@@ -596,9 +578,7 @@ namespace YunaLegend.DarkRoom
                 {
                     // Blockout provisorio: caixa com as dimensoes canonicas do objeto.
                     // A caixa e apenas visual; o colisor de pouso e criado separadamente.
-                    visual = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                    visual.name = "Visual_3D";
-                    visual.transform.SetParent(platGo.transform, false);
+                    visual = BuiltinMeshes.CreateVisual("Visual_3D", PrimitiveType.Cube, platGo.transform);
                     visual.transform.localPosition = Vector3.zero;
                     visual.transform.localScale = new Vector3(spec.width, spec.height, spec.depth);
 
@@ -608,9 +588,6 @@ namespace YunaLegend.DarkRoom
                     {
                         renderer.sharedMaterial = mat;
                     }
-
-                    var primitiveCollider = visual.GetComponent<BoxCollider>();
-                    if (primitiveCollider != null) DestroySafe(primitiveCollider);
 
                     // Detalhes visuais tematicos em 3D (exclusivamente visuais, sem colisores)
                     AddPlatformDecorativeDetails(visual, spec, mat);
@@ -629,13 +606,6 @@ namespace YunaLegend.DarkRoom
                 if(spec.index==YieldingWoodFurniture.PlatformIndex)
                     platGo.AddComponent<YieldingWoodFurniture>().Configure(furnitureCrackSfx);
             }
-        }
-
-        private static void DestroySafe(Object target)
-        {
-            if (target == null) return;
-            if (Application.isPlaying) Destroy(target);
-            else DestroyImmediate(target);
         }
 
         private Material ResolveMaterialForSpec(PlatformSpec spec)

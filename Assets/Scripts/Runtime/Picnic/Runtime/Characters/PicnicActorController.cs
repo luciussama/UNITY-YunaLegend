@@ -1,5 +1,6 @@
 using UnityEngine;
 using YunaLegend.Picnic.Core;
+using YunaLegend.Shared.Runtime;
 
 namespace YunaLegend.Picnic.Runtime
 {
@@ -81,10 +82,7 @@ namespace YunaLegend.Picnic.Runtime
             }
 
             // Soft 3D contact shadow disc on the 3D ground surface beneath Yuna's feet
-            var shadowQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            shadowQuad.name = "YunaContactShadow3D";
-            shadowQuad.transform.SetParent(yunaRoot, false);
-            Destroy(shadowQuad.GetComponent<Collider>());
+            var shadowQuad = BuiltinMeshes.CreateVisual("YunaContactShadow3D", PrimitiveType.Quad, yunaRoot);
             shadowQuad.transform.localPosition = new Vector3(0f, 0.014f, 0.30f);
             shadowQuad.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             shadowQuad.transform.localScale = new Vector3(0.72f * YunaArtScale, 0.34f * YunaArtScale, 1f);

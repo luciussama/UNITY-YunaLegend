@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using YunaLegend.DarkRoom;
+using YunaLegend.Shared.Runtime;
 
 namespace YunaLegend.Illustrated25D.Furniture
 {
@@ -49,8 +50,7 @@ namespace YunaLegend.Illustrated25D.Furniture
             fibres=new GameObject("Localized_grain_fibres_no_support").transform;fibres.SetParent(root,false);
             for(int i=0;i<5;i++)
             {
-                var fibre=GameObject.CreatePrimitive(PrimitiveType.Cube);fibre.name="Fibre_"+i;
-                fibre.transform.SetParent(fibres,false);DestroyOwned(fibre.GetComponent<Collider>());
+                var fibre=BuiltinMeshes.CreateVisual("Fibre_"+i,PrimitiveType.Cube,fibres);
                 fibre.transform.localPosition=new Vector3((i-2)*.025f,1.05f-i*.012f,-1.22f);
                 fibre.transform.localScale=new Vector3(.011f,.10f+i*.012f,.012f);
                 fibre.transform.localRotation=Quaternion.Euler(0,0,(i-2)*17);

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using YunaLegend.Illustrated25D.Environment;
+using YunaLegend.Shared.Runtime;
 
 namespace YunaLegend.DarkRoom
 {
@@ -76,7 +77,6 @@ namespace YunaLegend.DarkRoom
         }
 
         private static readonly Dictionary<string, Mesh> MeshCache = new Dictionary<string, Mesh>();
-        private static readonly Dictionary<PrimitiveType, Mesh> PrimitiveCache = new Dictionary<PrimitiveType, Mesh>();
 
         public static GameObject Build(PlatformGeometry geometry, PlatformContactSurface contact, Material[] materials, Transform parent)
         {
@@ -732,15 +732,7 @@ namespace YunaLegend.DarkRoom
 
         private static Mesh PrimitiveMesh(PrimitiveType type)
         {
-            if (PrimitiveCache.TryGetValue(type, out var cached) && cached != null) return cached;
-
-            var temp = GameObject.CreatePrimitive(type);
-            var mesh = temp.GetComponent<MeshFilter>().sharedMesh;
-            if (Application.isPlaying) Object.Destroy(temp);
-            else Object.DestroyImmediate(temp);
-
-            PrimitiveCache[type] = mesh;
-            return mesh;
+            return BuiltinMeshes.Get(type);
         }
 
         /// <summary>
