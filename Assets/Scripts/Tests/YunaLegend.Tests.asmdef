@@ -7,10 +7,7 @@
         "YunaLegend.Dialogue.Core",
         "YunaLegend.Runtime",
         "YunaLegend.Presentation",
-        "Unity.InputSystem",
-        "YunaLegend.Shared.Runtime",
-        "Unity.RenderPipelines.Universal.Runtime",
-        "Unity.RenderPipelines.Core.Runtime"
+        "Unity.InputSystem"
     ],
     "includePlatforms": [
         "Editor"
