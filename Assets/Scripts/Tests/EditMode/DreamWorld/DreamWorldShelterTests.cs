@@ -21,6 +21,18 @@ namespace YunaLegend.DreamWorld.Tests
         }
 
         [Test]
+        public void EveryShelterStandsOutAboveTheNaturalRelief()
+        {
+            // O abrigo precisa ser obvio para o jogador: topo bem acima do corpo em pe
+            // e relevo local claramente maior que a ondulacao natural do terreno (+-28u).
+            foreach (DreamWorldCoverRockSpec rock in DreamWorldLayout.Build().CoverRocks)
+            {
+                float exposed = DreamWorldLayout.MudTerrainTopAt(rock.CenterX) - DreamWorldShelterProfile.TopY(rock);
+                Assert.That(exposed, Is.GreaterThanOrEqualTo(DreamWorldConfig.YunaBodyHeight + 90f), rock.Id);
+            }
+        }
+
+        [Test]
         public void GroundLightCannotPaintAnyProtectedPositionOrBridgeTheShelterEdges()
         {
             var rocks = DreamWorldLayout.Build().CoverRocks;

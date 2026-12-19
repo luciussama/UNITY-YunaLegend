@@ -281,8 +281,8 @@ namespace YunaLegend.DreamWorld.Core
             // Relevos naturais (Y-down: negativo sobe o terreno):
             // 1) Pequena elevacao na entrada, 2) Ilha elevada no meio das lamas, 3) RELEVO BEM ALTO (+1.45m) com 3 pedras!
             float hills = 0f;
-            hills -= MudHill(x, 40120f, 340f, 44f);
-            hills -= MudHill(x, 42220f, 520f, 56f);
+            hills -= MudHill(x, 40120f, 340f, 82f);
+            hills -= MudHill(x, 42220f, 520f, 98f);
             hills -= MudHill(x, 44020f, 640f, 148f);
 
             // 4 bacias de lama de larguras irregulares (bem comprida 560u, menor 250u, media 340u, final 410u)
@@ -322,25 +322,25 @@ namespace YunaLegend.DreamWorld.Core
         private static void AddMudEscape(DreamWorldLayoutSpec layout)
         {
             // 1. Entrada: 2 coberturas (pedra + tronco morto)
-            layout.CoverRocks.Add(new DreamWorldCoverRockSpec("rock-0", 39720f, 200f, 185f, MudTerrainTopAt(39820f)));
-            layout.CoverRocks.Add(new DreamWorldCoverRockSpec("trunk-1", 40180f, 200f, 195f, MudTerrainTopAt(40280f)));
+            layout.CoverRocks.Add(new DreamWorldCoverRockSpec("rock-0", 39720f, 200f, 225f, MudTerrainTopAt(39820f)));
+            layout.CoverRocks.Add(new DreamWorldCoverRockSpec("trunk-1", 40180f, 200f, 235f, MudTerrainTopAt(40280f)));
 
             // 2. Poca 1 BEM COMPRIDA (560u) + Poca 2 MENOR (250u)
             layout.MudPools.Add(new DreamWorldMudPoolSpec("mud-0", 40540f, 560f, MudTerrainTopAt(40820f)));
             layout.MudPools.Add(new DreamWorldMudPoolSpec("mud-1", 41270f, 250f, MudTerrainTopAt(41395f)));
 
             // 3. No meio das lamas: 3 troncos mortos e pedras para se esconder
-            layout.CoverRocks.Add(new DreamWorldCoverRockSpec("trunk-2", 41700f, 200f, 195f, MudTerrainTopAt(41800f)));
-            layout.CoverRocks.Add(new DreamWorldCoverRockSpec("rock-3", 42120f, 210f, 190f, MudTerrainTopAt(42225f)));
-            layout.CoverRocks.Add(new DreamWorldCoverRockSpec("trunk-4", 42540f, 200f, 205f, MudTerrainTopAt(42640f)));
+            layout.CoverRocks.Add(new DreamWorldCoverRockSpec("trunk-2", 41700f, 200f, 235f, MudTerrainTopAt(41800f)));
+            layout.CoverRocks.Add(new DreamWorldCoverRockSpec("rock-3", 42120f, 210f, 230f, MudTerrainTopAt(42225f)));
+            layout.CoverRocks.Add(new DreamWorldCoverRockSpec("trunk-4", 42540f, 200f, 245f, MudTerrainTopAt(42640f)));
 
             // 4. Mais uma poca de lama (media, 340u)
             layout.MudPools.Add(new DreamWorldMudPoolSpec("mud-2", 42910f, 340f, MudTerrainTopAt(43080f)));
 
             // 5. Relevo BEM ALTO (+1.45m) com 3 pedras grandes irregulares
-            layout.CoverRocks.Add(new DreamWorldCoverRockSpec("rock-5", 43500f, 210f, 195f, MudTerrainTopAt(43605f)));
-            layout.CoverRocks.Add(new DreamWorldCoverRockSpec("rock-6", 43930f, 220f, 215f, MudTerrainTopAt(44040f)));
-            layout.CoverRocks.Add(new DreamWorldCoverRockSpec("rock-7", 44360f, 210f, 200f, MudTerrainTopAt(44465f)));
+            layout.CoverRocks.Add(new DreamWorldCoverRockSpec("rock-5", 43500f, 210f, 235f, MudTerrainTopAt(43605f)));
+            layout.CoverRocks.Add(new DreamWorldCoverRockSpec("rock-6", 43930f, 220f, 255f, MudTerrainTopAt(44040f)));
+            layout.CoverRocks.Add(new DreamWorldCoverRockSpec("rock-7", 44360f, 210f, 240f, MudTerrainTopAt(44465f)));
 
             // 6. Ultima poca de lama (410u) descendo do relevo alto
             layout.MudPools.Add(new DreamWorldMudPoolSpec("mud-3", 44720f, 410f, MudTerrainTopAt(44925f)));

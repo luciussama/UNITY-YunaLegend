@@ -59,6 +59,7 @@ namespace YunaLegend.DreamWorld.Runtime
         private VolumeProfile impactBlurProfile;
 
         private DreamWorldOccludedGroundView occludedGround;
+        private DreamWorldCockroachLegAnimator legAnimator;
         private bool sheltersFitted;
         private DreamWorldOccludedBeamView leftOccludedBeam;
         private DreamWorldOccludedBeamView rightOccludedBeam;
@@ -178,6 +179,14 @@ namespace YunaLegend.DreamWorld.Runtime
 
             if (!sheltersFitted)
             {
+                Transform body = cockroachRoot.Find("Cockroach_Body");
+                if (body != null)
+                {
+                    legAnimator = body.GetComponent<DreamWorldCockroachLegAnimator>()
+                        ?? body.gameObject.AddComponent<DreamWorldCockroachLegAnimator>();
+                    legAnimator.EnsureMesh();
+                }
+
                 DreamWorldShelterView.Fit(transform, sim.Layout);
                 leftOccludedBeam = leftBeamRoot != null ? new DreamWorldOccludedBeamView(leftBeamRoot, sim.Layout) : null;
                 rightOccludedBeam = rightBeamRoot != null ? new DreamWorldOccludedBeamView(rightBeamRoot, sim.Layout) : null;
@@ -285,6 +294,11 @@ namespace YunaLegend.DreamWorld.Runtime
                 baseFloorWorldY + roachYOffset + walkBobY - (impact * 0.14f),
                 roachZ);
             cockroachRoot.rotation = Quaternion.Euler(lungePitchX, 0f, walkRollZ);
+
+            // Patas em marcha tripode: a pintura deixa de ser estatica durante patrulha e ataque.
+            legAnimator?.ApplyWalk(
+                sim.CockroachWalkPhase,
+                (isAttack ? 1.3f : 1f) * Mathf.Clamp01(revealApproach + 0.25f));
 
             float groundScriptY = DreamWorldLayout.MudTerrainTopAt(sim.CockroachBeamX);
             float groundWorldY = DreamWorldCoordinates.ToWorldY(groundScriptY);

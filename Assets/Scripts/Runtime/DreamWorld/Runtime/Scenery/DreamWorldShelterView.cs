@@ -31,7 +31,7 @@ namespace YunaLegend.DreamWorld.Runtime
                 }
                 float bottom = DreamWorldCoordinates.ToWorldY(DreamWorldShelterProfile.BaseY(rock)) - 0.18f;
                 float top = DreamWorldCoordinates.ToWorldY(DreamWorldShelterProfile.TopY(rock));
-                float targetWidth = DreamWorldCoordinates.ToWorldLength(rock.Width) * 1.18f;
+                float targetWidth = DreamWorldCoordinates.ToWorldLength(rock.Width) * 1.32f;
                 float heightScale = (top - bottom) / Mathf.Max(0.01f, bounds.size.y);
                 Vector3 scale = root.localScale;
                 root.localScale = Vector3.Scale(scale, new Vector3(targetWidth / Mathf.Max(0.01f, bounds.size.x), heightScale, 1f));
