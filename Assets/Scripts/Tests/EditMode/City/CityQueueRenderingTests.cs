@@ -124,5 +124,75 @@ namespace YunaLegend.City.Tests
                 Object.DestroyImmediate(root);
             }
         }
+
+        [Test]
+        public void MissingAdultMeshReturnsNullAssetsWithoutThrowing()
+        {
+            var root = new GameObject("QueueMissingMeshTest");
+            try
+            {
+                var template = new CityAdultRigHelper.SharedAdultRigTemplate
+                {
+                    SkinnedMesh = null,
+                    AdultMaterial = new Material(Shader.Find("Universal Render Pipeline/Lit")),
+                    FallbackCoatMaterial = new Material(Shader.Find("Universal Render Pipeline/Lit")),
+                    JointPositions = new Vector3[CityAdultRigHelper.BoneCount],
+                    LocalBounds = new Bounds(Vector3.zero, Vector3.one)
+                };
+                UnityEngine.TestTools.LogAssert.Expect(LogType.Error,
+                    "City theater queue requires the approved readable adult mesh.");
+                var assets = CityTheaterQueueView.PrepareSharedAssets(root.transform, template);
+                Assert.IsNull(assets);
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
+        }
+
+        [Test]
+        public void QueueViewWithNullAssetsBuildsNoVisitorsAndSyncsSafely()
+        {
+            var root = new GameObject("QueueNullAssetsTest");
+            try
+            {
+                var catalog = CityMazeCatalog.CreateDefault();
+                CityStreetBlocker entry = null;
+                foreach (var queue in catalog.StreetBlockers)
+                {
+                    if (queue.Id == "blk_portal_plaza_entry")
+                    {
+                        entry = queue;
+                    }
+                }
+                Assert.IsNotNull(entry);
+                var view = new CityTheaterQueueView(root.transform, entry.WaitingPeople, null, 0f, catalog);
+                Assert.AreEqual(0, view.VisitorCount);
+                Assert.DoesNotThrow(() => view.Sync(0.5f, 0.2f));
+                Assert.AreEqual(0, CityStreetBlockersView.QueuePoseCount(null));
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
+        }
+
+        [Test]
+        public void StreetBlockersConstructionDoesNotThrowAndBuildsCrowds()
+        {
+            var root = new GameObject("StreetBlockersConstructionTest");
+            try
+            {
+                var catalog = CityMazeCatalog.CreateDefault();
+                CityStreetBlockersView view = null;
+                Assert.DoesNotThrow(() => view = new CityStreetBlockersView(root.transform, catalog));
+                Assert.IsNotNull(view);
+                Assert.Greater(view.TheaterVisitorCount, 0);
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
+        }
     }
 }

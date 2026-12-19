@@ -63,6 +63,7 @@ namespace YunaLegend.City.Runtime
 
             CityAdultRigHelper.SharedAdultRigTemplate sharedAdultTemplate = CityAdultRigHelper.PrepareSharedTemplate();
             CityTheaterQueueView.SharedQueueAssets queueAssets = null;
+            bool queueAssetsAttempted = false;
 
             for (int i = 0; i < catalog.StreetBlockers.Count; i++)
             {
@@ -97,8 +98,9 @@ namespace YunaLegend.City.Runtime
                 switch (spec.Kind)
                 {
                     case CityBlockerKind.CrowdQueue:
-                        if (queueAssets == null)
+                        if (!queueAssetsAttempted)
                         {
+                            queueAssetsAttempted = true;
                             queueAssets = CityTheaterQueueView.PrepareSharedAssets(root, sharedAdultTemplate);
                         }
                         float queueYaw = spanAlongX ? (spec.CenterX < 0f ? 90f : -90f) : 0f;
@@ -145,8 +147,9 @@ namespace YunaLegend.City.Runtime
                 });
             }
 
-            if (queueAssets == null)
+            if (!queueAssetsAttempted)
             {
+                queueAssetsAttempted = true;
                 queueAssets = CityTheaterQueueView.PrepareSharedAssets(root, sharedAdultTemplate);
             }
             _enclosureRoot = new GameObject("OrganicPlazaEnclosure").transform;
@@ -155,7 +158,12 @@ namespace YunaLegend.City.Runtime
             CityCordonView.Build(_enclosureRoot, catalog.PlazaCordons, catalog);
             TheaterVisitorCount += _enclosure.VisitorCount;
             WebQaRuntime.LogEvent("city_crowd_ready",
-                $"enclosure={_enclosure.VisitorCount} queue={TheaterVisitorCount - _enclosure.VisitorCount} valid_poses={queueAssets.IdlePoses.Length} cordons={catalog.PlazaCordons.Count}");
+                $"enclosure={_enclosure.VisitorCount} queue={TheaterVisitorCount - _enclosure.VisitorCount} valid_poses={QueuePoseCount(queueAssets)} cordons={catalog.PlazaCordons.Count}");
+        }
+
+        public static int QueuePoseCount(CityTheaterQueueView.SharedQueueAssets assets)
+        {
+            return assets?.IdlePoses?.Length ?? 0;
         }
 
         public void Sync(CityRun run)

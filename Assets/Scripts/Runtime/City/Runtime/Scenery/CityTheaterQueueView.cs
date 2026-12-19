@@ -108,15 +108,93 @@ namespace YunaLegend.City.Runtime
 
         private static Mesh BakePose(SkinnedMeshRenderer renderer, string name)
         {
-            var mesh = new Mesh { name = name };
-            renderer.BakeMesh(mesh);
+            Mesh mesh = BakePoseCpu(renderer, name);
+            if (mesh == null || !IsValidPoseGeometry(mesh))
+            {
+                // A pose bake must never abort scene construction: fall back to the
+                // unskinned template mesh (bind pose) so visitors still render.
+                Debug.LogWarning("City theater queue pose bake fell back to bind pose: " + name);
+                mesh = Object.Instantiate(renderer.sharedMesh);
+                mesh.name = name;
+                mesh.RecalculateBounds();
+            }
+            return mesh;
+        }
+
+        private static bool IsValidPoseGeometry(Mesh mesh)
+        {
             mesh.RecalculateBounds();
             Vector3 size = mesh.bounds.size;
             if (float.IsNaN(size.sqrMagnitude) || float.IsInfinity(size.sqrMagnitude)
                 || size.y < 0.1f || mesh.subMeshCount == 0 || mesh.GetIndexCount(0) == 0)
             {
-                throw new System.InvalidOperationException("Invalid crowd pose geometry: " + name);
+                return false;
             }
+            foreach (Vector3 vertex in mesh.vertices)
+            {
+                if (float.IsNaN(vertex.x) || float.IsNaN(vertex.y) || float.IsNaN(vertex.z)
+                    || float.IsInfinity(vertex.x) || float.IsInfinity(vertex.y) || float.IsInfinity(vertex.z))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        // SkinnedMeshRenderer.BakeMesh produced NaN vertices in the Android player
+        // for this runtime-built rig (bounds collapsed to -Infinity), while the
+        // Editor baked correctly. Baking on CPU from the bone matrices is
+        // deterministic in both: skin[v] = sum(w_i * boneWorld_i * bindpose_i * v),
+        // expressed in rig-root local space like the baked result was.
+        private static Mesh BakePoseCpu(SkinnedMeshRenderer renderer, string name)
+        {
+            Mesh source = renderer.sharedMesh;
+            if (source == null || !source.isReadable || renderer.bones == null)
+            {
+                return null;
+            }
+            Vector3[] sourceVerts = source.vertices;
+            Vector3[] sourceNormals = source.normals;
+            BoneWeight[] weights = source.boneWeights;
+            Matrix4x4[] bindposes = source.bindposes;
+            Transform[] bones = renderer.bones;
+            if (weights.Length != sourceVerts.Length || bindposes.Length < bones.Length)
+            {
+                return null;
+            }
+            Matrix4x4 rootInv = renderer.transform.parent != null
+                ? renderer.transform.parent.worldToLocalMatrix
+                : Matrix4x4.identity;
+            var skin = new Matrix4x4[bones.Length];
+            for (int i = 0; i < bones.Length; i++)
+            {
+                skin[i] = bones[i] != null
+                    ? rootInv * bones[i].localToWorldMatrix * bindposes[i]
+                    : Matrix4x4.identity;
+            }
+            var verts = new Vector3[sourceVerts.Length];
+            var normals = new Vector3[sourceVerts.Length];
+            for (int v = 0; v < sourceVerts.Length; v++)
+            {
+                BoneWeight w = weights[v];
+                Vector3 p = Vector3.zero;
+                Vector3 n = Vector3.zero;
+                p += w.weight0 * skin[w.boneIndex0].MultiplyPoint3x4(sourceVerts[v]);
+                n += w.weight0 * skin[w.boneIndex0].MultiplyVector(sourceNormals[v]);
+                p += w.weight1 * skin[w.boneIndex1].MultiplyPoint3x4(sourceVerts[v]);
+                n += w.weight1 * skin[w.boneIndex1].MultiplyVector(sourceNormals[v]);
+                p += w.weight2 * skin[w.boneIndex2].MultiplyPoint3x4(sourceVerts[v]);
+                n += w.weight2 * skin[w.boneIndex2].MultiplyVector(sourceNormals[v]);
+                p += w.weight3 * skin[w.boneIndex3].MultiplyPoint3x4(sourceVerts[v]);
+                n += w.weight3 * skin[w.boneIndex3].MultiplyVector(sourceNormals[v]);
+                verts[v] = p;
+                normals[v] = n.sqrMagnitude > 1e-8f ? n.normalized : Vector3.up;
+            }
+            var mesh = new Mesh { name = name };
+            mesh.vertices = verts;
+            mesh.normals = normals;
+            mesh.uv = source.uv;
+            mesh.triangles = source.triangles;
             return mesh;
         }
 
