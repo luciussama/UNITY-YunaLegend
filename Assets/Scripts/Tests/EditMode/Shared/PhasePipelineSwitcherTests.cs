@@ -46,15 +46,15 @@ namespace YunaLegend.Shared.Tests
         }
 
         [Test]
-        public void CityProfileKeepsTheLightweightSettings()
+        public void CityProfileKeepsFullQualitySettings()
         {
             UniversalRenderPipelineAsset pipeline = LoadPipelineForLevel(PhasePipelineSwitcher.CityQualityName);
 
-            Assert.That(pipeline.supportsAdditionalLightShadows, Is.False,
-                "City keeps additional-light shadows off for performance.");
-            Assert.That(pipeline.maxAdditionalLightsCount, Is.LessThanOrEqualTo(4));
-            Assert.That(HasActiveSsao(pipeline), Is.False,
-                "City keeps screen-space ambient occlusion off for performance.");
+            Assert.That(pipeline.supportsAdditionalLightShadows, Is.True,
+                "City runs full quality after the collision broadphase and sparse crowd removed the old CPU cost.");
+            Assert.That(pipeline.maxAdditionalLightsCount, Is.GreaterThanOrEqualTo(8));
+            Assert.That(HasActiveSsao(pipeline), Is.True,
+                "City uses screen-space ambient occlusion like the other phases.");
         }
 
         [Test]
