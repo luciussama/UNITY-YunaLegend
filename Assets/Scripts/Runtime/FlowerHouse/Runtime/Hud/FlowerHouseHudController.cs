@@ -32,8 +32,11 @@ namespace YunaLegend.FlowerHouse.Runtime
         private readonly CanvasGroup _bubbleGroup;
         private readonly Text _bubbleText;
         private readonly Image _fadeOverlay;
+        private readonly GameObject _touchControlsRoot;
         private float _bubbleTimer;
         private bool _advanceClicked;
+        private Vector2 _touchMove;
+        private bool _touchCallQueued;
 
         public FlowerHouseHudController(Transform parent)
         {
@@ -146,6 +149,81 @@ namespace YunaLegend.FlowerHouse.Runtime
             _fadeOverlay = fadeGo.GetComponent<Image>();
             _fadeOverlay.color = new Color(0.06f, 0.08f, 0.14f, 0f);
             _fadeOverlay.raycastTarget = false;
+
+            // --- 4. Touch controls (AGENTS.md §10/§15): analog pad + fairy call, City pattern ---
+            _touchControlsRoot = BuildTouchControls(canvasGo.transform, font);
+            _touchControlsRoot.SetActive(false);
+        }
+
+        private GameObject BuildTouchControls(Transform canvasRoot, Font font)
+        {
+            var root = new GameObject("TouchControls", typeof(RectTransform));
+            root.transform.SetParent(canvasRoot, false);
+            var rt = root.GetComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+
+            MobileDirectionalPad.Create(root.transform, direction => _touchMove = direction, true);
+
+            var callGo = new GameObject("TouchCallBtn", typeof(RectTransform), typeof(Image));
+            callGo.transform.SetParent(root.transform, false);
+            var callRect = callGo.GetComponent<RectTransform>();
+            callRect.anchorMin = new Vector2(1f, 0f);
+            callRect.anchorMax = new Vector2(1f, 0f);
+            callRect.pivot = new Vector2(1f, 0f);
+            callRect.anchoredPosition = new Vector2(-28f, 38f);
+            callRect.sizeDelta = new Vector2(164f, 64f);
+            var callImg = callGo.GetComponent<Image>();
+            callImg.color = new Color(0.22f, 0.64f, 0.92f, 0.90f);
+            MobileControlVisuals.StyleAction(callImg);
+            MobileControlLayout.Attach(callRect, true);
+            var callBtn = callGo.AddComponent<Button>();
+            callBtn.onClick.AddListener(() => _touchCallQueued = true);
+
+            var label = CreateText("TouchCallLabel", callGo.transform, font, 16, FontStyle.Bold,
+                Color.white, TextAnchor.MiddleCenter);
+            label.text = "Chamar Nanda";
+            var labelRect = label.GetComponent<RectTransform>();
+            labelRect.anchorMin = Vector2.zero;
+            labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = new Vector2(6f, 6f);
+            labelRect.offsetMax = new Vector2(-6f, -6f);
+
+            return root;
+        }
+
+        public Vector2 GetTouchMove() => _touchMove;
+
+        public bool ConsumeTouchCall()
+        {
+            if (!_touchCallQueued)
+            {
+                return false;
+            }
+
+            _touchCallQueued = false;
+            return true;
+        }
+
+        public void SetTouchControlsVisible(bool visible)
+        {
+            if (_touchControlsRoot.activeSelf != visible)
+            {
+                _touchControlsRoot.SetActive(visible);
+            }
+
+            if (!visible)
+            {
+                _touchMove = Vector2.zero;
+                _touchCallQueued = false;
+            }
+        }
+
+        public static bool ShouldShowTouchControls()
+        {
+            return Input.touchSupported || Screen.width < 900;
         }
 
         public void SetFadeAlpha(float alpha)

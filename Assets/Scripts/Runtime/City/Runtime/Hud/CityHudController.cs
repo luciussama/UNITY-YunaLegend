@@ -33,7 +33,6 @@ namespace YunaLegend.City.Runtime
         private readonly RectTransform _bodyRect;
 
         private readonly GameObject _completePanel;
-        private readonly GameObject _doorPromptPanel;
         private readonly GameObject _touchControlsRoot;
 
         private readonly Dictionary<Text, int> _baseFontSizes = new Dictionary<Text, int>();
@@ -44,6 +43,9 @@ namespace YunaLegend.City.Runtime
 
         private Vector2 _touchMove;
         private bool _touchEarmuffQueued;
+        private Text _touchActionLabel;
+        private bool _touchActionOpensDoor;
+        private string _touchActionLabelCache = string.Empty;
 
         public event Action RestartRequested;
         public event Action MenuRequested;
@@ -254,39 +256,6 @@ namespace YunaLegend.City.Runtime
 
             _completePanel.SetActive(false);
 
-            // --- Door Interaction Prompt ("Abrir") when standing in front of Casa 1 or Casa 2 ---
-            _doorPromptPanel = CreatePanel(
-                "DoorOpenPrompt",
-                canvasGo.transform,
-                new Vector2(0.5f, 0f),
-                new Vector2(0.5f, 0f),
-                new Vector2(0.5f, 0f),
-                new Vector2(0f, 34f),
-                new Vector2(180f, 56f),
-                new Color(0.08f, 0.13f, 0.24f, 0.94f));
-
-            var doorOutline = _doorPromptPanel.AddComponent<Outline>();
-            doorOutline.effectColor = new Color(0.52f, 0.88f, 1.0f, 0.90f);
-            doorOutline.effectDistance = new Vector2(2f, -2f);
-
-            var doorBtn = _doorPromptPanel.AddComponent<Button>();
-            doorBtn.onClick.AddListener(() => NarrativeCommandInput.RequestConfirm("city.door"));
-            NarrativeCommandInput.RegisterAdvanceSurface(_doorPromptPanel.transform);
-
-            CreateText(
-                "DoorOpenLabel",
-                _doorPromptPanel.transform,
-                font,
-                "Abrir",
-                20,
-                FontStyle.Bold,
-                new Color(0.95f, 0.97f, 1.0f, 1f),
-                TextAnchor.MiddleCenter,
-                new Vector2(0f, 0f),
-                new Vector2(180f, 56f));
-
-            _doorPromptPanel.SetActive(false);
-
             // --- Mobile Touch Controls (auto-shown on touch/narrow viewports) ---
             _touchControlsRoot = BuildTouchControls(canvasGo.transform, font);
             foreach (Text text in canvasGo.GetComponentsInChildren<Text>(true))
@@ -310,6 +279,8 @@ namespace YunaLegend.City.Runtime
             _touchEarmuffQueued = false;
             return v;
         }
+
+        public bool TouchActionOpensDoor => _touchActionOpensDoor;
 
         public bool ConsumeDialogueAdvance()
         {
@@ -361,7 +332,18 @@ namespace YunaLegend.City.Runtime
             }
 
             SetActive(_completePanel, run.Phase == CityPhase.Complete);
-            SetActive(_doorPromptPanel, run.Phase == CityPhase.Exploring && run.CanOpenDoor);
+            // Contextual action button: the bottom-right touch button carries the phase action.
+            // In front of a house door it becomes "Abrir"; in the Cat Room it jumps; otherwise
+            // it keeps the earmuff trigger. Keyboard/gamepad confirm paths are unchanged.
+            bool doorAction = run.Phase == CityPhase.Exploring && run.CanOpenDoor;
+            bool jumpAction = run.Phase == CityPhase.CatRoomMiniStage && !run.CatRoom.HasVisibleDialogue;
+            _touchActionOpensDoor = doorAction;
+            string actionLabel = doorAction ? "Abrir" : jumpAction ? "Pular" : "Fome de ouvido";
+            if (_touchActionLabel != null && _touchActionLabelCache != actionLabel)
+            {
+                _touchActionLabelCache = actionLabel;
+                _touchActionLabel.text = actionLabel;
+            }
 
             bool showTouch = (Input.touchSupported || Screen.width < 900)
                 && (run.Phase == CityPhase.Exploring || (run.Phase == CityPhase.CatRoomMiniStage && !run.CatRoom.HasVisibleDialogue));
@@ -582,7 +564,6 @@ namespace YunaLegend.City.Runtime
             {
                 ((RectTransform)_districtText.transform.parent).anchoredPosition = new Vector2(-20f, -120f) * unit;
             }
-            ((RectTransform)_doorPromptPanel.transform).anchoredPosition = new Vector2(0f, 190f) * unit;
             LayoutCompletion(width, unit);
         }
 
@@ -641,8 +622,19 @@ namespace YunaLegend.City.Runtime
             MobileControlVisuals.StyleAction(earBtn.GetComponent<Image>());
             MobileControlLayout.Attach(earBtn.GetComponent<RectTransform>(), true);
             var btn = earBtn.AddComponent<Button>();
-            btn.onClick.AddListener(() => _touchEarmuffQueued = true);
-            CreateText(
+            btn.onClick.AddListener(() =>
+            {
+                if (_touchActionOpensDoor)
+                {
+                    NarrativeCommandInput.RequestConfirm("city.door");
+                }
+                else
+                {
+                    _touchEarmuffQueued = true;
+                }
+            });
+            NarrativeCommandInput.RegisterAdvanceSurface(earBtn.transform);
+            _touchActionLabel = CreateText(
                 "TouchEarmuffLabel",
                 earBtn.transform,
                 font,
@@ -653,6 +645,7 @@ namespace YunaLegend.City.Runtime
                 TextAnchor.MiddleCenter,
                 new Vector2(6f, -6f),
                 new Vector2(152f, 52f));
+            _touchActionLabelCache = "Fome de ouvido";
 
             return root;
         }

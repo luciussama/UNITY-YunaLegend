@@ -109,6 +109,7 @@ namespace YunaLegend.FlowerHouse.Runtime
             // Animated exit sequence: double doors swing open -> Yuna walks north into moonlight -> fade to City!
             if (_exitSequenceActive)
             {
+                _hudController.SetTouchControlsVisible(false);
                 TickExitSequence(dt);
                 return;
             }
@@ -117,6 +118,7 @@ namespace YunaLegend.FlowerHouse.Runtime
             bool inOpening = _openingDialogue != null && _openingDialogue.CurrentIndex < 3;
             if (inOpening)
             {
+                _hudController.SetTouchControlsVisible(false);
                 bool advance = _hudController.ConsumeAdvanceClick() || SampleDialogueAdvanceInput() || WebQaRuntime.Current.AutoPlay;
                 _openingDialogue.Step(dt, advance);
                 if (_openingDialogue.CurrentIndex < 3)
@@ -141,6 +143,12 @@ namespace YunaLegend.FlowerHouse.Runtime
                 ? _qaPilot.Decide(_simulation, dt)
                 : _fairyController.SamplePlayerInput();
 
+            if (!WebQaRuntime.Current.AutoPlay)
+            {
+                _hudController.SetTouchControlsVisible(FlowerHouseHudController.ShouldShowTouchControls());
+                input = MergeTouchInput(input);
+            }
+
             _simulation.Step(input, dt, driveGirlDirectly: false);
             _girlController.StepWithNavMesh(_simulation, dt);
             _fairyController.Sync(_simulation, dt);
@@ -163,6 +171,21 @@ namespace YunaLegend.FlowerHouse.Runtime
             UpdateCozyToyRoomCamera(dt);
         }
 
+        private FlowerHouseInputFrame MergeTouchInput(FlowerHouseInputFrame input)
+        {
+            float moveX = input.MoveX;
+            float moveZ = input.MoveZ;
+            Vector2 touchMove = _hudController.GetTouchMove();
+            if (touchMove.sqrMagnitude > 0.01f)
+            {
+                moveX = touchMove.x;
+                moveZ = touchMove.y;
+            }
+
+            bool call = input.CallPressed || _hudController.ConsumeTouchCall();
+            return new FlowerHouseInputFrame(moveX, moveZ, input.AltitudeInput, call);
+        }
+
         private static bool SampleDialogueAdvanceInput()
         {
             Keyboard kb = Keyboard.current;
@@ -171,14 +194,16 @@ namespace YunaLegend.FlowerHouse.Runtime
                 return true;
             }
 
+            // AGENTS.md §17: pointer advances are processed on release, so exploratory
+            // presses and drags never burn dialogue lines before they can be read.
             Mouse mouse = Mouse.current;
-            if (mouse != null && mouse.leftButton.wasPressedThisFrame)
+            if (mouse != null && mouse.leftButton.wasReleasedThisFrame)
             {
                 return true;
             }
 
             Touchscreen touch = Touchscreen.current;
-            return touch != null && touch.primaryTouch.press.wasPressedThisFrame;
+            return touch != null && touch.primaryTouch.press.wasReleasedThisFrame;
         }
 
         private static bool HasAnyUserAudioUnlockGesture()
