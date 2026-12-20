@@ -57,11 +57,23 @@ namespace YunaLegend.ToyRoom.Runtime
             audioController = audioCtrl;
             toys = toyViews ?? new List<ToyItemView>();
             startInExploring = autoExplore;
+
+            // Cenas montadas em runtime chamam Configure apos o Awake:
+            // reaplica o preset de dificuldade aos controllers recebidos.
+            bool easyMode = PlayerPrefs.GetInt("YunaLegend.EasyMode", 0) == 1;
+            player?.ApplyDifficultyPreset(easyMode);
+            chest?.ApplyDifficultyPreset(easyMode);
+            swordView?.ApplyDifficultyPreset(easyMode);
         }
 
         private void Awake()
         {
-            StateMachine = new ToyRoomStateMachine();
+            // Toggle global da tela de titulo (auditoria 2026-12-20, item 10).
+            bool easyMode = PlayerPrefs.GetInt("YunaLegend.EasyMode", 0) == 1;
+            StateMachine = new ToyRoomStateMachine(easyMode: easyMode);
+            player?.ApplyDifficultyPreset(easyMode);
+            chest?.ApplyDifficultyPreset(easyMode);
+            swordView?.ApplyDifficultyPreset(easyMode);
             BuildToyLookup();
             SubscribeEvents();
         }
@@ -686,7 +698,7 @@ namespace YunaLegend.ToyRoom.Runtime
                 {
                     Vector3 delta = toy.transform.position - player.transform.position;
                     delta.y = 0f;
-                    if (delta.sqrMagnitude <= 1.35f * 1.35f)
+                    if (delta.sqrMagnitude <= player.PickupRadius * player.PickupRadius)
                     {
                         return true;
                     }

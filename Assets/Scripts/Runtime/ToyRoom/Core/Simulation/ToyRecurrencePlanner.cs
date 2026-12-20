@@ -12,8 +12,11 @@ namespace YunaLegend.ToyRoom.Core
     {
         public const float DefaultReturnDelaySeconds = 1.5f;
         public const int RecurrenceRemainingThreshold = 2;
-        public const int StrangeDialogueReturnCount = 2;
-        public const int InvestigationReturnCount = 4;
+
+        // Limiares Normal (auditoria 2026-12-20, item 10); os valores por
+        // modo vivem em ToyRoomBalanceTuning e sao resolvidos na construcao.
+        public const int StrangeDialogueReturnCount = ToyRoomBalanceTuning.NormalStrangeDialogueReturnCount;
+        public const int InvestigationReturnCount = ToyRoomBalanceTuning.NormalInvestigationReturnCount;
         private const float MinPlayerDistanceSq = 3.5f * 3.5f;
 
         private sealed class ToyEntry
@@ -30,6 +33,10 @@ namespace YunaLegend.ToyRoom.Core
         private readonly IReadOnlyList<ToyRoomPoint> respawnCandidates;
         private int candidateCursor;
 
+        public bool EasyMode { get; }
+        public int StrangeDialogueThreshold { get; }
+        public int InvestigationThreshold { get; }
+
         public bool IsRecurrenceActive { get; private set; }
         public int OrganizedCount { get; private set; }
         public int ReturnedStoredCount { get; private set; }
@@ -42,8 +49,13 @@ namespace YunaLegend.ToyRoom.Core
 
         public ToyRecurrencePlanner(
             IReadOnlyList<ToySpec> toys = null,
-            IReadOnlyList<ToyRoomPoint> customCandidates = null)
+            IReadOnlyList<ToyRoomPoint> customCandidates = null,
+            bool easyMode = false)
         {
+            EasyMode = easyMode;
+            StrangeDialogueThreshold = ToyRoomBalanceTuning.StrangeDialogueReturnCount(easyMode);
+            InvestigationThreshold = ToyRoomBalanceTuning.InvestigationReturnCount(easyMode);
+
             var sourceToys = toys ?? ToyRoomCatalog.Toys;
             respawnCandidates = customCandidates ?? ToyRoomCatalog.PeripheralRespawnCandidates;
 
@@ -248,13 +260,13 @@ namespace YunaLegend.ToyRoom.Core
 
         private void EvaluateNarrativeMilestones()
         {
-            if (!StrangeDialogueFired && ReturnedStoredCount >= StrangeDialogueReturnCount)
+            if (!StrangeDialogueFired && ReturnedStoredCount >= StrangeDialogueThreshold)
             {
                 StrangeDialogueFired = true;
                 OnStrangeDialogueReached?.Invoke();
             }
 
-            if (!InvestigationTriggered && ReturnedStoredCount >= InvestigationReturnCount)
+            if (!InvestigationTriggered && ReturnedStoredCount >= InvestigationThreshold)
             {
                 InvestigationTriggered = true;
                 OnInvestigationReached?.Invoke();

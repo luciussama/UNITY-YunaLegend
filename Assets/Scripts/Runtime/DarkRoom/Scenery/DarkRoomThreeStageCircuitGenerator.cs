@@ -116,7 +116,8 @@ namespace YunaLegend.DarkRoom
                     float nextProgress=(float)(i+1)/(names.Length-1);
                     var next=new PlatformSpec(index+1,"",spec.phase,0,0,i+1==11?3.8f:Mathf.Lerp(2.2f,1.8f,nextProgress),1.8f,i+1==11?1.4f:.65f,Color.white,"");
                     next.contact=DarkRoomPlatformGeometry.GetContact(index+1);
-                    currentX=NextRootX(spec,next,Mathf.Lerp(2.32f,4.75f,progress),1f);
+                    // Vao calibrado (auditoria 2026-12-20, item 9): rampa monotona ate o vao final exato de 4,5 m.
+                    currentX=NextRootX(spec,next,DarkRoomBalanceTuning.Stage2GapAfter(index),1f);
                     supportY+=Mathf.Lerp(.32f,.48f,progress)+(i+1==11?.375f:0f);
                 }
             }

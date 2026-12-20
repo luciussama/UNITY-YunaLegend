@@ -110,7 +110,7 @@ namespace YunaLegend.FlowerHouse.Core
             bool needsCall = (run.GirlState == GirlHerdingState.Distracted
                     || run.FocusRemaining < 2.2f
                     || _stallTimer > 1.2f)
-                && distToGirl <= FlowerHouseSimulation.CallRadius * 0.85f
+                && distToGirl <= run.EffectiveCallRadius * 0.85f
                 && run.CallCooldownRemaining <= 0f;
 
             if (needsCall)

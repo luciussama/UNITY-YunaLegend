@@ -14,13 +14,20 @@ namespace YunaLegend.ToyRoom.Runtime
     {
         [SerializeField] private float baseMoveSpeed = 4.6f;
         [SerializeField] private float rotationSpeed = 12f;
-        [SerializeField] private float pickupRadius = 1.35f;
+        [SerializeField] private float pickupRadius = YunaLegend.ToyRoom.Core.ToyRoomBalanceTuning.NormalPickupRadius;
         [SerializeField] private Transform carryAnchor;
 
         private CharacterController characterController;
         private bool controlsEnabled = true;
 
         public ToyItemView CarriedToy { get; private set; }
+        public float PickupRadius => pickupRadius;
+
+        /// <summary>Aplica o preset de dificuldade: no Easy o raio de coleta cresce 30%.</summary>
+        public void ApplyDifficultyPreset(bool easyMode)
+        {
+            pickupRadius = YunaLegend.ToyRoom.Core.ToyRoomBalanceTuning.PickupRadius(easyMode);
+        }
         public Transform CarryAnchor => carryAnchor;
         public Vector2? ScriptedMoveInput { get; set; }
         public Vector2 VirtualMoveInput { get; set; }

@@ -48,7 +48,9 @@ namespace YunaLegend.FlowerHouse.Runtime
 
         private void Awake()
         {
-            _simulation = new FlowerHouseSimulation(FlowerHouseLayout.CreateDefault());
+            // Toggle global da tela de titulo (auditoria 2026-12-20, item 10).
+            bool easyMode = PlayerPrefs.GetInt("YunaLegend.EasyMode", 0) == 1;
+            _simulation = new FlowerHouseSimulation(FlowerHouseLayout.CreateDefault(), easyMode);
             _qaPilot = new FlowerHouseQaPilot();
             _sprites = new FlowerHouseSpriteLibrary();
 

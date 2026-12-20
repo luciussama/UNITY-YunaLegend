@@ -8,13 +8,20 @@ namespace YunaLegend.ToyRoom.Runtime
     public sealed class ToySwordView : MonoBehaviour
     {
         [SerializeField] private Light auraLight;
-        [SerializeField] private float pickupRadius = 1.45f;
+        [SerializeField] private float pickupRadius = YunaLegend.ToyRoom.Core.ToyRoomBalanceTuning.NormalSwordPickupRadius;
 
         private Vector3 basePosition;
         private bool isRevealed;
         private bool isCollected;
 
         public bool IsRevealed => isRevealed;
+        public float PickupRadius => pickupRadius;
+
+        /// <summary>Aplica o preset de dificuldade: no Easy o raio de coleta cresce 30%.</summary>
+        public void ApplyDifficultyPreset(bool easyMode)
+        {
+            pickupRadius = YunaLegend.ToyRoom.Core.ToyRoomBalanceTuning.SwordPickupRadius(easyMode);
+        }
         public bool IsCollected => isCollected;
 
         public void Configure(Light swordAura)

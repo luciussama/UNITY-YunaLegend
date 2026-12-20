@@ -22,9 +22,13 @@ namespace YunaLegend.DarkRoom
         [Header("Fisica de Salto Calibrada")]
         [SerializeField] private float jumpHeight = 3.0f;
         [SerializeField] private float gravity = 28f;
-        [Tooltip("Tolerancia ao saltar logo apos deixar uma borda.")]
-        [SerializeField] private float coyoteTime = 0.12f;
-        [SerializeField] private float jumpBufferTime = 0.14f;
+        [Tooltip("Tolerancia ao saltar logo apos deixar uma borda. Presets Normal/Easy em DarkRoomBalanceTuning.")]
+        [SerializeField] private float coyoteTime = DarkRoomBalanceTuning.NormalCoyoteTime;
+        [SerializeField] private float jumpBufferTime = DarkRoomBalanceTuning.NormalJumpBufferTime;
+
+        [Header("Balanceamento (DarkRoomBalanceTuning)")]
+        [Tooltip("Forca da auto-mira horizontal do salto: 0 = balistico puro, 1 = pouso ideal. Normal 0,55; Easy 0,75.")]
+        [SerializeField] private float autoAimStrength = DarkRoomBalanceTuning.NormalAutoAimStrength;
 
         [Header("Limites de Derrota (Game Over por Queda / Esmagamento)")]
         [Tooltip("Altura Y do chao onde qualquer queda causa derrota")]
@@ -164,6 +168,22 @@ namespace YunaLegend.DarkRoom
 
         public float RunSpeed => runSpeed;
         public float JumpHeight => jumpHeight;
+        public float AutoAimStrength => autoAimStrength;
+        public float CoyoteTime => coyoteTime;
+        public float JumpBufferTime => jumpBufferTime;
+
+        /// <summary>
+        /// Aplica o preset de dificuldade (auditoria 2026-12-20, item 9):
+        /// auto-mira horizontal e janelas coyote/buffer por modo. A velocidade
+        /// de corrida por fase continua vindo de DarkRoomProgressionManager,
+        /// que multiplica o valor Normal por EasyRunSpeedMultiplier no Easy.
+        /// </summary>
+        public void ApplyDifficultyPreset(bool easyMode)
+        {
+            autoAimStrength = DarkRoomBalanceTuning.AutoAimStrength(easyMode);
+            coyoteTime = DarkRoomBalanceTuning.CoyoteTime(easyMode);
+            jumpBufferTime = DarkRoomBalanceTuning.JumpBufferTime(easyMode);
+        }
 
         private DarkRoomPlatformMarker[] routePlatforms;
         private float lastSupportTop;
@@ -704,7 +724,7 @@ namespace YunaLegend.DarkRoom
                 }
 
                 float idealFloorReach = distToCenter;
-                float desiredFloorReach = Mathf.Lerp(baseReach, idealFloorReach, 0.75f);
+                float desiredFloorReach = Mathf.Lerp(baseReach, idealFloorReach, autoAimStrength);
                 return Mathf.Clamp(desiredFloorReach / tFlight, 0.65f * runSpeed, 1.25f * runSpeed);
             }
 
@@ -715,7 +735,7 @@ namespace YunaLegend.DarkRoom
             }
 
             float idealReach = distToCenter;
-            float desiredReach = Mathf.Lerp(baseReach, idealReach, 0.75f);
+            float desiredReach = Mathf.Lerp(baseReach, idealReach, autoAimStrength);
             float minMultiplier = runDirection < 0f ? 0.72f : 0.80f;
             float maxMultiplier = runDirection < 0f ? 1.32f : 1.22f;
             return Mathf.Clamp(desiredReach / tFlight, minMultiplier * runSpeed, maxMultiplier * runSpeed);

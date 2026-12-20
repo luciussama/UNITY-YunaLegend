@@ -62,7 +62,7 @@ namespace YunaLegend.ToyRoom.Tests
         }
 
         [Test]
-        public void StrangeDialogueAndInvestigationTriggerAtTwoAndFourReturnedToys()
+        public void StrangeDialogueAndInvestigationTriggerAtTwoAndThreeReturnedToys()
         {
             var planner = new ToyRecurrencePlanner();
             bool strangeFired = false;
@@ -80,7 +80,7 @@ namespace YunaLegend.ToyRoom.Tests
 
             string recurringId = ToyRoomCatalog.Toys[5].Id;
 
-            for (int cycle = 1; cycle <= 4; cycle++)
+            for (int cycle = 1; cycle <= 3; cycle++)
             {
                 planner.Tick(2.0f, new ToyRoomPoint(0f, 0f), _ => false);
                 Assert.IsTrue(planner.TryPickUp(recurringId));
@@ -95,7 +95,7 @@ namespace YunaLegend.ToyRoom.Tests
                     Assert.IsTrue(strangeFired);
                 }
 
-                if (cycle < 4)
+                if (cycle < 3)
                 {
                     Assert.IsFalse(investigationFired);
                 }

@@ -233,7 +233,7 @@ namespace YunaLegend.FlowerHouse.Runtime
                 {
                     _callPulseRenderer.gameObject.SetActive(true);
                     float progress = 1f - (sim.CallPulseTimer / FlowerHouseSimulation.CallPulseDuration);
-                    float radius = Mathf.Lerp(1.0f, FlowerHouseSimulation.CallRadius * 1.9f, progress);
+                    float radius = Mathf.Lerp(1.0f, sim.EffectiveCallRadius * 1.9f, progress);
                     _callPulseRenderer.transform.position = new Vector3(sim.FairyX, 0.05f, sim.FairyZ);
                     _callPulseRenderer.transform.localScale = new Vector3(radius, radius, 1f);
                     _callPulseRenderer.color = new Color(0.52f, 0.88f, 1.0f, (1f - progress) * 0.72f);

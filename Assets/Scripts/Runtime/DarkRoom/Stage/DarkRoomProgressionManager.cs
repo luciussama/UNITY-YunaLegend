@@ -17,14 +17,15 @@ namespace YunaLegend.DarkRoom
         [SerializeField] private SideScroll25DCamera cameraRunner;
         [SerializeField] private DarkRoomBlockoutBuilder blockoutBuilder;
 
-        [Header("Configuracao de Dificuldade (Roteiro 00)")]
+        [Header("Configuracao de Dificuldade (toggle global da tela de titulo)")]
+        [Tooltip("Resolvido em runtime de PlayerPrefs YunaLegend.EasyMode (DarkRoomBalanceTuning).")]
         [SerializeField] private bool easyMode = false;
-        [SerializeField] private float easyCameraSpeedMultiplier = 0.78f;
 
         [Header("Estado Atual do Quarto")]
         [SerializeField] private DarkRoomPhase currentPhase = DarkRoomPhase.Phase1Ascent;
         [SerializeField] private DarkRoomPhase currentCheckpoint = DarkRoomPhase.Phase1Ascent;
         [SerializeField] private int currentPlatformIndex = -1;
+        [SerializeField] private int phase3IntermediateCheckpointPlatform = -1;
         [SerializeField] private bool isGameOver = false;
         [SerializeField] private bool isPaused = false;
 
@@ -44,6 +45,7 @@ namespace YunaLegend.DarkRoom
         public DarkRoomPhase CurrentPhase => currentPhase;
         public DarkRoomPhase CurrentCheckpoint => currentCheckpoint;
         public int CurrentPlatformIndex => currentPlatformIndex;
+        public int Phase3IntermediateCheckpointPlatform => phase3IntermediateCheckpointPlatform;
         public bool EasyMode { get => easyMode; set => easyMode = value; }
         public bool IsGameOver => isGameOver;
         public bool IsPaused => isPaused;
@@ -57,6 +59,34 @@ namespace YunaLegend.DarkRoom
             foreach (var marker in FindObjectsByType<DarkRoomPlatformMarker>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 if (marker.spec.index == index) return marker;
             return null;
+        }
+
+        private float EffectiveRunSpeed(float normalRunSpeed)
+        {
+            return DarkRoomBalanceTuning.RunSpeed(normalRunSpeed, easyMode);
+        }
+
+        private void ApplyRunSpeed(float normalRunSpeed)
+        {
+            if (yuna == null) return;
+            yuna.ApplyDifficultyPreset(easyMode);
+            yuna.SetRunSpeed(EffectiveRunSpeed(normalRunSpeed));
+        }
+
+        private void ApplyStage2Speed(int platformIndex)
+        {
+            if (yuna == null) return;
+            yuna.ApplyDifficultyPreset(easyMode);
+            yuna.SetRunSpeed(DarkRoomBalanceTuning.Stage2RunSpeed(platformIndex, easyMode));
+            yuna.SetJumpHeight(DarkRoomBalanceTuning.Stage2JumpHeight(platformIndex));
+        }
+
+        private void ApplyPhase3Speed(int platformIndex)
+        {
+            if (yuna == null) return;
+            yuna.ApplyDifficultyPreset(easyMode);
+            yuna.SetRunSpeed(DarkRoomBalanceTuning.Phase3RunSpeed(platformIndex, easyMode));
+            yuna.SetJumpHeight(DarkRoomBalanceTuning.Phase3JumpHeight(platformIndex));
         }
 
         private Vector3 ReturnStartPosition
@@ -85,6 +115,8 @@ namespace YunaLegend.DarkRoom
 
         private void Start()
         {
+            easyMode = DarkRoomBalanceTuning.ResolveGlobalEasyMode();
+
             if (bgmAudioSource != null && bgmMusicClip != null)
             {
                 bgmAudioSource.clip = bgmMusicClip;
@@ -170,6 +202,8 @@ namespace YunaLegend.DarkRoom
 
         public void HandleOpeningCompleted()
         {
+            easyMode = DarkRoomBalanceTuning.ResolveGlobalEasyMode();
+
             // ETAPA 1: Subida calma e acolhedora ate o Castelinho de Blocos (0 a 9)
             currentPhase = DarkRoomPhase.Phase1Ascent;
             currentCheckpoint = DarkRoomPhase.Phase1Ascent;
@@ -178,7 +212,7 @@ namespace YunaLegend.DarkRoom
 
             if (yuna != null)
             {
-                yuna.SetRunSpeed(DarkRoomStartLayout.RunSpeed);
+                ApplyRunSpeed(DarkRoomStartLayout.RunSpeed);
                 yuna.SetJumpHeight(DarkRoomStartLayout.JumpHeight);
                 yuna.SetFloorDeathActive(true);
                 yuna.SetRunDirection(1f);
@@ -190,7 +224,7 @@ namespace YunaLegend.DarkRoom
                 cameraRunner.ConfigureSection(DarkRoomStartLayout.CameraY, -16.0f, 45.0f);
                 cameraRunner.SnapToTargetX(yuna != null ? yuna.transform.position.x : DarkRoomStartLayout.StartX, DarkRoomStartLayout.CameraOffset);
                 cameraRunner.ScreenCrushActive = true; // Morte por atropelamento da camera ativa desde a Fase 1
-                cameraRunner.SetScrollState(true, 1f, DarkRoomStartLayout.RunSpeed);
+                cameraRunner.SetScrollState(true, 1f, DarkRoomBalanceTuning.CameraScrollSpeed(DarkRoomStartLayout.RunSpeed, easyMode));
             }
 
             if (blockoutBuilder == null)
@@ -228,21 +262,13 @@ namespace YunaLegend.DarkRoom
             }
             else if (currentPhase == DarkRoomPhase.Phase2Escape)
             {
-                // A cada plataforma da Fuga (10 a 21), a velocidade e o pulo escalam gradativamente
-                int escapeLevel = Mathf.Clamp(platformIndex - 9, 1, 12);
-                float progress = (escapeLevel - 1) / 11.0f;
-                float speed = Mathf.Lerp(4.0f, 6.0f, progress);
-                float jumpH = Mathf.Lerp(2.5f, 3.4f, progress);
-
-                if (yuna != null)
-                {
-                    yuna.SetRunSpeed(speed);
-                    yuna.SetJumpHeight(jumpH);
-                }
+                // A cada plataforma da Fuga (10 a 21), velocidade e pulo escalam
+                // em rampa continua ancorada na plataforma 9 (sem o trecho plano
+                // 9->10 seguido de salto na 11); a camera acompanha a corrida efetiva.
+                ApplyStage2Speed(platformIndex);
                 if (cameraRunner != null)
                 {
-                    float camSpeed = easyMode ? (speed * easyCameraSpeedMultiplier) : speed;
-                    cameraRunner.SetScrollState(true, 1f, camSpeed);
+                    cameraRunner.SetScrollState(true, 1f, DarkRoomBalanceTuning.CameraScrollSpeed(DarkRoomBalanceTuning.Stage2RunSpeed(platformIndex, false), easyMode));
                 }
 
                 if (platformIndex < 21)
@@ -258,20 +284,17 @@ namespace YunaLegend.DarkRoom
             else if (currentPhase == DarkRoomPhase.Phase3ChaoticAscent)
             {
                 // Corrida Reversa (22 a 37): acentuacao gradual calibrada de velocidade e pulo
-                int chaoticLevel = Mathf.Clamp(platformIndex - 21, 1, 16);
-                float progress = (chaoticLevel - 1) / 15.0f;
-                float speed = Mathf.Lerp(DarkRoomReturnLayout.RunSpeed, DarkRoomReturnLayout.EndRunSpeed, progress);
-                float jumpH = Mathf.Lerp(DarkRoomReturnLayout.JumpHeight, DarkRoomReturnLayout.EndJumpHeight, progress);
-
-                if (yuna != null)
-                {
-                    yuna.SetRunSpeed(speed);
-                    yuna.SetJumpHeight(jumpH);
-                }
+                ApplyPhase3Speed(platformIndex);
                 if (cameraRunner != null)
                 {
-                    float camSpeed = easyMode ? (speed * easyCameraSpeedMultiplier) : speed;
-                    cameraRunner.SetScrollState(true, -1f, camSpeed);
+                    cameraRunner.SetScrollState(true, -1f, DarkRoomBalanceTuning.CameraScrollSpeed(DarkRoomBalanceTuning.Phase3RunSpeed(platformIndex, false), easyMode));
+                }
+
+                // Checkpoint intermediario (auditoria 2026-12-20, item 9): pousar
+                // na plataforma 29 grava a retomada no meio da volta.
+                if (platformIndex == DarkRoomBalanceTuning.Phase3IntermediateCheckpointPlatform)
+                {
+                    phase3IntermediateCheckpointPlatform = platformIndex;
                 }
 
                 if (platformIndex < 37)
@@ -377,8 +400,7 @@ namespace YunaLegend.DarkRoom
 
             if (yuna != null)
             {
-                yuna.SetRunSpeed(4.0f);
-                yuna.SetJumpHeight(2.5f);
+                ApplyStage2Speed(DarkRoomBalanceTuning.Stage2AnchorPlatform);
                 yuna.SetRunDirection(1f);
                 yuna.SetFloorDeathActive(true);
                 yuna.AutoRunActive = true;
@@ -389,8 +411,7 @@ namespace YunaLegend.DarkRoom
                 cameraRunner.ConfigureSection(-1.5f, -16.0f, 45.0f);
                 cameraRunner.SnapToTargetX(yuna != null ? yuna.transform.position.x : 43.9f, 3.5f);
                 cameraRunner.ScreenCrushActive = true;
-                float camSpeed = easyMode ? (4.0f * easyCameraSpeedMultiplier) : 4.0f;
-                cameraRunner.SetScrollState(true, 1f, camSpeed);
+                cameraRunner.SetScrollState(true, 1f, DarkRoomBalanceTuning.CameraScrollSpeed(DarkRoomBalanceTuning.Stage2RunSpeed(DarkRoomBalanceTuning.Stage2AnchorPlatform, false), easyMode));
             }
 
             nanda?.SetTargetPlatform(10);
@@ -449,14 +470,14 @@ namespace YunaLegend.DarkRoom
             currentPhase = DarkRoomPhase.Phase3ChaoticAscent;
             currentCheckpoint = DarkRoomPhase.Phase3ChaoticAscent;
             currentPlatformIndex = 21; // A plataforma 22 ainda precisa ser conquistada
+            phase3IntermediateCheckpointPlatform = -1; // checkpoint intermediario so vale apos pousar na 29
             isGameOver = false;
 
             if (yuna != null)
             {
                 // Inversao estrita para a ESQUERDA
                 yuna.SetRunDirection(-1f);
-                yuna.SetRunSpeed(DarkRoomReturnLayout.RunSpeed);
-                yuna.SetJumpHeight(DarkRoomReturnLayout.JumpHeight);
+                ApplyPhase3Speed(22);
                 yuna.ResetLastPlatformIndex();
                 yuna.AllowFloorLaunch(yuna.transform.position.x);
                 yuna.SetFloorDeathActive(true); // Quedas voltam a ser letais
@@ -468,8 +489,7 @@ namespace YunaLegend.DarkRoom
                 cameraRunner.ConfigureSection(DarkRoomReturnLayout.CameraY, -16.0f, 45.0f);
                 cameraRunner.SnapToTargetX(yuna != null ? yuna.transform.position.x : ReturnStartPosition.x, DarkRoomReturnLayout.CameraOffset);
                 cameraRunner.ScreenCrushActive = true;
-                float camSpeed = easyMode ? (DarkRoomReturnLayout.RunSpeed * easyCameraSpeedMultiplier) : DarkRoomReturnLayout.RunSpeed;
-                cameraRunner.SetScrollState(true, -1f, camSpeed);
+                cameraRunner.SetScrollState(true, -1f, DarkRoomBalanceTuning.CameraScrollSpeed(DarkRoomBalanceTuning.Phase3RunSpeed(22, false), easyMode));
             }
 
             if (blockoutBuilder != null)
@@ -526,7 +546,7 @@ namespace YunaLegend.DarkRoom
                 {
                     yuna.ResetPlayer(DarkRoomStartLayout.Position, 1f);
                     yuna.AllowFloorLaunch(DarkRoomStartLayout.StartX);
-                    yuna.SetRunSpeed(DarkRoomStartLayout.RunSpeed);
+                    ApplyRunSpeed(DarkRoomStartLayout.RunSpeed);
                     yuna.SetJumpHeight(DarkRoomStartLayout.JumpHeight);
                     yuna.SetFloorDeathActive(true);
                 }
@@ -536,7 +556,7 @@ namespace YunaLegend.DarkRoom
                     cameraRunner.ConfigureSection(DarkRoomStartLayout.CameraY, -16.0f, 45.0f);
                     cameraRunner.SnapToTargetX(DarkRoomStartLayout.StartX, DarkRoomStartLayout.CameraOffset);
                     cameraRunner.ScreenCrushActive = true;
-                    cameraRunner.SetScrollState(true, 1f, DarkRoomStartLayout.RunSpeed);
+                    cameraRunner.SetScrollState(true, 1f, DarkRoomBalanceTuning.CameraScrollSpeed(DarkRoomStartLayout.RunSpeed, easyMode));
                 }
 
                 nanda?.SetTargetPlatform(0);
@@ -554,8 +574,7 @@ namespace YunaLegend.DarkRoom
                     // Retoma sobre o Castelinho de Blocos
                     yuna.ResetPlayer(checkpointTop + Vector3.up * .47f, 1f);
                     yuna.RestoreRouteSupport(9);
-                    yuna.SetRunSpeed(4.0f);
-                    yuna.SetJumpHeight(2.5f);
+                    ApplyStage2Speed(DarkRoomBalanceTuning.Stage2AnchorPlatform);
                     yuna.SetFloorDeathActive(true);
                 }
 
@@ -564,8 +583,7 @@ namespace YunaLegend.DarkRoom
                     cameraRunner.ConfigureSection(-1.5f, -16.0f, 45.0f);
                     cameraRunner.SnapToTargetX(checkpointTop.x, 3.5f);
                     cameraRunner.ScreenCrushActive = true;
-                    float camSpeed = easyMode ? (4.0f * easyCameraSpeedMultiplier) : 4.0f;
-                    cameraRunner.SetScrollState(true, 1f, camSpeed);
+                    cameraRunner.SetScrollState(true, 1f, DarkRoomBalanceTuning.CameraScrollSpeed(DarkRoomBalanceTuning.Stage2RunSpeed(DarkRoomBalanceTuning.Stage2AnchorPlatform, false), easyMode));
                 }
 
                 nanda?.SetTargetPlatform(10);
@@ -573,31 +591,60 @@ namespace YunaLegend.DarkRoom
             else if (currentCheckpoint == DarkRoomPhase.Phase3ChaoticAscent)
             {
                 currentPhase = DarkRoomPhase.Phase3ChaoticAscent;
-                currentPlatformIndex = 21;
 
-                if (yuna != null)
+                if (phase3IntermediateCheckpointPlatform == DarkRoomBalanceTuning.Phase3IntermediateCheckpointPlatform)
                 {
-                    // Retoma no chao proximo a parede da porta falsa, virada para a esquerda
-                    var returnStart = ReturnStartPosition;
-                    foreach (var marker in FindObjectsByType<DarkRoomPlatformMarker>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-                        if (marker.spec.index == 21) returnStart.x = marker.transform.position.x;
-                    yuna.ResetPlayer(returnStart, -1f);
-                    yuna.SetRunSpeed(DarkRoomReturnLayout.RunSpeed);
-                    yuna.SetJumpHeight(DarkRoomReturnLayout.JumpHeight);
-                    yuna.AllowFloorLaunch(returnStart.x);
-                    yuna.SetFloorDeathActive(true);
-                }
+                    // Retomada no checkpoint intermediario: sobre a plataforma 29,
+                    // com velocidade/pulo da rampa daquela plataforma e Nanda mirando a 30.
+                    currentPlatformIndex = phase3IntermediateCheckpointPlatform;
+                    var checkpointPlatform = FindPlatform(phase3IntermediateCheckpointPlatform);
+                    var checkpointTop = checkpointPlatform != null ? checkpointPlatform.GetTopCenterWorld()
+                        : DarkRoomThreeStageCircuitGenerator.GenerateStage3Platforms()[phase3IntermediateCheckpointPlatform - 22].TopSurfaceCenter;
 
-                if (cameraRunner != null)
+                    if (yuna != null)
+                    {
+                        yuna.ResetPlayer(checkpointTop + Vector3.up * .47f, -1f);
+                        yuna.RestoreRouteSupport(phase3IntermediateCheckpointPlatform);
+                        ApplyPhase3Speed(phase3IntermediateCheckpointPlatform);
+                        yuna.SetFloorDeathActive(true);
+                    }
+
+                    if (cameraRunner != null)
+                    {
+                        cameraRunner.ConfigureSection(DarkRoomReturnLayout.CameraY, -16.0f, 45.0f);
+                        cameraRunner.SnapToTargetX(checkpointTop.x, DarkRoomReturnLayout.CameraOffset);
+                        cameraRunner.ScreenCrushActive = true;
+                        cameraRunner.SetScrollState(true, -1f, DarkRoomBalanceTuning.CameraScrollSpeed(DarkRoomBalanceTuning.Phase3RunSpeed(phase3IntermediateCheckpointPlatform, false), easyMode));
+                    }
+
+                    nanda?.SetTargetPlatform(phase3IntermediateCheckpointPlatform + 1);
+                }
+                else
                 {
-                    cameraRunner.ConfigureSection(DarkRoomReturnLayout.CameraY, -16.0f, 45.0f);
-                    cameraRunner.SnapToTargetX(yuna != null ? yuna.transform.position.x : ReturnStartPosition.x, DarkRoomReturnLayout.CameraOffset);
-                    cameraRunner.ScreenCrushActive = true;
-                    float camSpeed = easyMode ? (DarkRoomReturnLayout.RunSpeed * easyCameraSpeedMultiplier) : DarkRoomReturnLayout.RunSpeed;
-                    cameraRunner.SetScrollState(true, -1f, camSpeed);
-                }
+                    currentPlatformIndex = 21;
 
-                nanda?.SetTargetPlatform(22);
+                    if (yuna != null)
+                    {
+                        // Retoma no chao proximo a parede da porta falsa, virada para a esquerda
+                        var returnStart = ReturnStartPosition;
+                        foreach (var marker in FindObjectsByType<DarkRoomPlatformMarker>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                            if (marker.spec.index == 21) returnStart.x = marker.transform.position.x;
+                        yuna.ResetPlayer(returnStart, -1f);
+                        ApplyPhase3Speed(22);
+                        yuna.AllowFloorLaunch(returnStart.x);
+                        yuna.SetFloorDeathActive(true);
+                    }
+
+                    if (cameraRunner != null)
+                    {
+                        cameraRunner.ConfigureSection(DarkRoomReturnLayout.CameraY, -16.0f, 45.0f);
+                        cameraRunner.SnapToTargetX(yuna != null ? yuna.transform.position.x : ReturnStartPosition.x, DarkRoomReturnLayout.CameraOffset);
+                        cameraRunner.ScreenCrushActive = true;
+                        cameraRunner.SetScrollState(true, -1f, DarkRoomBalanceTuning.CameraScrollSpeed(DarkRoomBalanceTuning.Phase3RunSpeed(22, false), easyMode));
+                    }
+
+                    nanda?.SetTargetPlatform(22);
+                }
             }
 
             if (blockoutBuilder != null)

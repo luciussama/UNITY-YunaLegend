@@ -46,7 +46,7 @@ namespace YunaLegend.FlowerHouse.Tests
                 float distToGirl = Vector2.Distance(
                     new Vector2(sim.FairyX, sim.FairyZ), new Vector2(sim.GirlX, sim.GirlZ));
                 bool call = sim.GirlState != GirlHerdingState.FollowingFairy
-                    && distToGirl < FlowerHouseSimulation.CallRadius * 0.85f
+                    && distToGirl < sim.EffectiveCallRadius * 0.85f
                     && callTimer <= 0f;
                 if (call)
                 {
