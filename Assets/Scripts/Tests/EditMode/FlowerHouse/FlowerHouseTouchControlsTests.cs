@@ -10,8 +10,9 @@ namespace YunaLegend.FlowerHouse.Tests
     /// provam que input no formato do analógico virtual (vetor analógico + chamadas)
     /// completa o pastoreio até GoalReached, e que sem movimento nada avança.
     /// Rodada A (2026-12-20): o jogador touch também desperta flores ao
-    /// longo do caminho antes de ir à saída (o portão exige 8 de 12 no
-    /// Normal), com o relaxamento de 9 s entre acertos.
+    /// longo do caminho antes de ir à saída (o portão exige 2/3 das
+    /// flores no Normal — 14 de 20 com o jardim da Rodada B), com o
+    /// relaxamento de 9 s entre acertos.
     /// </summary>
     [TestFixture]
     public sealed class FlowerHouseTouchControlsTests
@@ -26,13 +27,15 @@ namespace YunaLegend.FlowerHouse.Tests
             sim.GoalReached += () => goalFired = true;
 
             const float dt = 0.05f;
-            // Orçamento da Rodada A (10800 ticks = 540 s): no Normal o
+            // Orçamento da Rodada B (21600 ticks = 1080 s): no Normal o
             // chamado que acerta consome 9 s de relaxamento (7,5 s com o
-            // bônus rítmico) e o jogador primeiro desperta 8 das 12
-            // flores para o portão de saída abrir, então o pastoreio
-            // leva vários ciclos de coleta antes da rota final.
+            // bônus rítmico) e o jogador primeiro desperta 14 das 20
+            // flores (jardim incluso) para o portão de saída abrir,
+            // então o pastoreio leva vários ciclos de coleta antes da
+            // rota final pelo jardim.
             bool pastIsland = false;
-            for (int i = 0; i < 10800 && !goalFired; i++)
+            bool pastFountain = false;
+            for (int i = 0; i < 21600 && !goalFired; i++)
             {
                 if (sim.GirlState == GirlHerdingState.FollowingFairy)
                 {
@@ -42,12 +45,13 @@ namespace YunaLegend.FlowerHouse.Tests
                 // Jogador touch: enquanto o portão não abre, conduz a
                 // Yuna à flor em botão mais próxima acima do piso de
                 // progresso (ela admira e pula entre flores sozinha);
-                // depois contorna a ilha central pelo corredor leste
-                // (um jogador de verdade desvia dos móveis; mirar direto
-                // na saída prenderia a Yuna na face sul da ilha). A fada
-                // voa logo à frente da Yuna no caminho — estacionar num
-                // ponto faria o foco expirar. Distraída, a fada espera
-                // à frente e chama quando o cooldown zera, sem
+                // depois contorna a ilha central pelo corredor leste e
+                // a fonte do jardim pelo corredor leste (um jogador de
+                // verdade desvia dos móveis; mirar direto na saída
+                // prenderia a Yuna na face sul da ilha ou da fonte). A
+                // fada voa logo à frente da Yuna no caminho — estacionar
+                // num ponto faria o foco expirar. Distraída, a fada
+                // espera à frente e chama quando o cooldown zera, sem
                 // interromper a admiração de uma flor ainda em botão.
                 float legX;
                 float legZ;
@@ -65,8 +69,28 @@ namespace YunaLegend.FlowerHouse.Tests
                         pastIsland = true;
                     }
 
-                    legX = pastIsland ? layout.ExitX : 7.8f;
-                    legZ = pastIsland ? layout.ExitZ : 16.5f;
+                    float distToFountainLeg = Vector2.Distance(
+                        new Vector2(sim.GirlX, sim.GirlZ), new Vector2(5.8f, 52f));
+                    if (!pastFountain && (distToFountainLeg <= 2.6f || sim.GirlZ >= 54.5f))
+                    {
+                        pastFountain = true;
+                    }
+
+                    if (!pastIsland)
+                    {
+                        legX = 7.8f;
+                        legZ = 16.5f;
+                    }
+                    else if (!pastFountain)
+                    {
+                        legX = 5.8f;
+                        legZ = 52f;
+                    }
+                    else
+                    {
+                        legX = layout.ExitX;
+                        legZ = layout.ExitZ;
+                    }
                 }
 
                 Vector2 toLeg = new Vector2(legX - sim.GirlX, legZ - sim.GirlZ);
@@ -166,6 +190,18 @@ namespace YunaLegend.FlowerHouse.Tests
             {
                 targetX = target.X < 0f ? -7.8f : 7.8f;
                 targetZ = 11.2f;
+                return true;
+            }
+
+            // Rodada B: mesmo contorno ao redor da fonte do jardim
+            // (centro Z 50.6, meia-largura 3.8) por X ±5.5, ao sul dela.
+            bool oppositeFountainSides = (sim.GirlX < 0f) != (target.X < 0f) && Mathf.Abs(target.X) > 3.8f;
+            bool inFountainBand = sim.GirlZ > 45.1f && sim.GirlZ < 56.1f
+                && target.Z > 45.1f && target.Z < 56.1f;
+            if (oppositeFountainSides && inFountainBand && Mathf.Abs(sim.GirlX) > 2.6f)
+            {
+                targetX = target.X < 0f ? -5.5f : 5.5f;
+                targetZ = 45.2f;
                 return true;
             }
 

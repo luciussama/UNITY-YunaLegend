@@ -22,6 +22,10 @@ namespace YunaLegend.FlowerHouse.Runtime
         private Sprite _sparkleStar;
 
         public Sprite MapSprite => LoadSingle("FlowerHouse/flower_house_map_2d", new Vector2(0.5f, 0.5f), 100f);
+
+        // Rodada B: painel do jardim ao norte (arte aprovada por Sérgio
+        // em 2026-12-20), continuação do mapa do conservatório.
+        public Sprite GardenMapSprite => LoadSingle("FlowerHouse/flower_house_garden_2d", new Vector2(0.5f, 0.5f), 100f);
         public Sprite DoorLeafLeft => LoadSingle("FlowerHouse/door_leaf_left", new Vector2(0.0f, 0.0f), 100f);
         public Sprite DoorLeafRight => LoadSingle("FlowerHouse/door_leaf_right", new Vector2(1.0f, 0.0f), 100f);
 
@@ -29,6 +33,14 @@ namespace YunaLegend.FlowerHouse.Runtime
         public Sprite[] YunaWalkUpFrames => LoadHorizontalStrip("FlowerHouse/YunaSprites/yuna_walk_up", 8, new Vector2(0.5f, 0.03f), 205f);
         public Sprite[] YunaWalkSideFrames => LoadHorizontalStrip("FlowerHouse/YunaSprites/yuna_walk_side", 8, new Vector2(0.5f, 0.03f), 205f);
         public Sprite[] YunaAdmireFrames => LoadHorizontalStrip("FlowerHouse/YunaSprites/yuna_admire", 8, new Vector2(0.5f, 0.03f), 205f);
+
+        // Pose cômica de medo da fuga dos insetinhos (braços erguidos,
+        // gritando). As tiras yuna_flee_* entram depois; até lá o fallback
+        // mantém as tiras walk, então basta soltar os PNGs em
+        // Resources/FlowerHouse/YunaSprites/ para a pose trocar sozinha.
+        public Sprite[] YunaFleeDownFrames => LoadHorizontalStripOrFallback("FlowerHouse/YunaSprites/yuna_flee_down", 8, new Vector2(0.5f, 0.03f), 205f, YunaWalkDownFrames);
+        public Sprite[] YunaFleeUpFrames => LoadHorizontalStripOrFallback("FlowerHouse/YunaSprites/yuna_flee_up", 8, new Vector2(0.5f, 0.03f), 205f, YunaWalkUpFrames);
+        public Sprite[] YunaFleeSideFrames => LoadHorizontalStripOrFallback("FlowerHouse/YunaSprites/yuna_flee_side", 8, new Vector2(0.5f, 0.03f), 205f, YunaWalkSideFrames);
 
         public Sprite[] NandaFlyDownFrames => LoadHorizontalStripOrFallback("FlowerHouse/NandaSprites/nanda_fly_down", 4, new Vector2(0.5f, 0.5f), 190f, NandaFlightFrames);
         public Sprite[] NandaFlyUpFrames => LoadHorizontalStripOrFallback("FlowerHouse/NandaSprites/nanda_fly_up", 4, new Vector2(0.5f, 0.5f), 190f, NandaFlightFrames);

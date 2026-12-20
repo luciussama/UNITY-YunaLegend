@@ -10,18 +10,68 @@ namespace YunaLegend.FlowerHouse.Tests
     public sealed class FlowerHouseSimulationTests
     {
         [Test]
-        public void DefaultLayout_ScalesToApproximatelySixtyPercentOfCityConservatory()
+        public void DefaultLayout_ConservatoryPlusGarden_ExitAtTrellisGate()
         {
             FlowerHouseLayout layout = FlowerHouseLayout.CreateDefault();
             float width = layout.MaxX - layout.MinX;
             float depth = layout.MaxZ - layout.MinZ;
 
             Assert.That(width, Is.EqualTo(25.2f).Within(0.1f));
-            Assert.That(depth, Is.EqualTo(26.95f).Within(0.1f));
-            Assert.That(layout.MaxZ, Is.EqualTo(28.15f).Within(0.05f));
-            Assert.That(layout.ExitZ, Is.EqualTo(27.9f).Within(0.05f));
-            Assert.That(layout.FlowerPois.Count, Is.GreaterThanOrEqualTo(10));
+            // Rodada B: conservatório (Z 1.2–28.15) + jardim até o portão.
+            Assert.That(depth, Is.EqualTo(71.3f).Within(0.1f));
+            Assert.That(layout.MaxZ, Is.EqualTo(72.5f).Within(0.05f));
+            Assert.That(layout.ExitZ, Is.EqualTo(70.0f).Within(0.05f));
+            Assert.That(layout.FlowerPois.Count, Is.EqualTo(20));
             Assert.That(layout.Obstacles.Count, Is.GreaterThanOrEqualTo(6));
+        }
+
+        [Test]
+        public void DefaultLayout_GardenHasEightNewFlowersFountainAndInsects()
+        {
+            FlowerHouseLayout layout = FlowerHouseLayout.CreateDefault();
+            var sim = new FlowerHouseSimulation(layout);
+
+            int gardenPois = 0;
+            int gardenInsectPois = 0;
+            int insectPois = 0;
+            foreach (FlowerPoiSpec poi in layout.FlowerPois)
+            {
+                if (poi.Id.StartsWith("poi_garden_"))
+                {
+                    gardenPois++;
+                    if (poi.HasInsects)
+                    {
+                        gardenInsectPois++;
+                    }
+                }
+
+                if (poi.HasInsects)
+                {
+                    insectPois++;
+                }
+            }
+
+            Assert.That(gardenPois, Is.EqualTo(8), "O jardim traz 8 flores novas (total 20).");
+            Assert.That(gardenInsectPois, Is.EqualTo(4),
+                "As raras do arco norte e do mirante guardam insetinhos.");
+            Assert.That(insectPois, Is.EqualTo(6),
+                "Insetinhos: 2 da galeria norte + 4 do jardim.");
+            Assert.That(sim.TotalFlowerCount, Is.EqualTo(20));
+            Assert.That(sim.RequiredAwakenedForExit, Is.EqualTo(14),
+                "Portão de saída da Rodada B: 14 de 20 flores despertadas.");
+
+            bool hasFountain = false;
+            foreach (FlowerHouseObstacleSpec obs in layout.Obstacles)
+            {
+                if (obs.Id == "garden_fountain")
+                {
+                    hasFountain = true;
+                    Assert.That(obs.BlocksFairyFlight, Is.False,
+                        "A fonte é obstáculo baixo: a fada voa por cima.");
+                }
+            }
+
+            Assert.That(hasFountain, Is.True, "A fonte do jardim é um obstáculo do layout.");
         }
 
         [Test]
@@ -155,11 +205,12 @@ namespace YunaLegend.FlowerHouse.Tests
             pilot.Reset();
 
             float dt = 1f / hz;
-            // Orçamento da Rodada A: no Normal cada chamado que acerta
+            // Orçamento da Rodada B: no Normal cada chamado que acerta
             // consome 9 s de relaxamento (7,5 s com o bônus rítmico) e o
-            // piloto primeiro desperta 8 das 12 flores para o portão de
-            // saída abrir, então o pastoreio leva vários ciclos.
-            int maxSteps = (int)(300f * hz);
+            // piloto primeiro desperta 14 das 20 flores (jardim incluso)
+            // para o portão de saída abrir, então o pastoreio leva
+            // vários ciclos até o portão de treliça.
+            int maxSteps = (int)(600f * hz);
             for (int i = 0; i < maxSteps && !stage.IsComplete; i++)
             {
                 FlowerHouseInputFrame input = pilot.Decide(sim, dt);
