@@ -7,6 +7,20 @@ namespace YunaLegend.DreamWorld.Runtime
     /// <summary>Fits existing sculpted artwork to the shared exposed shelter profile, once per scene.</summary>
     public static class DreamWorldShelterView
     {
+        private static readonly MaterialPropertyBlock HighlightBlock = new MaterialPropertyBlock();
+
+        // Coberturas mais claras que o fundo escuro da floresta: o jogador precisa ler
+        // de relance onde se esconder. Tint lunar frio nas pedras/troncos e musgo luminoso no topo.
+        private static void ApplyMoonlitHighlight(Renderer renderer)
+        {
+            bool isMoss = renderer.gameObject.name.Contains("Moss");
+            HighlightBlock.Clear();
+            HighlightBlock.SetColor("_BaseColor", isMoss
+                ? new Color(1.25f, 1.55f, 1.30f, 1f)
+                : new Color(1.38f, 1.42f, 1.52f, 1f));
+            renderer.SetPropertyBlock(HighlightBlock);
+        }
+
         public static void Fit(Transform scenery, DreamWorldLayoutSpec layout)
         {
             for (int i = 0; i < layout.CoverRocks.Count; i++)
@@ -28,6 +42,7 @@ namespace YunaLegend.DreamWorld.Runtime
                     bounds.Encapsulate(renderer.bounds);
                     renderer.shadowCastingMode = ShadowCastingMode.On;
                     renderer.receiveShadows = true;
+                    ApplyMoonlitHighlight(renderer);
                 }
                 float bottom = DreamWorldCoordinates.ToWorldY(DreamWorldShelterProfile.BaseY(rock)) - 0.18f;
                 float top = DreamWorldCoordinates.ToWorldY(DreamWorldShelterProfile.TopY(rock));
