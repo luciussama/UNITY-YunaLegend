@@ -16,8 +16,8 @@ namespace YunaLegend.DreamWorld.Runtime
             bool isMoss = renderer.gameObject.name.Contains("Moss");
             HighlightBlock.Clear();
             HighlightBlock.SetColor("_BaseColor", isMoss
-                ? new Color(1.25f, 1.55f, 1.30f, 1f)
-                : new Color(1.38f, 1.42f, 1.52f, 1f));
+                ? new Color(1.12f, 1.28f, 1.14f, 1f)
+                : new Color(1.20f, 1.20f, 1.24f, 1f));
             renderer.SetPropertyBlock(HighlightBlock);
         }
 
