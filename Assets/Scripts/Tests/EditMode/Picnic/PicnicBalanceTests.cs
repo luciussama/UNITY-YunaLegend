@@ -114,7 +114,7 @@ namespace YunaLegend.Picnic.Tests
         [Test]
         public void Assist_ThreeDefeatsInSegment_ActivatesEasyParameters_AndAdvanceDisables()
         {
-            var sim = new PicnicSimulation(initialCheckpoint: 1);
+            var sim = new PicnicSimulation();
 
             for (int defeat = 1; defeat <= 3; defeat++)
             {
@@ -177,7 +177,14 @@ namespace YunaLegend.Picnic.Tests
 
         private static void WalkIntoRiverUntilDefeat(PicnicSimulation sim)
         {
-            for (int frame = 0; frame < 60 * 60 && sim.Stage != PicnicStage.GameOver; frame++)
+            // Piloto ate a margem do primeiro riacho (x=2440) e depois anda sem pular: cai na agua.
+            float accumulatedTime = 0f;
+            for (int frame = 0; frame < 60 * 120 && sim.PlayerX < 2250f && sim.Stage == PicnicStage.Running; frame++)
+            {
+                PicnicQaPilot.Advance(sim, 1f / 60f, ref accumulatedTime);
+            }
+
+            for (int frame = 0; frame < 60 * 30 && sim.Stage != PicnicStage.GameOver; frame++)
             {
                 sim.Step(PicnicLevelData.FixedStep, new PicnicInput(1f, false));
             }

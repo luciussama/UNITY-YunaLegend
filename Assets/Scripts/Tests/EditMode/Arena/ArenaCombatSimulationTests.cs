@@ -532,6 +532,13 @@ namespace YunaLegend.Arena.Tests
             Assert.AreEqual(4, sim.PlayerHp, "Retry assistido entra com HP cheio.");
 
             // Vencer a wave desliga a assistencia e zera o contador
+            // O especial so acerta com o inimigo engajado: espera sair de Spawning/Approaching.
+            int engageSafety = 0;
+            while ((sim.EnemyState == ArenaEnemyState.Spawning || sim.EnemyState == ArenaEnemyState.Approaching) && engageSafety++ < 3000)
+            {
+                sim.TickFixed(default);
+            }
+
             KillCurrentEnemyWithSpecial(sim);
             AdvanceTicks(sim, 130, default);
             Assert.AreEqual(ArenaEnemyId.Robot, sim.CurrentEnemySpec.Id);
