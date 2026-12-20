@@ -34,7 +34,24 @@ namespace YunaLegend.FlowerHouse.Tests
             // então o pastoreio leva vários ciclos de coleta antes da
             // rota final pelo jardim.
             bool pastIsland = false;
-            bool pastFountain = false;
+            // Correção de colisão (2026-12-20): a saída pelo jardim segue
+            // a mesma rota do piloto — vão sul Z 43.3, corredor externo
+            // leste X 9.3→11.7 e travessia norte Z 66.5 — porque os
+            // canteiros em arco fecharam o antigo corredor X ±5.5.
+            var exitRoute = new[]
+            {
+                new Vector2(0f, 43.3f),
+                new Vector2(9.3f, 43.3f),
+                new Vector2(11.7f, 52f),
+                new Vector2(11.7f, 67.3f),
+                new Vector2(0f, 67.3f),
+                new Vector2(layout.ExitX, layout.ExitZ)
+            };
+            int exitWaypoint = 0;
+            bool reachedNorthCrossing = false;
+            float followStuckTimer = 0f;
+            int gardenDetourStage = -1;
+            bool gardenDetourNorth = false;
             for (int i = 0; i < 21600 && !goalFired; i++)
             {
                 if (sim.GirlState == GirlHerdingState.FollowingFairy)
@@ -58,10 +75,86 @@ namespace YunaLegend.FlowerHouse.Tests
                 if (sim.AwakenedFlowerCount < sim.RequiredAwakenedForExit
                     && TryFindGatherTarget(sim, out legX, out legZ))
                 {
-                    // Coleta: objetivo é a próxima flor a despertar.
+                    // Coleta: objetivo é a próxima flor a despertar, com
+                    // contorno do jardim quando ela está do outro lado
+                    // da barreira fonte+canteiros (mesma lógica do
+                    // piloto: vão sul Z 43.3 ou travessia norte Z 66.5).
+                    bool oppositeGardenSides = (sim.GirlX < 0f) != (legX < 0f)
+                        && Mathf.Abs(legX) > 3.2f
+                        && sim.GirlZ > 42.6f && sim.GirlZ < 67.3f
+                        && legZ > 42.6f && legZ < 67.3f;
+                    if (oppositeGardenSides && gardenDetourStage < 0)
+                    {
+                        gardenDetourStage = 0;
+                        gardenDetourNorth = sim.GirlZ > 50.6f;
+                    }
+
+                    if (gardenDetourStage >= 0)
+                    {
+                        float girlSide = sim.GirlX < 0f ? -1f : 1f;
+                        float poiSide = legX < 0f ? -1f : 1f;
+                        bool crossed = (sim.GirlX < 0f) == (legX < 0f)
+                            && Mathf.Abs(sim.GirlX) >= 7f && gardenDetourStage >= 2;
+                        if (crossed)
+                        {
+                            gardenDetourStage = -1;
+                        }
+                        else if (!gardenDetourNorth)
+                        {
+                            if (gardenDetourStage == 0 && Mathf.Abs(sim.GirlZ - 42.6f) <= 1.2f)
+                            {
+                                gardenDetourStage = 1;
+                            }
+                            else if (gardenDetourStage == 1 && Mathf.Abs(sim.GirlX) <= 1.4f)
+                            {
+                                gardenDetourStage = 2;
+                            }
+
+                            legX = gardenDetourStage == 0 ? girlSide * 9.3f
+                                : gardenDetourStage == 1 ? 0f : poiSide * 9.3f;
+                            legZ = 42.6f;
+                        }
+                        else
+                        {
+                            if (gardenDetourStage == 0 && sim.GirlZ >= 65.3f)
+                            {
+                                gardenDetourStage = 1;
+                            }
+                            else if (gardenDetourStage == 1 && Mathf.Abs(sim.GirlX) <= 1.4f)
+                            {
+                                gardenDetourStage = 2;
+                            }
+                            else if (gardenDetourStage == 2
+                                && Mathf.Abs(sim.GirlX - poiSide * 11.7f) <= 1.6f)
+                            {
+                                gardenDetourStage = 3;
+                            }
+
+                            if (gardenDetourStage == 0)
+                            {
+                                legX = girlSide * 11.7f;
+                                legZ = 67.3f;
+                            }
+                            else if (gardenDetourStage == 1)
+                            {
+                                legX = 0f;
+                                legZ = 67.3f;
+                            }
+                            else if (gardenDetourStage == 2)
+                            {
+                                legX = poiSide * 11.7f;
+                                legZ = 67.3f;
+                            }
+                            else
+                            {
+                                legX = poiSide * 11.7f;
+                            }
+                        }
+                    }
                 }
                 else
                 {
+                    gardenDetourStage = -1;
                     float distToLeg = Vector2.Distance(
                         new Vector2(sim.GirlX, sim.GirlZ), new Vector2(7.8f, 16.5f));
                     if (!pastIsland && (distToLeg <= 2.6f || sim.GirlZ >= 17.1f))
@@ -69,27 +162,55 @@ namespace YunaLegend.FlowerHouse.Tests
                         pastIsland = true;
                     }
 
-                    float distToFountainLeg = Vector2.Distance(
-                        new Vector2(sim.GirlX, sim.GirlZ), new Vector2(5.8f, 52f));
-                    if (!pastFountain && (distToFountainLeg <= 2.6f || sim.GirlZ >= 54.5f))
-                    {
-                        pastFountain = true;
-                    }
-
                     if (!pastIsland)
                     {
                         legX = 7.8f;
                         legZ = 16.5f;
                     }
-                    else if (!pastFountain)
+                    else if (sim.GirlZ > 42.6f)
                     {
-                        legX = 5.8f;
-                        legZ = 52f;
+                        // Dentro do jardim, a saída vai pelo norte pelo
+                        // corredor externo do lado onde ela está (mesma
+                        // lógica do piloto: os saltos laterais puxam
+                        // para o norte, sair pelo sul oscilava).
+                        if (sim.GirlZ >= 66.1f)
+                        {
+                            reachedNorthCrossing = true;
+                        }
+
+                        if (reachedNorthCrossing)
+                        {
+                            legX = 0f;
+                            legZ = 70f;
+                        }
+                        else
+                        {
+                            legX = sim.GirlX >= 0f ? 12f : -12f;
+                            legZ = Mathf.Abs(sim.GirlX) < 10.5f
+                                ? Mathf.Min(67.3f, Mathf.Max(52f, sim.GirlZ + 2f))
+                                : 67.3f;
+                        }
                     }
                     else
                     {
-                        legX = layout.ExitX;
-                        legZ = layout.ExitZ;
+                        while (exitWaypoint < exitRoute.Length - 1)
+                        {
+                            Vector2 wp = exitRoute[exitWaypoint];
+                            float wpDist = Vector2.Distance(
+                                new Vector2(sim.GirlX, sim.GirlZ), wp);
+                            if (wpDist <= 2.6f
+                                || (sim.GirlZ >= wp.y + 0.6f && Mathf.Abs(wp.x - sim.GirlX) <= 3.6f))
+                            {
+                                exitWaypoint++;
+                            }
+                            else
+                            {
+                                break;
+                            }
+                        }
+
+                        legX = exitRoute[exitWaypoint].x;
+                        legZ = exitRoute[exitWaypoint].y;
                     }
                 }
 
@@ -98,6 +219,26 @@ namespace YunaLegend.FlowerHouse.Tests
                 Vector2 ahead = new Vector2(sim.GirlX, sim.GirlZ) + Vector2.ClampMagnitude(toLeg, leash);
                 float targetX = ahead.x;
                 float targetZ = ahead.y;
+
+                // Passo lateral anti-canto (mesma lógica do piloto):
+                // seguindo mas sem sair do lugar diante de uma face, a
+                // fada voa para o lado do objetivo para puxá-la para
+                // fora da face.
+                if (sim.GirlState == GirlHerdingState.FollowingFairy && sim.GirlSpeed < 0.25f && toLeg.magnitude > 1.5f)
+                {
+                    followStuckTimer += dt;
+                }
+                else
+                {
+                    followStuckTimer = 0f;
+                }
+
+                if (followStuckTimer > 0.4f)
+                {
+                    float side = Mathf.Abs(toLeg.x) > 0.3f ? (toLeg.x >= 0f ? 1f : -1f) : (sim.GirlX >= 0f ? 1f : -1f);
+                    targetX = sim.GirlX + side * 3.2f;
+                    targetZ = sim.GirlZ + (toLeg.y >= 0f ? 1.2f : -1.2f);
+                }
 
                 Vector2 toTarget = new Vector2(targetX - sim.FairyX, targetZ - sim.FairyZ);
                 Vector2 pad = Vector2.ClampMagnitude(toTarget / 2f, 1f);
@@ -111,7 +252,7 @@ namespace YunaLegend.FlowerHouse.Tests
                 bool admiringUnawakened = sim.IsAdmiringFlower
                     && sim.ActivePoiIndex >= 0
                     && sim.GetFlowerBloomStage(sim.ActivePoiIndex) == 0;
-                bool call = sim.GirlState != GirlHerdingState.FollowingFairy
+                bool call = (sim.GirlState != GirlHerdingState.FollowingFairy || sim.FocusRemaining < 0.35f)
                     && !admiringUnawakened
                     && distToGirl < sim.EffectiveCallRadius * 0.85f
                     && sim.CallCooldownRemaining <= 0f;
@@ -193,18 +334,8 @@ namespace YunaLegend.FlowerHouse.Tests
                 return true;
             }
 
-            // Rodada B: mesmo contorno ao redor da fonte do jardim
-            // (centro Z 50.6, meia-largura 3.8) por X ±5.5, ao sul dela.
-            bool oppositeFountainSides = (sim.GirlX < 0f) != (target.X < 0f) && Mathf.Abs(target.X) > 3.8f;
-            bool inFountainBand = sim.GirlZ > 45.1f && sim.GirlZ < 56.1f
-                && target.Z > 45.1f && target.Z < 56.1f;
-            if (oppositeFountainSides && inFountainBand && Mathf.Abs(sim.GirlX) > 2.6f)
-            {
-                targetX = target.X < 0f ? -5.5f : 5.5f;
-                targetZ = 45.2f;
-                return true;
-            }
-
+            // O contorno do jardim (fonte + canteiros em arco) é tratado
+            // no laço principal, que mantém o estágio da travessia.
             targetX = target.X;
             targetZ = target.Z;
             return true;
