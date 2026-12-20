@@ -112,6 +112,9 @@ namespace YunaLegend.DreamWorld.Runtime
                 modeBadgeText.text = sim.EasyMode ? "MODO FÁCIL (F2)" : "MODO NORMAL (F2)";
             }
 
+            // Voo entre espinhos: analogico proporcional para correcoes finas; demais fases, D-pad digital.
+            virtualDPad?.SetAnalogMode(sim.Phase == DreamWorldPhase.Gliding);
+
             int secIdx = sim.SectionIndex;
             if ((sim.IsInCockroachZone || sim.Phase == DreamWorldPhase.CockroachAttack) && sectionTitleText != null)
             {

@@ -129,12 +129,14 @@ namespace YunaLegend.DreamWorld.Runtime
 
             bool advance = !string.IsNullOrEmpty(advanceContext) && NarrativeCommandInput.Advance(advanceContext, qaAdvanceRequested);
             RetryPressed = !string.IsNullOrEmpty(confirmContext) && NarrativeCommandInput.Retry(confirmContext, qaConfirmRequested);
+            bool touchPrecision = touchDpadAxis != Vector2.zero || touchLeft || touchRight || touchUp || touchDown;
             return new DreamWorldInput(
                 Mathf.Clamp(move, -1f, 1f),
                 Mathf.Clamp(vertical, -1f, 1f),
                 jumpPressed && !blockGameplayJump && !NarrativeCommandInput.ConsumedThisFrame,
                 advance,
-                RetryPressed);
+                RetryPressed,
+                touchPrecision);
         }
     }
 }

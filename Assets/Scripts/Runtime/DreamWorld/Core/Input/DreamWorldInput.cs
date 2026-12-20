@@ -8,13 +8,14 @@ namespace YunaLegend.DreamWorld.Core
         {
         }
 
-        public DreamWorldInput(float move, float vertical, bool jumpPressed, bool advancePressed, bool confirmPressed = false)
+        public DreamWorldInput(float move, float vertical, bool jumpPressed, bool advancePressed, bool confirmPressed = false, bool touchPrecision = false)
         {
             Move = move;
             Vertical = vertical;
             JumpPressed = jumpPressed;
             AdvancePressed = advancePressed;
             ConfirmPressed = confirmPressed;
+            TouchPrecision = touchPrecision;
         }
 
         public float Move { get; }
@@ -22,6 +23,8 @@ namespace YunaLegend.DreamWorld.Core
         public bool JumpPressed { get; }
         public bool AdvancePressed { get; }
         public bool ConfirmPressed { get; }
+        /// <summary>True apenas quando o comando vem do direcional touch (APK/WebGL mobile).</summary>
+        public bool TouchPrecision { get; }
 
         public static DreamWorldInput None => new DreamWorldInput(0f, 0f, false);
     }

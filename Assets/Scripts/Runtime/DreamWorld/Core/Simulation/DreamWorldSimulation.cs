@@ -567,7 +567,13 @@ namespace YunaLegend.DreamWorld.Core
             float targetVy = Math.Abs(vertical) > 0.05f
                 ? -vertical * DreamWorldConfig.GlideMaxVertical
                 : DreamWorldConfig.GlideSink;
-            VelocityY = DreamWorldMath.MoveTowards(VelocityY, targetVy, DreamWorldConfig.GlideVerticalAcceleration * dt);
+            // Contra-impulso (somente touch): inverter a velocidade vertical responde rapido,
+            // sem mudar a aceleracao a partir do repouso nem o comportamento de teclado.
+            bool reversing = input.TouchPrecision && VelocityY * targetVy < 0f;
+            float acceleration = reversing
+                ? DreamWorldConfig.GlideCounterThrustAcceleration
+                : DreamWorldConfig.GlideVerticalAcceleration;
+            VelocityY = DreamWorldMath.MoveTowards(VelocityY, targetVy, acceleration * dt);
             VelocityX = DreamWorldConfig.GlideForwardSpeed;
             X += VelocityX * dt;
             Y += VelocityY * dt;

@@ -51,6 +51,8 @@ namespace YunaLegend.DreamWorld.Core
         public const float GlideDurationSeconds = 51f;
         public const float GlideMaxVertical = 400f;
         public const float GlideVerticalAcceleration = 400f;
+        // Contra-impulso mobile: aceleracao extra apenas ao inverter a velocidade vertical com input touch.
+        public const float GlideCounterThrustAcceleration = 1400f;
         public const float GlideSink = 35f;
         public const float GlideMaxPitchRadians = 0.18f;
         public const float GlideFallingDuration = 1.35f;

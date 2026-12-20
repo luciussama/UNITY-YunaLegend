@@ -44,6 +44,35 @@ namespace YunaLegend.Presentation
             return pad;
         }
 
+        /// <summary>Alterna entre D-pad digital e analogico proporcional (ex.: voo entre espinhos).</summary>
+        public void SetAnalogMode(bool value)
+        {
+            if (analog == value)
+            {
+                return;
+            }
+
+            analog = value;
+            var image = GetComponent<Image>();
+            image.sprite = analog ? MobileControlVisuals.AnalogSprite : MobileControlVisuals.DPadSprite;
+            if (analog && thumb == null)
+            {
+                var handle = new GameObject("Thumb", typeof(RectTransform), typeof(Image));
+                handle.transform.SetParent(transform, false);
+                thumb = handle.GetComponent<RectTransform>();
+                thumb.anchorMin = thumb.anchorMax = new Vector2(0.5f, 0.5f);
+                var handleImage = handle.GetComponent<Image>();
+                handleImage.sprite = MobileControlVisuals.ActionSprite;
+                handleImage.raycastTarget = false;
+            }
+
+            if (thumb != null)
+            {
+                thumb.gameObject.SetActive(analog);
+                thumb.anchoredPosition = Direction * Mathf.Max(1f, area.rect.width * 0.32f);
+            }
+        }
+
         public bool ConsumeJumpPressed()
         {
             bool held = Direction.y > 0.42f;
