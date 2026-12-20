@@ -47,6 +47,36 @@ namespace YunaLegend.DarkRoom
         public int CurrentPlatformIndex => currentPlatformIndex;
         public int Phase3IntermediateCheckpointPlatform => phase3IntermediateCheckpointPlatform;
         public bool EasyMode { get => easyMode; set => easyMode = value; }
+
+        // Assistencia oculta: 3 falhas no mesmo trecho ligam o preset Easy
+        // so naquele trecho (sem aviso); avancar de checkpoint desliga.
+        private readonly SegmentAssistTracker assist = new SegmentAssistTracker();
+        public bool AssistActive => assist.AssistActive(easyMode);
+        public int SegmentFailCount => assist.FailCount;
+        public bool EffectiveEasyMode => assist.EffectiveEasyMode(easyMode);
+
+        private int CurrentSegmentId
+        {
+            get
+            {
+                if (currentCheckpoint == DarkRoomPhase.Phase2Escape) return 1;
+                if (currentCheckpoint == DarkRoomPhase.Phase3ChaoticAscent)
+                    return phase3IntermediateCheckpointPlatform == DarkRoomBalanceTuning.Phase3IntermediateCheckpointPlatform ? 3 : 2;
+                return 0;
+            }
+        }
+
+        private void SaveAssistFailCount()
+        {
+            DarkRoomBalanceTuning.SaveAssistFailCount("darkroom", gameObject.scene.name, assist.SegmentId, assist.FailCount);
+        }
+
+        private void AdvanceAssistSegment()
+        {
+            int before = assist.SegmentId;
+            assist.AdvanceToSegment(CurrentSegmentId);
+            if (assist.SegmentId != before) SaveAssistFailCount();
+        }
         public bool IsGameOver => isGameOver;
         public bool IsPaused => isPaused;
         public CutsceneType ActiveCutscene => activeCutscene;
@@ -63,29 +93,29 @@ namespace YunaLegend.DarkRoom
 
         private float EffectiveRunSpeed(float normalRunSpeed)
         {
-            return DarkRoomBalanceTuning.RunSpeed(normalRunSpeed, easyMode);
+            return DarkRoomBalanceTuning.RunSpeed(normalRunSpeed, EffectiveEasyMode);
         }
 
         private void ApplyRunSpeed(float normalRunSpeed)
         {
             if (yuna == null) return;
-            yuna.ApplyDifficultyPreset(easyMode);
+            yuna.ApplyDifficultyPreset(EffectiveEasyMode);
             yuna.SetRunSpeed(EffectiveRunSpeed(normalRunSpeed));
         }
 
         private void ApplyStage2Speed(int platformIndex)
         {
             if (yuna == null) return;
-            yuna.ApplyDifficultyPreset(easyMode);
-            yuna.SetRunSpeed(DarkRoomBalanceTuning.Stage2RunSpeed(platformIndex, easyMode));
+            yuna.ApplyDifficultyPreset(EffectiveEasyMode);
+            yuna.SetRunSpeed(DarkRoomBalanceTuning.Stage2RunSpeed(platformIndex, EffectiveEasyMode));
             yuna.SetJumpHeight(DarkRoomBalanceTuning.Stage2JumpHeight(platformIndex));
         }
 
         private void ApplyPhase3Speed(int platformIndex)
         {
             if (yuna == null) return;
-            yuna.ApplyDifficultyPreset(easyMode);
-            yuna.SetRunSpeed(DarkRoomBalanceTuning.Phase3RunSpeed(platformIndex, easyMode));
+            yuna.ApplyDifficultyPreset(EffectiveEasyMode);
+            yuna.SetRunSpeed(DarkRoomBalanceTuning.Phase3RunSpeed(platformIndex, EffectiveEasyMode));
             yuna.SetJumpHeight(DarkRoomBalanceTuning.Phase3JumpHeight(platformIndex));
         }
 
@@ -209,6 +239,9 @@ namespace YunaLegend.DarkRoom
             currentCheckpoint = DarkRoomPhase.Phase1Ascent;
             currentPlatformIndex = -1;
             isGameOver = false;
+            // Retries manuais (menu/recarregar cena) nao zeram o contador do
+            // trecho: ele e restaurado da persistencia da assistencia oculta.
+            assist.Reset(0, DarkRoomBalanceTuning.LoadAssistFailCount("darkroom", gameObject.scene.name, 0));
 
             if (yuna != null)
             {
@@ -224,7 +257,7 @@ namespace YunaLegend.DarkRoom
                 cameraRunner.ConfigureSection(DarkRoomStartLayout.CameraY, -16.0f, 45.0f);
                 cameraRunner.SnapToTargetX(yuna != null ? yuna.transform.position.x : DarkRoomStartLayout.StartX, DarkRoomStartLayout.CameraOffset);
                 cameraRunner.ScreenCrushActive = true; // Morte por atropelamento da camera ativa desde a Fase 1
-                cameraRunner.SetScrollState(true, 1f, DarkRoomBalanceTuning.CameraScrollSpeed(DarkRoomStartLayout.RunSpeed, easyMode));
+                cameraRunner.SetScrollState(true, 1f, DarkRoomBalanceTuning.CameraScrollSpeed(DarkRoomStartLayout.RunSpeed, EffectiveEasyMode));
             }
 
             if (blockoutBuilder == null)
@@ -268,7 +301,7 @@ namespace YunaLegend.DarkRoom
                 ApplyStage2Speed(platformIndex);
                 if (cameraRunner != null)
                 {
-                    cameraRunner.SetScrollState(true, 1f, DarkRoomBalanceTuning.CameraScrollSpeed(DarkRoomBalanceTuning.Stage2RunSpeed(platformIndex, false), easyMode));
+                    cameraRunner.SetScrollState(true, 1f, DarkRoomBalanceTuning.CameraScrollSpeed(DarkRoomBalanceTuning.Stage2RunSpeed(platformIndex, false), EffectiveEasyMode));
                 }
 
                 if (platformIndex < 21)
@@ -283,18 +316,22 @@ namespace YunaLegend.DarkRoom
             }
             else if (currentPhase == DarkRoomPhase.Phase3ChaoticAscent)
             {
+                // Checkpoint intermediario (auditoria 2026-12-20, item 9): pousar
+                // na plataforma 29 grava a retomada no meio da volta. O avanco
+                // de trecho vem antes do preset: ao alcancar a 29, a
+                // assistencia oculta desliga e o Normal volta ja neste pouso.
+                if (platformIndex == DarkRoomBalanceTuning.Phase3IntermediateCheckpointPlatform
+                    && phase3IntermediateCheckpointPlatform != platformIndex)
+                {
+                    phase3IntermediateCheckpointPlatform = platformIndex;
+                    AdvanceAssistSegment();
+                }
+
                 // Corrida Reversa (22 a 37): acentuacao gradual calibrada de velocidade e pulo
                 ApplyPhase3Speed(platformIndex);
                 if (cameraRunner != null)
                 {
-                    cameraRunner.SetScrollState(true, -1f, DarkRoomBalanceTuning.CameraScrollSpeed(DarkRoomBalanceTuning.Phase3RunSpeed(platformIndex, false), easyMode));
-                }
-
-                // Checkpoint intermediario (auditoria 2026-12-20, item 9): pousar
-                // na plataforma 29 grava a retomada no meio da volta.
-                if (platformIndex == DarkRoomBalanceTuning.Phase3IntermediateCheckpointPlatform)
-                {
-                    phase3IntermediateCheckpointPlatform = platformIndex;
+                    cameraRunner.SetScrollState(true, -1f, DarkRoomBalanceTuning.CameraScrollSpeed(DarkRoomBalanceTuning.Phase3RunSpeed(platformIndex, false), EffectiveEasyMode));
                 }
 
                 if (platformIndex < 37)
@@ -394,6 +431,7 @@ namespace YunaLegend.DarkRoom
             currentCheckpoint = DarkRoomPhase.Phase2Escape;
             currentPlatformIndex = 9;
             isGameOver = false;
+            AdvanceAssistSegment(); // novo checkpoint: assistencia volta ao Normal
 
             if (blockoutBuilder != null)
                 blockoutBuilder.ShowTemporalSection(currentPhase, currentPlatformIndex);
@@ -411,7 +449,7 @@ namespace YunaLegend.DarkRoom
                 cameraRunner.ConfigureSection(-1.5f, -16.0f, 45.0f);
                 cameraRunner.SnapToTargetX(yuna != null ? yuna.transform.position.x : 43.9f, 3.5f);
                 cameraRunner.ScreenCrushActive = true;
-                cameraRunner.SetScrollState(true, 1f, DarkRoomBalanceTuning.CameraScrollSpeed(DarkRoomBalanceTuning.Stage2RunSpeed(DarkRoomBalanceTuning.Stage2AnchorPlatform, false), easyMode));
+                cameraRunner.SetScrollState(true, 1f, DarkRoomBalanceTuning.CameraScrollSpeed(DarkRoomBalanceTuning.Stage2RunSpeed(DarkRoomBalanceTuning.Stage2AnchorPlatform, false), EffectiveEasyMode));
             }
 
             nanda?.SetTargetPlatform(10);
@@ -472,6 +510,7 @@ namespace YunaLegend.DarkRoom
             currentPlatformIndex = 21; // A plataforma 22 ainda precisa ser conquistada
             phase3IntermediateCheckpointPlatform = -1; // checkpoint intermediario so vale apos pousar na 29
             isGameOver = false;
+            AdvanceAssistSegment(); // novo checkpoint: assistencia volta ao Normal
 
             if (yuna != null)
             {
@@ -489,7 +528,7 @@ namespace YunaLegend.DarkRoom
                 cameraRunner.ConfigureSection(DarkRoomReturnLayout.CameraY, -16.0f, 45.0f);
                 cameraRunner.SnapToTargetX(yuna != null ? yuna.transform.position.x : ReturnStartPosition.x, DarkRoomReturnLayout.CameraOffset);
                 cameraRunner.ScreenCrushActive = true;
-                cameraRunner.SetScrollState(true, -1f, DarkRoomBalanceTuning.CameraScrollSpeed(DarkRoomBalanceTuning.Phase3RunSpeed(22, false), easyMode));
+                cameraRunner.SetScrollState(true, -1f, DarkRoomBalanceTuning.CameraScrollSpeed(DarkRoomBalanceTuning.Phase3RunSpeed(22, false), EffectiveEasyMode));
             }
 
             if (blockoutBuilder != null)
@@ -524,6 +563,13 @@ namespace YunaLegend.DarkRoom
         // =============================================================
         private void HandleGameOver()
         {
+            if (!isGameOver)
+            {
+                // Assistencia oculta: conta a falha no trecho atual; o retry
+                // reaplica o preset efetivo (Easy a partir da 4a tentativa).
+                assist.RegisterFailure();
+                SaveAssistFailCount();
+            }
             isGameOver = true;
             if (cameraRunner != null) cameraRunner.SetScrollState(false);
             Debug.Log($"[DarkRoomProgression] Game Over acionado na fase {currentPhase}. Checkpoint atual: {currentCheckpoint}");
@@ -556,7 +602,7 @@ namespace YunaLegend.DarkRoom
                     cameraRunner.ConfigureSection(DarkRoomStartLayout.CameraY, -16.0f, 45.0f);
                     cameraRunner.SnapToTargetX(DarkRoomStartLayout.StartX, DarkRoomStartLayout.CameraOffset);
                     cameraRunner.ScreenCrushActive = true;
-                    cameraRunner.SetScrollState(true, 1f, DarkRoomBalanceTuning.CameraScrollSpeed(DarkRoomStartLayout.RunSpeed, easyMode));
+                    cameraRunner.SetScrollState(true, 1f, DarkRoomBalanceTuning.CameraScrollSpeed(DarkRoomStartLayout.RunSpeed, EffectiveEasyMode));
                 }
 
                 nanda?.SetTargetPlatform(0);
@@ -583,7 +629,7 @@ namespace YunaLegend.DarkRoom
                     cameraRunner.ConfigureSection(-1.5f, -16.0f, 45.0f);
                     cameraRunner.SnapToTargetX(checkpointTop.x, 3.5f);
                     cameraRunner.ScreenCrushActive = true;
-                    cameraRunner.SetScrollState(true, 1f, DarkRoomBalanceTuning.CameraScrollSpeed(DarkRoomBalanceTuning.Stage2RunSpeed(DarkRoomBalanceTuning.Stage2AnchorPlatform, false), easyMode));
+                    cameraRunner.SetScrollState(true, 1f, DarkRoomBalanceTuning.CameraScrollSpeed(DarkRoomBalanceTuning.Stage2RunSpeed(DarkRoomBalanceTuning.Stage2AnchorPlatform, false), EffectiveEasyMode));
                 }
 
                 nanda?.SetTargetPlatform(10);
@@ -614,7 +660,7 @@ namespace YunaLegend.DarkRoom
                         cameraRunner.ConfigureSection(DarkRoomReturnLayout.CameraY, -16.0f, 45.0f);
                         cameraRunner.SnapToTargetX(checkpointTop.x, DarkRoomReturnLayout.CameraOffset);
                         cameraRunner.ScreenCrushActive = true;
-                        cameraRunner.SetScrollState(true, -1f, DarkRoomBalanceTuning.CameraScrollSpeed(DarkRoomBalanceTuning.Phase3RunSpeed(phase3IntermediateCheckpointPlatform, false), easyMode));
+                        cameraRunner.SetScrollState(true, -1f, DarkRoomBalanceTuning.CameraScrollSpeed(DarkRoomBalanceTuning.Phase3RunSpeed(phase3IntermediateCheckpointPlatform, false), EffectiveEasyMode));
                     }
 
                     nanda?.SetTargetPlatform(phase3IntermediateCheckpointPlatform + 1);
@@ -640,7 +686,7 @@ namespace YunaLegend.DarkRoom
                         cameraRunner.ConfigureSection(DarkRoomReturnLayout.CameraY, -16.0f, 45.0f);
                         cameraRunner.SnapToTargetX(yuna != null ? yuna.transform.position.x : ReturnStartPosition.x, DarkRoomReturnLayout.CameraOffset);
                         cameraRunner.ScreenCrushActive = true;
-                        cameraRunner.SetScrollState(true, -1f, DarkRoomBalanceTuning.CameraScrollSpeed(DarkRoomBalanceTuning.Phase3RunSpeed(22, false), easyMode));
+                        cameraRunner.SetScrollState(true, -1f, DarkRoomBalanceTuning.CameraScrollSpeed(DarkRoomBalanceTuning.Phase3RunSpeed(22, false), EffectiveEasyMode));
                     }
 
                     nanda?.SetTargetPlatform(22);

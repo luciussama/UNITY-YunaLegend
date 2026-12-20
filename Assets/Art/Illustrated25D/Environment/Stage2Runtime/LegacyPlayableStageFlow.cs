@@ -64,6 +64,26 @@ namespace YunaLegend.Illustrated25D.Environment
         // queda ao pousar na plataforma 11).
         private bool easyMode;
         private float stage2AppliedSpeed = Stage2InitialSpeed;
+
+        // Assistencia oculta: 3 mortes no mesmo trecho (checkpoint ativo)
+        // ligam o preset Easy so naquele trecho, sem aviso; avancar de
+        // checkpoint volta ao Normal. Retries manuais nao zeram o contador
+        // (persistido por trecho, restaurado ao recarregar a cena).
+        private readonly SegmentAssistTracker assist = new SegmentAssistTracker();
+        public bool AssistActive => assist.AssistActive(easyMode);
+        public int SegmentFailCount => assist.FailCount;
+        public bool EffectiveEasyMode => assist.EffectiveEasyMode(easyMode);
+
+        private void SaveAssistFailCount()
+        {
+            DarkRoomBalanceTuning.SaveAssistFailCount("stage2flow", gameObject.scene.name, assist.SegmentId, assist.FailCount);
+        }
+
+        private void HandlePlayerDeath()
+        {
+            assist.RegisterFailure();
+            SaveAssistFailCount();
+        }
         private bool muted;
         private bool paused;
         private Component falseDoorPlatformView;
@@ -143,18 +163,20 @@ namespace YunaLegend.Illustrated25D.Environment
 
             easyMode = DarkRoomBalanceTuning.ResolveGlobalEasyMode();
 
+            int checkpoint = CheckpointSave.InitialCheckpoint(gameObject.scene.name);
+            assist.Reset(checkpoint, DarkRoomBalanceTuning.LoadAssistFailCount("stage2flow", gameObject.scene.name, checkpoint));
+
             if (player != null)
             {
                 player.OnCinematicFallLanded += HandleCinematicFallLanded;
+                player.OnGameOverTriggered += HandlePlayerDeath;
                 player.PrepareForOpening(DarkRoomStartLayout.Position);
-                player.ApplyDifficultyPreset(easyMode);
-                player.SetRunSpeed(DarkRoomBalanceTuning.RunSpeed(DarkRoomStartLayout.RunSpeed, easyMode));
+                player.ApplyDifficultyPreset(EffectiveEasyMode);
+                player.SetRunSpeed(DarkRoomBalanceTuning.RunSpeed(DarkRoomStartLayout.RunSpeed, EffectiveEasyMode));
                 player.SetJumpHeight(DarkRoomStartLayout.JumpHeight);
                 player.AutoRunActive = false;
             }
             PositionNandaForPhase(stateMachine.Phase);
-
-            int checkpoint = CheckpointSave.InitialCheckpoint(gameObject.scene.name);
             if (checkpoint == StageFlowStateMachine.CastleCheckpoint || checkpoint == StageFlowStateMachine.FalseDoorCheckpoint)
             {
                 RespawnAtCheckpoint(checkpoint);
@@ -167,6 +189,7 @@ namespace YunaLegend.Illustrated25D.Environment
             if (player != null)
             {
                 player.OnCinematicFallLanded -= HandleCinematicFallLanded;
+                player.OnGameOverTriggered -= HandlePlayerDeath;
             }
             Time.timeScale = 1f;
             AudioListener.volume = 1f;
@@ -294,7 +317,7 @@ namespace YunaLegend.Illustrated25D.Environment
                 {
                     float t = Mathf.Clamp01(stage2RunTimer / Stage2AccelTime);
                     float desired = Mathf.Lerp(Stage2InitialSpeed, Stage2TargetSpeed, t);
-                    player.SetRunSpeed(DarkRoomBalanceTuning.Stage2ContinuousRunSpeed(stage2AppliedSpeed, desired, easyMode));
+                    player.SetRunSpeed(DarkRoomBalanceTuning.Stage2ContinuousRunSpeed(stage2AppliedSpeed, desired, EffectiveEasyMode));
                     stage2AppliedSpeed = Mathf.Max(stage2AppliedSpeed, desired);
 
                     if (player.CurrentSupportIndex == 10
@@ -315,7 +338,7 @@ namespace YunaLegend.Illustrated25D.Environment
                         Preview.Controllers.DarkRoomFullStageCatalog.Stage2InitialSpeed,
                         Preview.Controllers.DarkRoomFullStageCatalog.Stage2MaxSpeed,
                         progress);
-                    player.SetRunSpeed(DarkRoomBalanceTuning.Stage2ContinuousRunSpeed(stage2AppliedSpeed, desired, easyMode));
+                    player.SetRunSpeed(DarkRoomBalanceTuning.Stage2ContinuousRunSpeed(stage2AppliedSpeed, desired, EffectiveEasyMode));
                     stage2AppliedSpeed = Mathf.Max(stage2AppliedSpeed, desired);
                     player.SetJumpHeight(Mathf.Lerp(
                         Preview.Controllers.DarkRoomFullStageCatalog.Stage2InitialJumpHeight,
@@ -337,7 +360,7 @@ namespace YunaLegend.Illustrated25D.Environment
                 player.SetRunSpeed(DarkRoomBalanceTuning.RunSpeed(Mathf.Lerp(
                     Preview.Controllers.DarkRoomFullStageCatalog.Stage3InitialSpeed,
                     Preview.Controllers.DarkRoomFullStageCatalog.Stage3MaxSpeed,
-                    progress), easyMode));
+                    progress), EffectiveEasyMode));
                 player.SetJumpHeight(Mathf.Lerp(
                     Preview.Controllers.DarkRoomFullStageCatalog.Stage3InitialJumpHeight,
                     Preview.Controllers.DarkRoomFullStageCatalog.Stage3MaxJumpHeight,
@@ -358,6 +381,13 @@ namespace YunaLegend.Illustrated25D.Environment
 
         private void HandlePhaseChanged(StageFlowStateMachine.FlowPhase next)
         {
+            // Assistencia oculta: avancar de checkpoint zera o contador e
+            // volta ao Normal; respawn no mesmo trecho nao zera (o tracker
+            // so avanca para trechos posteriores).
+            int segmentBefore = assist.SegmentId;
+            assist.AdvanceToSegment(stateMachine.CurrentCheckpoint);
+            if (assist.SegmentId != segmentBefore) SaveAssistFailCount();
+
             player?.SetMobileStartCueVisible(false);
             reportedStartCueReady = false;
             WebQaRuntime.LogEvent("darkroom_flow_phase", $"phase={next}");
@@ -374,7 +404,8 @@ namespace YunaLegend.Illustrated25D.Environment
                     break;
 
                 case StageFlowStateMachine.FlowPhase.Stage1Gameplay:
-                    player.SetRunSpeed(DarkRoomBalanceTuning.RunSpeed(DarkRoomStartLayout.RunSpeed, easyMode));
+                    player.ApplyDifficultyPreset(EffectiveEasyMode);
+                    player.SetRunSpeed(DarkRoomBalanceTuning.RunSpeed(DarkRoomStartLayout.RunSpeed, EffectiveEasyMode));
                     player.SetJumpHeight(DarkRoomStartLayout.JumpHeight);
                     player.SetFloorDeathActive(true);
                     player.AutoRunActive = true;
@@ -398,8 +429,8 @@ namespace YunaLegend.Illustrated25D.Environment
                     stage2RunTimer = 0f;
                     stage2AppliedSpeed = Stage2InitialSpeed;
                     cam?.EndRouteOverview();
-                    player.ApplyDifficultyPreset(easyMode);
-                    player.SetRunSpeed(DarkRoomBalanceTuning.RunSpeed(Stage2InitialSpeed, easyMode));
+                    player.ApplyDifficultyPreset(EffectiveEasyMode);
+                    player.SetRunSpeed(DarkRoomBalanceTuning.RunSpeed(Stage2InitialSpeed, EffectiveEasyMode));
                     player.SetJumpHeight(Stage2JumpHeight);
                     player.SetRunDirection(1f);
                     player.SetFloorDeathActive(true);
@@ -449,7 +480,8 @@ namespace YunaLegend.Illustrated25D.Environment
                     preview?.PlatformController?.SetStage3PlatformsActive(true);
                     stage2BannerTimer = 2.6f;
                     player.SetRunDirection(-1f);
-                    player.SetRunSpeed(DarkRoomBalanceTuning.RunSpeed(Preview.Controllers.DarkRoomFullStageCatalog.Stage3InitialSpeed, easyMode));
+                    player.ApplyDifficultyPreset(EffectiveEasyMode);
+                    player.SetRunSpeed(DarkRoomBalanceTuning.RunSpeed(Preview.Controllers.DarkRoomFullStageCatalog.Stage3InitialSpeed, EffectiveEasyMode));
                     player.SetJumpHeight(Preview.Controllers.DarkRoomFullStageCatalog.Stage3InitialJumpHeight);
                     player.ResetLastPlatformIndex();
                     player.AllowFloorLaunch(player.transform.position.x);
@@ -608,7 +640,7 @@ namespace YunaLegend.Illustrated25D.Environment
                 Vector3 stage1Spawn = DarkRoomStartLayout.Position;
                 preview?.PlatformController?.Furniture?.ResetForRetry();
                 player.ResetPlayer(stage1Spawn, 1f);
-                player.SetRunSpeed(DarkRoomBalanceTuning.RunSpeed(DarkRoomStartLayout.RunSpeed, easyMode));
+                player.SetRunSpeed(DarkRoomBalanceTuning.RunSpeed(DarkRoomStartLayout.RunSpeed, EffectiveEasyMode));
                 player.SetJumpHeight(DarkRoomStartLayout.JumpHeight);
                 player.ResetLastPlatformIndex();
                 player.AllowFloorLaunch(stage1Spawn.x);

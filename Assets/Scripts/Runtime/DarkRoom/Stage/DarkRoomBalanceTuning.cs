@@ -57,6 +57,28 @@ namespace YunaLegend.DarkRoom
             return PlayerPrefs.GetInt(EasyModePrefKey, 0) == 1;
         }
 
+        // Assistencia oculta (decisao do jogador, 2026-12-20): falhar 3 vezes
+        // no mesmo trecho faz a tentativa seguinte usar o preset Easy so
+        // naquele trecho, sem nenhum aviso. Alcancar o proximo checkpoint
+        // volta ao Normal. So vale quando o EasyMode global esta desligado.
+        public const int AssistFailThreshold = 3;
+
+        public static string AssistFailCountKey(string systemId, string sceneName, int segmentId)
+        {
+            return $"YunaLegend.AssistFails.{systemId}.{sceneName}.{segmentId}";
+        }
+
+        public static int LoadAssistFailCount(string systemId, string sceneName, int segmentId)
+        {
+            return PlayerPrefs.GetInt(AssistFailCountKey(systemId, sceneName, segmentId), 0);
+        }
+
+        public static void SaveAssistFailCount(string systemId, string sceneName, int segmentId, int failCount)
+        {
+            PlayerPrefs.SetInt(AssistFailCountKey(systemId, sceneName, segmentId), failCount);
+            PlayerPrefs.Save();
+        }
+
         public static float AutoAimStrength(bool easyMode)
         {
             return easyMode ? EasyAutoAimStrength : NormalAutoAimStrength;
@@ -146,6 +168,49 @@ namespace YunaLegend.DarkRoom
                 DarkRoomReturnLayout.JumpHeight,
                 DarkRoomReturnLayout.EndJumpHeight,
                 Phase3Progress(platformIndex));
+        }
+    }
+
+    /// <summary>
+    /// Contador puro da assistencia oculta por trecho (trecho = checkpoint
+    /// ativo). Falhas so contam dentro do trecho atual; avancar para um
+    /// trecho posterior zera o contador. Retries (morte ou manuais) nao
+    /// zeram: quem chama so registra a falha e reaplica o preset efetivo.
+    /// </summary>
+    public sealed class SegmentAssistTracker
+    {
+        public int SegmentId { get; private set; }
+        public int FailCount { get; private set; }
+
+        public bool AssistActive(bool explicitEasyMode)
+        {
+            return !explicitEasyMode && FailCount >= DarkRoomBalanceTuning.AssistFailThreshold;
+        }
+
+        public bool EffectiveEasyMode(bool explicitEasyMode)
+        {
+            return explicitEasyMode || AssistActive(explicitEasyMode);
+        }
+
+        public void RegisterFailure()
+        {
+            FailCount++;
+        }
+
+        /// <summary>Avanco de checkpoint: so zera ao entrar num trecho posterior.</summary>
+        public void AdvanceToSegment(int segmentId)
+        {
+            if (segmentId > SegmentId)
+            {
+                SegmentId = segmentId;
+                FailCount = 0;
+            }
+        }
+
+        public void Reset(int segmentId, int failCount)
+        {
+            SegmentId = segmentId;
+            FailCount = Mathf.Max(0, failCount);
         }
     }
 }
