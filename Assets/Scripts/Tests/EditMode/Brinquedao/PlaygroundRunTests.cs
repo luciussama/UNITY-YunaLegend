@@ -440,9 +440,14 @@ namespace YunaLegend.Brinquedao.Tests
             var checkpoints = new List<int>();
             run.CheckpointReached += checkpoints.Add;
 
-            // Corre direto e leva a primeira bola do canhao: Hits = 1
-            while (run.Hits == 0 && run.Time < 4f)
-                run.Tick(1f, false);
+            // Fica na zona do primeiro canhao ate levar uma bola: Hits = 1
+            // (correr direto pode atravessar a janela da bola sem ser atingido)
+            while (run.Hits == 0 && run.Time < 15f)
+            {
+                float wanted = Math.Max(-5f, Math.Min(8f, (53f - run.X) * 4f));
+                float steer = run.Speed < wanted - 0.15f ? 1f : run.Speed > wanted + 0.15f ? -1f : 0f;
+                run.Tick(steer, false);
+            }
             Assert.That(run.Hits, Is.EqualTo(1));
 
             // Segue invulneravel ate o checkpoint da rampa (Launch): Hits deve zerar

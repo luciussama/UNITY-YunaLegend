@@ -83,12 +83,21 @@ namespace YunaLegend.Tests.EditMode.BearChase
         {
             var sim = new BearChaseSimulation(seed: 5511);
             sim.ResetFullStage(skipEntrance: true, useEasyMode: false);
+
+            // O input muda na granularidade do passo fixo da simulacao (1/60), nao na do
+            // chamador: assim o teste mede a invariancia ao agrupamento externo (30/60/120 Hz)
+            // sem introduzir diferenca de fase do input entre as taxas.
+            int substepsPerCall = Mathf.Max(1, Mathf.RoundToInt(dt * 60f));
+            int substep = 0;
             for (int i = 0; i < steps; i++)
             {
-                float elapsed = i * dt;
-                float input = ((int)(elapsed / 0.75f)) % 2 == 0 ? 0.6f : -0.6f;
-                sim.SetLateralInput(input);
-                sim.Step(dt);
+                for (int s = 0; s < substepsPerCall; s++, substep++)
+                {
+                    float elapsed = substep * BearChaseSimulation.FixedStepSeconds;
+                    float input = ((int)(elapsed / 0.75f)) % 2 == 0 ? 0.6f : -0.6f;
+                    sim.SetLateralInput(input);
+                    sim.Step(BearChaseSimulation.FixedStepSeconds);
+                }
             }
 
             return (sim.YunaZ, sim.BearZ, sim.Hearts, sim.Phase);
