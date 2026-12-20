@@ -13,11 +13,17 @@ namespace YunaLegend.DreamWorld.Runtime
         // de relance onde se esconder. Tint lunar frio nas pedras/troncos e musgo luminoso no topo.
         private static void ApplyMoonlitHighlight(Renderer renderer)
         {
-            bool isMoss = renderer.gameObject.name.Contains("Moss");
+            string objectName = renderer.gameObject.name;
+            bool isMoss = objectName.Contains("Moss");
+            bool isWood = objectName.Contains("Stump") || objectName.Contains("Trunk") || objectName.Contains("Root");
             HighlightBlock.Clear();
+            // Troncos: clareamento quente forte para nao lerem como arvores de fundo.
+            // Pedras: clareamento quente leve que neutraliza o azul da textura.
             HighlightBlock.SetColor("_BaseColor", isMoss
-                ? new Color(1.12f, 1.28f, 1.14f, 1f)
-                : new Color(1.20f, 1.20f, 1.24f, 1f));
+                ? new Color(1.15f, 1.35f, 1.18f, 1f)
+                : isWood
+                    ? new Color(1.55f, 1.38f, 1.12f, 1f)
+                    : new Color(1.28f, 1.20f, 1.04f, 1f));
             renderer.SetPropertyBlock(HighlightBlock);
         }
 
