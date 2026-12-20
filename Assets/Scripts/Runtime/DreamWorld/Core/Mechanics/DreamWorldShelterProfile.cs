@@ -21,7 +21,7 @@ namespace YunaLegend.DreamWorld.Core
 
         public const float FrontZ = 22f;
         public const float BackZ = 270f;
-        public const float MinimumExposedHeight = 250f;
+        public const float MinimumExposedHeight = 300f;
 
         public static float TopY(DreamWorldCoverRockSpec rock)
         {

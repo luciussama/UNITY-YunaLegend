@@ -28,7 +28,7 @@ namespace YunaLegend.DreamWorld.Tests
             foreach (DreamWorldCoverRockSpec rock in DreamWorldLayout.Build().CoverRocks)
             {
                 float exposed = DreamWorldLayout.MudTerrainTopAt(rock.CenterX) - DreamWorldShelterProfile.TopY(rock);
-                Assert.That(exposed, Is.GreaterThanOrEqualTo(DreamWorldConfig.YunaBodyHeight + 90f), rock.Id);
+                Assert.That(exposed, Is.GreaterThanOrEqualTo(DreamWorldConfig.YunaBodyHeight + 140f), rock.Id);
             }
         }
 
