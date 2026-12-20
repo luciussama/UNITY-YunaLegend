@@ -5,12 +5,16 @@ namespace YunaLegend.FlowerHouse.Core
 {
     /// <summary>
     /// Opt-in deterministic QA Auto-Play pilot for "A Casa de Flores".
-    /// Guides Nanda along the obstacle-free conservatory aisle around the central octagonal island
-    /// to the North Exit (0, 32.8). Rodada 2: no Normal o chamado que acerta
-    /// consome 20 s de cooldown e qualquer flor distrai a Yuna, então o
-    /// piloto trabalha em ciclos — chama de perto (acerto garantido),
-    /// conduz durante o foco, e durante o cooldown fica posicionado logo à
-    /// frente da Yuna no caminho para chamar de novo assim que zerar.
+    /// Rodada A do refinamento: no Normal a saída exige flores
+    /// despertadas (2/3 do total), então o piloto trabalha em duas fases:
+    /// (1) coleta — conduz a Yuna às flores ainda em botão acima do piso
+    /// de progresso (mesma preferência lateral dela: menor |ΔZ|, depois
+    /// distância), deixando-a admirar e pular entre elas até despertar o
+    /// mínimo; (2) saída — rota pelo corredor leste ao redor da ilha
+    /// central até a porta norte. Chamados só com acerto garantido e
+    /// cooldown zerado; como o piloto chama no tick em que o relaxamento
+    /// expira, ele acerta a janela do bônus rítmico (7,5 s) naturalmente.
+    /// No Easy o portão não exige flores e vale só a fase de saída.
     /// </summary>
     public sealed class FlowerHouseQaPilot : IStageQaPilot<FlowerHouseSimulation, FlowerHouseInputFrame>
     {
@@ -24,11 +28,27 @@ namespace YunaLegend.FlowerHouse.Core
             ( 0.0f, 27.9f)
         };
 
+        // Ilha central octogonal: centro (0, 16.45), meia-largura 4.95,
+        // meia-profundidade 3.55. Cruzar de lado na faixa da ilha exige
+        // contorno pelo sul (Z 11.2), que não eleva o piso de progresso.
+        private const float IslandCenterZ = 16.45f;
+        private const float IslandHalfWidth = 4.95f;
+        private const float SouthCorridorZ = 11.2f;
+        private const float CorridorX = 7.8f;
+
         private int _waypointIndex;
+        private float _lastGirlX;
+        private float _lastGirlZ;
+        private float _stuckTimer;
+        private bool _detourViaSouth;
 
         public void Reset()
         {
             _waypointIndex = 0;
+            _lastGirlX = 0f;
+            _lastGirlZ = 0f;
+            _stuckTimer = 0f;
+            _detourViaSouth = false;
         }
 
         public FlowerHouseInputFrame Decide(FlowerHouseSimulation run, float dt)
@@ -38,7 +58,161 @@ namespace YunaLegend.FlowerHouse.Core
                 return default;
             }
 
-            // Advance waypoint cleanly when Yuna reaches or passes it
+            TrackStuck(run, dt);
+
+            bool gathering = run.AwakenedFlowerCount < run.RequiredAwakenedForExit;
+            float goalX;
+            float goalZ;
+            if (gathering)
+            {
+                (goalX, goalZ) = GatherGoal(run);
+            }
+            else
+            {
+                _detourViaSouth = false;
+                (goalX, goalZ) = ExitGoal(run);
+            }
+
+            // Direção do caminho a partir da Yuna até o objetivo atual.
+            float tx = goalX - run.GirlX;
+            float tz = goalZ - run.GirlZ;
+            float tLen = (float)Math.Sqrt(tx * tx + tz * tz);
+            float dirX = tLen > 0.001f ? tx / tLen : 0f;
+            float dirZ = tLen > 0.001f ? tz / tLen : 1f;
+
+            float leash = Math.Min(run.GirlState == GirlHerdingState.FollowingFairy ? 3.2f : 2.6f, tLen);
+            float desiredX = run.GirlX + dirX * leash;
+            float desiredZ = run.GirlZ + dirZ * leash;
+
+            float dx = desiredX - run.FairyX;
+            float dz = desiredZ - run.FairyZ;
+            float len = (float)Math.Sqrt(dx * dx + dz * dz);
+            float moveX = len > 0.22f ? dx / len : 0f;
+            float moveZ = len > 0.22f ? dz / len : 0f;
+
+            // Chama só com acerto garantido (dentro do raio com margem) e
+            // cooldown zerado: quando a Yuna está distraída ou quando o
+            // foco está a ponto de expirar (renovação no último instante
+            // maximiza a distância por ciclo de relaxamento). Não chama
+            // enquanto ela admira uma flor ainda em botão: o despertar
+            // acontece no início da admiração, mas esperar o estágio
+            // subir evita desperdiçar o ciclo se ela acabou de chegar.
+            bool admiringUnawakened = run.IsAdmiringFlower
+                && run.ActivePoiIndex >= 0
+                && run.GetFlowerBloomStage(run.ActivePoiIndex) == 0;
+            bool needsCall = !admiringUnawakened
+                && (run.GirlState == GirlHerdingState.Distracted
+                    || run.FocusRemaining < 0.35f)
+                && run.DistanceBetweenFairyAndGirl() <= run.EffectiveCallRadius * 0.85f
+                && run.CallCooldownRemaining <= 0f;
+
+            return new FlowerHouseInputFrame(moveX, moveZ, altitudeInput: 0f, callPressed: needsCall);
+        }
+
+        // Objetivo da fase de coleta: a flor em botão acima do piso que a
+        // própria Yuna preferiria (menor |ΔZ|, depois distância), com
+        // preferência por flores do mesmo lado da ilha ou centrais. Se a
+        // flor-alvo está do outro lado da ilha, contorna pelo sul.
+        private (float X, float Z) GatherGoal(FlowerHouseSimulation run)
+        {
+            int poiIndex = SelectGatherTarget(run);
+            if (poiIndex < 0)
+            {
+                // Nenhuma flor em botão acima do piso (o piso relaxa no
+                // Core quando não há alternativa): segue para a saída e
+                // deixa os pulos dela resolverem o restante.
+                return ExitGoal(run);
+            }
+
+            FlowerPoiSpec poi = run.Layout.FlowerPois[poiIndex];
+            if (NeedsIslandDetour(run, poi))
+            {
+                _detourViaSouth = true;
+            }
+
+            if (_detourViaSouth)
+            {
+                float corridorX = poi.X < 0f ? -CorridorX : CorridorX;
+                bool reachedCorridor = Math.Abs(run.GirlX - corridorX) <= 2.6f && run.GirlZ <= IslandCenterZ;
+                bool onTargetSide = (run.GirlX < 0f) == (poi.X < 0f) || Math.Abs(poi.X) <= IslandHalfWidth;
+                if (reachedCorridor || onTargetSide)
+                {
+                    _detourViaSouth = false;
+                }
+                else
+                {
+                    return (corridorX, SouthCorridorZ);
+                }
+            }
+
+            return (poi.X, poi.Z);
+        }
+
+        private static int SelectGatherTarget(FlowerHouseSimulation run)
+        {
+            int bestIndex = FindGatherTarget(run, sameSideOnly: true);
+            if (bestIndex < 0)
+            {
+                bestIndex = FindGatherTarget(run, sameSideOnly: false);
+            }
+
+            return bestIndex;
+        }
+
+        private static int FindGatherTarget(FlowerHouseSimulation run, bool sameSideOnly)
+        {
+            int bestIndex = -1;
+            float bestAbsDz = float.MaxValue;
+            float bestDistSq = float.MaxValue;
+            for (int i = 0; i < run.Layout.FlowerPois.Count; i++)
+            {
+                if (run.GetFlowerBloomStage(i) > 0)
+                {
+                    continue;
+                }
+
+                FlowerPoiSpec poi = run.Layout.FlowerPois[i];
+                if (poi.Z < run.ProgressFloorZ)
+                {
+                    continue;
+                }
+
+                bool centerPoi = Math.Abs(poi.X) <= IslandHalfWidth + 0.6f;
+                bool sameSide = centerPoi || (run.GirlX < 0f) == (poi.X < 0f);
+                if (sameSideOnly && !sameSide)
+                {
+                    continue;
+                }
+
+                float dx = poi.X - run.GirlX;
+                float dz = poi.Z - run.GirlZ;
+                float absDz = Math.Abs(dz);
+                float distSq = dx * dx + dz * dz;
+                bool better = absDz < bestAbsDz - 1e-4f
+                    || (Math.Abs(absDz - bestAbsDz) <= 1e-4f && distSq < bestDistSq - 1e-4f);
+                if (better)
+                {
+                    bestAbsDz = absDz;
+                    bestDistSq = distSq;
+                    bestIndex = i;
+                }
+            }
+
+            return bestIndex;
+        }
+
+        private static bool NeedsIslandDetour(FlowerHouseSimulation run, FlowerPoiSpec poi)
+        {
+            bool oppositeSides = (run.GirlX < 0f) != (poi.X < 0f) && Math.Abs(poi.X) > IslandHalfWidth;
+            bool girlInIslandBand = run.GirlZ > IslandCenterZ - 5.5f && run.GirlZ < IslandCenterZ + 5.5f;
+            bool poiInIslandBand = poi.Z > IslandCenterZ - 5.5f && poi.Z < IslandCenterZ + 5.5f;
+            return oppositeSides && girlInIslandBand && poiInIslandBand;
+        }
+
+        // Objetivo da fase de saída: rota fixa pelo corredor leste, com
+        // avanço de waypoint quando a Yuna alcança ou passa por ele.
+        private (float X, float Z) ExitGoal(FlowerHouseSimulation run)
+        {
             while (_waypointIndex < GuideRoute.Length - 1)
             {
                 var wp = GuideRoute[_waypointIndex];
@@ -55,55 +229,34 @@ namespace YunaLegend.FlowerHouse.Core
                 }
             }
 
-            var target = GuideRoute[_waypointIndex];
-            float distToGirl = run.DistanceBetweenFairyAndGirl();
+            return GuideRoute[_waypointIndex];
+        }
 
-            // Direção do caminho a partir da Yuna até o waypoint atual.
-            float tx = target.X - run.GirlX;
-            float tz = target.Z - run.GirlZ;
-            float tLen = (float)Math.Sqrt(tx * tx + tz * tz);
-            float dirX = tLen > 0.001f ? tx / tLen : 0f;
-            float dirZ = tLen > 0.001f ? tz / tLen : 1f;
+        // Se a Yuna fica sem se deslocar distraída (ex.: empurrando a face
+        // da ilha a caminho de uma flor do outro lado), força o contorno
+        // pelo sul na próxima decisão de coleta.
+        private void TrackStuck(FlowerHouseSimulation run, float dt)
+        {
+            float dx = run.GirlX - _lastGirlX;
+            float dz = run.GirlZ - _lastGirlZ;
+            float movedSq = dx * dx + dz * dz;
+            _lastGirlX = run.GirlX;
+            _lastGirlZ = run.GirlZ;
 
-            float desiredX;
-            float desiredZ;
-
-            if (run.GirlState == GirlHerdingState.FollowingFairy)
+            bool tryingToMove = run.GirlState == GirlHerdingState.Distracted && !run.IsAdmiringFlower;
+            if (tryingToMove && movedSq < 0.0025f)
             {
-                // Conduzindo: fada à frente na direção do objetivo, perto o
-                // bastante para o foco decair na taxa normal (<= FarFairyDistance)
-                // e longe o bastante para a Yuna avançar sem parar no raio de parada.
-                float leash = Math.Min(3.2f, tLen);
-                desiredX = run.GirlX + dirX * leash;
-                desiredZ = run.GirlZ + dirZ * leash;
+                _stuckTimer += dt;
+                if (_stuckTimer >= 1.2f)
+                {
+                    _detourViaSouth = true;
+                    _stuckTimer = 0f;
+                }
             }
             else
             {
-                // Distraída (admirando ou a caminho de uma flor): a fada se
-                // posiciona logo à frente da Yuna no caminho, dentro do
-                // raio do chamado, pronta para chamar quando o cooldown
-                // zerar — o chamado precisa acertar para não desperdiçar o ciclo.
-                float leash = Math.Min(2.6f, tLen);
-                desiredX = run.GirlX + dirX * leash;
-                desiredZ = run.GirlZ + dirZ * leash;
+                _stuckTimer = 0f;
             }
-
-            float dx = desiredX - run.FairyX;
-            float dz = desiredZ - run.FairyZ;
-            float len = (float)Math.Sqrt(dx * dx + dz * dz);
-            float moveX = len > 0.22f ? dx / len : 0f;
-            float moveZ = len > 0.22f ? dz / len : 0f;
-
-            // Chama só com acerto garantido (dentro do raio com margem) e
-            // cooldown zerado: quando a Yuna está distraída ou quando o
-            // foco está a ponto de expirar (renovação no último instante
-            // maximiza a distância por ciclo de cooldown).
-            bool needsCall = (run.GirlState == GirlHerdingState.Distracted
-                    || run.FocusRemaining < 0.35f)
-                && distToGirl <= run.EffectiveCallRadius * 0.85f
-                && run.CallCooldownRemaining <= 0f;
-
-            return new FlowerHouseInputFrame(moveX, moveZ, altitudeInput: 0f, callPressed: needsCall);
         }
     }
 }

@@ -23,6 +23,27 @@ namespace YunaLegend.FlowerHouse.Runtime
         // encostar o sprite na extremidade da tela.
         private const float FairyFrameMargin = 0.25f;
 
+        // Coreografia de saída (refinamento 2026-12-20): a câmera abre por
+        // 2 s centrando o jardim antes da caminhada pela porta.
+        private const float ExitZoomDurationSeconds = 2.0f;
+        private const float ExitZoomOrthoFactor = 1.35f;
+
+        // Comentários poéticos da Yuna ao pular de flor em flor
+        // (GirlCommented): barks curtos, rotativos, sem bloquear o jogo.
+        private static readonly string[] GirlPoeticComments =
+        {
+            "Essa guarda o cheiro da chuva…",
+            "Olha, essa sorriu para mim…",
+            "Essa é mais linda ainda…",
+            "Shh… ela está sonhando.",
+            "Essa cheira a manhã de domingo…",
+            "Você viu? Ela piscou para mim…",
+            "Essa tem o coração amarelinho…",
+            "Quero morar num jardim assim…",
+            "Essa canta baixinho, ouviu?",
+            "Cada uma é um segredo…"
+        };
+
         private FlowerHouseSimulation _simulation;
         private FlowerHouseQaPilot _qaPilot;
         private FlowerHouseNavMeshBuilder _navMeshBuilder;
@@ -42,6 +63,12 @@ namespace YunaLegend.FlowerHouse.Runtime
         private bool _exitSequenceActive;
         private float _exitSequenceTimer;
         private Vector3 _exitStartGirlPos;
+        private Vector3 _exitCamStartPos;
+        private Vector3 _exitCamTargetPos;
+        private float _exitCamStartOrtho;
+        private float _exitCamTargetOrtho;
+        private ParticleSystem _exitPetals;
+        private int _nextGirlCommentIndex;
         private bool _sceneLoadStarted;
         private float _musicStallTimer;
         private float _nextVolumeSyncTime;
@@ -98,7 +125,30 @@ namespace YunaLegend.FlowerHouse.Runtime
             };
             _simulation.GirlStateChanged += state =>
                 WebQaRuntime.LogEvent("flowerhouse_girl_state", state.ToString());
+            _simulation.GirlCommented += _ =>
+            {
+                string line = GirlPoeticComments[_nextGirlCommentIndex % GirlPoeticComments.Length];
+                _nextGirlCommentIndex++;
+                _hudController.ShowGirlCommentBubble(line);
+            };
+            _simulation.FlowerAwakened += (_, awakenedCount) =>
+            {
+                _hudController.SetAwakenedFlowers(awakenedCount, _simulation.TotalFlowerCount);
+                if (_admireSfxSource != null && _admireFlowerClip != null)
+                {
+                    _admireSfxSource.pitch = 1.18f;
+                    _admireSfxSource.PlayOneShot(_admireFlowerClip, 0.34f);
+                }
+
+                WebQaRuntime.LogEvent("flowerhouse_flower_awakened", $"n={awakenedCount}");
+            };
+            _simulation.ExitBlocked += (awakenedCount, required) =>
+            {
+                _hudController.ShowFairyBubble(FlowerHouseHudController.ExitBlockedLine, 2.5f);
+                WebQaRuntime.LogEvent("flowerhouse_exit_blocked", $"n={awakenedCount}/{required}");
+            };
             _simulation.GoalReached += HandleGoalReached;
+            _hudController.SetAwakenedFlowers(_simulation.AwakenedFlowerCount, _simulation.TotalFlowerCount);
 
             SnapCameraToYuna();
         }
@@ -145,6 +195,8 @@ namespace YunaLegend.FlowerHouse.Runtime
                 ClampFairyToCameraFrame();
                 _fairyController.Sync(_simulation, dt);
                 _ambientLife?.Tick(_simulation, dt);
+                _hudController?.TickGirlCommentBubble(_mainCamera, _girlController.transform.position, dt);
+                TickFlowerPois(dt);
                 return;
             }
 
@@ -168,13 +220,16 @@ namespace YunaLegend.FlowerHouse.Runtime
 
             _fairyController.Sync(_simulation, dt);
             _ambientLife?.Tick(_simulation, dt);
-            _hudController?.TickBubble(_mainCamera, _fairyController.transform.position, dt, _simulation.CallCooldownRemaining);
+            _hudController?.TickBubble(
+                _mainCamera,
+                _fairyController.transform.position,
+                dt,
+                _simulation.CallCooldownRemaining,
+                _simulation.EffectiveCallCooldownSeconds,
+                _simulation.CallBeatWindowActive);
+            _hudController?.TickGirlCommentBubble(_mainCamera, _girlController.transform.position, dt);
 
-            for (int i = 0; i < _pois.Count; i++)
-            {
-                bool admired = _simulation.IsAdmiringFlower && _simulation.ActivePoiIndex == i;
-                _pois[i].Sync(admired, _simulation.ElapsedSeconds);
-            }
+            TickFlowerPois(dt);
 
             if (_simulation.IsAdmiringFlower && !_wasAdmiringFlower && _admireSfxSource != null && _admireFlowerClip != null)
             {
@@ -182,6 +237,15 @@ namespace YunaLegend.FlowerHouse.Runtime
                 _admireSfxSource.PlayOneShot(_admireFlowerClip, 0.52f);
             }
             _wasAdmiringFlower = _simulation.IsAdmiringFlower;
+        }
+
+        private void TickFlowerPois(float dt)
+        {
+            for (int i = 0; i < _pois.Count; i++)
+            {
+                bool admired = _simulation.IsAdmiringFlower && _simulation.ActivePoiIndex == i;
+                _pois[i].Sync(admired, _simulation.ElapsedSeconds, _simulation.GetFlowerBloomStage(i), dt);
+            }
         }
 
         private FlowerHouseInputFrame MergeTouchInput(FlowerHouseInputFrame input)
@@ -469,7 +533,87 @@ namespace YunaLegend.FlowerHouse.Runtime
             _exitSequenceTimer = 0f;
             _exitStartGirlPos = new Vector3(_simulation.GirlX, 0f, _simulation.GirlZ);
             _exitDoorView?.BeginOpen();
+            _hudController?.HideGirlCommentBubble();
+
+            // Coreografia: a câmera parte de onde está e abre centrando o
+            // jardim inteiro; com todas as flores despertadas, pétalas caem
+            // durante a abertura.
+            if (_mainCamera != null)
+            {
+                _exitCamStartPos = _mainCamera.transform.position;
+                _exitCamStartOrtho = _mainCamera.orthographicSize;
+                float aspect = _mainCamera.aspect > 0.1f ? _mainCamera.aspect : (16f / 9f);
+                float baseOrtho = aspect < 1.0f ? 5.15f : 4.35f;
+                _exitCamTargetOrtho = baseOrtho * ExitZoomOrthoFactor;
+                FlowerHouseLayout layout = _simulation.Layout;
+                _exitCamTargetPos = ComputeCameraPositionForFocus(
+                    (layout.MinX + layout.MaxX) * 0.5f,
+                    (layout.MinZ + layout.MaxZ) * 0.5f);
+            }
+
+            if (_simulation.AwakenedFlowerCount >= _simulation.TotalFlowerCount && _simulation.TotalFlowerCount > 0)
+            {
+                BuildExitPetals();
+            }
+
             WebQaRuntime.LogEvent("flowerhouse_complete", $"calls={_simulation.TotalCallsCount} t={_simulation.ElapsedSeconds:F1}");
+        }
+
+        private void BuildExitPetals()
+        {
+            FlowerHouseLayout layout = _simulation.Layout;
+            var petalsGo = new GameObject("ExitCelebrationPetals");
+            petalsGo.transform.SetParent(transform, false);
+            petalsGo.transform.position = new Vector3(
+                (layout.MinX + layout.MaxX) * 0.5f,
+                4.5f,
+                (layout.MinZ + layout.MaxZ) * 0.5f);
+
+            _exitPetals = petalsGo.AddComponent<ParticleSystem>();
+            var main = _exitPetals.main;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(3.2f, 4.6f);
+            main.startSpeed = 0.35f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.10f, 0.20f);
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(1.0f, 0.78f, 0.86f, 0.85f),
+                new Color(1.0f, 0.94f, 0.82f, 0.85f));
+            main.gravityModifier = 0.10f;
+            main.maxParticles = 320;
+
+            var emission = _exitPetals.emission;
+            emission.rateOverTime = 42f;
+
+            var shape = _exitPetals.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(
+                Mathf.Max(4f, layout.MaxX - layout.MinX - 2f),
+                0.5f,
+                Mathf.Max(4f, layout.MaxZ - layout.MinZ - 2f));
+
+            var noise = _exitPetals.noise;
+            noise.enabled = true;
+            noise.strength = 0.45f;
+            noise.frequency = 0.5f;
+
+            var rotation = _exitPetals.rotationOverLifetime;
+            rotation.enabled = true;
+            rotation.z = new ParticleSystem.MinMaxCurve(-90f, 90f);
+
+            var renderer = petalsGo.GetComponent<ParticleSystemRenderer>();
+            if (renderer != null)
+            {
+                Shader particleShader = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit");
+                if (particleShader != null)
+                {
+                    var mat = new Material(particleShader);
+                    mat.mainTexture = _sprites.SoftCircle.texture;
+                    renderer.material = mat;
+                }
+
+                renderer.sortingOrder = 650;
+            }
+
+            _exitPetals.Play();
         }
 
         private void TickExitSequence(float dt)
@@ -477,9 +621,40 @@ namespace YunaLegend.FlowerHouse.Runtime
             _exitSequenceTimer += dt;
             _exitDoorView?.Tick(dt);
             _ambientLife?.Tick(_simulation, dt);
-            _hudController?.TickBubble(_mainCamera, _fairyController.transform.position, dt, _simulation.CallCooldownRemaining);
+            _hudController?.TickBubble(
+                _mainCamera,
+                _fairyController.transform.position,
+                dt,
+                _simulation.CallCooldownRemaining,
+                _simulation.EffectiveCallCooldownSeconds,
+                _simulation.CallBeatWindowActive);
+            _hudController?.TickGirlCommentBubble(_mainCamera, _girlController.transform.position, dt);
+            TickFlowerPois(dt);
 
-            // The camera is static during the exit and the fairy receives no
+            // Fase 1 da coreografia (0 -> 2 s): a câmera abre em zoom-out
+            // suave centrando o jardim; Yuna espera admirando e a fada segue
+            // dentro do enquadramento que se move.
+            if (_exitSequenceTimer < ExitZoomDurationSeconds)
+            {
+                float zoomT = Mathf.SmoothStep(0f, 1f, _exitSequenceTimer / ExitZoomDurationSeconds);
+                if (_mainCamera != null)
+                {
+                    _mainCamera.transform.position = Vector3.Lerp(_exitCamStartPos, _exitCamTargetPos, zoomT);
+                    _mainCamera.orthographicSize = Mathf.Lerp(_exitCamStartOrtho, _exitCamTargetOrtho, zoomT);
+                    _mainCamera.transform.rotation = FlowerHouseSpriteLibrary.CameraTilt;
+                }
+
+                ClampFairyToCameraFrame();
+                _fairyController.Sync(_simulation, dt);
+                _girlController.StepWithNavMesh(_simulation, dt);
+                return;
+            }
+
+            // Fase 2: a transição existente (porta, caminhada, fade) segue
+            // com o relógio deslocado pelo zoom.
+            float walkElapsed = _exitSequenceTimer - ExitZoomDurationSeconds;
+
+            // The camera is static during the walk and the fairy receives no
             // input; keep the framing limit applied for visual consistency.
             // Normally a no-op (she was clamped on the last gameplay frame),
             // so only re-sync her visual when the clamp actually moves her.
@@ -489,17 +664,17 @@ namespace YunaLegend.FlowerHouse.Runtime
             }
 
             // 0.30s -> 1.65s: Yuna walks smoothly north in Walk Up from Z ~= 27.6 through the open doorway to Z = 31.4
-            float walkT = Mathf.Clamp01((_exitSequenceTimer - 0.30f) / 1.35f);
+            float walkT = Mathf.Clamp01((walkElapsed - 0.30f) / 1.35f);
             Vector3 exitTarget = new Vector3(_simulation.Layout.ExitX, 0f, 31.4f);
             Vector3 girlPos = Vector3.Lerp(_exitStartGirlPos, exitTarget, walkT);
             float girlAlpha = 1f - Mathf.Clamp01((walkT - 0.55f) / 0.45f);
-            _girlController.StepExitWalk(girlPos, _exitSequenceTimer, girlAlpha);
+            _girlController.StepExitWalk(girlPos, walkElapsed, girlAlpha);
 
             // Smooth night-blue fade curtain from 1.40s -> 1.95s
-            float fade = Mathf.Clamp01((_exitSequenceTimer - 1.40f) / 0.55f);
+            float fade = Mathf.Clamp01((walkElapsed - 1.40f) / 0.55f);
             _hudController?.SetFadeAlpha(fade);
 
-            if (_exitSequenceTimer >= 1.95f && !_sceneLoadStarted)
+            if (walkElapsed >= 1.95f && !_sceneLoadStarted)
             {
                 _sceneLoadStarted = true;
                 PlayerPrefs.SetInt("YunaLegend.City.ReturnFromFlowerHouse", 1);
@@ -579,6 +754,11 @@ namespace YunaLegend.FlowerHouse.Runtime
             focusX = Mathf.Clamp(focusX, -7.8f, 7.8f);
             focusZ = Mathf.Clamp(focusZ, 3.6f, 28.5f);
 
+            return ComputeCameraPositionForFocus(focusX, focusZ);
+        }
+
+        private static Vector3 ComputeCameraPositionForFocus(float focusX, float focusZ)
+        {
             const float dist = 16.0f;
             float pitchRad = 55f * Mathf.Deg2Rad;
             return new Vector3(

@@ -18,6 +18,7 @@ namespace YunaLegend.FlowerHouse.Runtime
         private SpriteRenderer _auraRenderer;
         private SpriteRenderer _groundShadowRenderer;
         private SpriteRenderer _callPulseRenderer;
+        private SpriteRenderer _conductorRingRenderer;
         private AudioSource _callAudioSource;
         private AudioClip _callChimeClip;
 
@@ -79,6 +80,17 @@ namespace YunaLegend.FlowerHouse.Runtime
             _callPulseRenderer.color = new Color(0.50f, 0.88f, 1.0f, 0f);
             _callPulseRenderer.sortingOrder = -40;
             pulseGo.SetActive(false);
+
+            // Anel regente (refinamento 2026-12-20): durante o relaxamento do
+            // chamado no Normal, um anel pulsa ao redor da fada marcando o
+            // compasso da espera; na janela do bônus rítmico ele brilha forte.
+            var conductorGo = new GameObject("ConductorBeatRing");
+            conductorGo.transform.SetParent(transform, false);
+            conductorGo.transform.localRotation = FlowerHouseSpriteLibrary.CameraTilt;
+            _conductorRingRenderer = conductorGo.AddComponent<SpriteRenderer>();
+            _conductorRingRenderer.sprite = _sprites.SoftRing;
+            _conductorRingRenderer.color = new Color(0.50f, 0.88f, 1.0f, 0f);
+            conductorGo.SetActive(false);
 
             // 10-sparkle blue fairy-dust flight trail (world-space sparkles trailing opposite flight vector)
             const int trailCount = 10;
@@ -217,6 +229,8 @@ namespace YunaLegend.FlowerHouse.Runtime
                 _visualRoot.localScale = new Vector3(_smoothedScale, _smoothedScale, 1f);
             }
 
+            TickConductorRing(sim);
+
             // Update luminous blue fairy-dust sparkle trail behind Nanda's flight path
             TickFairyDustTrail(flySpeed, dt, sim.FairyZ);
 
@@ -243,6 +257,40 @@ namespace YunaLegend.FlowerHouse.Runtime
                     _callPulseRenderer.gameObject.SetActive(false);
                 }
             }
+        }
+
+        // A espera do chamado vira compasso: o anel pulsa a ~1 Hz enquanto o
+        // cooldown corre (só no Normal; no Easy o relaxamento é o anti-spam
+        // de 0,55 s e o anel só piscaria). Na janela do bônus rítmico
+        // (CallBeatWindowActive) o anel firma e brilha — é o pulso final em
+        // que chamar devolve RhythmBonusSeconds do próximo relaxamento.
+        private void TickConductorRing(FlowerHouseSimulation sim)
+        {
+            if (_conductorRingRenderer == null)
+            {
+                return;
+            }
+
+            bool conducting = !sim.EasyMode && sim.CallCooldownRemaining > 0f;
+            if (_conductorRingRenderer.gameObject.activeSelf != conducting)
+            {
+                _conductorRingRenderer.gameObject.SetActive(conducting);
+            }
+
+            if (!conducting)
+            {
+                return;
+            }
+
+            float pulse = 0.5f + 0.5f * Mathf.Sin(sim.ElapsedSeconds * Mathf.PI * 2f);
+            bool beatWindow = sim.CallBeatWindowActive;
+            float ringScale = beatWindow ? 1.52f + pulse * 0.08f : 1.28f + pulse * 0.24f;
+            _conductorRingRenderer.transform.localScale = new Vector3(ringScale, ringScale, 1f);
+            _conductorRingRenderer.color = beatWindow
+                ? new Color(0.78f, 0.97f, 1.0f, 0.95f)
+                : new Color(0.50f, 0.88f, 1.0f, 0.32f + pulse * 0.36f);
+            _conductorRingRenderer.sortingOrder =
+                FlowerHouseSpriteLibrary.SortingOrderForZ(sim.FairyZ, layerOffset: 422);
         }
 
         private void TickFairyDustTrail(float flySpeed, float dt, float fairyZ)

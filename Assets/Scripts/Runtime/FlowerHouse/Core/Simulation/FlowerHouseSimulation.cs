@@ -29,11 +29,30 @@ namespace YunaLegend.FlowerHouse.Core
         public const float EasyCallRadius = 9.0f;
         public const float CallCooldownSeconds = 0.55f;
         // Rodada 2 (playtest 2026-12-20): no Normal, um chamado que ACERTA
-        // impõe 20 s de relaxamento até o próximo chamado; chamado no vazio
+        // impõe um relaxamento longo até o próximo chamado; chamado no vazio
         // consome só o cooldown curto anti-spam (CallCooldownSeconds). No
         // Easy nada muda: acerto e erro consomem apenas os 0,55 s.
-        public const float NormalCallCooldownSeconds = 20.0f;
+        // Rodada A do refinamento (2026-12-20): Sérgio achou 20 s alto
+        // demais; o relaxamento do acerto cai para 9 s. A fada "regente"
+        // recompensa o ritmo: acertar um chamado até 0,4 s depois de o
+        // relaxamento expirar reduz o próximo relaxamento em 1,5 s (7,5 s).
+        public const float NormalCallCooldownSeconds = 9.0f;
+        public const float RhythmBonusWindowSeconds = 0.4f;
+        public const float RhythmBonusSeconds = 1.5f;
         public const float CallPulseDuration = 0.85f;
+
+        // Teimosia leve (Rodada A): no Normal, Yuna segue a fada com menos
+        // ímpeto — encantada pelas flores, sem pressa. Easy mantém ×1,0.
+        public const float NormalFollowSpeedMultiplier = 0.85f;
+
+        // Piso de progresso (Rodada A): Yuna nunca escolhe flor atrás do
+        // maior Z já alcançado menos esta tolerância; ela pula de lado e
+        // para frente, sem desfazer o caminho percorrido.
+        public const float ProgressFloorToleranceMeters = 1.0f;
+
+        // Portão de saída (Rodada A): intervalo mínimo entre avisos de
+        // saída bloqueada por flores insuficientes despertadas.
+        public const float ExitBlockedEventIntervalSeconds = 2.0f;
 
         public const float BaseFocusDuration = 4.60f;
         public const float EasyFocusDuration = 8.0f;
@@ -45,17 +64,51 @@ namespace YunaLegend.FlowerHouse.Core
         public const float AdmireDurationSeconds = 3.20f;
 
         private readonly FlowerHouseLayout _layout;
+        private readonly int[] _bloomStages;
         private float _admireTimer;
         private float _freshCallTimer;
         private int _activePoiIndex = -1;
         private int _lastVisitedPoiIndex = -1;
+        private float _maxGirlZ;
+        private float _beatWindowTimer;
+        private bool _cooldownWasLongHit;
+        private bool _commentPendingOnArrive;
+        private int _awakenedCount;
+        private float _lastExitBlockedAt;
 
         public FlowerHouseLayout Layout => _layout;
 
         public bool EasyMode { get; }
         public float FocusDuration => EasyMode ? EasyFocusDuration : BaseFocusDuration;
         public float EffectiveCallRadius => EasyMode ? EasyCallRadius : CallRadius;
+        // Cooldown base do acerto (sem o bônus rítmico): 9 s no Normal.
         public float EffectiveCallCooldownSeconds => EasyMode ? CallCooldownSeconds : NormalCallCooldownSeconds;
+
+        // Janela do bônus rítmico: ativa por 0,4 s logo após um relaxamento
+        // longo expirar (só Normal). Acertar o chamado dentro dela reduz o
+        // próximo relaxamento para 7,5 s.
+        public bool CallBeatWindowActive => !EasyMode && _beatWindowTimer > 0f;
+
+        // Piso de progresso: maior Z alcançado pela Yuna menos a tolerância.
+        public float ProgressFloorZ => _maxGirlZ - ProgressFloorToleranceMeters;
+
+        // Florescimento: estágios 0 (botão), 1 (aberta), 2 (luminosa).
+        public int TotalFlowerCount => _layout.FlowerPois.Count;
+        public int AwakenedFlowerCount => _awakenedCount;
+
+        // Flores despertadas mínimas para a saída abrir: 2/3 do total no
+        // Normal (8 de 12 hoje; escala para a Rodada B), zero no Easy.
+        public int RequiredAwakenedForExit => EasyMode ? 0 : (TotalFlowerCount * 2 + 2) / 3;
+
+        public int GetFlowerBloomStage(int poiIndex)
+        {
+            if (poiIndex < 0 || poiIndex >= _bloomStages.Length)
+            {
+                return 0;
+            }
+
+            return _bloomStages[poiIndex];
+        }
 
         public float ElapsedSeconds { get; private set; }
         public bool IsComplete => GirlState == GirlHerdingState.GoalReached;
@@ -93,9 +146,21 @@ namespace YunaLegend.FlowerHouse.Core
         public event Action<int> FlowerAdmired;
         public event Action GoalReached;
 
+        // Yuna chegou a uma nova flor após um pulo lateral e começou a
+        // admirar: o Runtime exibe um comentário poético dela.
+        public event Action<int> GirlCommented;
+
+        // Uma flor saiu do estágio 0 (botão) para 1 (aberta/despertada).
+        public event Action<int, int> FlowerAwakened;
+
+        // Yuna alcançou a saída seguindo a fada, mas ainda faltam flores
+        // despertadas para a porta abrir (no máximo 1× a cada 2 s).
+        public event Action<int, int> ExitBlocked;
+
         public FlowerHouseSimulation(FlowerHouseLayout layout = null, bool easyMode = false)
         {
             _layout = layout ?? FlowerHouseLayout.CreateDefault();
+            _bloomStages = new int[_layout.FlowerPois.Count];
             EasyMode = easyMode;
             Reset();
         }
@@ -111,6 +176,8 @@ namespace YunaLegend.FlowerHouse.Core
             CallCooldownRemaining = 0f;
             CallPulseTimer = 0f;
             TotalCallsCount = 0;
+            _beatWindowTimer = 0f;
+            _cooldownWasLongHit = false;
 
             GirlX = _layout.GirlStartX;
             GirlZ = _layout.GirlStartZ;
@@ -124,6 +191,11 @@ namespace YunaLegend.FlowerHouse.Core
             _freshCallTimer = 0f;
             _activePoiIndex = -1;
             _lastVisitedPoiIndex = -1;
+            _maxGirlZ = GirlZ;
+            _commentPendingOnArrive = false;
+            Array.Clear(_bloomStages, 0, _bloomStages.Length);
+            _awakenedCount = 0;
+            _lastExitBlockedAt = -ExitBlockedEventIntervalSeconds;
 
             GirlState = GirlHerdingState.Distracted;
             SelectNextFlowerPoi();
@@ -166,7 +238,16 @@ namespace YunaLegend.FlowerHouse.Core
                 StepGirlPureGroundMovement(dt);
             }
 
+            TrackProgressFloor();
             CheckGoalReached();
+        }
+
+        private void TrackProgressFloor()
+        {
+            if (GirlZ > _maxGirlZ)
+            {
+                _maxGirlZ = GirlZ;
+            }
         }
 
         /// <summary>
@@ -202,6 +283,7 @@ namespace YunaLegend.FlowerHouse.Core
             float normSpeed = Clamp01(GirlSpeed / Math.Max(0.01f, maxSpeed));
             GirlSkipCycle += GirlSpeed * dt * 3.15f;
             CurrentSkipPose = GirlSkipLocomotion.Evaluate(GirlSkipCycle, normSpeed, GirlState, IsAdmiringFlower, ElapsedSeconds);
+            TrackProgressFloor();
             CheckGoalReached();
         }
 
@@ -261,9 +343,21 @@ namespace YunaLegend.FlowerHouse.Core
 
         private void UpdateFairyCall(FlowerHouseInputFrame input, float dt)
         {
+            if (_beatWindowTimer > 0f)
+            {
+                _beatWindowTimer = Math.Max(0f, _beatWindowTimer - dt);
+            }
+
             if (CallCooldownRemaining > 0f)
             {
                 CallCooldownRemaining = Math.Max(0f, CallCooldownRemaining - dt);
+                if (CallCooldownRemaining <= 0f && _cooldownWasLongHit && !EasyMode)
+                {
+                    // O relaxamento longo acabou de expirar: abre a janela
+                    // do bônus rítmico (0,4 s) da fada regente.
+                    _beatWindowTimer = RhythmBonusWindowSeconds;
+                    _cooldownWasLongHit = false;
+                }
             }
 
             if (CallPulseTimer > 0f)
@@ -288,11 +382,18 @@ namespace YunaLegend.FlowerHouse.Core
             float dist = DistanceBetweenFairyAndGirl();
             if (dist <= EffectiveCallRadius)
             {
-                // Acerto: consome o relaxamento longo (20 s no Normal;
+                // Acerto: consome o relaxamento longo (9 s no Normal, ou
+                // 7,5 s se o chamado caiu na janela do bônus rítmico;
                 // no Easy, EffectiveCallCooldownSeconds == 0,55 s).
-                CallCooldownRemaining = EffectiveCallCooldownSeconds;
+                bool rhythmBonus = CallBeatWindowActive;
+                CallCooldownRemaining = rhythmBonus
+                    ? NormalCallCooldownSeconds - RhythmBonusSeconds
+                    : EffectiveCallCooldownSeconds;
+                _cooldownWasLongHit = !EasyMode;
+                _beatWindowTimer = 0f;
                 IsAdmiringFlower = false;
                 _admireTimer = 0f;
+                _commentPendingOnArrive = false;
                 FocusRemaining = FocusDuration;
                 _freshCallTimer = FreshCallImmunitySeconds;
                 GirlTargetX = FairyX;
@@ -302,8 +403,10 @@ namespace YunaLegend.FlowerHouse.Core
             else
             {
                 // Chamado no vazio: só o cooldown curto anti-spam, para um
-                // erro de posicionamento não custar os 20 s do Normal.
+                // erro de posicionamento não custar os 9 s do Normal. A
+                // expiração do cooldown curto não abre janela de bônus.
                 CallCooldownRemaining = CallCooldownSeconds;
+                _cooldownWasLongHit = false;
             }
         }
 
@@ -344,9 +447,9 @@ namespace YunaLegend.FlowerHouse.Core
                     }
                     else
                     {
-                        // Normal: o foco acabou e ela se perde na flor
-                        // vizinha (a mais próxima), não numa distante.
-                        SelectNearestFlowerPoi();
+                        // Normal: o foco acabou e ela se perde pulando
+                        // para a flor vizinha da mesma faixa, sem retroceder.
+                        HopToLateralFlower();
                     }
                 }
 
@@ -379,7 +482,14 @@ namespace YunaLegend.FlowerHouse.Core
                     IsAdmiringFlower = true;
                     _admireTimer = AdmireDurationSeconds;
                     _lastVisitedPoiIndex = _activePoiIndex;
+                    RaiseBloomStage(_activePoiIndex);
                     FlowerAdmired?.Invoke(_activePoiIndex);
+                    if (_commentPendingOnArrive)
+                    {
+                        // Chegou à nova flor após um pulo lateral: comenta.
+                        _commentPendingOnArrive = false;
+                        GirlCommented?.Invoke(_activePoiIndex);
+                    }
                 }
                 else
                 {
@@ -394,9 +504,15 @@ namespace YunaLegend.FlowerHouse.Core
                         }
                         else
                         {
-                            // Normal: perdida nesta flor — continua admirando
-                            // a mesma; só um novo chamado a tira daqui.
-                            _admireTimer = AdmireDurationSeconds;
+                            // Normal: perdida na beleza das flores — pula
+                            // para outra flor da mesma faixa, sem retroceder.
+                            // Se não há outra flor alcançável, fica nesta.
+                            IsAdmiringFlower = false;
+                            if (!HopToLateralFlower())
+                            {
+                                IsAdmiringFlower = true;
+                                _admireTimer = AdmireDurationSeconds;
+                            }
                         }
                     }
                 }
@@ -427,7 +543,9 @@ namespace YunaLegend.FlowerHouse.Core
                 return;
             }
 
-            float baseSpeed = GirlState == GirlHerdingState.FollowingFairy ? GirlSkipSpeed : GirlDistractedSpeed;
+            float baseSpeed = GirlState == GirlHerdingState.FollowingFairy
+                ? GirlSkipSpeed * (EasyMode ? 1f : NormalFollowSpeedMultiplier)
+                : GirlDistractedSpeed;
             GirlSkipPose previewPose = GirlSkipLocomotion.Evaluate(GirlSkipCycle, 1f, GirlState, false, ElapsedSeconds);
             float stepSpeed = baseSpeed * previewPose.SpeedMultiplier;
             float nx = dx / dist;
@@ -474,6 +592,19 @@ namespace YunaLegend.FlowerHouse.Core
             float dz = GirlZ - _layout.ExitZ;
             if (dx * dx + dz * dz <= _layout.ExitRadius * _layout.ExitRadius)
             {
+                if (AwakenedFlowerCount < RequiredAwakenedForExit)
+                {
+                    // Portão de saída (Normal): a porta só abre com flores
+                    // despertadas suficientes. Avisa no máximo 1×/2 s.
+                    if (ElapsedSeconds - _lastExitBlockedAt >= ExitBlockedEventIntervalSeconds)
+                    {
+                        _lastExitBlockedAt = ElapsedSeconds;
+                        ExitBlocked?.Invoke(AwakenedFlowerCount, RequiredAwakenedForExit);
+                    }
+
+                    return;
+                }
+
                 IsAdmiringFlower = false;
                 GirlSpeed = 0f;
                 TransitionGirlState(GirlHerdingState.GoalReached);
@@ -498,6 +629,13 @@ namespace YunaLegend.FlowerHouse.Core
                     continue;
                 }
 
+                // Normal: flores atrás do piso de progresso não distraem —
+                // ela não desfaz o caminho já percorrido.
+                if (!EasyMode && poi.Z < ProgressFloorZ)
+                {
+                    continue;
+                }
+
                 float dx = poi.X - GirlX;
                 float dz = poi.Z - GirlZ;
                 float distSq = dx * dx + dz * dz;
@@ -511,6 +649,11 @@ namespace YunaLegend.FlowerHouse.Core
             return poiIndex >= 0;
         }
 
+        private bool PoiAboveProgressFloor(int poiIndex)
+        {
+            return EasyMode || _layout.FlowerPois[poiIndex].Z >= ProgressFloorZ;
+        }
+
         private void SelectNextFlowerPoi()
         {
             int bestIndex = -1;
@@ -520,6 +663,11 @@ namespace YunaLegend.FlowerHouse.Core
             for (int i = 0; i < _layout.FlowerPois.Count; i++)
             {
                 if (i == _lastVisitedPoiIndex && _layout.FlowerPois.Count > 1)
+                {
+                    continue;
+                }
+
+                if (!PoiAboveProgressFloor(i))
                 {
                     continue;
                 }
@@ -543,26 +691,17 @@ namespace YunaLegend.FlowerHouse.Core
                 }
             }
 
-            // Fallback: if nothing was within vision radius, pick closest overall excluding last visited.
+            // Fallback: closest overall excluding last visited, ainda
+            // respeitando o piso de progresso no Normal.
             if (bestIndex < 0)
             {
-                for (int i = 0; i < _layout.FlowerPois.Count; i++)
-                {
-                    if (i == _lastVisitedPoiIndex && _layout.FlowerPois.Count > 1)
-                    {
-                        continue;
-                    }
+                bestIndex = FindClosestPoi(respectProgressFloor: true);
+            }
 
-                    FlowerPoiSpec poi = _layout.FlowerPois[i];
-                    float dx = poi.X - GirlX;
-                    float dz = poi.Z - GirlZ;
-                    float distSq = dx * dx + dz * dz;
-                    if (distSq < bestScore)
-                    {
-                        bestScore = distSq;
-                        bestIndex = i;
-                    }
-                }
+            // Último recurso: relaxa o piso para nunca travar a seleção.
+            if (bestIndex < 0)
+            {
+                bestIndex = FindClosestPoi(respectProgressFloor: false);
             }
 
             _activePoiIndex = bestIndex;
@@ -573,17 +712,18 @@ namespace YunaLegend.FlowerHouse.Core
             }
         }
 
-        // Flor mais próxima da posição atual da Yuna (desempate pelo menor
-        // índice). A última flor admirada fica de fora quando há outra
-        // opção: ela se perde na flor vizinha, não volta para a mesma.
-        private void SelectNearestFlowerPoi()
+        private int FindClosestPoi(bool respectProgressFloor)
         {
             int bestIndex = -1;
             float bestDistSq = float.MaxValue;
-
             for (int i = 0; i < _layout.FlowerPois.Count; i++)
             {
                 if (i == _lastVisitedPoiIndex && _layout.FlowerPois.Count > 1)
+                {
+                    continue;
+                }
+
+                if (respectProgressFloor && !PoiAboveProgressFloor(i))
                 {
                     continue;
                 }
@@ -597,6 +737,102 @@ namespace YunaLegend.FlowerHouse.Core
                     bestDistSq = distSq;
                     bestIndex = i;
                 }
+            }
+
+            return bestIndex;
+        }
+
+        // Pulo lateral (Normal): escolhe outra flor da mesma faixa
+        // horizontal — minimiza |ΔZ| primeiro, distância depois, desempate
+        // pelo menor índice — sem retroceder do piso de progresso. Retorna
+        // true se uma flor diferente foi selecionada (o comentário poético
+        // dispara na chegada); false se ela fica na flor atual.
+        private bool HopToLateralFlower()
+        {
+            int excludedIndex = _activePoiIndex >= 0 ? _activePoiIndex : _lastVisitedPoiIndex;
+            int bestIndex = FindLateralPoi(excludedIndex, respectProgressFloor: true);
+            if (bestIndex < 0)
+            {
+                bestIndex = FindLateralPoi(excludedIndex, respectProgressFloor: false);
+            }
+
+            if (bestIndex < 0 || bestIndex == _activePoiIndex)
+            {
+                return false;
+            }
+
+            _activePoiIndex = bestIndex;
+            GirlTargetX = _layout.FlowerPois[_activePoiIndex].X;
+            GirlTargetZ = _layout.FlowerPois[_activePoiIndex].Z;
+            _commentPendingOnArrive = true;
+            return true;
+        }
+
+        private int FindLateralPoi(int excludedIndex, bool respectProgressFloor)
+        {
+            int bestIndex = -1;
+            float bestAbsDz = float.MaxValue;
+            float bestDistSq = float.MaxValue;
+            for (int i = 0; i < _layout.FlowerPois.Count; i++)
+            {
+                if (i == excludedIndex)
+                {
+                    continue;
+                }
+
+                if (respectProgressFloor && !PoiAboveProgressFloor(i))
+                {
+                    continue;
+                }
+
+                FlowerPoiSpec poi = _layout.FlowerPois[i];
+                float dx = poi.X - GirlX;
+                float dz = poi.Z - GirlZ;
+                float absDz = Math.Abs(dz);
+                float distSq = dx * dx + dz * dz;
+                bool better = absDz < bestAbsDz - 1e-4f
+                    || (Math.Abs(absDz - bestAbsDz) <= 1e-4f && distSq < bestDistSq - 1e-4f);
+                if (better)
+                {
+                    bestAbsDz = absDz;
+                    bestDistSq = distSq;
+                    bestIndex = i;
+                }
+            }
+
+            return bestIndex;
+        }
+
+        private void RaiseBloomStage(int poiIndex)
+        {
+            if (poiIndex < 0 || poiIndex >= _bloomStages.Length)
+            {
+                return;
+            }
+
+            int previous = _bloomStages[poiIndex];
+            if (previous >= 2)
+            {
+                return;
+            }
+
+            _bloomStages[poiIndex] = previous + 1;
+            if (previous == 0)
+            {
+                _awakenedCount++;
+                FlowerAwakened?.Invoke(poiIndex, _awakenedCount);
+            }
+        }
+
+        // Flor mais próxima da posição atual da Yuna (desempate pelo menor
+        // índice), respeitando o piso de progresso no Normal. Mantido para
+        // compatibilidade; a FSM usa HopToLateralFlower desde a Rodada A.
+        private void SelectNearestFlowerPoi()
+        {
+            int bestIndex = FindClosestPoi(respectProgressFloor: true);
+            if (bestIndex < 0)
+            {
+                bestIndex = FindClosestPoi(respectProgressFloor: false);
             }
 
             _activePoiIndex = bestIndex;

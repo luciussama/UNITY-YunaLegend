@@ -18,7 +18,10 @@ namespace YunaLegend.FlowerHouse.Runtime
         public const string FairyCallLine =
             "Tudo bem, Yuna, as flores são lindas, mas vamos, senão você não chega ao teatro a tempo.";
 
+        public const string ExitBlockedLine = "Ainda há flores dormindo…";
+
         private const float BubbleDurationSeconds = 2.6f;
+        private const float GirlBubbleDurationSeconds = 2.8f;
 
         private readonly Canvas _canvas;
         private readonly RectTransform _canvasRect;
@@ -31,19 +34,32 @@ namespace YunaLegend.FlowerHouse.Runtime
         private readonly RectTransform _bubbleRect;
         private readonly CanvasGroup _bubbleGroup;
         private readonly Text _bubbleText;
+        private readonly RectTransform _girlBubbleRect;
+        private readonly CanvasGroup _girlBubbleGroup;
+        private readonly Text _girlBubbleText;
+        private readonly RectTransform _counterRect;
+        private readonly Text _counterText;
         private readonly Image _fadeOverlay;
         private readonly GameObject _touchControlsRoot;
         private float _bubbleTimer;
+        private float _bubbleDuration = BubbleDurationSeconds;
+        private float _girlBubbleTimer;
+        private float _counterPopTimer;
+        private int _awakenedShown = -1;
         private bool _advanceClicked;
         private Vector2 _touchMove;
         private bool _touchCallQueued;
 
-        // Estado visual do cooldown do chamado (rodada 2: 20 s no Normal
-        // após um acerto). Alimentado por SetCallCooldownRemaining/TickBubble.
+        // Estado visual do cooldown do chamado (refinamento 2026-12-20:
+        // 9 s no Normal após um acerto). Alimentado por
+        // SetCallCooldownRemaining/TickBubble.
         private Button _callButton;
         private Image _callButtonImage;
         private Text _callLabel;
+        private Image _callCooldownFill;
         private float _callCooldownRemaining;
+        private float _callCooldownTotal;
+        private bool _callBeatWindowActive;
         private bool _callButtonCooling;
 
         public FlowerHouseHudController(Transform parent)
@@ -146,6 +162,75 @@ namespace YunaLegend.FlowerHouse.Runtime
             _bubbleGroup.interactable = false;
             bubbleGo.SetActive(false);
 
+            // --- 2b. Yuna's poetic comment bubble (ambient bark, non-blocking) ---
+            // Mesmo padrão visual do balão da Nanda, em tom quente: comentários
+            // curtos da Yuna ao pular de flor em flor (GirlCommented). Não é
+            // diálogo — sem avanço, sem capturar entrada.
+            var girlBubbleGo = new GameObject("YunaCommentBubble", typeof(RectTransform), typeof(Image), typeof(CanvasGroup), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+            girlBubbleGo.transform.SetParent(canvasGo.transform, false);
+            _girlBubbleRect = girlBubbleGo.GetComponent<RectTransform>();
+            _girlBubbleRect.anchorMin = new Vector2(0.5f, 0.5f);
+            _girlBubbleRect.anchorMax = new Vector2(0.5f, 0.5f);
+            _girlBubbleRect.pivot = new Vector2(0.5f, 0f);
+            _girlBubbleRect.sizeDelta = new Vector2(300f, 0f);
+
+            var girlBubbleImg = girlBubbleGo.GetComponent<Image>();
+            girlBubbleImg.color = new Color(0.24f, 0.14f, 0.10f, 0.92f);
+            girlBubbleImg.raycastTarget = false;
+            var girlBubbleOutline = girlBubbleGo.AddComponent<Outline>();
+            girlBubbleOutline.effectColor = new Color(1.0f, 0.80f, 0.62f, 0.85f);
+            girlBubbleOutline.effectDistance = new Vector2(1.8f, -1.8f);
+
+            var girlBubbleVlg = girlBubbleGo.GetComponent<VerticalLayoutGroup>();
+            girlBubbleVlg.padding = new RectOffset(18, 18, 12, 12);
+            girlBubbleVlg.spacing = 4f;
+            girlBubbleVlg.childControlWidth = true;
+            girlBubbleVlg.childControlHeight = true;
+            girlBubbleVlg.childForceExpandWidth = true;
+            girlBubbleVlg.childForceExpandHeight = false;
+
+            var girlBubbleCsf = girlBubbleGo.GetComponent<ContentSizeFitter>();
+            girlBubbleCsf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            var girlBubbleName = CreateText("YunaLabel", girlBubbleGo.transform, font, 16, FontStyle.Bold,
+                new Color(1.0f, 0.86f, 0.56f), TextAnchor.MiddleLeft);
+            girlBubbleName.text = DialogueVoicePolicy.GetDisplayName(DialogueVoice.Yuna);
+
+            _girlBubbleText = CreateText("YunaBubbleBody", girlBubbleGo.transform, font, 18, FontStyle.Normal,
+                new Color(0.98f, 0.95f, 0.90f), TextAnchor.MiddleLeft);
+            _girlBubbleText.lineSpacing = 1.15f;
+
+            _girlBubbleGroup = girlBubbleGo.GetComponent<CanvasGroup>();
+            _girlBubbleGroup.alpha = 0f;
+            _girlBubbleGroup.blocksRaycasts = false;
+            _girlBubbleGroup.interactable = false;
+            girlBubbleGo.SetActive(false);
+
+            // --- 2c. Awakened-flowers counter (discreet, top center) ---
+            var counterGo = new GameObject("AwakenedFlowersCounter", typeof(RectTransform), typeof(Image));
+            counterGo.transform.SetParent(canvasGo.transform, false);
+            _counterRect = counterGo.GetComponent<RectTransform>();
+            _counterRect.anchorMin = new Vector2(0.5f, 1f);
+            _counterRect.anchorMax = new Vector2(0.5f, 1f);
+            _counterRect.pivot = new Vector2(0.5f, 1f);
+            _counterRect.anchoredPosition = new Vector2(0f, -18f);
+            _counterRect.sizeDelta = new Vector2(312f, 44f);
+
+            var counterImg = counterGo.GetComponent<Image>();
+            counterImg.color = new Color(0.08f, 0.06f, 0.05f, 0.72f);
+            counterImg.raycastTarget = false;
+            var counterOutline = counterGo.AddComponent<Outline>();
+            counterOutline.effectColor = new Color(0.86f, 0.74f, 0.48f, 0.45f);
+            counterOutline.effectDistance = new Vector2(1.2f, -1.2f);
+
+            _counterText = CreateText("AwakenedFlowersLabel", counterGo.transform, font, 16, FontStyle.Bold,
+                new Color(0.96f, 0.93f, 0.87f), TextAnchor.MiddleCenter);
+            var counterTextRect = _counterText.GetComponent<RectTransform>();
+            counterTextRect.anchorMin = Vector2.zero;
+            counterTextRect.anchorMax = Vector2.one;
+            counterTextRect.offsetMin = new Vector2(8f, 4f);
+            counterTextRect.offsetMax = new Vector2(-8f, -4f);
+
             // --- 3. Fullscreen night-blue fade curtain for smooth exit door transition ---
             var fadeGo = new GameObject("ExitFadeCurtain", typeof(RectTransform), typeof(Image));
             fadeGo.transform.SetParent(canvasGo.transform, false);
@@ -198,8 +283,38 @@ namespace YunaLegend.FlowerHouse.Runtime
             var labelRect = label.GetComponent<RectTransform>();
             labelRect.anchorMin = Vector2.zero;
             labelRect.anchorMax = Vector2.one;
-            labelRect.offsetMin = new Vector2(6f, 6f);
+            labelRect.offsetMin = new Vector2(6f, 12f);
             labelRect.offsetMax = new Vector2(-6f, -6f);
+
+            // Barra fina do compasso do chamado sob o texto: enche conforme
+            // o relaxamento termina e brilha na janela do bônus rítmico.
+            var barTrackGo = new GameObject("CallCooldownBarTrack", typeof(RectTransform), typeof(Image));
+            barTrackGo.transform.SetParent(callGo.transform, false);
+            var barTrackRect = barTrackGo.GetComponent<RectTransform>();
+            barTrackRect.anchorMin = new Vector2(0f, 0f);
+            barTrackRect.anchorMax = new Vector2(1f, 0f);
+            barTrackRect.pivot = new Vector2(0.5f, 0f);
+            barTrackRect.offsetMin = new Vector2(12f, 5f);
+            barTrackRect.offsetMax = new Vector2(-12f, 11f);
+            var barTrackImg = barTrackGo.GetComponent<Image>();
+            barTrackImg.color = new Color(0.05f, 0.08f, 0.12f, 0.55f);
+            barTrackImg.raycastTarget = false;
+
+            var barFillGo = new GameObject("CallCooldownBarFill", typeof(RectTransform), typeof(Image));
+            barFillGo.transform.SetParent(barTrackGo.transform, false);
+            var barFillRect = barFillGo.GetComponent<RectTransform>();
+            barFillRect.anchorMin = Vector2.zero;
+            barFillRect.anchorMax = Vector2.one;
+            barFillRect.offsetMin = Vector2.zero;
+            barFillRect.offsetMax = Vector2.zero;
+            _callCooldownFill = barFillGo.GetComponent<Image>();
+            _callCooldownFill.color = new Color(0.55f, 0.90f, 1.0f, 0.95f);
+            _callCooldownFill.type = Image.Type.Filled;
+            _callCooldownFill.fillMethod = Image.FillMethod.Horizontal;
+            _callCooldownFill.fillOrigin = (int)Image.OriginHorizontal.Left;
+            _callCooldownFill.fillAmount = 0f;
+            _callCooldownFill.raycastTarget = false;
+            barTrackGo.SetActive(false);
 
             return root;
         }
@@ -249,6 +364,10 @@ namespace YunaLegend.FlowerHouse.Runtime
                 _callButtonImage.color = cooling
                     ? new Color(0.34f, 0.42f, 0.50f, 0.55f)
                     : new Color(0.22f, 0.64f, 0.92f, 0.90f);
+                if (_callCooldownFill != null)
+                {
+                    _callCooldownFill.transform.parent.gameObject.SetActive(cooling);
+                }
             }
 
             if (_callLabel != null)
@@ -257,6 +376,36 @@ namespace YunaLegend.FlowerHouse.Runtime
                     ? $"Chamar ({Mathf.CeilToInt(_callCooldownRemaining)}s)"
                     : "Chamar Nanda";
             }
+
+            if (cooling && _callCooldownFill != null)
+            {
+                float total = _callCooldownTotal > 0.01f ? _callCooldownTotal : _callCooldownRemaining;
+                _callCooldownFill.fillAmount = Mathf.Clamp01(1f - _callCooldownRemaining / total);
+                // Na janela do bônus rítmico a barra acende: é o pulso final
+                // do compasso, em que chamar devolve parte do relaxamento.
+                _callCooldownFill.color = _callBeatWindowActive
+                    ? new Color(0.85f, 0.98f, 1.0f, 1.0f)
+                    : new Color(0.55f, 0.90f, 1.0f, 0.95f);
+            }
+        }
+
+        /// <summary>
+        /// Contador discreto de flores despertadas ("Flores despertadas N/12").
+        /// Um pequeno pulso de escala marca cada flor nova.
+        /// </summary>
+        public void SetAwakenedFlowers(int awakened, int total)
+        {
+            if (_counterText != null)
+            {
+                _counterText.text = $"Flores despertadas {awakened}/{total}";
+            }
+
+            if (_awakenedShown >= 0 && awakened > _awakenedShown)
+            {
+                _counterPopTimer = 0.35f;
+            }
+
+            _awakenedShown = awakened;
         }
 
         public void SetTouchControlsVisible(bool visible)
@@ -335,14 +484,87 @@ namespace YunaLegend.FlowerHouse.Runtime
 
         public void ShowFairyCallBubble()
         {
-            _bubbleTimer = BubbleDurationSeconds;
+            ShowFairyBubble(FairyCallLine, BubbleDurationSeconds);
+        }
+
+        /// <summary>
+        /// Balão flutuante da Nanda com fala e duração próprias (chamado,
+        /// saída bloqueada). Não bloqueia entrada; some sozinho.
+        /// </summary>
+        public void ShowFairyBubble(string line, float durationSeconds)
+        {
+            _bubbleText.text = line;
+            _bubbleDuration = Mathf.Max(0.5f, durationSeconds);
+            _bubbleTimer = _bubbleDuration;
             if (!_bubbleRect.gameObject.activeSelf)
             {
                 _bubbleRect.gameObject.SetActive(true);
             }
         }
 
-        public void TickBubble(Camera cam, Vector3 fairyWorldPos, float dt, float callCooldownRemaining = -1f)
+        /// <summary>
+        /// Comentário poético da Yuna (bark ambiente de 2,8 s sobre ela,
+        /// sem bloquear entrada nem capturar toques).
+        /// </summary>
+        public void ShowGirlCommentBubble(string line)
+        {
+            _girlBubbleText.text = line;
+            _girlBubbleTimer = GirlBubbleDurationSeconds;
+            if (!_girlBubbleRect.gameObject.activeSelf)
+            {
+                _girlBubbleRect.gameObject.SetActive(true);
+            }
+        }
+
+        public void HideGirlCommentBubble()
+        {
+            _girlBubbleTimer = 0f;
+            if (_girlBubbleRect.gameObject.activeSelf)
+            {
+                _girlBubbleRect.gameObject.SetActive(false);
+            }
+        }
+
+        public void TickGirlCommentBubble(Camera cam, Vector3 girlWorldPos, float dt)
+        {
+            if (_girlBubbleTimer <= 0f)
+            {
+                if (_girlBubbleRect.gameObject.activeSelf)
+                {
+                    _girlBubbleRect.gameObject.SetActive(false);
+                }
+
+                return;
+            }
+
+            _girlBubbleTimer = Mathf.Max(0f, _girlBubbleTimer - dt);
+            float fadeIn = Mathf.Clamp01((GirlBubbleDurationSeconds - _girlBubbleTimer) / 0.18f);
+            float fadeOut = Mathf.Clamp01(_girlBubbleTimer / 0.45f);
+            _girlBubbleGroup.alpha = Mathf.Min(fadeIn, fadeOut);
+
+            if (cam != null && _canvasRect != null)
+            {
+                Vector3 screenPos = cam.WorldToScreenPoint(girlWorldPos + new Vector3(0f, 1.95f, 0f));
+                if (RectTransformUtility.ScreenPointToLocalPointInRectangle(_canvasRect, screenPos, null, out Vector2 localPt))
+                {
+                    float halfW = _canvasRect.rect.width * 0.5f - 170f;
+                    float halfH = _canvasRect.rect.height * 0.5f - 115f;
+                    // Acima e levemente à esquerda da Yuna, longe da zona do
+                    // balão da Nanda (que desloca para a direita).
+                    localPt.x = Mathf.Clamp(localPt.x - 55f, -halfW, halfW);
+                    localPt.y = Mathf.Clamp(localPt.y + 105f, -halfH, halfH);
+                    _girlBubbleRect.anchoredPosition = localPt;
+                }
+            }
+        }
+
+        public void TickBubble(
+            Camera cam,
+            Vector3 fairyWorldPos,
+            float dt,
+            float callCooldownRemaining = -1f,
+            float callCooldownTotal = -1f,
+            bool callBeatWindowActive = false)
         {
             if (callCooldownRemaining >= 0f)
             {
@@ -353,7 +575,19 @@ namespace YunaLegend.FlowerHouse.Runtime
                 _callCooldownRemaining = Mathf.Max(0f, _callCooldownRemaining - dt);
             }
 
+            if (callCooldownTotal > 0f)
+            {
+                _callCooldownTotal = callCooldownTotal;
+            }
+            else if (_callCooldownRemaining > _callCooldownTotal)
+            {
+                // Sem total explícito, o pico observado vira a referência da barra.
+                _callCooldownTotal = _callCooldownRemaining;
+            }
+
+            _callBeatWindowActive = callBeatWindowActive;
             RefreshCallButton();
+            TickCounterPop(dt);
 
             if (_bubbleTimer <= 0f)
             {
@@ -366,7 +600,7 @@ namespace YunaLegend.FlowerHouse.Runtime
             }
 
             _bubbleTimer = Mathf.Max(0f, _bubbleTimer - dt);
-            float fadeIn = Mathf.Clamp01((BubbleDurationSeconds - _bubbleTimer) / 0.18f);
+            float fadeIn = Mathf.Clamp01((_bubbleDuration - _bubbleTimer) / 0.18f);
             float fadeOut = Mathf.Clamp01(_bubbleTimer / 0.45f);
             _bubbleGroup.alpha = Mathf.Min(fadeIn, fadeOut);
 
@@ -382,6 +616,26 @@ namespace YunaLegend.FlowerHouse.Runtime
                     localPt.y = Mathf.Clamp(localPt.y + 115f, -halfH, halfH);
                     _bubbleRect.anchoredPosition = localPt;
                 }
+            }
+        }
+
+        private void TickCounterPop(float dt)
+        {
+            if (_counterRect == null)
+            {
+                return;
+            }
+
+            if (_counterPopTimer > 0f)
+            {
+                _counterPopTimer = Mathf.Max(0f, _counterPopTimer - dt);
+                float t = 1f - _counterPopTimer / 0.35f;
+                float scale = 1f + Mathf.Sin(t * Mathf.PI) * 0.12f;
+                _counterRect.localScale = new Vector3(scale, scale, 1f);
+            }
+            else if (_counterRect.localScale.x != 1f)
+            {
+                _counterRect.localScale = Vector3.one;
             }
         }
 

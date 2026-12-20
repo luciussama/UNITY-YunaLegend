@@ -9,16 +9,24 @@ namespace YunaLegend.FlowerHouse.Runtime
     /// - Twinkling 4-point storybook sparkle stars dancing above the petals
     /// - Luminous lunar-cyan ring on Rare Lunar Orchids
     /// - Heightened joyful shimmer when Yuna stops to admire the flower
+    /// - Bloom stages (refinamento 2026-12-20): 0 = sleeping bud (smaller,
+    ///   desaturated), 1 = open (full color), 2 = luminous (slightly larger
+    ///   with a soft warm glow), eased over 0.6 s between stages
     /// </summary>
     public sealed class FlowerPOI : MonoBehaviour
     {
+        // Tempo da transição visual entre estágios de florescimento.
+        private const float BloomTransitionSeconds = 0.6f;
+
         public string Id { get; private set; }
         public FlowerRarity Rarity { get; private set; }
         public float StandRadius { get; private set; }
         public float DistractionRadius { get; private set; }
 
         private SpriteRenderer _bloomAuraRenderer;
+        private SpriteRenderer _bloomGlowRenderer;
         private SpriteRenderer _rareRingRenderer;
+        private float _displayedBloomStage;
         private Transform[] _sparkleTransforms;
         private SpriteRenderer[] _sparkleRenderers;
         private Vector3[] _sparkleBaseOffsets;
@@ -46,6 +54,19 @@ namespace YunaLegend.FlowerHouse.Runtime
             _bloomAuraRenderer.sprite = sprites.SoftCircle;
             _bloomAuraRenderer.color = new Color(_floralTint.r, _floralTint.g, _floralTint.b, 0.26f);
             _bloomAuraRenderer.sortingOrder = -68;
+
+            // 1b. Warm luminous halo reserved for bloom stage 2 (invisible until then)
+            var glowGo = new GameObject("BloomLuminousGlow");
+            glowGo.transform.SetParent(transform, false);
+            glowGo.transform.localPosition = new Vector3(0f, 0.045f, 0f);
+            glowGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            float glowSize = baseAuraSize * 1.45f;
+            glowGo.transform.localScale = new Vector3(glowSize, glowSize, 1f);
+            _bloomGlowRenderer = glowGo.AddComponent<SpriteRenderer>();
+            _bloomGlowRenderer.sprite = sprites.SoftCircle;
+            _bloomGlowRenderer.color = new Color(1.0f, 0.95f, 0.80f, 0f);
+            _bloomGlowRenderer.sortingOrder = -66;
+            glowGo.SetActive(false);
 
             // 2. Luminous ring on Rare Lunar Orchids
             if (spec.Rarity == FlowerRarity.Rare)
@@ -95,28 +116,62 @@ namespace YunaLegend.FlowerHouse.Runtime
             }
         }
 
-        public void Sync(bool isBeingAdmired, float elapsedSeconds)
+        public void Sync(bool isBeingAdmired, float elapsedSeconds, int bloomStage, float dt)
         {
+            // O estágio exibido persegue o estágio da simulação em 0,6 s,
+            // para a flor "acordar" com uma transição suave, sem salto.
+            _displayedBloomStage = Mathf.MoveTowards(
+                _displayedBloomStage,
+                Mathf.Clamp(bloomStage, 0, 2),
+                dt / BloomTransitionSeconds);
+            float stage = _displayedBloomStage;
+
+            float stageScale = StageLerp(stage, 0.85f, 1.0f, 1.08f);
+            float stageAuraAlpha = StageLerp(stage, 0.70f, 1.0f, 1.25f);
+            float stageSparkleAlpha = StageLerp(stage, 0.45f, 1.0f, 1.20f);
+            float stageSparkleScale = StageLerp(stage, 0.80f, 1.0f, 1.15f);
+            Color stageTint = ResolveStageTint(stage);
+
             if (_bloomAuraRenderer != null)
             {
                 float pulse = Mathf.Sin(elapsedSeconds * (isBeingAdmired ? 5.0f : 2.3f) + transform.position.x);
                 float targetAlpha = isBeingAdmired
                     ? 0.44f + pulse * 0.12f
                     : (Rarity == FlowerRarity.Rare ? 0.30f : 0.21f) + pulse * 0.06f;
-                Color c = _bloomAuraRenderer.color;
-                c.a = Mathf.Lerp(c.a, targetAlpha, 0.16f);
+                targetAlpha *= stageAuraAlpha;
+                Color c = stageTint;
+                c.a = Mathf.Lerp(_bloomAuraRenderer.color.a, targetAlpha, 0.16f);
                 _bloomAuraRenderer.color = c;
 
                 float baseSize = Rarity == FlowerRarity.Rare ? 2.15f : 1.55f;
-                float size = baseSize * (isBeingAdmired ? 1.18f + pulse * 0.08f : 1.0f + pulse * 0.05f);
+                float size = baseSize * stageScale * (isBeingAdmired ? 1.18f + pulse * 0.08f : 1.0f + pulse * 0.05f);
                 _bloomAuraRenderer.transform.localScale = new Vector3(size, size, 1f);
+            }
+
+            if (_bloomGlowRenderer != null)
+            {
+                float glowBlend = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.25f, 2.0f, stage));
+                bool glowVisible = glowBlend > 0.01f;
+                if (_bloomGlowRenderer.gameObject.activeSelf != glowVisible)
+                {
+                    _bloomGlowRenderer.gameObject.SetActive(glowVisible);
+                }
+
+                if (glowVisible)
+                {
+                    float glowPulse = 0.5f + 0.5f * Mathf.Sin(elapsedSeconds * 1.9f + transform.position.x * 1.7f);
+                    Color gc = _bloomGlowRenderer.color;
+                    gc.a = glowBlend * (0.26f + glowPulse * 0.12f) * (isBeingAdmired ? 1.25f : 1f);
+                    _bloomGlowRenderer.color = gc;
+                }
             }
 
             if (_rareRingRenderer != null)
             {
                 float s = DistractionRadius * (0.84f + Mathf.Sin(elapsedSeconds * 2.4f + transform.position.x) * 0.08f);
                 _rareRingRenderer.transform.localScale = new Vector3(s, s, 1f);
-                _rareRingRenderer.color = new Color(0.56f, 0.95f, 1.0f, 0.24f + Mathf.Sin(elapsedSeconds * 2.9f) * 0.10f);
+                float ringAlpha = (0.24f + Mathf.Sin(elapsedSeconds * 2.9f) * 0.10f) * StageLerp(stage, 0.60f, 1.0f, 1.15f);
+                _rareRingRenderer.color = new Color(0.56f, 0.95f, 1.0f, ringAlpha);
             }
 
             if (_sparkleTransforms != null)
@@ -131,14 +186,32 @@ namespace YunaLegend.FlowerHouse.Runtime
 
                     float baseScale = Rarity == FlowerRarity.Rare ? 0.34f : 0.25f;
                     if (isBeingAdmired) baseScale *= 1.32f;
-                    float s = baseScale * (0.45f + twinkle * 0.75f);
+                    float s = baseScale * stageSparkleScale * (0.45f + twinkle * 0.75f);
                     _sparkleTransforms[i].localScale = new Vector3(s, s, 1f);
 
-                    Color col = Color.Lerp(_floralTint, Color.white, 0.45f);
-                    col.a = (isBeingAdmired ? 0.45f : 0.22f) + twinkle * 0.65f;
+                    Color col = Color.Lerp(stageTint, Color.white, 0.45f);
+                    col.a = ((isBeingAdmired ? 0.45f : 0.22f) + twinkle * 0.65f) * stageSparkleAlpha;
                     _sparkleRenderers[i].color = col;
                 }
             }
+        }
+
+        // Interpolação por trechos entre os parâmetros dos estágios 0, 1 e 2.
+        private static float StageLerp(float stage, float atStage0, float atStage1, float atStage2)
+        {
+            return stage <= 1f
+                ? Mathf.Lerp(atStage0, atStage1, Mathf.Clamp01(stage))
+                : Mathf.Lerp(atStage1, atStage2, Mathf.Clamp01(stage - 1f));
+        }
+
+        // Estágio 0 dessatura a cor da flor (botão dormindo); o estágio 2
+        // clareia levemente em direção ao branco (flor luminosa).
+        private Color ResolveStageTint(float stage)
+        {
+            float gray = (_floralTint.r + _floralTint.g + _floralTint.b) / 3f;
+            Color desaturated = Color.Lerp(_floralTint, new Color(gray, gray, gray, 1f), 0.60f);
+            Color tint = Color.Lerp(desaturated, _floralTint, Mathf.Clamp01(stage));
+            return Color.Lerp(tint, Color.white, Mathf.Clamp01(stage - 1f) * 0.25f);
         }
 
         private static Color ResolveFloralTint(FlowerRarity rarity, int index)

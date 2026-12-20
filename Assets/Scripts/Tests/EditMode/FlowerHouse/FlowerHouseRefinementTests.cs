@@ -1,0 +1,478 @@
+using System;
+using System.Collections.Generic;
+using NUnit.Framework;
+using YunaLegend.FlowerHouse.Core;
+
+namespace YunaLegend.FlowerHouse.Tests
+{
+    /// <summary>
+    /// Rodada A do refinamento da FlowerHouse (aprovada por Sérgio em
+    /// 2026-12-20): relaxamento do chamado de 9 s com bônus rítmico da
+    /// fada regente (−1,5 s ao acertar até 0,4 s após a expiração), piso
+    /// de progresso (Yuna pula lateralmente entre flores sem retroceder),
+    /// comentários poéticos ao chegar numa nova flor, florescimento em
+    /// 3 estágios e portão de saída (2/3 das flores despertadas no
+    /// Normal; livre no Easy). Seguir a fada no Normal é ×0,85.
+    /// </summary>
+    [TestFixture]
+    public sealed class FlowerHouseRefinementTests
+    {
+        private const float Dt = 0.05f;
+
+        // Fada fixada a leste da Yuna a cada tick: chamado sempre acerta e
+        // ela segue para leste sem distrações (a única flor fica longe).
+        private static FlowerHouseLayout CreateRhythmLayout()
+        {
+            return new FlowerHouseLayout(
+                -12f, 12f, 0f, 24f,
+                girlStartX: 0f, girlStartZ: 2f,
+                fairyStartX: 0f, fairyStartZ: 4f, fairyStartY: 1.6f,
+                exitX: 0f, exitZ: 23f, exitRadius: 1.5f,
+                flowerPois: new List<FlowerPoiSpec>
+                {
+                    new FlowerPoiSpec("longe", -8f, 19f, FlowerRarity.Common)
+                },
+                obstacles: new List<FlowerHouseObstacleSpec>());
+        }
+
+        private static void PinFairyEast(FlowerHouseSimulation sim, float offset)
+        {
+            sim.ApplyExternalFairyPosition(sim.GirlX + offset, sim.GirlZ);
+        }
+
+        private static void AdvancePinned(FlowerHouseSimulation sim, int ticks, bool call)
+        {
+            for (int i = 0; i < ticks; i++)
+            {
+                PinFairyEast(sim, 2f);
+                sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: call), Dt);
+            }
+        }
+
+        private static void AdvanceUntilCooldownExpires(FlowerHouseSimulation sim)
+        {
+            for (int i = 0; i < 400 && sim.CallCooldownRemaining > 0f; i++)
+            {
+                PinFairyEast(sim, 2f);
+                sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: false), Dt);
+            }
+
+            Assert.That(sim.CallCooldownRemaining, Is.EqualTo(0f).Within(0.001f),
+                "O relaxamento deve expirar dentro do orcamento de ticks.");
+        }
+
+        [Test]
+        public void RhythmBonus_HitWithinBeatWindow_ShortensNextCooldownToSevenPointFive()
+        {
+            var sim = new FlowerHouseSimulation(CreateRhythmLayout());
+
+            AdvancePinned(sim, 1, call: true);
+            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.FollowingFairy));
+            Assert.That(sim.CallCooldownRemaining, Is.EqualTo(9f).Within(0.001f));
+            Assert.That(sim.CallBeatWindowActive, Is.False,
+                "Durante o relaxamento a janela do bonus nao esta ativa.");
+
+            AdvanceUntilCooldownExpires(sim);
+            Assert.That(sim.CallBeatWindowActive, Is.True,
+                "A janela de 0,4 s abre no tick em que o relaxamento longo expira.");
+
+            // Acerto dentro da janela: proximo relaxamento cai para 7,5 s.
+            AdvancePinned(sim, 1, call: true);
+            Assert.That(sim.CallCooldownRemaining, Is.EqualTo(7.5f).Within(0.001f),
+                "Acerto ate 0,4 s apos a expiracao reduz o proximo relaxamento para 7,5 s.");
+
+            // O bonus encadeia: a expiracao do relaxamento reduzido tambem
+            // abre a janela.
+            AdvanceUntilCooldownExpires(sim);
+            Assert.That(sim.CallBeatWindowActive, Is.True);
+            AdvancePinned(sim, 1, call: true);
+            Assert.That(sim.CallCooldownRemaining, Is.EqualTo(7.5f).Within(0.001f),
+                "Acertos consecutivos no pulso mantem o relaxamento em 7,5 s.");
+        }
+
+        [Test]
+        public void RhythmBonus_LateHit_KeepsNineSecondCooldown()
+        {
+            var sim = new FlowerHouseSimulation(CreateRhythmLayout());
+
+            AdvancePinned(sim, 1, call: true);
+            Assert.That(sim.CallCooldownRemaining, Is.EqualTo(9f).Within(0.001f));
+
+            AdvanceUntilCooldownExpires(sim);
+            Assert.That(sim.CallBeatWindowActive, Is.True);
+
+            // Espera a janela fechar (0,4 s) e um pouco mais.
+            AdvancePinned(sim, 12, call: false);
+            Assert.That(sim.CallBeatWindowActive, Is.False,
+                "Passados 0,4 s da expiracao, a janela do bonus fecha.");
+
+            AdvancePinned(sim, 1, call: true);
+            Assert.That(sim.CallCooldownRemaining, Is.EqualTo(9f).Within(0.001f),
+                "Acerto tardio (fora da janela) consome o relaxamento cheio de 9 s.");
+        }
+
+        [Test]
+        public void RhythmBonus_MissWithinBeatWindow_ConsumesShortCooldownOnly()
+        {
+            var sim = new FlowerHouseSimulation(CreateRhythmLayout());
+
+            AdvancePinned(sim, 1, call: true);
+            AdvanceUntilCooldownExpires(sim);
+            Assert.That(sim.CallBeatWindowActive, Is.True);
+
+            // Fada longe a oeste: chamado no vazio dentro da janela.
+            sim.ApplyExternalFairyPosition(sim.GirlX - 10f, sim.GirlZ);
+            sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: true), Dt);
+
+            Assert.That(sim.CallCooldownRemaining, Is.EqualTo(0.55f).Within(0.001f),
+                "Erro dentro da janela consome so o cooldown curto; o bonus e do acerto.");
+        }
+
+        // Pastoreio de teste: fada voa a frente da Yuna em direcao ao
+        // objetivo e chama com acerto garantido quando o cooldown zera.
+        private static void HerdToward(
+            FlowerHouseSimulation sim,
+            float goalX,
+            float goalZ,
+            int maxTicks,
+            Func<FlowerHouseSimulation, bool> stopWhen)
+        {
+            for (int i = 0; i < maxTicks; i++)
+            {
+                if (stopWhen != null && stopWhen(sim))
+                {
+                    return;
+                }
+
+                float tx = goalX - sim.GirlX;
+                float tz = goalZ - sim.GirlZ;
+                float tLen = (float)Math.Sqrt(tx * tx + tz * tz);
+                float dirX = tLen > 0.001f ? tx / tLen : 0f;
+                float dirZ = tLen > 0.001f ? tz / tLen : 1f;
+                float leash = Math.Min(sim.GirlState == GirlHerdingState.FollowingFairy ? 3.2f : 2.6f, tLen);
+                float desiredX = sim.GirlX + dirX * leash;
+                float desiredZ = sim.GirlZ + dirZ * leash;
+
+                float dx = desiredX - sim.FairyX;
+                float dz = desiredZ - sim.FairyZ;
+                float len = (float)Math.Sqrt(dx * dx + dz * dz);
+                float moveX = len > 0.22f ? dx / len : 0f;
+                float moveZ = len > 0.22f ? dz / len : 0f;
+
+                bool call = (sim.GirlState == GirlHerdingState.Distracted || sim.FocusRemaining < 0.35f)
+                    && sim.DistanceBetweenFairyAndGirl() <= sim.EffectiveCallRadius * 0.85f
+                    && sim.CallCooldownRemaining <= 0f;
+
+                sim.Advance(new FlowerHouseInputFrame(moveX, moveZ, 0f, call), Dt);
+                if (sim.IsComplete)
+                {
+                    return;
+                }
+            }
+        }
+
+        private static FlowerHouseLayout CreateFloorLayout()
+        {
+            // Flor rara "tras" em (0,11.5) com raio de distracao 2,65:
+            // depois que a Yuna avanca ate Z 12,6 o piso (11,6) a exclui,
+            // embora ela continue ao alcance fisico da distracao. A Yuna
+            // comeca a leste (3,9) para a fase 1 ser curta e sobrar foco
+            // para a travessia da fase 2; a flor do norte fica longe o
+            // bastante (Z 14,6) para nao distrair durante a travessia.
+            return new FlowerHouseLayout(
+                -12f, 12f, 0f, 24f,
+                girlStartX: 3f, girlStartZ: 9f,
+                fairyStartX: 3f, fairyStartZ: 11f, fairyStartY: 1.6f,
+                exitX: 0f, exitZ: 23f, exitRadius: 1.5f,
+                flowerPois: new List<FlowerPoiSpec>
+                {
+                    new FlowerPoiSpec("tras", 0f, 11.5f, FlowerRarity.Rare, standRadius: 0.9f, distractionRadius: 2.65f),
+                    new FlowerPoiSpec("norte", 0f, 14.6f, FlowerRarity.Common, standRadius: 0.9f),
+                    new FlowerPoiSpec("sul", 0f, 2f, FlowerRarity.Common, standRadius: 0.9f)
+                },
+                obstacles: new List<FlowerHouseObstacleSpec>());
+        }
+
+        [Test]
+        public void ProgressFloor_ExpiryAndDistraction_NeverChooseFlowerBelowFloor()
+        {
+            FlowerHouseLayout layout = CreateFloorLayout();
+            var sim = new FlowerHouseSimulation(layout);
+
+            // Fase 1: conduz ate Z >= 12,6 (piso >= 11,6, acima da flor
+            // "tras" em Z 11,5) desviando dela pelo leste. O objetivo fica
+            // bem ao norte para a fada nao estacionar no alvo e a Yuna nao
+            // parar a 0,85 m dela antes de cruzar Z 12,6.
+            HerdToward(sim, 4f, 16f, 600, s => s.GirlZ >= 12.6f);
+            Assert.That(sim.GirlZ, Is.GreaterThanOrEqualTo(12.6f),
+                $"O pastoreio deve alcancar Z 12,6 (parou em x={sim.GirlX:F1}, z={sim.GirlZ:F1}).");
+            Assert.That(sim.ProgressFloorZ, Is.GreaterThan(11.5f),
+                "Pre-condicao: o piso de progresso ja passou da flor de tras (Z 11,5).");
+            Assert.That(sim.GetFlowerBloomStage(0), Is.EqualTo(0),
+                "A flor de tras nao foi admirada no caminho (desvio pelo leste).");
+
+            // Fase 2: cruza para oeste na altura Z ~12,7, passando dentro
+            // do raio de distracao da flor de tras enquanto segue a fada.
+            // O piso deve impedir a distracao para tras; ao expirar o
+            // foco, a selecao lateral escolhe a flor do norte.
+            bool distractedToBack = false;
+            bool crossedBackRadiusWhileFollowing = false;
+            bool selectedNorth = false;
+            for (int i = 0; i < 400; i++)
+            {
+                HerdToward(sim, -5f, 12.8f, 1, null);
+
+                float dxBack = layout.FlowerPois[0].X - sim.GirlX;
+                float dzBack = layout.FlowerPois[0].Z - sim.GirlZ;
+                float distBack = (float)Math.Sqrt(dxBack * dxBack + dzBack * dzBack);
+                if (sim.GirlState == GirlHerdingState.FollowingFairy && distBack <= layout.FlowerPois[0].DistractionRadius)
+                {
+                    crossedBackRadiusWhileFollowing = true;
+                }
+
+                if (sim.GirlState == GirlHerdingState.Distracted && sim.ActivePoiIndex == 0)
+                {
+                    distractedToBack = true;
+                    break;
+                }
+
+                if (sim.GirlState == GirlHerdingState.Distracted && sim.ActivePoiIndex == 1)
+                {
+                    selectedNorth = true;
+                    break;
+                }
+            }
+
+            Assert.That(crossedBackRadiusWhileFollowing, Is.True,
+                "Pre-condicao: ela cruzou o raio de distracao da flor de tras seguindo a fada.");
+            Assert.That(distractedToBack, Is.False,
+                "Flor atras do piso nao distrai: ela nao desfaz o progresso.");
+            Assert.That(selectedNorth, Is.True,
+                "Ao expirar o foco, a selecao lateral escolhe a flor do norte (acima do piso).");
+            Assert.That(layout.FlowerPois[sim.ActivePoiIndex].Z, Is.GreaterThanOrEqualTo(sim.ProgressFloorZ),
+                "A flor selecionada respeita o piso de progresso.");
+        }
+
+        private static FlowerHouseLayout CreateHopLayout()
+        {
+            // Tres flores na mesma faixa: A (0,3.2), B (3,3.6), C (-3,3.4).
+            // De A, o pulo lateral minimiza |dZ|: C (0,2) vence B (0,4).
+            return new FlowerHouseLayout(
+                -10f, 10f, 0f, 20f,
+                girlStartX: 0f, girlStartZ: 2f,
+                fairyStartX: 0f, fairyStartZ: 19f, fairyStartY: 1.6f,
+                exitX: 0f, exitZ: 19.5f, exitRadius: 1.5f,
+                flowerPois: new List<FlowerPoiSpec>
+                {
+                    new FlowerPoiSpec("flor-a", 0f, 3.2f, FlowerRarity.Common, standRadius: 0.9f),
+                    new FlowerPoiSpec("flor-b", 3f, 3.6f, FlowerRarity.Common, standRadius: 0.9f),
+                    new FlowerPoiSpec("flor-c", -3f, 3.4f, FlowerRarity.Common, standRadius: 0.9f)
+                },
+                obstacles: new List<FlowerHouseObstacleSpec>());
+        }
+
+        [Test]
+        public void PostAdmireHop_MovesLaterally_AndCommentsOnArrival()
+        {
+            var sim = new FlowerHouseSimulation(CreateHopLayout());
+            var awakenedEvents = new List<(int Poi, int Count)>();
+            var commentedPois = new List<int>();
+            sim.FlowerAwakened += (poi, count) => awakenedEvents.Add((poi, count));
+            sim.GirlCommented += poi => commentedPois.Add(poi);
+
+            Assert.That(sim.ActivePoiIndex, Is.EqualTo(0), "POI inicial: flor A (a mais proxima).");
+
+            int firstHopTarget = -1;
+            float minGirlZ = sim.GirlZ;
+            for (int i = 0; i < 600 && !commentedPois.Contains(2); i++)
+            {
+                sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: false), Dt);
+                if (firstHopTarget < 0 && sim.ActivePoiIndex != 0)
+                {
+                    firstHopTarget = sim.ActivePoiIndex;
+                }
+
+                if (sim.GirlZ < minGirlZ)
+                {
+                    minGirlZ = sim.GirlZ;
+                }
+            }
+
+            Assert.That(firstHopTarget, Is.EqualTo(2),
+                "Apos admirar A, o pulo lateral escolhe C (menor |dZ|), nao B.");
+            Assert.That(commentedPois, Does.Contain(2),
+                "Ao chegar na nova flor apos o pulo, ela comenta (GirlCommented).");
+            Assert.That(awakenedEvents.Count, Is.GreaterThanOrEqualTo(2));
+            Assert.That(awakenedEvents[0], Is.EqualTo((0, 1)), "Primeiro despertar: flor A, contagem 1.");
+            Assert.That(awakenedEvents[1], Is.EqualTo((2, 2)), "Segundo despertar: flor C, contagem 2.");
+            Assert.That(minGirlZ, Is.GreaterThanOrEqualTo(2f),
+                "Ela nunca retrocede abaixo do Z inicial durante os pulos.");
+        }
+
+        private static FlowerHouseLayout CreateGateLayout()
+        {
+            // 6 flores -> portao exige ceil(2/3 * 6) = 4 despertadas.
+            // B/C ficam atras do piso apos o avanco; E/F flanqueiam a
+            // saida para a segunda fase do teste.
+            return new FlowerHouseLayout(
+                -10f, 10f, 0f, 24f,
+                girlStartX: 0f, girlStartZ: 2f,
+                fairyStartX: 0f, fairyStartZ: 4f, fairyStartY: 1.6f,
+                exitX: 0f, exitZ: 22f, exitRadius: 1.5f,
+                flowerPois: new List<FlowerPoiSpec>
+                {
+                    new FlowerPoiSpec("flor-a", 0f, 3.2f, FlowerRarity.Common, standRadius: 0.9f),
+                    new FlowerPoiSpec("flor-b", 6f, 5f, FlowerRarity.Common, standRadius: 0.9f),
+                    new FlowerPoiSpec("flor-c", -6f, 5f, FlowerRarity.Common, standRadius: 0.9f),
+                    new FlowerPoiSpec("flor-d", 0f, 16f, FlowerRarity.Common, standRadius: 0.9f),
+                    new FlowerPoiSpec("flor-e", 3f, 21f, FlowerRarity.Common, standRadius: 0.9f),
+                    new FlowerPoiSpec("flor-f", -3f, 21f, FlowerRarity.Common, standRadius: 0.9f)
+                },
+                obstacles: new List<FlowerHouseObstacleSpec>());
+        }
+
+        [Test]
+        public void ExitGate_BlocksBelowRequired_ThenOpensAfterAwakening()
+        {
+            var sim = new FlowerHouseSimulation(CreateGateLayout());
+            var blockedEvents = new List<(int Awakened, int Required)>();
+            sim.ExitBlocked += (awakened, required) => blockedEvents.Add((awakened, required));
+
+            Assert.That(sim.TotalFlowerCount, Is.EqualTo(6));
+            Assert.That(sim.RequiredAwakenedForExit, Is.EqualTo(4),
+                "Portao Normal: ceil(2/3 * 6) = 4 flores despertadas.");
+
+            // Fase 0: ela desperta a flor A sozinha.
+            for (int i = 0; i < 200 && sim.AwakenedFlowerCount < 1; i++)
+            {
+                sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: false), Dt);
+            }
+
+            Assert.That(sim.AwakenedFlowerCount, Is.EqualTo(1));
+
+            // Fase 1: pastoreio direto a saida pelo corredor central.
+            // No caminho ela desperta D (selecao pos-expiracao), mas chega
+            // a porta com 2 < 4: o portao bloqueia e avisa.
+            HerdToward(sim, 0f, 22f, 2000, s => blockedEvents.Count > 0);
+            Assert.That(blockedEvents.Count, Is.GreaterThanOrEqualTo(1),
+                $"A porta deve bloquear com flores insuficientes (despertadas={sim.AwakenedFlowerCount}, z={sim.GirlZ:F1}).");
+            Assert.That(sim.IsComplete, Is.False, "Com o portao fechado a fase nao completa.");
+            Assert.That(sim.GirlState, Is.Not.EqualTo(GirlHerdingState.GoalReached));
+            Assert.That(blockedEvents[0].Required, Is.EqualTo(4));
+            Assert.That(blockedEvents[0].Awakened, Is.LessThan(4));
+            Assert.That(sim.AwakenedFlowerCount, Is.LessThan(4));
+
+            // Fase 2: sem chamados, ela pula entre E e F junto a saida e
+            // desperta o restante; com o portao aberto, o pastoreio conclui.
+            for (int i = 0; i < 1200 && sim.AwakenedFlowerCount < sim.RequiredAwakenedForExit; i++)
+            {
+                sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: false), Dt);
+            }
+
+            Assert.That(sim.AwakenedFlowerCount, Is.GreaterThanOrEqualTo(4),
+                $"Ela deve despertar E e F sozinha apos o bloqueio (despertadas={sim.AwakenedFlowerCount}).");
+
+            HerdToward(sim, 0f, 22f, 600, s => s.IsComplete);
+            Assert.That(sim.IsComplete, Is.True,
+                "Com flores suficientes o portao abre e a fase completa.");
+            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.GoalReached));
+        }
+
+        [Test]
+        public void ExitGate_EasyRequiresNoFlowers()
+        {
+            var sim = new FlowerHouseSimulation(CreateGateLayout(), easyMode: true);
+
+            Assert.That(sim.RequiredAwakenedForExit, Is.EqualTo(0),
+                "No Easy o portao nao exige flores despertadas.");
+
+            HerdToward(sim, 0f, 22f, 2000, s => s.IsComplete);
+
+            Assert.That(sim.IsComplete, Is.True,
+                "No Easy ela completa sem precisar despertar flores.");
+            Assert.That(sim.AwakenedFlowerCount, Is.LessThan(4),
+                "A conclusao no Easy nao dependeu do portao (despertou menos que o minimo Normal).");
+        }
+
+        [Test]
+        public void BloomStages_RiseZeroToTwo_AndAwakenedCountTracksStageOne()
+        {
+            var sim = new FlowerHouseSimulation(CreateHopLayout());
+            var awakenedEvents = new List<(int Poi, int Count)>();
+            sim.FlowerAwakened += (poi, count) => awakenedEvents.Add((poi, count));
+
+            Assert.That(sim.TotalFlowerCount, Is.EqualTo(3));
+            Assert.That(sim.RequiredAwakenedForExit, Is.EqualTo(2),
+                "ceil(2/3 * 3) = 2.");
+            Assert.That(sim.AwakenedFlowerCount, Is.EqualTo(0));
+            for (int i = 0; i < 3; i++)
+            {
+                Assert.That(sim.GetFlowerBloomStage(i), Is.EqualTo(0), $"Flor {i} comeca em botao (estagio 0).");
+            }
+
+            for (int i = 0; i < 400 && sim.AwakenedFlowerCount < 1; i++)
+            {
+                sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: false), Dt);
+            }
+
+            Assert.That(sim.GetFlowerBloomStage(0), Is.EqualTo(1), "Admirar A: botao -> aberta.");
+            Assert.That(sim.GetFlowerBloomStage(1), Is.EqualTo(0));
+            Assert.That(sim.GetFlowerBloomStage(2), Is.EqualTo(0));
+            Assert.That(awakenedEvents, Does.Contain((0, 1)));
+
+            for (int i = 0; i < 400 && sim.AwakenedFlowerCount < 2; i++)
+            {
+                sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: false), Dt);
+            }
+
+            Assert.That(sim.GetFlowerBloomStage(2), Is.EqualTo(1), "O pulo lateral desperta C.");
+            Assert.That(awakenedEvents, Does.Contain((2, 2)));
+
+            // Readmirar A sobe para o estagio 2 (luminosa) sem contar de
+            // novo. Sem chamados: ao terminar de admirar C ela pula para
+            // A sozinha (menor |dZ|) e a readmira — um chamado no meio do
+            // caminho a faria seguir a fada e o pulo seguinte excluiria A.
+            for (int i = 0; i < 600 && sim.GetFlowerBloomStage(0) < 2; i++)
+            {
+                sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: false), Dt);
+            }
+            Assert.That(sim.GetFlowerBloomStage(0), Is.EqualTo(2),
+                "Readmirar A: aberta -> luminosa.");
+            Assert.That(sim.AwakenedFlowerCount, Is.EqualTo(2),
+                "Estagio 2 nao incrementa a contagem de despertadas.");
+            Assert.That(awakenedEvents.FindAll(e => e.Poi == 0).Count, Is.EqualTo(1),
+                "FlowerAwakened dispara so na transicao 0 -> 1.");
+        }
+
+        [Test]
+        public void FollowSpeed_NormalIsEightyFivePercentOfEasy()
+        {
+            float MeasureFollowDisplacement(bool easyMode)
+            {
+                var sim = new FlowerHouseSimulation(CreateRhythmLayout(), easyMode: easyMode);
+                AdvancePinned(sim, 1, call: true);
+                Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.FollowingFairy));
+
+                float startX = sim.GirlX;
+                AdvancePinned(sim, 60, call: false);
+                Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.FollowingFairy),
+                    "Ela deve seguir seguindo durante a janela de medicao (3 s).");
+                return sim.GirlX - startX;
+            }
+
+            float normalDisplacement = MeasureFollowDisplacement(easyMode: false);
+            float easyDisplacement = MeasureFollowDisplacement(easyMode: true);
+
+            Assert.That(normalDisplacement, Is.GreaterThan(3f),
+                "Pre-condicao: houve deslocamento real de follow no Normal.");
+            Assert.That(normalDisplacement, Is.LessThan(easyDisplacement),
+                "No Normal ela segue a fada com menos impeto que no Easy.");
+            float ratio = normalDisplacement / easyDisplacement;
+            // Tolerancia larga: o multiplicador de pose do skip oscila
+            // (0,78-1,20) ao longo do ciclo, entao a razao medida carrega
+            // um residuo de fase; o centro continua sendo x0,85.
+            Assert.That(ratio, Is.EqualTo(0.85f).Within(0.10f),
+                $"Velocidade de follow Normal deve ser x0,85 da do Easy (razao medida {ratio:F3}).");
+        }
+    }
+}
