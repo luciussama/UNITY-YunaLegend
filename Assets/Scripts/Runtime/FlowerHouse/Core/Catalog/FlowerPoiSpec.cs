@@ -12,18 +12,25 @@ namespace YunaLegend.FlowerHouse.Core
         public float DistractionRadius { get; }
         public FlowerRarity Rarity { get; }
 
+        // Rodada B (insetinhos cômicos): flores com moradores que saem
+        // zumbindo atrás da Yuna se ela admirar por tempo demais. No Easy
+        // a marcação é ignorada (insetos nunca saem).
+        public bool HasInsects { get; }
+
         public FlowerPoiSpec(
             string id,
             float x,
             float z,
             FlowerRarity rarity,
             float standRadius = 1.05f,
-            float distractionRadius = 0f)
+            float distractionRadius = 0f,
+            bool hasInsects = false)
         {
             Id = id;
             X = x;
             Z = z;
             Rarity = rarity;
+            HasInsects = hasInsects;
             StandRadius = standRadius;
             DistractionRadius = distractionRadius > 0f
                 ? distractionRadius

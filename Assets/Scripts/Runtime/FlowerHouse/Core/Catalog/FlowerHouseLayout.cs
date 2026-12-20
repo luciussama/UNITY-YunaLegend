@@ -108,9 +108,14 @@ namespace YunaLegend.FlowerHouse.Core
                 new FlowerPoiSpec("poi_island_lily_e",      6.6f, 16.4f, FlowerRarity.Exotic, standRadius: 1.30f),
                 new FlowerPoiSpec("poi_island_rare_north",  0.0f, 21.4f, FlowerRarity.Rare,   standRadius: 1.35f, distractionRadius: 2.4f),
 
-                // North Orchid Gallery — The two glowing candlelit orchid tables
-                new FlowerPoiSpec("poi_gallery_rare_w",    -3.2f, 23.9f, FlowerRarity.Rare,   standRadius: 1.30f, distractionRadius: 2.2f),
-                new FlowerPoiSpec("poi_gallery_rare_e",     3.2f, 23.9f, FlowerRarity.Rare,   standRadius: 1.30f, distractionRadius: 2.2f),
+                // North Orchid Gallery — The two glowing candlelit orchid tables.
+                // Rodada B (temporário): as raras da galeria guardam os
+                // insetinhos cômicos enquanto o jardim novo não chega — a
+                // galeria é o "meio para o fim" do mapa atual. Com a arte
+                // do jardim, os insetos migram para as raras dos canteiros
+                // em arco e do mirante (desenho da Rodada B).
+                new FlowerPoiSpec("poi_gallery_rare_w",    -3.2f, 23.9f, FlowerRarity.Rare,   standRadius: 1.30f, distractionRadius: 2.2f, hasInsects: true),
+                new FlowerPoiSpec("poi_gallery_rare_e",     3.2f, 23.9f, FlowerRarity.Rare,   standRadius: 1.30f, distractionRadius: 2.2f, hasInsects: true),
 
                 // Near the Exit — Final fragrant flower shelves flanking the real painted double door
                 new FlowerPoiSpec("poi_exit_shelf_w",      -3.2f, 26.5f, FlowerRarity.Exotic, standRadius: 1.25f),

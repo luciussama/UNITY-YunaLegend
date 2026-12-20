@@ -28,6 +28,17 @@ namespace YunaLegend.FlowerHouse.Runtime
         private FlowerHouseFacingDirection _facing = FlowerHouseFacingDirection.Down;
         private Vector3 _smoothedVelocity;
         private float _repathCooldown;
+
+        // Correria cômica da fuga dos insetinhos (Rodada B): o ciclo de
+        // pulinhos visual acelera x1.4 sobre o ciclo da simulação, sem
+        // tocar no ciclo lógico (o Core continua dono dele). O rig de
+        // poses não tem pose de susto/braços para cima nas tiras atuais,
+        // então a leitura de pânico vem do ciclo acelerado + pulinho extra
+        // + balanço lateral do sprite.
+        private const float FleeSkipCycleMultiplier = 1.4f;
+        private float _visualSkipCycle;
+        private float _lastSimSkipCycle;
+        private bool _hasVisualSkipCycle;
         private AudioSource _footstepSource;
         private AudioClip _woodStepClipA;
         private AudioClip _woodStepClipB;
@@ -120,6 +131,19 @@ namespace YunaLegend.FlowerHouse.Runtime
             float baseSpeed = sim.GirlState == GirlHerdingState.FollowingFairy
                 ? FlowerHouseSimulation.GirlSkipSpeed
                 : FlowerHouseSimulation.GirlDistractedSpeed;
+
+            // Fuga dos insetinhos: a velocidade de distração ganha o
+            // multiplicador de fuga do Core (x1.6) no NavMesh e na
+            // velocidade manual; ao fim da perseguição volta ao normal.
+            if (sim.IsFleeing)
+            {
+                baseSpeed *= FlowerHouseSimulation.FleeSpeedMultiplier;
+            }
+
+            if (_agent != null)
+            {
+                _agent.speed = baseSpeed;
+            }
 
             float modulatedSpeed = baseSpeed * sim.CurrentSkipPose.SpeedMultiplier;
             Vector3 desiredVel = steerDir * modulatedSpeed;
@@ -241,11 +265,31 @@ namespace YunaLegend.FlowerHouse.Runtime
             float maxSpeed = sim.GirlState == GirlHerdingState.FollowingFairy
                 ? FlowerHouseSimulation.GirlSkipSpeed
                 : FlowerHouseSimulation.GirlDistractedSpeed;
+            if (sim.IsFleeing)
+            {
+                maxSpeed *= FlowerHouseSimulation.FleeSpeedMultiplier;
+            }
+
             float normSpeed = Mathf.Clamp01(sim.GirlSpeed / Mathf.Max(0.01f, maxSpeed));
+
+            // Ciclo visual: acompanha o ciclo da simulação, acelerando x1.4
+            // durante a fuga (correria cômica) sem salto nas transições.
+            if (!_hasVisualSkipCycle)
+            {
+                _visualSkipCycle = sim.GirlSkipCycle;
+                _hasVisualSkipCycle = true;
+            }
+            else
+            {
+                float cycleDelta = sim.GirlSkipCycle - _lastSimSkipCycle;
+                _visualSkipCycle += cycleDelta * (sim.IsFleeing ? FleeSkipCycleMultiplier : 1f);
+            }
+
+            _lastSimSkipCycle = sim.GirlSkipCycle;
 
             FlowerHouseYunaAnimFrame anim = FlowerHouseYunaRigState.EvaluateFrame(
                 _facing,
-                sim.GirlSkipCycle,
+                _visualSkipCycle,
                 normSpeed,
                 sim.GirlState,
                 sim.IsAdmiringFlower,
@@ -262,7 +306,13 @@ namespace YunaLegend.FlowerHouse.Runtime
             _yunaRenderer.flipX = anim.FlipHorizontal;
             int order = FlowerHouseSpriteLibrary.SortingOrderForZ(sim.GirlZ, layerOffset: 10);
             _yunaRenderer.sortingOrder = order;
-            _spriteRoot.localPosition = new Vector3(0f, 0.03f + anim.SubtleHopY, 0f);
+
+            // Na fuga, pulinho extra + balanço lateral de pânico sobre a
+            // pose normal (as tiras não têm pose de braços para cima).
+            float fleeHop = sim.IsFleeing ? Mathf.Abs(Mathf.Sin(_visualSkipCycle)) * 0.07f : 0f;
+            _spriteRoot.localPosition = new Vector3(0f, 0.03f + anim.SubtleHopY + fleeHop, 0f);
+            float fleeLean = sim.IsFleeing ? Mathf.Sin(_visualSkipCycle * 2f) * 3.5f : 0f;
+            _spriteRoot.localRotation = FlowerHouseSpriteLibrary.CameraTilt * Quaternion.Euler(0f, 0f, fleeLean);
 
             if (_shadowRenderer != null)
             {
@@ -336,8 +386,13 @@ namespace YunaLegend.FlowerHouse.Runtime
             AudioClip clip = left ? _woodStepClipA : _woodStepClipB;
             if (clip != null)
             {
-                _footstepSource.pitch = (left ? 0.96f : 1.04f) + Random.Range(-0.02f, 0.02f);
-                _footstepSource.PlayOneShot(clip, sim.GirlState == GirlHerdingState.FollowingFairy ? 0.42f : 0.30f);
+                // Passinhos mais rápidos e presentes durante a fuga cômica.
+                float fleePitch = sim.IsFleeing ? 1.18f : 1f;
+                _footstepSource.pitch = ((left ? 0.96f : 1.04f) + Random.Range(-0.02f, 0.02f)) * fleePitch;
+                float volume = sim.IsFleeing
+                    ? 0.46f
+                    : (sim.GirlState == GirlHerdingState.FollowingFairy ? 0.42f : 0.30f);
+                _footstepSource.PlayOneShot(clip, volume);
             }
         }
 

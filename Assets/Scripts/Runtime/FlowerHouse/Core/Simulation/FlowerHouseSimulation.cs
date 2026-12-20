@@ -54,6 +54,22 @@ namespace YunaLegend.FlowerHouse.Core
         // saída bloqueada por flores insuficientes despertadas.
         public const float ExitBlockedEventIntervalSeconds = 2.0f;
 
+        // Insetinhos cômicos (Rodada B, desenho aprovado por Sérgio em
+        // 2026-12-20): admirar uma flor com moradores por 2,0 s contínuos
+        // faz os insetos saírem zumbindo atrás da Yuna a 3,4 m/s (acima
+        // da caminhada dela, abaixo da fuga). Ao chegarem a 1,2 m, ela
+        // foge correndo a ×1,6 para outro vaso, sem retroceder do piso
+        // de progresso. A perseguição dura no máximo 4 s; depois o
+        // inseto volta para a flor dele. Cada flor recarrega em 25 s e
+        // só existe uma perseguição ativa por vez. No Easy, insetos
+        // nunca saem. Sem dano nem perda de progresso: é comédia.
+        public const float InsectAdmireTriggerSeconds = 2.0f;
+        public const float InsectSpeed = 3.4f;
+        public const float InsectCatchRadius = 1.2f;
+        public const float FleeSpeedMultiplier = 1.6f;
+        public const float InsectChaseTimeoutSeconds = 4.0f;
+        public const float InsectPoiCooldownSeconds = 25.0f;
+
         public const float BaseFocusDuration = 4.60f;
         public const float EasyFocusDuration = 8.0f;
         public const float FarFairyDistance = 6.20f;
@@ -65,7 +81,17 @@ namespace YunaLegend.FlowerHouse.Core
 
         private readonly FlowerHouseLayout _layout;
         private readonly int[] _bloomStages;
+        private readonly float[] _insectCooldowns;
         private float _admireTimer;
+        private float _admireContinuousSeconds;
+        private InsectState _insectState;
+        private float _insectX;
+        private float _insectZ;
+        private int _insectHomePoiIndex;
+        private float _chaseElapsedSeconds;
+        private bool _isFleeing;
+        private int _fleeFromPoiIndex;
+        private int _fleeToPoiIndex;
         private float _freshCallTimer;
         private int _activePoiIndex = -1;
         private int _lastVisitedPoiIndex = -1;
@@ -141,6 +167,18 @@ namespace YunaLegend.FlowerHouse.Core
         public int LastVisitedPoiIndex => _lastVisitedPoiIndex;
         public GirlSkipPose CurrentSkipPose { get; private set; }
 
+        // Insetinho (Rodada B): no máximo um ativo por vez. O Runtime
+        // desenha a abelhinha em (InsectX, InsectZ) enquanto InsectActive;
+        // durante a fuga (IsFleeing) a velocidade de solo da Yuna é
+        // GirlDistractedSpeed * FleeSpeedMultiplier.
+        public bool InsectActive => _insectState != InsectState.Idle;
+        public InsectState InsectState => _insectState;
+        public float InsectX => _insectX;
+        public float InsectZ => _insectZ;
+        public int InsectHomePoiIndex => _insectHomePoiIndex;
+        public bool IsFleeing => _isFleeing;
+        public int FleeTargetPoiIndex => _isFleeing ? _fleeToPoiIndex : -1;
+
         public event Action<GirlHerdingState> GirlStateChanged;
         public event Action<float, float> FairyCalled;
         public event Action<int> FlowerAdmired;
@@ -157,10 +195,22 @@ namespace YunaLegend.FlowerHouse.Core
         // despertadas para a porta abrir (no máximo 1× a cada 2 s).
         public event Action<int, int> ExitBlocked;
 
+        // Os insetinhos da flor saíram zumbindo atrás da Yuna.
+        public event Action<int> InsectsReleased;
+
+        // O inseto alcançou a Yuna e ela foge correndo para outro vaso
+        // (flor de origem, flor de destino).
+        public event Action<int, int> GirlFleeing;
+
+        // A perseguição acabou (chegada ao vaso de fuga, chamado da fada
+        // ou timeout de 4 s) e o inseto está voltando para a flor dele.
+        public event Action<int> InsectChaseEnded;
+
         public FlowerHouseSimulation(FlowerHouseLayout layout = null, bool easyMode = false)
         {
             _layout = layout ?? FlowerHouseLayout.CreateDefault();
             _bloomStages = new int[_layout.FlowerPois.Count];
+            _insectCooldowns = new float[_layout.FlowerPois.Count];
             EasyMode = easyMode;
             Reset();
         }
@@ -188,6 +238,16 @@ namespace YunaLegend.FlowerHouse.Core
             FocusRemaining = 0f;
             IsAdmiringFlower = false;
             _admireTimer = 0f;
+            _admireContinuousSeconds = 0f;
+            _insectState = InsectState.Idle;
+            _insectX = 0f;
+            _insectZ = 0f;
+            _insectHomePoiIndex = -1;
+            _chaseElapsedSeconds = 0f;
+            _isFleeing = false;
+            _fleeFromPoiIndex = -1;
+            _fleeToPoiIndex = -1;
+            Array.Clear(_insectCooldowns, 0, _insectCooldowns.Length);
             _freshCallTimer = 0f;
             _activePoiIndex = -1;
             _lastVisitedPoiIndex = -1;
@@ -223,11 +283,13 @@ namespace YunaLegend.FlowerHouse.Core
 
             UpdateFairyFlight(input, dt);
             UpdateFairyCall(input, dt);
+            TickInsectCooldowns(dt);
 
             if (GirlState == GirlHerdingState.GoalReached)
             {
                 GirlSpeed = 0f;
                 CurrentSkipPose = GirlSkipLocomotion.Evaluate(GirlSkipCycle, 0f, GirlState, false, ElapsedSeconds);
+                UpdateInsects(dt);
                 return;
             }
 
@@ -238,6 +300,7 @@ namespace YunaLegend.FlowerHouse.Core
                 StepGirlPureGroundMovement(dt);
             }
 
+            UpdateInsects(dt);
             TrackProgressFloor();
             CheckGoalReached();
         }
@@ -279,7 +342,9 @@ namespace YunaLegend.FlowerHouse.Core
             }
 
             GirlSpeed = Math.Max(0f, speed);
-            float maxSpeed = GirlState == GirlHerdingState.FollowingFairy ? GirlSkipSpeed : GirlDistractedSpeed;
+            float maxSpeed = GirlState == GirlHerdingState.FollowingFairy
+                ? GirlSkipSpeed
+                : GirlDistractedSpeed * (_isFleeing ? FleeSpeedMultiplier : 1f);
             float normSpeed = Clamp01(GirlSpeed / Math.Max(0.01f, maxSpeed));
             GirlSkipCycle += GirlSpeed * dt * 3.15f;
             CurrentSkipPose = GirlSkipLocomotion.Evaluate(GirlSkipCycle, normSpeed, GirlState, IsAdmiringFlower, ElapsedSeconds);
@@ -393,7 +458,17 @@ namespace YunaLegend.FlowerHouse.Core
                 _beatWindowTimer = 0f;
                 IsAdmiringFlower = false;
                 _admireTimer = 0f;
+                _admireContinuousSeconds = 0f;
                 _commentPendingOnArrive = false;
+
+                // Chamado bem-sucedido encerra a perseguição na hora: o
+                // inseto volta para a flor dele e a fuga é cancelada.
+                if (_insectState == InsectState.Chasing)
+                {
+                    EndInsectChase();
+                }
+
+                _isFleeing = false;
                 FocusRemaining = FocusDuration;
                 _freshCallTimer = FreshCallImmunitySeconds;
                 GirlTargetX = FairyX;
@@ -456,6 +531,32 @@ namespace YunaLegend.FlowerHouse.Core
                 return;
             }
 
+            // Fuga dos insetinhos (Rodada B): correndo para o vaso de fuga,
+            // ela não admira nem se distrai no caminho. Ao chegar, a fuga
+            // termina, o inseto desiste e volta para a flor dele, e a
+            // admiração normal recomeça no novo vaso.
+            if (_isFleeing)
+            {
+                FlowerPoiSpec fleePoi = _layout.FlowerPois[_fleeToPoiIndex];
+                GirlTargetX = fleePoi.X;
+                GirlTargetZ = fleePoi.Z;
+                IsAdmiringFlower = false;
+                _admireContinuousSeconds = 0f;
+
+                float fdx = fleePoi.X - GirlX;
+                float fdz = fleePoi.Z - GirlZ;
+                if (fdx * fdx + fdz * fdz <= fleePoi.StandRadius * fleePoi.StandRadius)
+                {
+                    _isFleeing = false;
+                    if (_insectState == InsectState.Chasing)
+                    {
+                        EndInsectChase();
+                    }
+                }
+
+                return;
+            }
+
             // State: Distracted (default joyful hyperfocus on flowers)
             if (_activePoiIndex < 0 || _activePoiIndex >= _layout.FlowerPois.Count)
             {
@@ -481,6 +582,7 @@ namespace YunaLegend.FlowerHouse.Core
                 {
                     IsAdmiringFlower = true;
                     _admireTimer = AdmireDurationSeconds;
+                    _admireContinuousSeconds = 0f;
                     _lastVisitedPoiIndex = _activePoiIndex;
                     RaiseBloomStage(_activePoiIndex);
                     FlowerAdmired?.Invoke(_activePoiIndex);
@@ -494,12 +596,15 @@ namespace YunaLegend.FlowerHouse.Core
                 else
                 {
                     _admireTimer -= dt;
+                    _admireContinuousSeconds += dt;
+                    TryReleaseInsects(_activePoiIndex);
                     if (_admireTimer <= 0f)
                     {
                         if (EasyMode)
                         {
                             // Easy: ela vaga de flor em flor sozinha.
                             IsAdmiringFlower = false;
+                            _admireContinuousSeconds = 0f;
                             SelectNextFlowerPoi();
                         }
                         else
@@ -508,6 +613,7 @@ namespace YunaLegend.FlowerHouse.Core
                             // para outra flor da mesma faixa, sem retroceder.
                             // Se não há outra flor alcançável, fica nesta.
                             IsAdmiringFlower = false;
+                            _admireContinuousSeconds = 0f;
                             if (!HopToLateralFlower())
                             {
                                 IsAdmiringFlower = true;
@@ -520,6 +626,7 @@ namespace YunaLegend.FlowerHouse.Core
             else
             {
                 IsAdmiringFlower = false;
+                _admireContinuousSeconds = 0f;
             }
         }
 
@@ -545,7 +652,7 @@ namespace YunaLegend.FlowerHouse.Core
 
             float baseSpeed = GirlState == GirlHerdingState.FollowingFairy
                 ? GirlSkipSpeed * (EasyMode ? 1f : NormalFollowSpeedMultiplier)
-                : GirlDistractedSpeed;
+                : GirlDistractedSpeed * (_isFleeing ? FleeSpeedMultiplier : 1f);
             GirlSkipPose previewPose = GirlSkipLocomotion.Evaluate(GirlSkipCycle, 1f, GirlState, false, ElapsedSeconds);
             float stepSpeed = baseSpeed * previewPose.SpeedMultiplier;
             float nx = dx / dist;
@@ -822,6 +929,156 @@ namespace YunaLegend.FlowerHouse.Core
                 _awakenedCount++;
                 FlowerAwakened?.Invoke(poiIndex, _awakenedCount);
             }
+        }
+
+        private void TickInsectCooldowns(float dt)
+        {
+            for (int i = 0; i < _insectCooldowns.Length; i++)
+            {
+                if (_insectCooldowns[i] > 0f)
+                {
+                    _insectCooldowns[i] = Math.Max(0f, _insectCooldowns[i] - dt);
+                }
+            }
+        }
+
+        // Gatilho dos insetinhos: admiração contínua de 2,0 s numa flor
+        // com moradores, sem outra perseguição ativa e com a recarga da
+        // flor zerada. No Easy os insetos nunca saem.
+        private void TryReleaseInsects(int poiIndex)
+        {
+            if (EasyMode || _insectState != InsectState.Idle || _isFleeing)
+            {
+                return;
+            }
+
+            if (poiIndex < 0 || poiIndex >= _layout.FlowerPois.Count)
+            {
+                return;
+            }
+
+            FlowerPoiSpec poi = _layout.FlowerPois[poiIndex];
+            if (!poi.HasInsects || _insectCooldowns[poiIndex] > 0f)
+            {
+                return;
+            }
+
+            if (_admireContinuousSeconds < InsectAdmireTriggerSeconds)
+            {
+                return;
+            }
+
+            _insectState = InsectState.Chasing;
+            _insectHomePoiIndex = poiIndex;
+            _insectX = poi.X;
+            _insectZ = poi.Z;
+            _chaseElapsedSeconds = 0f;
+            _insectCooldowns[poiIndex] = InsectPoiCooldownSeconds;
+            InsectsReleased?.Invoke(poiIndex);
+        }
+
+        // Movimento do inseto: persegue a Yuna (posição atual, venha ela
+        // do passo puro ou do NavMesh via ApplyExternalGirlStep) e, ao
+        // alcançá-la, dispara a fuga cômica. Timeout de 4 s desde a
+        // saída: depois disso ele volta para a flor dele mesmo que a
+        // fuga ainda esteja em andamento.
+        private void UpdateInsects(float dt)
+        {
+            if (_insectState == InsectState.Idle)
+            {
+                return;
+            }
+
+            if (_insectState == InsectState.Chasing)
+            {
+                _chaseElapsedSeconds += dt;
+                if (_chaseElapsedSeconds >= InsectChaseTimeoutSeconds)
+                {
+                    EndInsectChase();
+                    return;
+                }
+
+                MoveInsectToward(GirlX, GirlZ, dt);
+
+                float dx = GirlX - _insectX;
+                float dz = GirlZ - _insectZ;
+                if (!_isFleeing && dx * dx + dz * dz <= InsectCatchRadius * InsectCatchRadius)
+                {
+                    StartFlee();
+                }
+
+                return;
+            }
+
+            // Returning: volta para a flor de origem e some ao chegar.
+            FlowerPoiSpec home = _layout.FlowerPois[_insectHomePoiIndex];
+            MoveInsectToward(home.X, home.Z, dt);
+            float hdx = home.X - _insectX;
+            float hdz = home.Z - _insectZ;
+            if (hdx * hdx + hdz * hdz <= 0.04f)
+            {
+                _insectState = InsectState.Idle;
+                _insectHomePoiIndex = -1;
+            }
+        }
+
+        private void MoveInsectToward(float targetX, float targetZ, float dt)
+        {
+            float dx = targetX - _insectX;
+            float dz = targetZ - _insectZ;
+            float dist = (float)Math.Sqrt(dx * dx + dz * dz);
+            if (dist <= 1e-4f)
+            {
+                return;
+            }
+
+            float step = Math.Min(dist, InsectSpeed * dt);
+            _insectX += dx / dist * step;
+            _insectZ += dz / dist * step;
+        }
+
+        // O inseto alcançou a Yuna: ela foge correndo para outro vaso —
+        // mesma seleção lateral da Rodada A (menor |ΔZ|, depois
+        // distância), nunca a flor atual e nunca abaixo do piso de
+        // progresso. Sem vaso de fuga alcançável, o inseto desiste.
+        private void StartFlee()
+        {
+            int fromPoi = _insectHomePoiIndex;
+            int toPoi = FindLateralPoi(fromPoi, respectProgressFloor: true);
+            if (toPoi < 0)
+            {
+                toPoi = FindLateralPoi(fromPoi, respectProgressFloor: false);
+            }
+
+            if (toPoi < 0 || toPoi == fromPoi)
+            {
+                EndInsectChase();
+                return;
+            }
+
+            _isFleeing = true;
+            _fleeFromPoiIndex = fromPoi;
+            _fleeToPoiIndex = toPoi;
+            _activePoiIndex = toPoi;
+            _lastVisitedPoiIndex = fromPoi;
+            IsAdmiringFlower = false;
+            _admireContinuousSeconds = 0f;
+            _commentPendingOnArrive = false;
+            FlowerPoiSpec target = _layout.FlowerPois[toPoi];
+            GirlTargetX = target.X;
+            GirlTargetZ = target.Z;
+            GirlFleeing?.Invoke(fromPoi, toPoi);
+        }
+
+        private void EndInsectChase()
+        {
+            if (_insectState != InsectState.Chasing)
+            {
+                return;
+            }
+
+            _insectState = InsectState.Returning;
+            InsectChaseEnded?.Invoke(_insectHomePoiIndex);
         }
 
         // Flor mais próxima da posição atual da Yuna (desempate pelo menor
