@@ -19,7 +19,7 @@ namespace YunaLegend.DreamWorld.Core
             bottom = BaseY(rock);
         }
 
-        public const float FrontZ = 22f;
+        public const float FrontZ = -2f;
         public const float BackZ = 270f;
         public const float MinimumExposedHeight = 300f;
 

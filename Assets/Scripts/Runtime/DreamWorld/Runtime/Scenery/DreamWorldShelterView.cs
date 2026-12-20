@@ -40,8 +40,11 @@ namespace YunaLegend.DreamWorld.Runtime
                 {
                     fitted.Encapsulate(renderer.bounds);
                 }
+                // Face frontal logo atras da Yuna (Z=-0,18m): a cobertura le como primeiro plano/esconderijo,
+                // nao como elemento de fundo afastado.
+                const float targetFrontZ = -0.02f;
                 root.position += new Vector3(DreamWorldCoordinates.ToWorldX(rock.CenterX) - fitted.center.x,
-                    bottom - fitted.min.y, 0f);
+                    bottom - fitted.min.y, targetFrontZ - fitted.min.z);
             }
         }
     }
