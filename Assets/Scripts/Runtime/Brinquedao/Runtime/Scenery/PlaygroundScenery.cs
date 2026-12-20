@@ -150,8 +150,9 @@ namespace YunaLegend.Brinquedao.Runtime
             for (int i = 0; i < balls.Length; i++)
             {
                 float x = PlaygroundCourse.Cannons[i];
-                float phase = PlaygroundCourse.CannonPhase(i, run.OpeningBridgeTime);
-                warnings[i].gameObject.SetActive(phase > 1.65f || phase < 0.30f);
+                float phase = PlaygroundCourse.CannonPhase(i, run.OpeningBridgeTime, run.EasyMode);
+                float warnAt = run.EasyMode ? PlaygroundCourse.CannonPeriod(i, true) - 0.4f : 1.65f;
+                warnings[i].gameObject.SetActive(phase > warnAt || phase < 0.30f);
                 balls[i].gameObject.SetActive(phase < 1.1f);
                 balls[i].position = Point(x) + new Vector3(0, PlaygroundCourse.BallHeight(phase), -0.12f);
             }
@@ -839,14 +840,14 @@ namespace YunaLegend.Brinquedao.Runtime
                 float width = PlaygroundCourse.BreakawaySpan / planks.Length;
                 for (int i = 0; i < planks.Length; i++)
                 {
-                    float sinceDrop = Mathf.Max(0f, age - PlaygroundCourse.BreakawayTime);
+                    float sinceDrop = Mathf.Max(0f, age - run.BreakawayTimeLimit);
                     float warning = age > 0.52f && sinceDrop == 0f ? Mathf.Sin(age * 63f + i) * 0.046f : 0f;
                     Vector3 center = Point(PlaygroundCourse.BreakawayBridges[bridge] + (i + 0.5f) * width);
                     planks[i].position = center - Vector3.up * (0.19f + sinceDrop * sinceDrop * 12f - warning);
                     planks[i].rotation = Quaternion.Euler(0f, 0f, Mathf.Min(90f, sinceDrop * 78f) * (i % 2 == 0 ? 1f : -1f));
                     planks[i].gameObject.SetActive(sinceDrop < 1.4f);
                 }
-                breakawayBalls[bridge].gameObject.SetActive(age < PlaygroundCourse.BreakawayTime);
+                breakawayBalls[bridge].gameObject.SetActive(age < run.BreakawayTimeLimit);
                 breakawayBalls[bridge].position = Point(PlaygroundCourse.BreakawayBallX(bridge))
                     + Vector3.up * PlaygroundCourse.BreakawayBallHeight(run.Time);
             }

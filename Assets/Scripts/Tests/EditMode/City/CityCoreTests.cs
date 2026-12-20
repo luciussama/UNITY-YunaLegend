@@ -40,12 +40,14 @@ namespace YunaLegend.City.Tests
         }
 
         [Test]
-        public void Earmuffs_FollowTimedTwoSecondPulseAndThreeSecondRecharge()
+        public void Earmuffs_FollowNormalPulseAndRechargeDurations()
         {
             var run = new CityRun();
             SkipOpening(run);
 
             Assert.AreEqual(CityEarmuffState.Ready, run.EarmuffState);
+            Assert.AreEqual(1.8f, run.ActiveDurationSeconds, 0.0001f);
+            Assert.AreEqual(3.0f, run.ExpiryRechargeSeconds, 0.0001f);
 
             // Activate "Fome de ouvido"
             run.Step(new CityInputFrame(0f, 0f, triggerEarmuffs: true, advanceDialogue: false), 0.1f);
@@ -59,9 +61,10 @@ namespace YunaLegend.City.Tests
             Assert.Greater(run.PathVisibility, 0.9f);
             Assert.Greater(run.SilenceWaveRadius, 10f);
 
-            // Advance remaining 1.1s -> transitions to Recharging
-            StepSeconds(run, 1.1f);
+            // Advance 0.9s (past the 1.8s Normal window) -> transitions to Recharging
+            StepSeconds(run, 0.9f);
             Assert.AreEqual(CityEarmuffState.Recharging, run.EarmuffState);
+            Assert.That(run.EarmuffTimer, Is.InRange(2.8f, 3.0f));
 
             // Advance 3.1s -> back to Ready
             StepSeconds(run, 3.1f);

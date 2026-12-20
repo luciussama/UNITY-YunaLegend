@@ -60,10 +60,10 @@ namespace YunaLegend.City.Core
                     }
 
                     if (run.EarmuffState != CityEarmuffState.Recharging
-                        || Math.Abs(run.ElapsedSeconds - _startedAt - CityRun.EarmuffActiveDuration) > tolerance
+                        || Math.Abs(run.ElapsedSeconds - _startedAt - run.ActiveDurationSeconds) > tolerance
                         || run.PassedBarrierCount != _passedBefore)
                     {
-                        Failure = "Timeout probe: unused pulse must expire after 2s without passage progress.";
+                        Failure = "Timeout probe: unused pulse must expire after the mode active window without passage progress.";
                         break;
                     }
 
@@ -78,9 +78,9 @@ namespace YunaLegend.City.Core
                     }
 
                     if (run.EarmuffState != CityEarmuffState.Ready
-                        || Math.Abs(run.ElapsedSeconds - _startedAt - CityRun.EarmuffRechargeDuration) > tolerance)
+                        || Math.Abs(run.ElapsedSeconds - _startedAt - run.ExpiryRechargeSeconds) > tolerance)
                     {
-                        Failure = "Timeout probe: recharge must last 3s.";
+                        Failure = "Timeout probe: recharge must last the mode expiry recharge duration.";
                         break;
                     }
 

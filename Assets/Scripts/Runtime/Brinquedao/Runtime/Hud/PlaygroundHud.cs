@@ -77,7 +77,7 @@ namespace YunaLegend.Brinquedao.Runtime
             NextStagePressed = false;
             bool napping = run.NapTime > 0f;
             status.transform.parent.gameObject.SetActive(!napping);
-            status.text = $"Velocidade  {Mathf.RoundToInt(Mathf.Abs(run.Speed))}     ·     Vidas  {3 - run.Hits}/3";
+            status.text = $"Velocidade  {Mathf.RoundToInt(Mathf.Abs(run.Speed))}     ·     Vidas  {run.HitLimit - run.Hits}/{run.HitLimit}";
             status.color = run.Hits == 0 ? Color.white : run.Hits == 1
                 ? new Color(1f, 0.85f, 0.54f) : new Color(1f, 0.63f, 0.68f);
             bool finished = run.Section == PlaygroundSection.Finished;

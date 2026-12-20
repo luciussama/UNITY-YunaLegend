@@ -327,8 +327,11 @@ namespace YunaLegend.Brinquedao.Tests
 
         [TestCase(false)]
         [TestCase(true)]
-        public void JumpingTheBridgeBallsDeterminesWhetherYunaBeatsTheCollapse(bool jumpOnBridge)
+        public void JumpingTheBridgeBallsAvoidsTheSlowdown_ButABallHitNoLongerGuaranteesCollapse(bool jumpOnBridge)
         {
+            // Balanceamento 2026-12-20: com Breakaway de 1,60 s e teto pos-acerto
+            // de 18, levar a bola atrasa a travessia mas nao garante mais a queda
+            // (antes, 1,15 s + teto 13 colapsava a ~1 unidade da saida da ponte).
             var run = new PlaygroundRun(5);
             bool slowed = false;
             while (!run.Lost && run.Section != PlaygroundSection.Finished && run.Time < 180f)
@@ -339,20 +342,137 @@ namespace YunaLegend.Brinquedao.Tests
             }
             Assert.That(run.Hits, Is.Zero, "The bridge ball slows Yuna without using a life.");
             Assert.That(slowed, Is.EqualTo(!jumpOnBridge));
-            Assert.That(run.LostToCollapse, Is.EqualTo(!jumpOnBridge));
-            Assert.That(run.Lost, Is.EqualTo(!jumpOnBridge));
-            if (jumpOnBridge) Assert.That(run.Section, Is.EqualTo(PlaygroundSection.Finished));
-            else
+            Assert.That(run.Lost, Is.False, "Um acerto de bola nao deve garantir a queda no novo balanceamento.");
+            Assert.That(run.LostToCollapse, Is.False);
+            Assert.That(run.Section, Is.EqualTo(PlaygroundSection.Finished));
+        }
+
+        [Test]
+        public void BalanceValues_BreakawayTimesAndHitLimits_ByMode()
+        {
+            Assert.That(PlaygroundCourse.BreakawayTimeNormal, Is.EqualTo(1.60f));
+            Assert.That(PlaygroundCourse.BreakawayTimeEasy, Is.EqualTo(2.2f));
+            Assert.That(PlaygroundRun.PostHitSpeedCap, Is.EqualTo(18f));
+
+            var normal = new PlaygroundRun(0, easyMode: false);
+            Assert.That(normal.BreakawayTimeLimit, Is.EqualTo(1.60f));
+            Assert.That(normal.HitLimit, Is.EqualTo(3));
+
+            var easy = new PlaygroundRun(0, easyMode: true);
+            Assert.That(easy.BreakawayTimeLimit, Is.EqualTo(2.2f));
+            Assert.That(easy.HitLimit, Is.EqualTo(5));
+        }
+
+        [Test]
+        public void EasyMode_CannonPeriodIsTwentyPercentLonger()
+        {
+            for (int i = 0; i < PlaygroundCourse.Cannons.Length; i++)
             {
-                run.Retry();
-                Assert.That(run.X, Is.EqualTo(PlaygroundCourse.BreakawayStart - 6f));
-                Assert.That(run.BridgeAge(0), Is.LessThan(0f));
-                Assert.That(run.Speed, Is.EqualTo(new PlaygroundRun(6).Speed));
-                while (!run.Lost && run.Section != PlaygroundSection.Finished && run.Time < 180f)
-                    run.Tick(PlaygroundQaPilot.Steer(run), PlaygroundQaPilot.Jump(run));
-                Assert.That(run.Section, Is.EqualTo(PlaygroundSection.Finished));
-                Assert.That(run.LostToCollapse, Is.False);
+                float normal = PlaygroundCourse.CannonPeriod(i, easyMode: false);
+                float easy = PlaygroundCourse.CannonPeriod(i, easyMode: true);
+                Assert.That(normal, Is.EqualTo(2.05f + i * 0.14f).Within(0.0001f));
+                Assert.That(easy, Is.EqualTo(normal * 1.2f).Within(0.0001f),
+                    "No Easy, o periodo de cada canhao deve ser o Normal x1,2.");
             }
+
+            // A fase (tempo ate o proximo tiro) respeita o periodo do modo.
+            float phase = PlaygroundCourse.CannonPhase(0, 10f, easyMode: true);
+            Assert.That(phase, Is.InRange(0f, PlaygroundCourse.CannonPeriod(0, true)));
+        }
+
+        [Test]
+        public void BallHitOnBreakaway_RespectsPostHitSpeedCapOf18()
+        {
+            var run = new PlaygroundRun(6);
+            float maxHurtSpeed = 0f;
+            bool wasHurt = false;
+            while (!run.Lost && run.Section != PlaygroundSection.Finale && run.Time < 15f)
+            {
+                run.Tick(PlaygroundQaPilot.Steer(run), false);
+                if (run.Section == PlaygroundSection.Breakaway && run.Hurt > 0f)
+                {
+                    wasHurt = true;
+                    maxHurtSpeed = Math.Max(maxHurtSpeed, run.Speed);
+                }
+            }
+
+            Assert.That(wasHurt, Is.True, "Sem pular, a bola da ponte deve acertar e desacelerar.");
+            Assert.That(run.Lost, Is.False, "Com o teto de 18, a travessia pos-acerto deve vencer o colapso.");
+            Assert.That(maxHurtSpeed, Is.GreaterThan(13f), "O teto antigo de 13 nao deve mais limitar a recuperacao.");
+            Assert.That(maxHurtSpeed, Is.LessThanOrEqualTo(18.001f), "A velocidade pos-acerto deve respeitar o teto de 18.");
+            Assert.That(run.Section, Is.EqualTo(PlaygroundSection.Finale));
+        }
+
+        [TestCase(false, 1.60f)]
+        [TestCase(true, 2.2f)]
+        public void StallingOnBridge_CollapsesAtTheModeBreakawayLimit(bool easyMode, float expectedLimit)
+        {
+            var run = new PlaygroundRun(6, easyMode);
+            while (run.BridgeAge(0) < 0f && run.Time < 10f)
+                run.Tick(1f, false);
+            Assert.That(run.BridgeAge(0), Is.GreaterThanOrEqualTo(0f), "A corrida deve entrar na primeira ponte.");
+
+            float ageAtLoss = -1f;
+            bool survivedPastNormalLimit = false;
+            for (int step = 0; step < 120 * 6 && !run.Lost; step++)
+            {
+                run.Tick(0f, false);
+                if (run.BridgeAge(0) > 1.65f && !run.Lost) survivedPastNormalLimit = true;
+                if (run.Lost) ageAtLoss = run.BridgeAge(0);
+            }
+
+            Assert.That(run.LostToCollapse, Is.True, "Parar sobre a ponte deve colapsar.");
+            Assert.That(ageAtLoss, Is.GreaterThanOrEqualTo(expectedLimit));
+            Assert.That(ageAtLoss, Is.LessThan(expectedLimit + 0.1f));
+            if (easyMode)
+                Assert.That(survivedPastNormalLimit, Is.True, "No Easy, a ponte deve aguentar alem do limite Normal de 1,60 s.");
+
+            run.Retry();
+            Assert.That(run.X, Is.EqualTo(PlaygroundCourse.BreakawayStart - 6f));
+            Assert.That(run.BridgeAge(0), Is.LessThan(0f));
+            Assert.That(run.Lost, Is.False);
+        }
+
+        [Test]
+        public void HitsResetWhenANewCheckpointIsReached()
+        {
+            var run = new PlaygroundRun(1);
+            var checkpoints = new List<int>();
+            run.CheckpointReached += checkpoints.Add;
+
+            // Corre direto e leva a primeira bola do canhao: Hits = 1
+            while (run.Hits == 0 && run.Time < 4f)
+                run.Tick(1f, false);
+            Assert.That(run.Hits, Is.EqualTo(1));
+
+            // Segue invulneravel ate o checkpoint da rampa (Launch): Hits deve zerar
+            while (run.X < PlaygroundCourse.Launch && run.Time < 20f)
+                run.Tick(1f, PlaygroundQaPilot.Jump(run), true);
+
+            Assert.That(checkpoints, Does.Contain(2));
+            Assert.That(run.Hits, Is.Zero, "Atingir um checkpoint novo deve zerar o contador de hits.");
+            Assert.That(run.Lost, Is.False);
+        }
+
+        [Test]
+        public void EasyMode_AllowsFiveBallHitsBeforeLosing()
+        {
+            var run = new PlaygroundRun(1, easyMode: true);
+            bool survivedThirdHit = false;
+
+            // Fica perto do primeiro canhao levando tiros separados, como no teste Normal.
+            for (int step = 0; step < 120 * 40 && !run.Lost; step++)
+            {
+                float wanted = Math.Max(-5f, Math.Min(8f, (53f - run.X) * 4f));
+                float steer = run.Speed < wanted - 0.15f ? 1f : run.Speed > wanted + 0.15f ? -1f : 0f;
+                run.Tick(steer, false);
+                if (run.Hits == 3 && !run.Lost) survivedThirdHit = true;
+                if (run.Hits < 5) Assert.That(run.Lost, Is.False);
+            }
+
+            Assert.That(survivedThirdHit, Is.True, "No Easy, o terceiro acerto nao deve encerrar a corrida.");
+            Assert.That(run.Hits, Is.EqualTo(5));
+            Assert.That(run.Lost, Is.True);
         }
 
         [Test]
