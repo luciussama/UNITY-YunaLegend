@@ -41,7 +41,10 @@ namespace YunaLegend.DreamWorld.Core
         public const float SpiderLowY = 700f;
         public const float SpiderHitHalfHeight = 60f;
 
-        public const int GlideCheckpointIndex = 4;
+        // Checkpoints vitais (2026-12-20): rest-0=0, rest-1=1, rest-2=2, galho=3, lama=4.
+        // A folha entre abelhas e teias (25960) e so geometria de pouso, sem checkpoint.
+        public const int GlideCheckpointIndex = 3;
+        public const string BeeWebRestPlatformId = "bee-web-rest";
         public const float GlideApproachTipX = 28180f;
         public const float GlideGustDuration = 1.1f;
         public const float GlideGustRise = 80f;
@@ -72,7 +75,12 @@ namespace YunaLegend.DreamWorld.Core
         public const float EasyThornGapBonus = 120f;
         public const float CorridorEscapeDistance = 600f;
 
-        public const int MudEscapeCheckpointIndex = 5;
+        public const int MudEscapeCheckpointIndex = 4;
+
+        // Assistencia oculta: apos 3 falhas no mesmo trecho, a 4a tentativa usa parametros
+        // Easy so naquele trecho (sem aviso), voltando ao Normal no proximo checkpoint.
+        // Nao se aplica quando o EasyMode global esta ligado explicitamente.
+        public const int AssistFailThreshold = 3;
         public const float MudEscapeGroundTop = 1850f;
         public const float MudEscapeStartX = 39420f;
         public const float MudEscapeSafeEntryX = 39640f;

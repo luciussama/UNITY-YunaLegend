@@ -353,5 +353,264 @@ namespace YunaLegend.DreamWorld.Tests
                 "Measured silk availability should grow by 1.2s per cycle in Easy.");
             Assert.AreEqual(DreamWorldSpiderRhythm.CycleSecondsFor(true), 10.2f, 0.01f);
         }
+
+        // --- Checkpoints vitais + assistencia oculta (2026-12-20) ---
+
+        [Test]
+        public void OnlyVitalCheckpointsRemainAndIndicesAreRenumbered()
+        {
+            DreamWorldLayoutSpec layout = DreamWorldLayout.Build(false);
+            Assert.AreEqual(3, DreamWorldConfig.GlideCheckpointIndex);
+            Assert.AreEqual(4, DreamWorldConfig.MudEscapeCheckpointIndex);
+
+            var checkpointIndices = new List<int>();
+            foreach (DreamWorldPlatformSpec platform in layout.Platforms)
+            {
+                Assert.AreNotEqual("rest-3", platform.Id, "The rest-3 checkpoint platform should be gone.");
+                if (platform.CheckpointIndex >= 0)
+                {
+                    checkpointIndices.Add(platform.CheckpointIndex);
+                }
+            }
+
+            CollectionAssert.AreEqual(new[] { 0, 1, 2, 3, 4 }, checkpointIndices,
+                "Only the vital checkpoints remain: rest-0, rest-1, rest-2, branch, mud.");
+            Assert.AreEqual(DreamWorldPlatformKind.TakeoffBranch,
+                layout.FindCheckpoint(DreamWorldConfig.GlideCheckpointIndex).Kind);
+            Assert.AreEqual(DreamWorldPlatformKind.MudGround,
+                layout.FindCheckpoint(DreamWorldConfig.MudEscapeCheckpointIndex).Kind);
+
+            // A folha em 25960 continua como geometria de pouso (sem checkpoint):
+            // o vao abelha->teia (~478u) excede o alcance do salto (~237u).
+            DreamWorldPlatformSpec beeWebRest = layout.Platforms.Find(p => p.Id == DreamWorldConfig.BeeWebRestPlatformId);
+            Assert.IsNotNull(beeWebRest);
+            Assert.AreEqual(25960f, beeWebRest.Left, 0.01f);
+            Assert.AreEqual(-1, beeWebRest.CheckpointIndex, "The bee/web leaf must not be a checkpoint.");
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void QaPilotCompletesEntireStageWithRenumberedCheckpoints(bool easy)
+        {
+            var sim = new DreamWorldSimulation(easyMode: easy);
+            bool finished = StepPilotUntil(sim, s => s.Phase == DreamWorldPhase.Finished, 320f);
+            Assert.IsTrue(finished, $"Pilot should finish the stage (phase={sim.Phase}, X={sim.X}).");
+            Assert.AreEqual(0, sim.Falls, $"Pilot fell at X={sim.X}, Y={sim.Y}.");
+            Assert.AreEqual(DreamWorldConfig.MudEscapeCheckpointIndex, sim.CheckpointIndex);
+            Assert.IsFalse(sim.AssistActive, "A clean run should never trigger the hidden assist.");
+            Assert.AreEqual(0, sim.SegmentFailCount);
+        }
+
+        private static void ForceGlideFallBeforeMidCheckpoint(DreamWorldSimulation sim)
+        {
+            bool gliding = StepPilotUntil(sim, s => s.Phase == DreamWorldPhase.Gliding, 30f);
+            Assert.IsTrue(gliding, "Pilot should take off from the branch.");
+            Assert.AreEqual(-1, sim.GlideCheckpointPairIndex, "Fall must happen before the mid-flight checkpoint.");
+
+            int fallsBefore = sim.Falls;
+            var dive = new DreamWorldInput(0f, -1f, false);
+            for (float elapsed = 0f; elapsed < 6f && sim.Phase != DreamWorldPhase.GlideFalling; elapsed += 1f / 60f)
+            {
+                sim.Step(dive, 1f / 60f);
+            }
+
+            Assert.AreEqual(DreamWorldPhase.GlideFalling, sim.Phase, "Forced dive should fail the glide segment.");
+            for (float elapsed = 0f; elapsed < 6f && sim.Phase == DreamWorldPhase.GlideFalling; elapsed += 1f / 60f)
+            {
+                sim.Step(DreamWorldInput.None, 1f / 60f);
+            }
+
+            Assert.AreEqual(fallsBefore + 1, sim.Falls);
+            Assert.AreEqual(DreamWorldPhase.GlideApproach, sim.Phase,
+                "Retry before the mid checkpoint should return to the branch approach.");
+        }
+
+        [Test]
+        public void HiddenAssistActivatesOnFourthGlideAttemptAndClearsAtMidCheckpoint()
+        {
+            var sim = new DreamWorldSimulation(easyMode: false, initialCheckpointIndex: DreamWorldConfig.GlideCheckpointIndex);
+            Assert.AreEqual(5, sim.CurrentSegmentIndex, "Branch..glide-mid is segment 5.");
+            Assert.IsFalse(sim.AssistActive);
+            Assert.AreEqual(DreamWorldConfig.GlideForwardSpeedFor(false), sim.GlideSpeed, 0.01f);
+
+            ForceGlideFallBeforeMidCheckpoint(sim);
+            Assert.AreEqual(1, sim.SegmentFailCount);
+            Assert.IsFalse(sim.AssistActive, "1st retry stays Normal.");
+            Assert.AreEqual(DreamWorldConfig.GlideForwardSpeedFor(false), sim.GlideSpeed, 0.01f);
+
+            ForceGlideFallBeforeMidCheckpoint(sim);
+            Assert.AreEqual(2, sim.SegmentFailCount);
+            Assert.IsFalse(sim.AssistActive, "2nd retry stays Normal.");
+
+            ForceGlideFallBeforeMidCheckpoint(sim);
+            Assert.AreEqual(3, sim.SegmentFailCount);
+            Assert.IsTrue(sim.AssistActive, "4th attempt should run with the hidden assist.");
+            Assert.IsTrue(sim.EffectiveEasyMode);
+            Assert.AreEqual(DreamWorldConfig.GlideForwardSpeedFor(true), sim.GlideSpeed, 0.01f,
+                "Assisted glide should use the Easy forward speed (166.2 u/s).");
+            Assert.AreEqual(sim.Layout.Thorns[0].Gap + DreamWorldConfig.EasyThornGapBonus,
+                sim.EffectiveThornGap(sim.Layout.Thorns[0]), 0.01f,
+                "Assisted glide should widen the effective thorn gap by the Easy bonus (360+120).");
+            Assert.AreEqual(480f, sim.EffectiveThornGap(sim.Layout.Thorns[0]), 0.01f);
+
+            bool marked = StepPilotUntil(sim, s => s.GlideCheckpointPairIndex == DreamWorldConfig.GlideMidCheckpointPairNormal, 90f);
+            Assert.IsTrue(marked, "Pilot should pass pair 10 on the assisted attempt.");
+            Assert.IsFalse(sim.AssistActive, "Reaching the mid-flight checkpoint ends the assist.");
+            Assert.AreEqual(0, sim.SegmentFailCount, "Reaching the next respawn resets the fail counter.");
+            Assert.AreEqual(6, sim.CurrentSegmentIndex);
+            Assert.AreEqual(DreamWorldConfig.GlideForwardSpeedFor(false), sim.GlideSpeed, 0.01f,
+                "Speed returns to Normal after the assisted segment.");
+            Assert.AreEqual(sim.Layout.Thorns[0].Gap, sim.EffectiveThornGap(sim.Layout.Thorns[0]), 0.01f);
+
+            bool landed = StepPilotUntil(sim, s => s.Phase == DreamWorldPhase.NightmareIntro, 90f);
+            Assert.IsTrue(landed, "Pilot should finish the glide after the assist ends.");
+            Assert.AreEqual(3, sim.Falls);
+        }
+
+        private static void ForceCockroachCaptureAndRetry(DreamWorldSimulation sim)
+        {
+            int fallsBefore = sim.Falls;
+            var walkRight = new DreamWorldInput(1f, 0f, false);
+            for (float elapsed = 0f; elapsed < 10f && sim.X < DreamWorldConfig.MudEscapeSafeEntryX + 40f; elapsed += 1f / 60f)
+            {
+                sim.Step(walkRight, 1f / 60f);
+            }
+
+            Assert.GreaterOrEqual(sim.X, DreamWorldConfig.MudEscapeSafeEntryX, "Yuna should leave the safe entry zone.");
+            for (float elapsed = 0f; elapsed < 60f && sim.Phase != DreamWorldPhase.GameOver; elapsed += 1f / 60f)
+            {
+                sim.Step(DreamWorldInput.None, 1f / 60f);
+            }
+
+            Assert.AreEqual(DreamWorldPhase.GameOver, sim.Phase, "Standing exposed should end in a cockroach capture.");
+            Assert.AreEqual(fallsBefore + 1, sim.Falls);
+            sim.Step(DreamWorldInput.None, 0.6f);
+            sim.Step(new DreamWorldInput(0f, 0f, false, advancePressed: false, confirmPressed: true), 0.01f);
+            Assert.AreEqual(DreamWorldPhase.Grounded, sim.Phase, "Retry should respawn grounded in the mud.");
+        }
+
+        [Test]
+        public void HiddenAssistActivatesOnFourthMudAttemptAndClearsAtMidCheckpoint()
+        {
+            var sim = StartAtCheckpoint(DreamWorldConfig.MudEscapeCheckpointIndex);
+            Assert.AreEqual(7, sim.CurrentSegmentIndex, "Mud..mud-mid is segment 7.");
+            Assert.AreEqual(DreamWorldConfig.MudMaxBreathNormal, sim.MaxMudBreathSeconds, 0.01f);
+            Assert.AreEqual(DreamWorldConfig.CockroachDetectSecondsNormal, sim.CockroachDetectSeconds, 0.01f);
+
+            ForceCockroachCaptureAndRetry(sim);
+            Assert.AreEqual(1, sim.SegmentFailCount);
+            Assert.IsFalse(sim.AssistActive, "1st retry stays Normal.");
+
+            ForceCockroachCaptureAndRetry(sim);
+            Assert.AreEqual(2, sim.SegmentFailCount);
+            Assert.IsFalse(sim.AssistActive, "2nd retry stays Normal.");
+            Assert.AreEqual(DreamWorldConfig.MudMaxBreathNormal, sim.MaxMudBreathSeconds, 0.01f);
+
+            ForceCockroachCaptureAndRetry(sim);
+            Assert.AreEqual(3, sim.SegmentFailCount);
+            Assert.IsTrue(sim.AssistActive, "4th mud attempt should run with the hidden assist.");
+            Assert.AreEqual(DreamWorldConfig.MudMaxBreathEasy, sim.MaxMudBreathSeconds, 0.01f,
+                "Assisted mud segment should use the Easy breath (11.0s).");
+            Assert.AreEqual(DreamWorldConfig.CockroachDetectSecondsEasy, sim.CockroachDetectSeconds, 0.01f,
+                "Assisted mud segment should use the Easy detection time (0.65s).");
+            Assert.AreEqual(DreamWorldConfig.CockroachSweepPeriodEasy, sim.CockroachSweepPeriodSeconds, 0.01f);
+            Assert.AreEqual(DreamWorldConfig.CockroachBeamHalfWidthEasy, sim.CockroachBeamHalfWidth, 0.01f);
+            Assert.AreEqual(1f, sim.MudBreathNormalized, 0.01f, "Respawn refills breath to the assisted maximum.");
+
+            bool marked = StepPilotUntil(sim, s => s.HasMudMidCheckpoint, 180f);
+            Assert.IsTrue(marked, "Pilot should cross the mid-escape checkpoint on the assisted attempt.");
+            Assert.IsFalse(sim.AssistActive, "Crossing 42800 ends the assist.");
+            Assert.AreEqual(0, sim.SegmentFailCount);
+            Assert.AreEqual(8, sim.CurrentSegmentIndex);
+            Assert.AreEqual(DreamWorldConfig.MudMaxBreathNormal, sim.MaxMudBreathSeconds, 0.01f,
+                "Breath returns to Normal after the assisted segment.");
+            Assert.AreEqual(DreamWorldConfig.CockroachDetectSecondsNormal, sim.CockroachDetectSeconds, 0.01f);
+
+            bool finished = StepPilotUntil(sim, s => s.Phase == DreamWorldPhase.Finished, 180f);
+            Assert.IsTrue(finished, "Pilot should finish the escape after the assist ends.");
+            Assert.AreEqual(3, sim.Falls);
+        }
+
+        [Test]
+        public void HiddenAssistActivatesEasySpiderRhythmInWebSegment()
+        {
+            var sim = StartAtCheckpoint(DreamWorldConfig.GlideCheckpointIndex - 1);
+            Assert.AreEqual(4, sim.CurrentSegmentIndex, "Rest-2..branch (bees+webs) is segment 4.");
+            DreamWorldSpiderSpec spider = sim.Layout.Spiders[0];
+            Assert.AreEqual(DreamWorldSpiderRhythm.SilkWindowSeconds(false), sim.SpiderSilkWindowSeconds, 0.01f);
+
+            ForceFallToGameOverAndRetry(sim);
+            ForceFallToGameOverAndRetry(sim);
+            Assert.AreEqual(2, sim.SegmentFailCount);
+            Assert.IsFalse(sim.AssistActive, "First retries stay Normal.");
+            Assert.AreEqual(DreamWorldSpiderRhythm.SilkWindowSeconds(false), sim.SpiderSilkWindowSeconds, 0.01f);
+
+            ForceFallToGameOverAndRetry(sim);
+            Assert.AreEqual(3, sim.SegmentFailCount);
+            Assert.IsTrue(sim.AssistActive, "4th attempt in the web segment should be assisted.");
+            Assert.AreEqual(DreamWorldSpiderRhythm.SilkWindowSeconds(true), sim.SpiderSilkWindowSeconds, 0.01f,
+                "Assisted web segment should use the Easy silk window (+1.2s).");
+            Assert.AreEqual(DreamWorldConfig.SpiderLowY, sim.SpiderYAt(spider, 3.5f), 0.01f,
+                "At t=3.5s the Easy rhythm is still Low (Normal would already be retracting).");
+            Assert.Less(DreamWorldSpiderRhythm.YAt(3.5f, spider.TimeOffset, false), DreamWorldConfig.SpiderLowY,
+                "Sanity: the Normal rhythm at t=3.5s is above Low.");
+        }
+
+        private static void DropOntoBeetleEdge(DreamWorldSimulation sim, float offsetBeyondRight)
+        {
+            DreamWorldPoint pose = sim.BeetlePosition(0);
+            float offset = DreamWorldInsectSupport.Beetle.Right + offsetBeyondRight;
+            float top = pose.Y + DreamWorldInsectSupport.Beetle.TopAt(offset);
+            SetState(sim, nameof(sim.Phase), DreamWorldPhase.Airborne);
+            SetState(sim, nameof(sim.X), pose.X + offset);
+            SetState(sim, nameof(sim.Y), top - 2f);
+            SetState(sim, nameof(sim.VelocityY), 200f);
+            SetState(sim, nameof(sim.VelocityX), 0f);
+            sim.Step(DreamWorldInput.None, 1f / 60f);
+        }
+
+        [Test]
+        public void HiddenAssistWidensInsectLandingOnlyWhileActive()
+        {
+            var normal = StartAtCheckpoint(DreamWorldConfig.BeetleSectionEntryCheckpointIndex);
+            DropOntoBeetleEdge(normal, 10f);
+            Assert.AreNotEqual(DreamWorldSupportKind.Beetle, normal.SupportKind,
+                "Without assist, landing 10u past the beetle edge should miss.");
+
+            var sim = StartAtCheckpoint(DreamWorldConfig.BeetleSectionEntryCheckpointIndex);
+            ForceFallToGameOverAndRetry(sim);
+            ForceFallToGameOverAndRetry(sim);
+            ForceFallToGameOverAndRetry(sim);
+            Assert.IsTrue(sim.AssistActive, "4th beetle attempt should be assisted.");
+
+            DropOntoBeetleEdge(sim, 10f);
+            Assert.AreEqual(DreamWorldPhase.Grounded, sim.Phase);
+            Assert.AreEqual(DreamWorldSupportKind.Beetle, sim.SupportKind,
+                "Assisted landing should accept 10u past the authored edge (+18 bonus).");
+            Assert.AreEqual(0, sim.SupportIndex);
+
+            var easy = StartAtCheckpoint(DreamWorldConfig.BeetleSectionEntryCheckpointIndex, easy: true);
+            DropOntoBeetleEdge(easy, 10f);
+            Assert.AreNotEqual(DreamWorldSupportKind.Beetle, easy.SupportKind,
+                "Explicit Easy keeps the authored insect profile (no landing bonus).");
+        }
+
+        [Test]
+        public void ExplicitEasyNeverTriggersHiddenAssist()
+        {
+            var sim = new DreamWorldSimulation(easyMode: true, initialCheckpointIndex: DreamWorldConfig.GlideCheckpointIndex);
+            Assert.IsTrue(sim.EasyMode);
+            for (int attempt = 0; attempt < 5; attempt++)
+            {
+                SetState(sim, nameof(sim.Phase), DreamWorldPhase.Airborne);
+                SetState(sim, nameof(sim.Y), 2500f);
+                sim.Step(DreamWorldInput.None, 1f / 60f);
+                Assert.IsFalse(sim.AssistActive, $"Explicit Easy must never assist (attempt {attempt + 1}).");
+                Assert.AreEqual(DreamWorldConfig.GlideForwardSpeedFor(true), sim.GlideSpeed, 0.01f);
+            }
+
+            Assert.AreEqual(5, sim.Falls);
+            Assert.IsFalse(sim.AssistActive);
+        }
     }
 }

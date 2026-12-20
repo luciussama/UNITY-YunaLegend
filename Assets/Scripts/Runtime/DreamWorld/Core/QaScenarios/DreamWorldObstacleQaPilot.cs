@@ -17,14 +17,14 @@ namespace YunaLegend.DreamWorld.Core
             switch (Scenario)
             {
                 case "webs":
-                    InitialCheckpointIndex = 3;
+                    InitialCheckpointIndex = DreamWorldConfig.GlideCheckpointIndex - 1;
                     break;
                 case "glide":
                 case "thorn-contact":
-                    InitialCheckpointIndex = 4;
+                    InitialCheckpointIndex = DreamWorldConfig.GlideCheckpointIndex;
                     break;
                 case "shelters":
-                    InitialCheckpointIndex = 5;
+                    InitialCheckpointIndex = DreamWorldConfig.MudEscapeCheckpointIndex;
                     break;
                 default:
                     throw new ArgumentException("Unknown DreamWorld obstacle QA scenario.", nameof(scenario));

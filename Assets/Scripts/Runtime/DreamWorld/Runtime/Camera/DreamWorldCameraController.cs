@@ -224,6 +224,15 @@ namespace YunaLegend.DreamWorld.Runtime
         private static bool IsAtWebCrossing(DreamWorldSimulation sim)
         {
             DreamWorldPlatformSpec entrance = sim.Layout.FindCheckpoint(DreamWorldConfig.GlideCheckpointIndex - 1);
+            foreach (DreamWorldPlatformSpec platform in sim.Layout.Platforms)
+            {
+                if (platform.Id == DreamWorldConfig.BeeWebRestPlatformId)
+                {
+                    entrance = platform;
+                    break;
+                }
+            }
+
             DreamWorldPlatformSpec exit = sim.Layout.FindCheckpoint(DreamWorldConfig.GlideCheckpointIndex);
             return sim.X >= entrance.Left && sim.X < exit.Left;
         }

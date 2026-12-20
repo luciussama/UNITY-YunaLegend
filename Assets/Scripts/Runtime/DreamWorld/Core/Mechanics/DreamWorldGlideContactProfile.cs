@@ -59,10 +59,10 @@ namespace YunaLegend.DreamWorld.Core
 
         public static bool Touches(DreamWorldThornPairSpec thorn,
             float previousX, float previousFeetY, float previousGlidePitch,
-            float x, float feetY, float glidePitch)
+            float x, float feetY, float glidePitch, float gapBonus = 0f)
         {
             if (!DreamWorldThornContact.Touches(thorn, previousX, previousFeetY, x, feetY,
-                EnvelopeRadius, -EnvelopeRadius, EnvelopeRadius))
+                EnvelopeRadius, -EnvelopeRadius, EnvelopeRadius, gapBonus))
             {
                 return false;
             }
@@ -102,7 +102,7 @@ namespace YunaLegend.DreamWorld.Core
                     if (DreamWorldThornContact.Touches(thorn,
                         px0 + cx * c0 - cy * s0, py0 + cx * s0 + cy * c0,
                         px1 + cx * c1 - cy * s1, py1 + cx * s1 + cy * c1,
-                        width, -height, height))
+                        width, -height, height, gapBonus))
                     {
                         return true;
                     }

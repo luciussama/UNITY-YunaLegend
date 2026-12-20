@@ -505,11 +505,11 @@ namespace YunaLegend.DreamWorld.Runtime
 
                 DreamWorldSpiderSpec spider = sim.Layout.Spiders[b.SpiderIndex];
                 DreamWorldClimberSpec web = sim.Layout.Climbers[spider.ClimberIndex];
-                float sy = spider.YAt(t);
+                float sy = sim.SpiderYAt(spider, t);
                 float sx = web.XAt(sy, t);
                 Vector3 spiderPosition = DreamWorldCoordinates.ToWorldPoint(sx, sy, -0.12f);
                 b.Root.position = spiderPosition;
-                float warning = spider.WarningAt(t);
+                float warning = sim.SpiderWarningAt(spider, t);
                 b.Root.localScale = new Vector3(1f - 0.12f * warning, 1f + 0.08f * warning, 1f);
                 b.Root.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(t * 35f) * warning * 3f);
 
@@ -520,7 +520,7 @@ namespace YunaLegend.DreamWorld.Runtime
                 }
 
                 // Both endpoints are in the climb plane. The spider painting sits just in front.
-                bool extended = spider.HasSilkAt(t);
+                bool extended = sim.SpiderHasSilkAt(spider, t);
                 strand.gameObject.SetActive(extended);
                 if (!extended)
                 {
@@ -606,11 +606,75 @@ namespace YunaLegend.DreamWorld.Runtime
             branch.localScale = new Vector3(width / 0.282f, branchLength, 3.8f * thicknessScale);
         }
 
+        private bool checkpointGlowsRemapped;
+
+        // A cena salva carrega os indices de checkpoint da epoca da construcao. Se o layout
+        // renumerar checkpoints (ex.: remocao do rest-3), remapeia cada glow para a plataforma
+        // mais proxima pela posicao e apaga o glow de plataformas que deixaram de ser checkpoint.
+        private void RemapCheckpointGlows(DreamWorldSimulation sim)
+        {
+            checkpointGlowsRemapped = true;
+            if (checkpointGlows == null || sim.Layout == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < checkpointGlows.Length; i++)
+            {
+                CheckpointGlowBinding b = checkpointGlows[i];
+                if (b.GlowLight == null)
+                {
+                    continue;
+                }
+
+                float lightX = b.GlowLight.transform.position.x;
+                DreamWorldPlatformSpec nearest = null;
+                float nearestDistance = float.MaxValue;
+                for (int p = 0; p < sim.Layout.Platforms.Count; p++)
+                {
+                    DreamWorldPlatformSpec platform = sim.Layout.Platforms[p];
+                    float platformX = platform.Kind == DreamWorldPlatformKind.MudGround
+                        ? DreamWorldCoordinates.ToWorldX(platform.Left + 138f)
+                        : DreamWorldCoordinates.ToWorldX(platform.CenterX);
+                    float distance = Mathf.Abs(lightX - platformX);
+                    if (distance < nearestDistance)
+                    {
+                        nearestDistance = distance;
+                        nearest = platform;
+                    }
+                }
+
+                if (nearest == null || nearestDistance > 2f)
+                {
+                    continue;
+                }
+
+                if (nearest.CheckpointIndex < 0)
+                {
+                    b.GlowLight.enabled = false;
+                    if (b.GlowLight.transform.parent != null)
+                    {
+                        b.GlowLight.transform.parent.gameObject.SetActive(false);
+                    }
+                }
+                else
+                {
+                    b.CheckpointIndex = nearest.CheckpointIndex;
+                    checkpointGlows[i] = b;
+                }
+            }
+        }
+
         private void UpdateCheckpoints(DreamWorldSimulation sim, float t)
         {
             if (checkpointGlows == null)
             {
                 return;
+            }
+
+            if (!checkpointGlowsRemapped)
+            {
+                RemapCheckpointGlows(sim);
             }
 
             for (int i = 0; i < checkpointGlows.Length; i++)

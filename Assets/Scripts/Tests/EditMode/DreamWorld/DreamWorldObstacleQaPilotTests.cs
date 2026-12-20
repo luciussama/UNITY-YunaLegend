@@ -6,10 +6,10 @@ namespace YunaLegend.DreamWorld.Tests
 {
     public sealed class DreamWorldObstacleQaPilotTests
     {
-        [TestCase("webs", 3)]
-        [TestCase("glide", 4)]
-        [TestCase("shelters", 5)]
-        [TestCase("thorn-contact", 4)]
+        [TestCase("webs", 2)]
+        [TestCase("glide", 3)]
+        [TestCase("shelters", 4)]
+        [TestCase("thorn-contact", 3)]
         public void ScenariosUseExistingCheckpoints(string scenario, int checkpoint)
         {
             Assert.That(new DreamWorldObstacleQaPilot(scenario).InitialCheckpointIndex, Is.EqualTo(checkpoint));

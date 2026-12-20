@@ -116,8 +116,11 @@ namespace YunaLegend.DreamWorld.Core
             layout.Platforms.Add(new DreamWorldPlatformSpec("rest-0", DreamWorldPlatformKind.RestLeaf, 6820f, 380f, 580f, 0));
             layout.Platforms.Add(new DreamWorldPlatformSpec("rest-1", DreamWorldPlatformKind.RestLeaf, 13664f, 380f, 560f, 1));
             layout.Platforms.Add(new DreamWorldPlatformSpec("rest-2", DreamWorldPlatformKind.RestLeaf, 23064f, 380f, 530f, 2));
-            layout.Platforms.Add(new DreamWorldPlatformSpec("rest-3", DreamWorldPlatformKind.RestLeaf, 25960f, 380f, 510f, 3));
-            layout.Platforms.Add(new DreamWorldPlatformSpec("rest-4", DreamWorldPlatformKind.TakeoffBranch, 27850f, 380f, 510f, 4));
+            // Folha de pouso entre a ultima abelha (25744) e a primeira teia (26390): o vao
+            // direto (~478u) excede o alcance do salto (~237u), entao a geometria fica;
+            // o checkpoint sai (checkpoints so nas partes vitais).
+            layout.Platforms.Add(new DreamWorldPlatformSpec(DreamWorldConfig.BeeWebRestPlatformId, DreamWorldPlatformKind.RestLeaf, 25960f, 380f, 510f, -1));
+            layout.Platforms.Add(new DreamWorldPlatformSpec("rest-4", DreamWorldPlatformKind.TakeoffBranch, 27850f, 380f, 510f, DreamWorldConfig.GlideCheckpointIndex));
             layout.Platforms.Add(new DreamWorldPlatformSpec(
                 "mud-start",
                 DreamWorldPlatformKind.MudGround,

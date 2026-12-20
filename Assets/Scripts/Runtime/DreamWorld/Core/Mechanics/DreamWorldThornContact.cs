@@ -25,19 +25,23 @@ namespace YunaLegend.DreamWorld.Core
         /// </summary>
         public static bool Touches(DreamWorldThornPairSpec thorn,
             float previousX, float previousFeetY, float currentX, float currentFeetY,
-            float halfWidth, float topOffset, float bottomOffset)
+            float halfWidth, float topOffset, float bottomOffset, float gapBonus = 0f)
         {
             if (thorn == null || halfWidth < 0f || topOffset > bottomOffset)
             {
                 return false;
             }
 
+            // Assistencia oculta: o bonus alarga o vao efetivo sem alterar o layout autorado.
+            float effectiveGap = thorn.Gap + gapBonus;
+            float upperTip = thorn.CenterY - effectiveGap * 0.5f;
+            float lowerTip = thorn.CenterY + effectiveGap * 0.5f;
             return SweepsBranch(previousX, previousFeetY, currentX, currentFeetY,
-                thorn.X, thorn.UpperHalfThickness, thorn.UpperTip - thorn.UpperLength,
-                thorn.UpperTip, halfWidth, topOffset, bottomOffset)
+                thorn.X, thorn.UpperHalfThickness, upperTip - thorn.UpperLength,
+                upperTip, halfWidth, topOffset, bottomOffset)
                 || SweepsBranch(previousX, previousFeetY, currentX, currentFeetY,
-                    thorn.X, thorn.LowerHalfThickness, thorn.LowerTip,
-                    thorn.LowerTip + thorn.LowerLength, halfWidth, topOffset, bottomOffset);
+                    thorn.X, thorn.LowerHalfThickness, lowerTip,
+                    lowerTip + thorn.LowerLength, halfWidth, topOffset, bottomOffset);
         }
 
         private static bool SweepsBranch(float fromX, float fromY, float toX, float toY,

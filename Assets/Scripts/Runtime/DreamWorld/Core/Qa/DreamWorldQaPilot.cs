@@ -73,8 +73,15 @@ namespace YunaLegend.DreamWorld.Core
             {
                 DreamWorldPoint pos = sim.BeePosition(sim.SupportIndex);
                 bool atEdge = sim.X >= pos.X + DreamWorldInsectSupport.Bee.Right - 18f;
-                bool highEnough = pos.Y <= DreamWorldConfig.BeeBaseY - 25f;
-                return new DreamWorldInput(!atEdge || highEnough ? 1f : 0f, 0f, atEdge && highEnough);
+                if (!atEdge)
+                {
+                    return new DreamWorldInput(1f, 0f, false);
+                }
+
+                // Salto do chao a partir da borda da abelha: so pula quando a predicao
+                // balistica confirma o agarrar/pouso no proximo apoio (captura Normal e estreita).
+                bool jumpNow = PredictGroundJumpToNextSupport(sim);
+                return new DreamWorldInput(jumpNow ? 1f : 0f, 0f, jumpNow);
             }
 
             if (sim.SupportKind == DreamWorldSupportKind.Platform && sim.SupportIndex >= 0)
@@ -88,20 +95,52 @@ namespace YunaLegend.DreamWorld.Core
                 float edgeX = platform.Right - 42f;
                 if (sim.X >= edgeX)
                 {
-                    if (platform.CheckpointIndex == DreamWorldConfig.GlideCheckpointIndex - 1)
+                    // Folha de pouso antes das teias (sem checkpoint): salto cronometrado
+                    // para chegar na primeira teia durante a descida da aranha.
+                    if (platform.Id == DreamWorldConfig.BeeWebRestPlatformId)
                     {
                         DreamWorldSpiderSpec spider = sim.Layout.Spiders[0];
                         float webX = sim.Layout.Climbers[spider.ClimberIndex].BaseX;
                         float capture = DreamWorldConfig.ClimberCaptureHalfWidth
-                            + (sim.EasyMode ? DreamWorldConfig.EasyCaptureMargin : 0f);
+                            + (sim.EffectiveEasyMode ? DreamWorldConfig.EasyCaptureMargin : 0f);
                         float flightTime = (webX - capture - sim.X) / DreamWorldConfig.WalkSpeed;
-                        float arrival = spider.CycleTime(sim.Time + flightTime);
+                        float arrival = sim.SpiderCycleTime(spider, sim.Time + flightTime);
                         return arrival >= 1.42f && arrival <= 1.60f
                             ? new DreamWorldInput(1f, 0f, true)
                             : DreamWorldInput.None;
                     }
 
+                    // Borda seguida de abelha: pula quando a predicao de pouso confirma;
+                    // da borda o pouso cai fora da margem, entao recua e tenta de novo
+                    // (o salto certo sai de um pouco antes da borda).
+                    int nextBee = NextBeeIndex(sim);
+                    if (nextBee >= 0 && sim.Layout.Bees[nextBee].X - platform.Right < 400f)
+                    {
+                        if (PredictBeeLanding(sim, DreamWorldConfig.WalkSpeed, -DreamWorldConfig.GroundJumpImpulse, nextBee))
+                        {
+                            return new DreamWorldInput(1f, 0f, true);
+                        }
+
+                        return new DreamWorldInput(-1f, 0f, false);
+                    }
+
                     return new DreamWorldInput(1f, 0f, true);
+                }
+
+                // Plataforma seguida de abelha: avalia o salto durante a aproximacao;
+                // sem confirmacao, recua ate 140u da borda e aproxima de novo.
+                int approachBee = NextBeeIndex(sim);
+                if (approachBee >= 0 && sim.Layout.Bees[approachBee].X - platform.Right < 400f)
+                {
+                    if (PredictBeeLanding(sim, DreamWorldConfig.WalkSpeed, -DreamWorldConfig.GroundJumpImpulse, approachBee))
+                    {
+                        return new DreamWorldInput(1f, 0f, true);
+                    }
+
+                    if (sim.X > edgeX - 140f)
+                    {
+                        return new DreamWorldInput(-1f, 0f, false);
+                    }
                 }
 
                 return new DreamWorldInput(1f, 0f, false);
@@ -145,8 +184,150 @@ namespace YunaLegend.DreamWorld.Core
                 return new DreamWorldInput(0f, vertical, false);
             }
 
+            // Salto de haste: so pula quando a predicao de trajetoria confirma agarrar
+            // ou pouso num apoio a frente (a captura Normal de 24u nao tolera salto cego).
             float swayVel = climber.SwayVelocityAt(sim.Y, sim.Time);
-            return new DreamWorldInput(1f, 0f, swayVel >= -10f);
+            float jumpVx = DreamWorldConfig.ClimbJumpLateral + (DreamWorldConfig.ClimbSwayInheritance * swayVel);
+            if (PredictJumpOutcome(sim, jumpVx, -DreamWorldConfig.ClimbJumpVertical, fromClimber: true))
+            {
+                return new DreamWorldInput(1f, 0f, true);
+            }
+
+            float holdVertical = DreamWorldMath.Clamp(deltaY / 25f, -1f, 1f);
+            return new DreamWorldInput(0f, holdVertical, false);
+        }
+
+        private static int NextBeeIndex(DreamWorldSimulation sim)
+        {
+            for (int i = 0; i < sim.Layout.Bees.Count; i++)
+            {
+                if (sim.Layout.Bees[i].X > sim.X)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        private static bool PredictGroundJumpToNextSupport(DreamWorldSimulation sim)
+        {
+            return PredictJumpOutcome(sim, DreamWorldConfig.WalkSpeed, -DreamWorldConfig.GroundJumpImpulse, fromClimber: false);
+        }
+
+        private static bool PredictBeeLanding(DreamWorldSimulation sim, float vx, float vy, int beeIndex)
+        {
+            return PredictJumpOutcome(sim, vx, vy, fromClimber: false);
+        }
+
+        /// <summary>
+        /// Simula a trajetoria balistica do salto (substeps de 1/240, como a simulacao)
+        /// e confirma se ela termina em agarrar de haste ou pouso em abelha/plataforma
+        /// a frente da posicao atual, com as regras vigentes (captura, cooldown, bonus).
+        /// </summary>
+        private static bool PredictJumpOutcome(DreamWorldSimulation sim, float vx, float vy, bool fromClimber)
+        {
+            // Margens de seguranca: a simulacao integra num passo unico (1/30..1/120),
+            // entao a predicao exige folga para absorver o erro de integracao.
+            float capture = DreamWorldConfig.ClimberCaptureHalfWidth
+                + (sim.EffectiveEasyMode ? DreamWorldConfig.EasyCaptureMargin : 0f) - 6f;
+            float platformExtra = (sim.EffectiveEasyMode ? DreamWorldConfig.EasyLandingExtraWidth * 0.5f : 0f) - 25f;
+            float beeExtra = (sim.AssistActive ? DreamWorldConfig.EasyLandingExtraWidth * 0.5f : 0f) - 25f;
+            float startX = sim.X;
+            float x = sim.X;
+            float y = sim.Y;
+            float vY = vy;
+            float apexY = y;
+            const float dt = 1f / 240f;
+            for (int i = 0; i < 400; i++)
+            {
+                float previousX = x;
+                float previousY = y;
+                float previousT = sim.Time + (i * dt);
+                vY += DreamWorldConfig.Gravity * dt;
+                x += vx * dt;
+                y += vY * dt;
+                if (y < apexY)
+                {
+                    apexY = y;
+                }
+                float t = sim.Time + ((i + 1) * dt);
+                float elapsed = (i + 1) * dt;
+
+                // Agarrar haste a frente (apos o RegrabCooldown de 0,22s ao sair de uma haste).
+                if (!fromClimber || elapsed > 0.22f)
+                {
+                    for (int c = 0; c < sim.Layout.Climbers.Count; c++)
+                    {
+                        DreamWorldClimberSpec climber = sim.Layout.Climbers[c];
+                        if (climber.BaseX <= startX + 50f || climber.BaseX > x + 400f)
+                        {
+                            continue;
+                        }
+
+                        float minY = climber.Top + DreamWorldConfig.YunaBodyHeight;
+                        if (y >= minY - 30f && y <= climber.Bottom - 40f
+                            && Math.Abs(x - climber.XAt(y, t)) <= capture
+                            && sim.ClimberBreakAge(c) < 0f)
+                        {
+                            return true;
+                        }
+                    }
+                }
+
+                if (vY >= 0f)
+                {
+                    // Pouso em plataforma a frente. O apice precisa ficar 20u acima do
+                    // topo: sem essa folga, o erro de integracao em passos grandes (1/30)
+                    // faz a simulacao cruzar o topo antes da borda e perder o pouso.
+                    foreach (DreamWorldPlatformSpec platform in sim.Layout.Platforms)
+                    {
+                        if (platform.Left <= startX)
+                        {
+                            continue;
+                        }
+
+                        if (apexY <= platform.Top - 20f && previousY <= platform.Top && y >= platform.Top
+                            && x >= platform.Left - platformExtra && x <= platform.Right + platformExtra)
+                        {
+                            return true;
+                        }
+                    }
+
+                    // Pouso em abelha a frente.
+                    DreamWorldInsectSupport profile = DreamWorldInsectSupport.Bee;
+                    for (int b = 0; b < sim.Layout.Bees.Count; b++)
+                    {
+                        DreamWorldBeeSpec bee = sim.Layout.Bees[b];
+                        if (bee.X <= startX)
+                        {
+                            continue;
+                        }
+
+                        float offset = x - bee.X;
+                        if (offset < profile.Left - beeExtra || offset > profile.Right + beeExtra)
+                        {
+                            continue;
+                        }
+
+                        float poseY = bee.TopAt(t) - DreamWorldInsectSupport.BeeBobAt(b, t);
+                        float previousPoseY = bee.TopAt(previousT) - DreamWorldInsectSupport.BeeBobAt(b, previousT);
+                        float top = poseY + profile.TopAt(offset);
+                        float previousTop = previousPoseY + profile.TopAt(previousX - bee.X);
+                        if (apexY <= top - 20f && previousY <= previousTop && y >= top)
+                        {
+                            return true;
+                        }
+                    }
+                }
+
+                if (y > DreamWorldConfig.FallLimit || x > startX + 1400f)
+                {
+                    return false;
+                }
+            }
+
+            return false;
         }
 
         private static DreamWorldInput ComputeSilkInput(DreamWorldSimulation sim)
@@ -155,13 +336,13 @@ namespace YunaLegend.DreamWorld.Core
             DreamWorldSpiderSpec next = sim.SpiderForClimber(sim.ClimberIndex + 1);
             float vertical = DreamWorldMath.Clamp((sim.Y - 445f) / 25f, -1f, 1f);
             float capture = DreamWorldConfig.ClimberCaptureHalfWidth
-                + (sim.EasyMode ? DreamWorldConfig.EasyCaptureMargin : 0f);
+                + (sim.EffectiveEasyMode ? DreamWorldConfig.EasyCaptureMargin : 0f);
             float flightTime = next == null ? 0f
                 : (sim.Layout.Climbers[next.ClimberIndex].BaseX - sim.X - capture) / DreamWorldConfig.ClimbJumpLateral;
             float arrivalY = sim.Y - DreamWorldConfig.ClimbJumpVertical * flightTime
                 + 0.5f * DreamWorldConfig.Gravity * flightTime * flightTime;
-            bool nextReady = next == null || next.YAt(sim.Time + flightTime) >= arrivalY + 95f;
-            bool mustLeave = spider.YAt(sim.Time + 0.12f) < sim.Y + 75f;
+            bool nextReady = next == null || sim.SpiderYAt(next, sim.Time + flightTime) >= arrivalY + 95f;
+            bool mustLeave = sim.SpiderYAt(spider, sim.Time + 0.12f) < sim.Y + 75f;
             return new DreamWorldInput(1f, vertical, mustLeave || (sim.Y >= 425f && nextReady));
         }
 

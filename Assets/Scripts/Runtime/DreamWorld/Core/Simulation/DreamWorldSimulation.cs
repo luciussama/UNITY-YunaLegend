@@ -32,6 +32,8 @@ namespace YunaLegend.DreamWorld.Core
         private int glideCheckpointPairIndex = -1;
         private bool beetleMidCheckpoint;
         private bool mudMidCheckpoint;
+        private int segmentFailCount;
+        private bool assistActive;
         private int lastClimberIndex = -1;
         private float cockroachClock;
         private float cockroachAnchorX;
@@ -131,10 +133,67 @@ namespace YunaLegend.DreamWorld.Core
         }
         public int Facing { get; private set; } = 1;
         public int CheckpointIndex { get; private set; }
-        public float GlideSpeed => DreamWorldConfig.GlideForwardSpeedFor(EasyMode);
+
+        /// <summary>Assistencia oculta ativa no trecho atual (sem nenhum sinal visual).</summary>
+        public bool AssistActive => assistActive;
+
+        /// <summary>Falhas acumuladas no trecho atual (zera ao avancar de respawn).</summary>
+        public int SegmentFailCount => segmentFailCount;
+
+        /// <summary>Easy explicito ou assistencia oculta: parametros Easy vigentes.</summary>
+        public bool EffectiveEasyMode => EasyMode || assistActive;
+
+        /// <summary>Trecho atual entre pontos de respawn (0=inicio..rest-0 ... 8=lama-mid..fim).</summary>
+        public int CurrentSegmentIndex
+        {
+            get
+            {
+                if (CheckpointIndex >= DreamWorldConfig.MudEscapeCheckpointIndex)
+                {
+                    return mudMidCheckpoint ? 8 : 7;
+                }
+
+                if (CheckpointIndex >= DreamWorldConfig.GlideCheckpointIndex)
+                {
+                    return glideCheckpointPairIndex >= 0 ? 6 : 5;
+                }
+
+                if (CheckpointIndex >= DreamWorldConfig.GlideCheckpointIndex - 1)
+                {
+                    return 4;
+                }
+
+                if (CheckpointIndex >= DreamWorldConfig.BeetleSectionEntryCheckpointIndex)
+                {
+                    return beetleMidCheckpoint ? 3 : 2;
+                }
+
+                return CheckpointIndex >= 0 ? 1 : 0;
+            }
+        }
+
+        public float GlideSpeed => DreamWorldConfig.GlideForwardSpeedFor(EffectiveEasyMode);
         public int GlideCheckpointPairIndex => glideCheckpointPairIndex;
         public bool HasBeetleMidCheckpoint => beetleMidCheckpoint;
         public bool HasMudMidCheckpoint => mudMidCheckpoint;
+
+        /// <summary>Gap efetivo do par (layout + bonus da assistencia oculta, quando ativa).</summary>
+        public float EffectiveThornGap(DreamWorldThornPairSpec thorn)
+            => thorn.Gap + (assistActive ? DreamWorldConfig.EasyThornGapBonus : 0f);
+
+        public float SpiderYAt(DreamWorldSpiderSpec spider, float time)
+            => DreamWorldSpiderRhythm.YAt(time, spider.TimeOffset, EffectiveEasyMode);
+
+        public float SpiderCycleTime(DreamWorldSpiderSpec spider, float time)
+            => DreamWorldSpiderRhythm.CycleTime(time, spider.TimeOffset, EffectiveEasyMode);
+
+        public float SpiderWarningAt(DreamWorldSpiderSpec spider, float time)
+            => DreamWorldSpiderRhythm.WarningAt(time, spider.TimeOffset, EffectiveEasyMode);
+
+        public bool SpiderHasSilkAt(DreamWorldSpiderSpec spider, float time)
+            => SpiderYAt(spider, time) > DreamWorldConfig.SpiderHighY;
+
+        public float SpiderSilkWindowSeconds => DreamWorldSpiderRhythm.SilkWindowSeconds(EffectiveEasyMode);
         public int ClimberIndex { get; private set; } = -1;
         public DreamWorldSupportKind SupportKind { get; private set; }
         public int SupportIndex { get; private set; } = -1;
@@ -163,9 +222,19 @@ namespace YunaLegend.DreamWorld.Core
         public bool IsYunaInCockroachPanic => Phase == DreamWorldPhase.CockroachAttack;
         public float MudTransitionProgress { get; private set; }
         public int MudSplashCount { get; private set; }
-        public float CockroachBeamHalfWidth => EasyMode
+        public float CockroachBeamHalfWidth => EffectiveEasyMode
             ? DreamWorldConfig.CockroachBeamHalfWidthEasy
             : DreamWorldConfig.CockroachBeamHalfWidthNormal;
+
+        public float CockroachDetectSeconds => EffectiveEasyMode
+            ? DreamWorldConfig.CockroachDetectSecondsEasy
+            : DreamWorldConfig.CockroachDetectSecondsNormal;
+
+        public float CockroachSweepPeriodSeconds => EffectiveEasyMode
+            ? DreamWorldConfig.CockroachSweepPeriodEasy
+            : DreamWorldConfig.CockroachSweepPeriodNormal;
+
+        public float MaxMudBreathSeconds => MaxMudBreath;
         public float CockroachDetectionLevel { get; private set; }
         public bool IsCockroachBeamBlockedByRock { get; private set; }
         public float MudBreathNormalized => DreamWorldMath.Clamp01(mudBreath / MaxMudBreath);
@@ -181,7 +250,7 @@ namespace YunaLegend.DreamWorld.Core
                 || Phase == DreamWorldPhase.MudSubmerged
                 || Phase == DreamWorldPhase.MudExit);
 
-        private float MaxMudBreath => EasyMode ? DreamWorldConfig.MudMaxBreathEasy : DreamWorldConfig.MudMaxBreathNormal;
+        private float MaxMudBreath => EffectiveEasyMode ? DreamWorldConfig.MudMaxBreathEasy : DreamWorldConfig.MudMaxBreathNormal;
 
         public DreamWorldClimberSpec CurrentClimber => ClimberIndex >= 0 ? Layout.Climbers[ClimberIndex] : null;
 
@@ -354,6 +423,10 @@ namespace YunaLegend.DreamWorld.Core
 
         public void RetryFromCheckpoint()
         {
+            // Assistencia oculta: decidida no respawn, vale ate o proximo avanco de respawn.
+            // Falhas durante a tentativa assistida mantem o contador >= limiar (assistencia persiste).
+            assistActive = !EasyMode && segmentFailCount >= DreamWorldConfig.AssistFailThreshold;
+
             DreamWorldPlatformSpec checkpoint = CheckpointIndex >= 0
                 ? Layout.FindCheckpoint(CheckpointIndex)
                 : Layout.Platforms[0];
@@ -447,6 +520,17 @@ namespace YunaLegend.DreamWorld.Core
             landingStartX = 0f;
         }
 
+        private void RegisterSegmentFailure()
+        {
+            segmentFailCount++;
+        }
+
+        private void OnRespawnAdvanced()
+        {
+            segmentFailCount = 0;
+            assistActive = false;
+        }
+
         private void MarkBeetleMidCheckpoint()
         {
             if (beetleMidCheckpoint)
@@ -455,6 +539,7 @@ namespace YunaLegend.DreamWorld.Core
             }
 
             beetleMidCheckpoint = true;
+            OnRespawnAdvanced();
             BeetleMidCheckpointReached?.Invoke();
         }
 
@@ -466,6 +551,7 @@ namespace YunaLegend.DreamWorld.Core
             }
 
             mudMidCheckpoint = true;
+            OnRespawnAdvanced();
             MudMidCheckpointReached?.Invoke();
         }
 
@@ -489,6 +575,7 @@ namespace YunaLegend.DreamWorld.Core
             }
 
             glideCheckpointPairIndex = pairIndex;
+            OnRespawnAdvanced();
             GlideCheckpointReached?.Invoke(pairIndex);
         }
 
@@ -725,6 +812,7 @@ namespace YunaLegend.DreamWorld.Core
             if (HitsThorn(previousX, previousY, previousPitch) || Math.Abs(GliderCenterY - Layout.CorridorCenterAt(X)) > DreamWorldConfig.CorridorEscapeDistance)
             {
                 Falls++;
+                RegisterSegmentFailure();
                 MessageRaised?.Invoke(ThornMessage);
                 SetPhase(DreamWorldPhase.GlideFalling);
                 return;
@@ -1218,7 +1306,7 @@ namespace YunaLegend.DreamWorld.Core
                 CockroachFootstepImpact = 0f;
             }
 
-            float period = EasyMode ? DreamWorldConfig.CockroachSweepPeriodEasy : DreamWorldConfig.CockroachSweepPeriodNormal;
+            float period = CockroachSweepPeriodSeconds;
             float omega = (float)(2.0 * Math.PI / period);
             float sweepPhase = omega * cockroachClock;
             CockroachBeamX = cockroachAnchorX + (DreamWorldConfig.CockroachSweepAmplitude * (float)Math.Sin(sweepPhase));
@@ -1249,10 +1337,7 @@ namespace YunaLegend.DreamWorld.Core
             bool inBeam = Math.Abs(X - CockroachBeamX) <= CockroachBeamHalfWidth;
             if (inBeam && !IsHiddenFromCockroach)
             {
-                float detectSeconds = EasyMode
-                    ? DreamWorldConfig.CockroachDetectSecondsEasy
-                    : DreamWorldConfig.CockroachDetectSecondsNormal;
-                CockroachDetectionLevel = DreamWorldMath.Clamp01(CockroachDetectionLevel + (dt / detectSeconds));
+                CockroachDetectionLevel = DreamWorldMath.Clamp01(CockroachDetectionLevel + (dt / CockroachDetectSeconds));
                 if (CockroachDetectionLevel >= 1f)
                 {
                     StartCockroachAttack();
@@ -1294,9 +1379,10 @@ namespace YunaLegend.DreamWorld.Core
 
         private bool HitsThorn(float previousX, float previousY, float previousPitch)
         {
+            float gapBonus = assistActive ? DreamWorldConfig.EasyThornGapBonus : 0f;
             foreach (DreamWorldThornPairSpec thorn in Layout.Thorns)
             {
-                if (DreamWorldGlideContactProfile.Touches(thorn, previousX, previousY, previousPitch, X, Y, GlidePitch))
+                if (DreamWorldGlideContactProfile.Touches(thorn, previousX, previousY, previousPitch, X, Y, GlidePitch, gapBonus))
                 {
                     return true;
                 }
@@ -1319,19 +1405,19 @@ namespace YunaLegend.DreamWorld.Core
 
         private bool CanReachSilk(DreamWorldSpiderSpec spider, float feetY)
         {
-            return spider != null && spider.HasSilkAt(Time) &&
-                feetY - DreamWorldConfig.YunaBodyHeight <= spider.YAt(Time);
+            return spider != null && SpiderHasSilkAt(spider, Time) &&
+                feetY - DreamWorldConfig.YunaBodyHeight <= SpiderYAt(spider, Time);
         }
 
         private bool TouchesSpider(DreamWorldSpiderSpec spider, float feetY)
         {
             float mid = feetY - (DreamWorldConfig.YunaBodyHeight * 0.5f);
-            return Math.Abs(spider.YAt(Time) - mid) < DreamWorldConfig.SpiderHitHalfHeight + (DreamWorldConfig.YunaBodyHeight * 0.5f);
+            return Math.Abs(SpiderYAt(spider, Time) - mid) < DreamWorldConfig.SpiderHitHalfHeight + (DreamWorldConfig.YunaBodyHeight * 0.5f);
         }
 
         private bool TryLand(float previousX, float previousY, float previousTime)
         {
-            float extra = EasyMode ? DreamWorldConfig.EasyLandingExtraWidth * 0.5f : 0f;
+            float extra = EffectiveEasyMode ? DreamWorldConfig.EasyLandingExtraWidth * 0.5f : 0f;
             for (int i = 0; i < Layout.Platforms.Count; i++)
             {
                 DreamWorldPlatformSpec platform = Layout.Platforms[i];
@@ -1370,8 +1456,11 @@ namespace YunaLegend.DreamWorld.Core
         private bool TryLandOnInsect(DreamWorldSupportKind kind, int index, DreamWorldInsectSupport profile,
             DreamWorldPoint pose, DreamWorldPoint previous, float previousX, float previousY)
         {
+            // So a assistencia oculta alarga o dorso do inseto (ajuda de precisao);
+            // o Easy explicito mantem o perfil autorado.
+            float extra = assistActive ? DreamWorldConfig.EasyLandingExtraWidth * 0.5f : 0f;
             float offset = X - pose.X;
-            if (!Within(offset, profile.Left, profile.Right))
+            if (!Within(offset, profile.Left - extra, profile.Right + extra))
             {
                 return false;
             }
@@ -1437,6 +1526,7 @@ namespace YunaLegend.DreamWorld.Core
             if (platform.CheckpointIndex > CheckpointIndex)
             {
                 CheckpointIndex = platform.CheckpointIndex;
+                OnRespawnAdvanced();
                 CheckpointReached?.Invoke(CheckpointIndex);
             }
 
@@ -1448,7 +1538,7 @@ namespace YunaLegend.DreamWorld.Core
 
         private bool TryGrab()
         {
-            float capture = DreamWorldConfig.ClimberCaptureHalfWidth + (EasyMode ? DreamWorldConfig.EasyCaptureMargin : 0f);
+            float capture = DreamWorldConfig.ClimberCaptureHalfWidth + (EffectiveEasyMode ? DreamWorldConfig.EasyCaptureMargin : 0f);
             for (int i = 0; i < Layout.Climbers.Count; i++)
             {
                 if (i == lastClimberIndex || ClimberBreakAge(i) >= 0f)
@@ -1510,7 +1600,7 @@ namespace YunaLegend.DreamWorld.Core
                         ? DreamWorldLayout.MudTerrainTopAt(X)
                         : platform.Top;
                     float margin = DreamWorldConfig.YunaHalfWidth;
-                    if (EasyMode)
+                    if (EffectiveEasyMode)
                     {
                         margin = Math.Max(margin, DreamWorldConfig.EasyLandingExtraWidth * 0.5f);
                     }
@@ -1528,9 +1618,10 @@ namespace YunaLegend.DreamWorld.Core
 
         private bool TryGetInsectSupport(DreamWorldInsectSupport profile, DreamWorldPoint pose, out float top)
         {
+            float extra = assistActive ? DreamWorldConfig.EasyLandingExtraWidth * 0.5f : 0f;
             float offset = X - pose.X;
             top = pose.Y + profile.TopAt(offset);
-            return Within(offset, profile.Left, profile.Right);
+            return Within(offset, profile.Left - extra, profile.Right + extra);
         }
 
         private DreamWorldPoint BeetlePositionCache { get; set; }
@@ -1591,6 +1682,7 @@ namespace YunaLegend.DreamWorld.Core
         private void Fail(string message)
         {
             Falls++;
+            RegisterSegmentFailure();
             ClimberIndex = -1;
             LeaveSupport();
             if (EasyMode)

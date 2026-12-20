@@ -10,7 +10,6 @@ namespace YunaLegend.DreamWorld.Tests
         [TestCase(0)]
         [TestCase(1)]
         [TestCase(2)]
-        [TestCase(3)]
         [TestCase(DreamWorldConfig.GlideCheckpointIndex)]
         [TestCase(DreamWorldConfig.MudEscapeCheckpointIndex)]
         public void ResumedCheckpointRestoresPlayableSupportAndCanFinish(int index)
@@ -608,8 +607,10 @@ namespace YunaLegend.DreamWorld.Tests
         public void QaCrossesRetractingSilkAndFinishesTheGlide(int rate, bool easy, float initialTime)
         {
             var sim = StartAtCheckpoint(DreamWorldConfig.GlideCheckpointIndex - 1, easy, initialTime);
-            // Orcamento de 180s: o voo Easy balanceado dura 65s (antes 51s); as assercoes nao mudam.
-            for (int i = 0; i < rate * 180 && sim.Falls == 0 && sim.Phase != DreamWorldPhase.Finished; i++)
+            // Orcamento de 230s: o voo Easy balanceado dura 65s e o ponto de partida
+            // recuou para o rest-2 (checkpoint nao-vital removido), somando as abelhas;
+            // as assercoes nao mudam.
+            for (int i = 0; i < rate * 230 && sim.Falls == 0 && sim.Phase != DreamWorldPhase.Finished; i++)
             {
                 sim.Step(DreamWorldQaPilot.ComputeInput(sim), 1f / rate);
             }
