@@ -214,7 +214,15 @@ namespace YunaLegend.Arena.Runtime
             else
             {
                 outcomeTitleText.text = "Derrota na Arena";
-                outcomeBodyText.text = "Os brinquedos venceram desta vez. Segure para trás para defender os golpes!";
+                outcomeBodyText.text = "Os brinquedos venceram desta vez. Você volta ao início desta onda — segure para trás para defender os golpes!";
+            }
+        }
+
+        public void HideOutcome()
+        {
+            if (outcomePanel != null)
+            {
+                outcomePanel.SetActive(false);
             }
         }
 

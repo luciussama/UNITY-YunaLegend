@@ -85,15 +85,10 @@ namespace YunaLegend.BearChase.Core
                         yunaSpeed,
                         bearZ,
                         bearLaneX,
+                        tuning,
                         track);
                     onThrown?.Invoke(spawned);
-                    float interval = Lerp(tuning.ThrowIntervalStart, tuning.ThrowIntervalEnd, normalizedProgress);
-                    if (tuning.EasyModeThrowMultiplier > 1f)
-                    {
-                        interval *= tuning.EasyModeThrowMultiplier;
-                    }
-
-                    cooldownTimer = interval;
+                    cooldownTimer = tuning.EvaluateThrowInterval(normalizedProgress);
                 }
 
                 return;
@@ -137,6 +132,7 @@ namespace YunaLegend.BearChase.Core
             float yunaSpeed,
             float bearZ,
             float bearLaneX,
+            BearChaseTuningSpec tuning,
             BearChaseTrackSpec track)
         {
             BearChaseObstacleDef def = BearChaseObstacleCatalog.Get(pendingKind);
@@ -151,7 +147,7 @@ namespace YunaLegend.BearChase.Core
 
             float targetZ = Math.Min(maxTargetZ, Math.Max(minTargetZ, desiredLandZ));
 
-            float targetLaneX = PickNavigableTargetLane(targetZ, yunaLaneX);
+            float targetLaneX = PickNavigableTargetLane(targetZ, yunaLaneX, tuning.ThrowAimAtYunaChance);
             var state = new BearChaseThrownToyState
             {
                 Id = nextToyId++,
@@ -174,7 +170,7 @@ namespace YunaLegend.BearChase.Core
             return state;
         }
 
-        private float PickNavigableTargetLane(float targetZ, float yunaLaneX)
+        private float PickNavigableTargetLane(float targetZ, float yunaLaneX, float aimAtYunaChance)
         {
             bool[] blocked = new bool[StandardLanes.Length];
             for (int i = 0; i < activeToys.Count; i++)
@@ -206,8 +202,9 @@ namespace YunaLegend.BearChase.Core
             }
 
             // Garante estritamente pelo menos 1 faixa aberta dentro de uma janela de 7.5m
+            // Mira na faixa da Yuna com a probabilidade do tuning (Normal 75%, Easy 62%).
             int desiredIdx = ClosestLaneIndex(yunaLaneX);
-            if (rng.NextDouble() < 0.38)
+            if (rng.NextDouble() >= aimAtYunaChance)
             {
                 desiredIdx = rng.Next(0, StandardLanes.Length);
             }
