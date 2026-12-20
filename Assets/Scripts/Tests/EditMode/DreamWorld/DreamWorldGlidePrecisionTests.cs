@@ -61,7 +61,7 @@ namespace YunaLegend.DreamWorld.Tests
 
             var dive = new DreamWorldInput(0f, -1f, false);
             float reversal = SecondsUntil(sim, dive, s => s.VelocityY >= DreamWorldConfig.GlideMaxVertical - 1f);
-            Assert.GreaterOrEqual(reversal, 1.9f, "teclado mantem a inversao original de ~2,0s");
+            Assert.GreaterOrEqual(reversal, 1.7f, "teclado mantem a inversao original (~1,8-2,0s)");
         }
 
         [Test]

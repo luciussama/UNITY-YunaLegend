@@ -28,6 +28,7 @@ namespace YunaLegend.DreamWorld.Core
         private readonly bool[] beetleArrived;
         private float regrabCooldown;
         private float glideTimer;
+        private bool glideCounterThrustActive;
         private int lastClimberIndex = -1;
         private float cockroachClock;
         private float cockroachAnchorX;
@@ -567,13 +568,26 @@ namespace YunaLegend.DreamWorld.Core
             float targetVy = Math.Abs(vertical) > 0.05f
                 ? -vertical * DreamWorldConfig.GlideMaxVertical
                 : DreamWorldConfig.GlideSink;
-            // Contra-impulso (somente touch): inverter a velocidade vertical responde rapido,
-            // sem mudar a aceleracao a partir do repouso nem o comportamento de teclado.
-            bool reversing = input.TouchPrecision && VelocityY * targetVy < 0f;
-            float acceleration = reversing
+            // Contra-impulso (somente touch): ao inverter contra momento vertical relevante,
+            // a aceleracao extra dura ate alcancar o alvo; do repouso (sink) e no teclado, nada muda.
+            if (input.TouchPrecision && VelocityY * targetVy < 0f && Math.Abs(VelocityY) > 150f)
+            {
+                glideCounterThrustActive = true;
+            }
+
+            if (!input.TouchPrecision || Math.Abs(vertical) <= 0.05f || VelocityY == targetVy)
+            {
+                glideCounterThrustActive = false;
+            }
+
+            float acceleration = glideCounterThrustActive
                 ? DreamWorldConfig.GlideCounterThrustAcceleration
                 : DreamWorldConfig.GlideVerticalAcceleration;
             VelocityY = DreamWorldMath.MoveTowards(VelocityY, targetVy, acceleration * dt);
+            if (VelocityY == targetVy)
+            {
+                glideCounterThrustActive = false;
+            }
             VelocityX = DreamWorldConfig.GlideForwardSpeed;
             X += VelocityX * dt;
             Y += VelocityY * dt;
