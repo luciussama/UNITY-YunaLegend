@@ -12,6 +12,24 @@ namespace YunaLegend.Brinquedao.Core
         public const float PostHitSpeedCap = 18f;
         private const int BreakawayCheckpoint = 6;
         private const int CastleCheckpoint = 7;
+
+        // Checkpoints-bandeira (pedido do jogador, 2026-12-20): apenas 2 dos 12
+        // checkpoints restauram (zeram os Hits) e sao desenhados com bandeira no
+        // cenario; os demais sao so posicao de retomada. Bandeiras: 6 = entrada
+        // da ponte Breakaway (BreakawayStart) e 10 = inicio do sprint final da
+        // secao Creative (WeaveStart, onde comeca o FinalSprint).
+        public const int BreakawayFlagCheckpoint = BreakawayCheckpoint;
+        public const int FinalSprintFlagCheckpoint = 10;
+        public static readonly System.Collections.Generic.IReadOnlyList<int> FlagCheckpoints =
+            new[] { BreakawayFlagCheckpoint, FinalSprintFlagCheckpoint };
+        public static bool IsFlagCheckpoint(int index) =>
+            index == BreakawayFlagCheckpoint || index == FinalSprintFlagCheckpoint;
+
+        // Assistencia oculta (pedido do jogador, 2026-12-20): 3 Lose no mesmo
+        // trecho (checkpoint ativo) ligam os parametros Easy so naquele trecho
+        // na 4a tentativa, sem aviso; alcancar um checkpoint novo desliga.
+        // Nao existe no Easy explicito (o jogador ja escolheu o modo facil).
+        public const int AssistLoseThreshold = 3;
         private const int MatBallCount = 44;
         private readonly PlaygroundMatBall[] matBalls = new PlaygroundMatBall[MatBallCount];
         public System.Collections.Generic.IReadOnlyList<PlaygroundMatBall> MatBalls => matBalls;
@@ -23,6 +41,10 @@ namespace YunaLegend.Brinquedao.Core
         private float flight;
         private float flightStart;
         private int checkpoint;
+        // Hits gravados ao alcancar o checkpoint ativo: o Retry apos um Lose
+        // restaura exatamente esse valor (nem zera de graca num checkpoint de
+        // posicao, nem acumula hits de tentativas anteriores).
+        private int hitsAtCheckpoint;
         private readonly float[] bridgeEntry = { -1f, -1f, -1f };
         private int activeBridge = -1;
         public bool LostToCollapse { get; private set; }
@@ -38,8 +60,16 @@ namespace YunaLegend.Brinquedao.Core
         public float Hurt { get; private set; }
         public int Hits { get; private set; }
         public bool EasyMode { get; }
-        public int HitLimit => EasyMode ? EasyHitLimit : NormalHitLimit;
-        public float BreakawayTimeLimit => PlaygroundCourse.BreakawayTimeFor(EasyMode);
+        public int Checkpoint => checkpoint;
+        public int SegmentLoseCount { get; private set; }
+        public bool AssistActive { get; private set; }
+        // Parametros Easy valem no Easy explicito ou com a assistencia oculta
+        // ativa no trecho; a assistencia nao zera Hits (so bandeira zera),
+        // mas o HitLimit maior da margem para concluir o trecho.
+        public bool UsesEasyParams => EasyMode || AssistActive;
+        public int HitLimit => UsesEasyParams ? EasyHitLimit : NormalHitLimit;
+        public float BreakawayTimeLimit => PlaygroundCourse.BreakawayTimeFor(UsesEasyParams);
+        public float EffectiveCannonPeriod(int index) => PlaygroundCourse.CannonPeriod(index, UsesEasyParams);
         public bool Grounded { get; private set; } = true;
         public bool Lost { get; private set; }
         public float LoseTime { get; private set; }
@@ -162,7 +192,7 @@ namespace YunaLegend.Brinquedao.Core
             {
                 for (int i = 0; i < PlaygroundCourse.Cannons.Length; i++)
                 {
-                    float phase = PlaygroundCourse.CannonPhase(i, OpeningBridgeTime, EasyMode);
+                    float phase = PlaygroundCourse.CannonPhase(i, OpeningBridgeTime, UsesEasyParams);
                     float x = PlaygroundCourse.Cannons[i];
                     float y = PlaygroundCourse.Height(x) + PlaygroundCourse.BallHeight(phase);
                     if (phase <= 1.1f && Math.Abs(X - x) < 0.64f && Math.Abs(Y + 0.68f - y) < 0.82f)
@@ -462,9 +492,15 @@ namespace YunaLegend.Brinquedao.Core
             if (reached > checkpoint)
             {
                 checkpoint = reached;
-                // Balanceamento 2026-12-20: o contador de hits zera ao atingir
-                // um checkpoint novo (antes so zerava no Retry).
-                Hits = 0;
+                // Bandeiras (e o Easy explicito, por generosidade do modo)
+                // zeram os Hits; checkpoints de posicao apenas gravam o
+                // valor atual para o Retry ser justo e deterministico.
+                if (EasyMode || IsFlagCheckpoint(reached)) Hits = 0;
+                hitsAtCheckpoint = Hits;
+                // Trecho novo: a assistencia oculta desliga e o contador de
+                // Lose recomeca do zero.
+                SegmentLoseCount = 0;
+                AssistActive = false;
                 CheckpointReached?.Invoke(reached);
             }
         }
@@ -510,6 +546,14 @@ namespace YunaLegend.Brinquedao.Core
         {
             Lost = true;
             Speed = 0f;
+            // Assistencia oculta: apos 3 Lose no mesmo trecho, a proxima
+            // tentativa roda com parametros Easy so neste trecho (sem aviso
+            // ao jogador). No Easy explicito nao ha assistencia.
+            if (!EasyMode)
+            {
+                SegmentLoseCount++;
+                if (SegmentLoseCount >= AssistLoseThreshold) AssistActive = true;
+            }
             Cue?.Invoke("lose");
         }
 
@@ -534,7 +578,11 @@ namespace YunaLegend.Brinquedao.Core
             LostToCollapse = false;
             CollapseOriginY = 0f;
             for (int i = 0; i < bridgeEntry.Length; i++) bridgeEntry[i] = -1f;
-            Hits = 0;
+            // Retry restaura os Hits gravados no checkpoint ativo (0 numa
+            // bandeira, o valor de chegada num checkpoint de posicao). A
+            // assistencia oculta e o contador de Lose do trecho persistem
+            // entre tentativas — e assim que a 4a tentativa fica mais facil.
+            Hits = hitsAtCheckpoint;
             Hurt = Time = LoseTime = flight = flightStart = jumpBuffer = 0f;
             Lost = false;
             FollowSurface();

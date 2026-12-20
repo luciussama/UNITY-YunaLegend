@@ -120,6 +120,7 @@ namespace YunaLegend.Brinquedao.Runtime
             BuildExtension();
             BuildFinale();
             BuildEpilogue();
+            BuildCheckpointFlags();
             creativeView = new PlaygroundCreativeView(transform);
             creativeView.Build();
 
@@ -140,6 +141,29 @@ namespace YunaLegend.Brinquedao.Runtime
                     Vector3.one * (0.17f + Range(0f, 0.2f)), bright[i % 6]);
         }
 
+        // Bandeiras dos 2 checkpoints que restauram (zeram os Hits): mastro +
+        // triangulo vermelho na borda da pista. Os checkpoints de posicao nao
+        // ganham bandeira — so a bandeira comunica "aqui restaura".
+        private void BuildCheckpointFlags()
+        {
+            foreach (int checkpoint in PlaygroundRun.FlagCheckpoints)
+            {
+                float x = checkpoint == PlaygroundRun.BreakawayFlagCheckpoint
+                    ? PlaygroundCourse.BreakawayStart - 3f
+                    : PlaygroundCreativeCatalog.WeaveStart;
+                Vector3 basePoint = Point(x) + new Vector3(0f, 0f, 1.9f);
+                Shape("Mastro da bandeira do checkpoint", PrimitiveType.Cylinder,
+                    basePoint + new Vector3(0f, 1.7f, 0f), new Vector3(0.09f, 1.7f, 0.09f), bright[1]);
+                Shape("Base da bandeira do checkpoint", PrimitiveType.Cylinder,
+                    basePoint + new Vector3(0f, 0.06f, 0f), new Vector3(0.34f, 0.06f, 0.34f), bright[3]);
+                Vector3 top = basePoint + new Vector3(0f, 3.4f, 0f);
+                Vector3 tip = basePoint + new Vector3(1.7f, 2.95f, 0f);
+                Vector3 bottom = basePoint + new Vector3(0f, 2.5f, 0f);
+                DrawMesh("Bandeira do checkpoint " + checkpoint,
+                    new[] { top, tip, bottom }, null, new[] { 0, 1, 2 }, bright[0]);
+            }
+        }
+
         public void Present(PlaygroundRun run)
         {
             foreach (PlaygroundTrampolineView trampolineView in trampolineViews) trampolineView.Present(run);
@@ -150,8 +174,8 @@ namespace YunaLegend.Brinquedao.Runtime
             for (int i = 0; i < balls.Length; i++)
             {
                 float x = PlaygroundCourse.Cannons[i];
-                float phase = PlaygroundCourse.CannonPhase(i, run.OpeningBridgeTime, run.EasyMode);
-                float warnAt = run.EasyMode ? PlaygroundCourse.CannonPeriod(i, true) - 0.4f : 1.65f;
+                float phase = PlaygroundCourse.CannonPhase(i, run.OpeningBridgeTime, run.UsesEasyParams);
+                float warnAt = run.UsesEasyParams ? PlaygroundCourse.CannonPeriod(i, true) - 0.4f : 1.65f;
                 warnings[i].gameObject.SetActive(phase > warnAt || phase < 0.30f);
                 balls[i].gameObject.SetActive(phase < 1.1f);
                 balls[i].position = Point(x) + new Vector3(0, PlaygroundCourse.BallHeight(phase), -0.12f);
