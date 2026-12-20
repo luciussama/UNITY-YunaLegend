@@ -48,7 +48,16 @@ namespace YunaLegend.DreamWorld.Core
         public const float GlideStartX = 28628f;
         public const float GlideEndX = 39428f;
         public const float GlideFinishX = 39558f;
-        public const float GlideDurationSeconds = 51f;
+        // Balanceamento 2026-12-20: voo mais lento (10800u/58s = 186,2 u/s; 2,58s por par no Normal).
+        public const float GlideDurationSeconds = 58f;
+        // Easy: 10800u/65s = 166,2 u/s (2,89s por par).
+        public const float GlideDurationSecondsEasy = 65f;
+        // Checkpoint no meio do voo: Normal apos o par 10; Easy apos os pares 6 e 13 (a cada 7 pares).
+        public const int GlideMidCheckpointPairNormal = 10;
+        public const int GlideMidCheckpointPairEasyFirst = 6;
+        public const int GlideMidCheckpointPairEasySecond = 13;
+        // Retomada do voo: 240u antes do par seguinte ao checkpoint, alinhada ao centro do corredor.
+        public const float GlideCheckpointResumeLeadIn = 240f;
         public const float GlideMaxVertical = 400f;
         public const float GlideVerticalAcceleration = 400f;
         // Contra-impulso mobile: aceleracao extra apenas ao inverter a velocidade vertical com input touch.
@@ -59,7 +68,8 @@ namespace YunaLegend.DreamWorld.Core
         public const float GlideLandingDuration = 2.4f;
         public const float NightmareRevealDuration = 6.5f;
         public const float GliderHalfHeight = 30f;
-        public const float EasyThornGapBonus = 70f;
+        // Gaps balanceados: Normal 360/400; Easy soma 120 -> 480/520.
+        public const float EasyThornGapBonus = 120f;
         public const float CorridorEscapeDistance = 600f;
 
         public const int MudEscapeCheckpointIndex = 5;
@@ -67,12 +77,21 @@ namespace YunaLegend.DreamWorld.Core
         public const float MudEscapeStartX = 39420f;
         public const float MudEscapeSafeEntryX = 39640f;
         public const float MudEscapeFinishX = 45320f;
+        // Checkpoint intermediario da fuga, logo apos a 4a cobertura (trunk-4, 42540..42740).
+        public const float MudCheckpointX = 42800f;
+        // Checkpoint no meio do trecho dos besouros: ancorado na chegada do besouro de indice 1.
+        public const int BeetleMidCheckpointIndex = 1;
+        // Checkpoint de plataforma vigente durante o trecho dos besouros (rest-1, antes da secao).
+        public const int BeetleSectionEntryCheckpointIndex = 1;
         public const float MudWalkSpeedMultiplier = 0.88f;
         public const float MudDiveInputThreshold = -0.35f;
         public const float MudEnterDuration = 0.30f;
         public const float MudExitDuration = 0.38f;
-        public const float MudMaxBreathNormal = 6.0f;
-        public const float MudMaxBreathEasy = 9.0f;
+        public const float MudSwimSpeedFactor = 0.62f;
+        public const float MudDiveSwimSpeedFactor = 0.44f;
+        // Folego balanceado: margem da poca grande (560u mergulhando) sobe de 0,47s para ~1,97s no Normal.
+        public const float MudMaxBreathNormal = 7.5f;
+        public const float MudMaxBreathEasy = 11.0f;
         public const float MudBreathRecoveryRate = 3.2f;
         public const float RockCoverInset = 18f;
         public const float MudPoolCoverInset = 18f;
@@ -100,5 +119,9 @@ namespace YunaLegend.DreamWorld.Core
         public const float NightmareWakeFairyAwakeTime = 0.55f;
 
         public static float GlideForwardSpeed => (GlideEndX - GlideStartX) / GlideDurationSeconds;
+
+        public static float GlideDurationFor(bool easyMode) => easyMode ? GlideDurationSecondsEasy : GlideDurationSeconds;
+
+        public static float GlideForwardSpeedFor(bool easyMode) => (GlideEndX - GlideStartX) / GlideDurationFor(easyMode);
     }
 }

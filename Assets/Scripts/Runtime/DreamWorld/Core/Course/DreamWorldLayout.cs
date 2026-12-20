@@ -39,35 +39,36 @@ namespace YunaLegend.DreamWorld.Core
             public float LowerHalfThickness { get; }
         }
 
-        // Estrategia canonica do legado (Documento 06 §6.3): 21 pares em onda de montanha-russa aerea,
-        // espacados a cada 480u (X = 29228..38828), com galhos longos (2200u) estendendo-se alem da tela
-        // para garantir paridade 1:1 entre geometria visivel e colisao (zero espinhos invisiveis).
-        private static readonly float[] LegacyThornCenters =
+        // Onda de montanha-russa aerea do Documento 06 §6.3, suavizada no balanceamento de 2026-12-20:
+        // 21 pares espacados a cada 480u (X = 29228..38828), centros com teto |Δ| <= 260u entre pares
+        // consecutivos (a manobra bang-bang cai para ~63% do intervalo) e gaps 360/400 no Normal.
+        // Galhos longos (1400u) estendem-se alem da tela para paridade 1:1 geometria/colisao.
+        private static readonly float[] BalancedThornCenters =
         {
             420f, 385f, 350f,
-            180f, -100f, -380f, -650f,
-            -420f, -120f, 180f, 480f, 790f,
-            520f, 210f, -100f, -400f, -700f,
-            -350f, 0f, 340f, 670f
+            180f, -80f, -340f, -600f,
+            -340f, -80f, 180f, 440f, 700f,
+            440f, 180f, -80f, -340f, -600f,
+            -340f, -80f, 180f, 440f
         };
 
         private const float ThornStartX = 29228f;
         private const float ThornSpacingX = 480f;
         private const float ThornFullBranchLength = 1400f;
 
-        private static readonly ThornProfile[] ThornProfiles = BuildLegacyThornProfiles();
+        private static readonly ThornProfile[] ThornProfiles = BuildBalancedThornProfiles();
 
-        private static ThornProfile[] BuildLegacyThornProfiles()
+        private static ThornProfile[] BuildBalancedThornProfiles()
         {
-            var profiles = new ThornProfile[LegacyThornCenters.Length];
-            for (int i = 0; i < LegacyThornCenters.Length; i++)
+            var profiles = new ThornProfile[BalancedThornCenters.Length];
+            for (int i = 0; i < BalancedThornCenters.Length; i++)
             {
-                float gap = i < 8 ? 300f : 340f;
+                float gap = i < 8 ? 360f : 400f;
                 float upperHalf = 26f + ((i % 3) * 2f);
                 float lowerHalf = 26f + (((i + 1) % 3) * 2f);
                 profiles[i] = new ThornProfile(
                     ThornStartX + (i * ThornSpacingX),
-                    LegacyThornCenters[i],
+                    BalancedThornCenters[i],
                     gap,
                     ThornFullBranchLength,
                     ThornFullBranchLength,
@@ -88,7 +89,7 @@ namespace YunaLegend.DreamWorld.Core
             AddGrassRow(layout, 2, "grass-1", 7250f, 266f, 25, 150f, 270f, 75f, 6.2f);
             AddBeetles(layout);
             AddBeeSection(layout);
-            AddWebs(layout);
+            AddWebs(layout, easyMode);
             AddThorns(layout, easyMode);
             AddMudEscape(layout);
             return layout;
@@ -184,10 +185,11 @@ namespace YunaLegend.DreamWorld.Core
         private static void AddBeetles(DreamWorldLayoutSpec layout)
         {
             // Os 340u entre centros mantem vao limpo (>= 100u) com o apoio estendido ate a extremidade da cabeca.
-            layout.Beetles.Add(new DreamWorldBeetleSpec("beetle-0", 14264f, 590f, 16104f, 450f, 12f, -170f, 65f));
-            layout.Beetles.Add(new DreamWorldBeetleSpec("beetle-1", 16444f, 470f, 18424f, 580f, 14f, 140f, -70f));
-            layout.Beetles.Add(new DreamWorldBeetleSpec("beetle-2", 18764f, 590f, 20744f, 430f, 13f, -190f, 75f));
-            layout.Beetles.Add(new DreamWorldBeetleSpec("beetle-3", 21084f, 450f, 22844f, 520f, 14f, 100f, -65f));
+            // Balanceamento 2026-12-20: travessia mais rapida (12-14s -> 9-10s por besouro, menos tedio).
+            layout.Beetles.Add(new DreamWorldBeetleSpec("beetle-0", 14264f, 590f, 16104f, 450f, 9f, -170f, 65f));
+            layout.Beetles.Add(new DreamWorldBeetleSpec("beetle-1", 16444f, 470f, 18424f, 580f, 10.5f, 140f, -70f));
+            layout.Beetles.Add(new DreamWorldBeetleSpec("beetle-2", 18764f, 590f, 20744f, 430f, 9.75f, -190f, 75f));
+            layout.Beetles.Add(new DreamWorldBeetleSpec("beetle-3", 21084f, 450f, 22844f, 520f, 10.5f, 100f, -65f));
         }
 
         private static void AddBeeSection(DreamWorldLayoutSpec layout)
@@ -214,7 +216,7 @@ namespace YunaLegend.DreamWorld.Core
             }
         }
 
-        private static void AddWebs(DreamWorldLayoutSpec layout)
+        private static void AddWebs(DreamWorldLayoutSpec layout, bool easyMode)
         {
             for (int i = 0; i < 6; i++)
             {
@@ -228,7 +230,7 @@ namespace YunaLegend.DreamWorld.Core
                     0f,
                     9f,
                     -0.3f * i));
-                layout.Spiders.Add(new DreamWorldSpiderSpec("spider-" + i, layout.Climbers.Count - 1, DreamWorldConfig.SpiderPhaseStep * i));
+                layout.Spiders.Add(new DreamWorldSpiderSpec("spider-" + i, layout.Climbers.Count - 1, DreamWorldConfig.SpiderPhaseStep * i, easyMode));
             }
         }
 
