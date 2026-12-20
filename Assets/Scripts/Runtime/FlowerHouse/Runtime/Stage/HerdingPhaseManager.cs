@@ -18,6 +18,11 @@ namespace YunaLegend.FlowerHouse.Runtime
     {
         [SerializeField] private string nextStageSceneName = "City_Gameplay";
 
+        // Folga além do raio do corpo da fada ao encolher o retângulo
+        // visível da câmera: ela desliza pela borda do enquadramento sem
+        // encostar o sprite na extremidade da tela.
+        private const float FairyFrameMargin = 0.25f;
+
         private FlowerHouseSimulation _simulation;
         private FlowerHouseQaPilot _qaPilot;
         private FlowerHouseNavMeshBuilder _navMeshBuilder;
@@ -135,9 +140,10 @@ namespace YunaLegend.FlowerHouse.Runtime
                 // Keep ambient butterflies, Yuna's gentle wonder, and Nanda's hover alive during the intro dialogue!
                 _simulation.Step(new FlowerHouseInputFrame(0f, 0f, 0f, false), dt, driveGirlDirectly: false);
                 _girlController.StepWithNavMesh(_simulation, dt);
+                UpdateCozyToyRoomCamera(dt);
+                ClampFairyToCameraFrame();
                 _fairyController.Sync(_simulation, dt);
                 _ambientLife?.Tick(_simulation, dt);
-                UpdateCozyToyRoomCamera(dt);
                 return;
             }
 
@@ -153,6 +159,12 @@ namespace YunaLegend.FlowerHouse.Runtime
 
             _simulation.Step(input, dt, driveGirlDirectly: false);
             _girlController.StepWithNavMesh(_simulation, dt);
+
+            // Camera first, then the framing limit, so the fairy sync below
+            // already renders her inside this frame's visible window.
+            UpdateCozyToyRoomCamera(dt);
+            ClampFairyToCameraFrame();
+
             _fairyController.Sync(_simulation, dt);
             _ambientLife?.Tick(_simulation, dt);
             _hudController?.TickBubble(_mainCamera, _fairyController.transform.position, dt, _simulation.CallCooldownRemaining);
@@ -169,8 +181,6 @@ namespace YunaLegend.FlowerHouse.Runtime
                 _admireSfxSource.PlayOneShot(_admireFlowerClip, 0.52f);
             }
             _wasAdmiringFlower = _simulation.IsAdmiringFlower;
-
-            UpdateCozyToyRoomCamera(dt);
         }
 
         private FlowerHouseInputFrame MergeTouchInput(FlowerHouseInputFrame input)
@@ -447,6 +457,15 @@ namespace YunaLegend.FlowerHouse.Runtime
             _ambientLife?.Tick(_simulation, dt);
             _hudController?.TickBubble(_mainCamera, _fairyController.transform.position, dt, _simulation.CallCooldownRemaining);
 
+            // The camera is static during the exit and the fairy receives no
+            // input; keep the framing limit applied for visual consistency.
+            // Normally a no-op (she was clamped on the last gameplay frame),
+            // so only re-sync her visual when the clamp actually moves her.
+            if (ClampFairyToCameraFrame())
+            {
+                _fairyController.Sync(_simulation, dt);
+            }
+
             // 0.30s -> 1.65s: Yuna walks smoothly north in Walk Up from Z ~= 27.6 through the open doorway to Z = 31.4
             float walkT = Mathf.Clamp01((_exitSequenceTimer - 0.30f) / 1.35f);
             Vector3 exitTarget = new Vector3(_simulation.Layout.ExitX, 0f, 31.4f);
@@ -496,6 +515,38 @@ namespace YunaLegend.FlowerHouse.Runtime
             Vector3 desiredPos = ComputeDesiredCameraPosition();
             _mainCamera.transform.position = Vector3.Lerp(_mainCamera.transform.position, desiredPos, Mathf.Clamp01(dt * 5.2f));
             _mainCamera.transform.rotation = FlowerHouseSpriteLibrary.CameraTilt;
+        }
+
+        // Limite de enquadramento (Sérgio, 2026-12-20): a fada nunca sai da
+        // janela visível da câmera, nos dois modos — por mais longe que ela
+        // voe, o limite do voo é o enquadramento da fase. O retângulo
+        // visível é projetado no plano de voo dela (FairyY) e encolhido
+        // pelo raio do corpo + folga; a simulação continua dona da posição
+        // (ApplyExternalFairyPosition ainda aplica os limites do layout).
+        // Retorna true quando a posição da fada foi limitada neste frame.
+        private bool ClampFairyToCameraFrame()
+        {
+            if (_mainCamera == null || _simulation == null)
+            {
+                return false;
+            }
+
+            float aspect = _mainCamera.aspect > 0.1f ? _mainCamera.aspect : (16f / 9f);
+            FlowerHouseVisibleGroundRect rect = FlowerHouseCameraFraming.ComputeVisibleGroundRect(
+                _mainCamera.transform.position,
+                _mainCamera.transform.rotation,
+                _mainCamera.orthographicSize,
+                aspect,
+                _simulation.FairyY);
+
+            float margin = FlowerHouseSimulation.FairyRadius + FairyFrameMargin;
+            if (!FlowerHouseCameraFraming.TryClampToRect(rect, margin, _simulation.FairyX, _simulation.FairyZ, out float clampedX, out float clampedZ))
+            {
+                return false;
+            }
+
+            _simulation.ApplyExternalFairyPosition(clampedX, clampedZ);
+            return true;
         }
 
         private Vector3 ComputeDesiredCameraPosition()

@@ -205,6 +205,19 @@ namespace YunaLegend.FlowerHouse.Core
             CheckGoalReached();
         }
 
+        /// <summary>
+        /// Syncs an externally constrained fairy ground position back into the
+        /// pure simulation (Runtime applies the camera framing limit: the
+        /// fairy may never leave the visible window). Clamped to the layout
+        /// bounds with the same FairyRadius margin UpdateFairyFlight uses;
+        /// altitude and facing are untouched.
+        /// </summary>
+        public void ApplyExternalFairyPosition(float x, float z)
+        {
+            FairyX = Clamp(x, _layout.MinX + FairyRadius, _layout.MaxX - FairyRadius);
+            FairyZ = Clamp(z, _layout.MinZ + FairyRadius, _layout.MaxZ - FairyRadius);
+        }
+
         public float DistanceBetweenFairyAndGirl()
         {
             float dx = FairyX - GirlX;

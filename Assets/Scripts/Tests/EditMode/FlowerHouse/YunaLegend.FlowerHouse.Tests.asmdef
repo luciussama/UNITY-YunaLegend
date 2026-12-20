@@ -4,6 +4,7 @@
     "references": [
         "YunaLegend.Shared.Core",
         "YunaLegend.FlowerHouse.Core",
+        "YunaLegend.FlowerHouse.Runtime",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],
