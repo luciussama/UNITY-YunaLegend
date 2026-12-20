@@ -5,9 +5,11 @@ namespace YunaLegend.FlowerHouse.Runtime
     /// <summary>
     /// Real painted double door sliced pixel-for-pixel from flower_house_map_2d.png
     /// covering exact world rect X in [-2.0625, +2.0625], Z in [27.9846, 33.6583].
-    /// Sits flat on the map plane seamlessly when closed; when GoalReached triggers at
-    /// the real floor threshold (Z = 27.9), both real painted leaves swing outward to
-    /// reveal a glowing starry moonlight portal!
+    /// Sits flat on the map plane seamlessly when closed. Rodada B: the
+    /// door is the passage into the garden — it opens by proximity
+    /// (Yuna Z > 25.5) and the painted leaves swing outward to reveal
+    /// the garden panel behind (the old starry portal sprite now sits
+    /// below the garden panel and is never seen).
     /// </summary>
     public sealed class FlowerHouseExitDoorView : MonoBehaviour
     {
@@ -34,7 +36,9 @@ namespace YunaLegend.FlowerHouse.Runtime
 
             Quaternion flatOnMap = Quaternion.Euler(90f, 0f, 0f);
 
-            // 1. Flat moonlight starry portal directly on the map plane behind the closed leaves (sortingOrder = -199)
+            // 1. Flat moonlight starry portal directly on the map plane behind the closed leaves.
+            // Rodada B: sortingOrder -201 keeps it below the garden panel
+            // (-199), so opening the door reveals the garden, not the portal.
             var portalGo = new GameObject("MoonlightStarryPortal");
             portalGo.transform.SetParent(transform, false);
             portalGo.transform.position = new Vector3(0f, 0.008f, DoorBottomZ + DoorDepth * 0.5f);
@@ -43,7 +47,7 @@ namespace YunaLegend.FlowerHouse.Runtime
             Sprite portalSprite = BuildMoonlightPortalSprite();
             _portalRenderer = portalGo.AddComponent<SpriteRenderer>();
             _portalRenderer.sprite = portalSprite;
-            _portalRenderer.sortingOrder = -199;
+            _portalRenderer.sortingOrder = -201;
             _portalRenderer.color = new Color(1f, 1f, 1f, 0f);
             if (portalSprite.bounds.size.x > 0.001f && portalSprite.bounds.size.y > 0.001f)
             {

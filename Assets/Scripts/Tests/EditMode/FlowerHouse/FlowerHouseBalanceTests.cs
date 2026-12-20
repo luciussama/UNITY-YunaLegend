@@ -392,13 +392,13 @@ namespace YunaLegend.FlowerHouse.Tests
             pilot.Reset();
 
             float dt = 1f / 60f;
-            // Orcamento de 300 s: o piloto primeiro desperta flores ao
-            // longo do caminho (o portao exige 8 de 12 no Normal) e so
-            // entao conduz a Yuna a saida; cada ciclo rende no maximo
-            // 4,6 s de follow e custa 9 s de relaxamento (7,5 s com o
-            // bonus ritmico, que o piloto acerta ao chamar no tick em
-            // que o cooldown zera).
-            int maxSteps = (int)(300f * 60f);
+            // Orcamento de 600 s (Rodada B): o piloto primeiro desperta
+            // flores ao longo do caminho (o portao exige 14 de 20 no
+            // Normal, jardim incluso) e so entao conduz a Yuna ao portao
+            // de trelica; cada ciclo rende no maximo 4,6 s de follow e
+            // custa 9 s de relaxamento (7,5 s com o bonus ritmico, que o
+            // piloto acerta ao chamar no tick em que o cooldown zera).
+            int maxSteps = (int)(600f * 60f);
             for (int i = 0; i < maxSteps && !stage.IsComplete; i++)
             {
                 stage.Advance(pilot.Decide(sim, dt), dt);

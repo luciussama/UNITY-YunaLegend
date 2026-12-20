@@ -31,10 +31,10 @@ namespace YunaLegend.FlowerHouse.Runtime
 
         // Correria cômica da fuga dos insetinhos (Rodada B): o ciclo de
         // pulinhos visual acelera x1.4 sobre o ciclo da simulação, sem
-        // tocar no ciclo lógico (o Core continua dono dele). O rig de
-        // poses não tem pose de susto/braços para cima nas tiras atuais,
-        // então a leitura de pânico vem do ciclo acelerado + pulinho extra
-        // + balanço lateral do sprite.
+        // tocar no ciclo lógico (o Core continua dono dele). Durante a
+        // fuga o sprite usa as tiras yuna_flee_* (pose de medo com os
+        // braços erguidos; fallback walk enquanto os PNGs não chegam),
+        // reforçadas pelo pulinho extra e pelo balanço lateral.
         private const float FleeSkipCycleMultiplier = 1.4f;
         private float _visualSkipCycle;
         private float _lastSimSkipCycle;
@@ -296,7 +296,7 @@ namespace YunaLegend.FlowerHouse.Runtime
                 sim.ElapsedSeconds,
                 faceTargetLeftWhenAdmiring: faceTargetLeft);
 
-            Sprite[] strip = ResolveStrip(anim.Clip, anim.Facing);
+            Sprite[] strip = ResolveStrip(anim.Clip, anim.Facing, sim.IsFleeing);
             if (strip != null && strip.Length > 0)
             {
                 int idx = Mathf.Clamp(anim.FrameIndex, 0, strip.Length - 1);
@@ -307,8 +307,8 @@ namespace YunaLegend.FlowerHouse.Runtime
             int order = FlowerHouseSpriteLibrary.SortingOrderForZ(sim.GirlZ, layerOffset: 10);
             _yunaRenderer.sortingOrder = order;
 
-            // Na fuga, pulinho extra + balanço lateral de pânico sobre a
-            // pose normal (as tiras não têm pose de braços para cima).
+            // Na fuga, pulinho extra + balanço lateral de pânico reforçam
+            // a pose de medo das tiras yuna_flee_*.
             float fleeHop = sim.IsFleeing ? Mathf.Abs(Mathf.Sin(_visualSkipCycle)) * 0.07f : 0f;
             _spriteRoot.localPosition = new Vector3(0f, 0.03f + anim.SubtleHopY + fleeHop, 0f);
             float fleeLean = sim.IsFleeing ? Mathf.Sin(_visualSkipCycle * 2f) * 3.5f : 0f;
@@ -337,8 +337,21 @@ namespace YunaLegend.FlowerHouse.Runtime
             }
         }
 
-        private Sprite[] ResolveStrip(FlowerHouseYunaAnimClip clip, FlowerHouseFacingDirection facing)
+        private Sprite[] ResolveStrip(FlowerHouseYunaAnimClip clip, FlowerHouseFacingDirection facing, bool isFleeing)
         {
+            // A fuga manda na tira: pose de medo na direção atual. O índice
+            // continua vindo do mesmo ciclo visual (anim.FrameIndex), então
+            // entrar e sair da fuga não salta a fase da animação.
+            if (isFleeing)
+            {
+                return facing switch
+                {
+                    FlowerHouseFacingDirection.Up => _sprites.YunaFleeUpFrames,
+                    FlowerHouseFacingDirection.Right or FlowerHouseFacingDirection.Left => _sprites.YunaFleeSideFrames,
+                    _ => _sprites.YunaFleeDownFrames
+                };
+            }
+
             if (clip == FlowerHouseYunaAnimClip.Admire)
             {
                 return _sprites.YunaAdmireFrames;

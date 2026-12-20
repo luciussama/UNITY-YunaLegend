@@ -59,6 +59,7 @@ namespace YunaLegend.FlowerHouse.Runtime
         private AudioSource _ambienceSource;
         private AudioSource _admireSfxSource;
         private AudioClip _admireFlowerClip;
+        private AudioClip _fleeScreamClip;
         private readonly List<FlowerPOI> _pois = new List<FlowerPOI>();
         private Camera _mainCamera;
         private bool _exitSequenceActive;
@@ -71,8 +72,18 @@ namespace YunaLegend.FlowerHouse.Runtime
         private ParticleSystem _exitPetals;
         private int _nextGirlCommentIndex;
 
-        // Balão cômico da fuga dos insetinhos: ocasional (no máximo 1 a
-        // cada 20 s de fase) para não virar spam a cada perseguição.
+        // Falas da fuga dos insetinhos (pedido de Sérgio): o grito "Ahhh!"
+        // sai em TODA fuga, por 1,6 s; 0,8 s depois a Nanda acalma
+        // ("Calma, Yuna, é só um bichinho.", 2,5 s). As falas engraçadas
+        // rotativas continuam ocasionais (cooldown de 20 s): quando o
+        // cooldown permite, uma delas entra ao fim do grito, substituindo
+        // o "Ahhh!" no balão da Yuna.
+        private const string FleeScreamLine = "Ahhh!";
+        private const string FleeCalmLine = "Calma, Yuna, é só um bichinho.";
+        private const float FleeScreamDurationSeconds = 1.6f;
+        private const float FleeCalmDelaySeconds = 0.8f;
+        private const float FleeCalmDurationSeconds = 2.5f;
+
         private static readonly string[] GirlFleeComments =
         {
             "Ai, ai, ai!",
@@ -84,6 +95,10 @@ namespace YunaLegend.FlowerHouse.Runtime
         private const float FleeBubbleCooldownSeconds = 20f;
         private int _nextFleeCommentIndex;
         private float _nextFleeBubbleTime;
+        private float _fleeScreamEndsAt = -1f;
+        private float _fleeCalmBubbleAt = -1f;
+        private float _fleeFunnyBubbleAt = -1f;
+        private string _pendingFleeFunnyLine;
         private bool _sceneLoadStarted;
         private float _musicStallTimer;
         private float _nextVolumeSyncTime;
@@ -141,12 +156,21 @@ namespace YunaLegend.FlowerHouse.Runtime
             _simulation.FairyCalled += (_, __) =>
             {
                 _fairyController.PlayCallFeedback();
+                // O balão do chamado manda: cancela o "Calma, Yuna..."
+                // agendado para ele não sobrescrever o chamado que encerrou
+                // a perseguição.
+                _fleeCalmBubbleAt = -1f;
                 _hudController.ShowFairyCallBubble();
             };
             _simulation.GirlStateChanged += state =>
                 WebQaRuntime.LogEvent("flowerhouse_girl_state", state.ToString());
             _simulation.GirlCommented += _ =>
             {
+                // O comentário poético substitui o balão da Yuna: cancela o
+                // fim agendado do grito/fala engraçada para não escondê-lo.
+                _fleeScreamEndsAt = -1f;
+                _fleeFunnyBubbleAt = -1f;
+                _pendingFleeFunnyLine = null;
                 string line = GirlPoeticComments[_nextGirlCommentIndex % GirlPoeticComments.Length];
                 _nextGirlCommentIndex++;
                 _hudController.ShowGirlCommentBubble(line);
@@ -174,12 +198,27 @@ namespace YunaLegend.FlowerHouse.Runtime
             };
             _simulation.GirlFleeing += (fromPoi, toPoi) =>
             {
-                if (_simulation.ElapsedSeconds >= _nextFleeBubbleTime)
+                float now = _simulation.ElapsedSeconds;
+
+                // Grito em toda fuga, com gritinho procedural junto.
+                _hudController.ShowGirlCommentBubble(FleeScreamLine);
+                _fleeScreamEndsAt = now + FleeScreamDurationSeconds;
+                _fleeCalmBubbleAt = now + FleeCalmDelaySeconds;
+                if (_admireSfxSource != null && _fleeScreamClip != null)
                 {
-                    _nextFleeBubbleTime = _simulation.ElapsedSeconds + FleeBubbleCooldownSeconds;
-                    string line = GirlFleeComments[_nextFleeCommentIndex % GirlFleeComments.Length];
+                    _admireSfxSource.pitch = Random.Range(0.97f, 1.04f);
+                    _admireSfxSource.PlayOneShot(_fleeScreamClip, 0.50f);
+                }
+
+                // Fala engraçada ocasional: entra ao fim do grito.
+                _pendingFleeFunnyLine = null;
+                _fleeFunnyBubbleAt = -1f;
+                if (now >= _nextFleeBubbleTime)
+                {
+                    _nextFleeBubbleTime = now + FleeBubbleCooldownSeconds;
+                    _pendingFleeFunnyLine = GirlFleeComments[_nextFleeCommentIndex % GirlFleeComments.Length];
                     _nextFleeCommentIndex++;
-                    _hudController.ShowGirlCommentBubble(line);
+                    _fleeFunnyBubbleAt = _fleeScreamEndsAt;
                 }
 
                 WebQaRuntime.LogEvent("flowerhouse_girl_fleeing", $"from={fromPoi} to={toPoi}");
@@ -203,7 +242,7 @@ namespace YunaLegend.FlowerHouse.Runtime
             SyncMasterVolume();
             EnsureNocturnalMusicPlaying(HasAnyUserAudioUnlockGesture(), dt);
 
-            // Animated exit sequence: double doors swing open -> Yuna walks north into moonlight -> fade to City!
+            // Animated exit sequence: camera opens over the garden -> Yuna walks north through the trellis gate -> fade to City!
             if (_exitSequenceActive)
             {
                 _hudController.SetTouchControlsVisible(false);
@@ -235,6 +274,7 @@ namespace YunaLegend.FlowerHouse.Runtime
                 _fairyController.Sync(_simulation, dt);
                 _insectPresenter?.Sync(_simulation, dt);
                 _ambientLife?.Tick(_simulation, dt);
+                TickFleeBubbles();
                 _hudController?.TickGirlCommentBubble(_mainCamera, _girlController.transform.position, dt);
                 TickFlowerPois(dt);
                 return;
@@ -253,6 +293,16 @@ namespace YunaLegend.FlowerHouse.Runtime
             _simulation.Step(input, dt, driveGirlDirectly: false);
             _girlController.StepWithNavMesh(_simulation, dt);
 
+            // Rodada B: a porta antiga é a passagem para o jardim — abre
+            // por proximidade quando a Yuna se aproxima dela, sem esperar
+            // o GoalReached (que agora acontece no portão de treliça).
+            if (_simulation.GirlZ > 25.5f)
+            {
+                _exitDoorView?.BeginOpen();
+            }
+
+            _exitDoorView?.Tick(dt);
+
             // Camera first, then the framing limit, so the fairy sync below
             // already renders her inside this frame's visible window.
             UpdateCozyToyRoomCamera(dt);
@@ -268,6 +318,7 @@ namespace YunaLegend.FlowerHouse.Runtime
                 _simulation.CallCooldownRemaining,
                 _simulation.EffectiveCallCooldownSeconds,
                 _simulation.CallBeatWindowActive);
+            TickFleeBubbles();
             _hudController?.TickGirlCommentBubble(_mainCamera, _girlController.transform.position, dt);
 
             TickFlowerPois(dt);
@@ -286,6 +337,39 @@ namespace YunaLegend.FlowerHouse.Runtime
             {
                 bool admired = _simulation.IsAdmiringFlower && _simulation.ActivePoiIndex == i;
                 _pois[i].Sync(admired, _simulation.ElapsedSeconds, _simulation.GetFlowerBloomStage(i), dt);
+            }
+        }
+
+        // Relógio das falas da fuga (tempos em ElapsedSeconds da simulação):
+        // Nanda acalma 0,8 s após o grito; ao fim dos 1,6 s do "Ahhh!", a
+        // fala engraçada agendada (se houver) assume o balão da Yuna, ou o
+        // balão fecha. ShowGirlCommentBubble dura 2,8 s por padrão, então o
+        // fechamento do grito é feito aqui, no tempo certo.
+        private void TickFleeBubbles()
+        {
+            float now = _simulation.ElapsedSeconds;
+
+            if (_fleeCalmBubbleAt >= 0f && now >= _fleeCalmBubbleAt)
+            {
+                _fleeCalmBubbleAt = -1f;
+                _hudController.ShowFairyBubble(FleeCalmLine, FleeCalmDurationSeconds);
+            }
+
+            if (_fleeScreamEndsAt >= 0f && now >= _fleeScreamEndsAt)
+            {
+                _fleeScreamEndsAt = -1f;
+                if (_fleeFunnyBubbleAt >= 0f && now >= _fleeFunnyBubbleAt && _pendingFleeFunnyLine != null)
+                {
+                    _fleeFunnyBubbleAt = -1f;
+                    _hudController.ShowGirlCommentBubble(_pendingFleeFunnyLine);
+                    _pendingFleeFunnyLine = null;
+                }
+                else
+                {
+                    _fleeFunnyBubbleAt = -1f;
+                    _pendingFleeFunnyLine = null;
+                    _hudController.HideGirlCommentBubble();
+                }
             }
         }
 
@@ -402,6 +486,7 @@ namespace YunaLegend.FlowerHouse.Runtime
             _admireSfxSource.spatialBlend = 0f;
             _admireSfxSource.volume = 0.55f;
             _admireFlowerClip = BuildFlowerAdmireChimeClip();
+            _fleeScreamClip = BuildGirlFleeScreamClip();
 
             // FlowerHouse has its own baroque theme (Suno cover of the city theme, approved 2026-12-20);
             // fall back to the city theme if the asset is missing. The 4.8s seek skips the city theme's
@@ -563,6 +648,38 @@ namespace YunaLegend.FlowerHouse.Runtime
             return clip;
         }
 
+        // Gritinho cômico da fuga: glissando descendente com harmônicos e
+        // um sopro de ruído, no mesmo espírito dos clips procedurais da
+        // fase (chime de admiração, zumbido da abelhinha).
+        private static AudioClip BuildGirlFleeScreamClip()
+        {
+            const int sampleRate = 22050;
+            const float duration = 0.55f;
+            int samples = Mathf.CeilToInt(sampleRate * duration);
+            float[] data = new float[samples];
+            var rng = new System.Random(20261220);
+            float phase = 0f;
+            float lp = 0f;
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)sampleRate;
+                float norm = i / (float)samples;
+                float freq = Mathf.Lerp(980f, 640f, norm) * (1f + 0.03f * Mathf.Sin(2f * Mathf.PI * 28f * t));
+                phase += 2f * Mathf.PI * freq / sampleRate;
+                float env = Mathf.Clamp01(t / 0.03f) * Mathf.Pow(1f - norm, 1.6f);
+                float voice = Mathf.Sin(phase) * 0.55f
+                            + Mathf.Sin(phase * 2f) * 0.22f
+                            + Mathf.Sin(phase * 3f) * 0.10f;
+                float noise = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lp = lp * 0.72f + noise * 0.28f;
+                data[i] = Mathf.Clamp((voice + lp * 0.16f) * env * 0.72f, -0.85f, 0.85f);
+            }
+
+            var clip = AudioClip.Create("GirlFleeScream", samples, 1, sampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
         private void HandleGoalReached()
         {
             if (_exitSequenceActive)
@@ -705,9 +822,10 @@ namespace YunaLegend.FlowerHouse.Runtime
                 _fairyController.Sync(_simulation, dt);
             }
 
-            // 0.30s -> 1.65s: Yuna walks smoothly north in Walk Up from Z ~= 27.6 through the open doorway to Z = 31.4
+            // 0.30s -> 1.65s: Yuna walks smoothly north in Walk Up
+            // through the trellis gate (ExitZ) into the golden light.
             float walkT = Mathf.Clamp01((walkElapsed - 0.30f) / 1.35f);
-            Vector3 exitTarget = new Vector3(_simulation.Layout.ExitX, 0f, 31.4f);
+            Vector3 exitTarget = new Vector3(_simulation.Layout.ExitX, 0f, _simulation.Layout.ExitZ + 3.5f);
             Vector3 girlPos = Vector3.Lerp(_exitStartGirlPos, exitTarget, walkT);
             float girlAlpha = 1f - Mathf.Clamp01((walkT - 0.55f) / 0.45f);
             _girlController.StepExitWalk(girlPos, walkElapsed, girlAlpha);
@@ -794,7 +912,8 @@ namespace YunaLegend.FlowerHouse.Runtime
             float focusZ = Mathf.Lerp(_simulation.GirlZ, _simulation.FairyZ, 0.20f) + 0.55f;
 
             focusX = Mathf.Clamp(focusX, -7.8f, 7.8f);
-            focusZ = Mathf.Clamp(focusZ, 3.6f, 28.5f);
+            // Rodada B: o foco acompanha a Yuna até o portão do jardim.
+            focusZ = Mathf.Clamp(focusZ, 3.6f, _simulation.Layout.MaxZ - 1.5f);
 
             return ComputeCameraPositionForFocus(focusX, focusZ);
         }
@@ -835,6 +954,31 @@ namespace YunaLegend.FlowerHouse.Runtime
                     1f);
             }
 
+            // 1b. Rodada B garden panel (flower_house_garden_2d.png):
+            // same world width as the conservatory map, 47.0m deep,
+            // centered at Z 51.5 so it covers Z 28–75 and meets the old
+            // map at the door seam. sortingOrder -199 sits just above the
+            // conservatory map (-200) so the seam stays clean.
+            var gardenGo = new GameObject("GardenMap2D");
+            gardenGo.transform.SetParent(sceneryRoot, false);
+            gardenGo.transform.position = new Vector3(0f, 0f, 51.5f);
+            gardenGo.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+
+            var gardenSr = gardenGo.AddComponent<SpriteRenderer>();
+            Sprite gardenSprite = _sprites.GardenMapSprite;
+            gardenSr.sprite = gardenSprite;
+            gardenSr.sortingOrder = -199;
+
+            if (gardenSprite != null && gardenSprite.bounds.size.x > 0.01f && gardenSprite.bounds.size.y > 0.01f)
+            {
+                const float gardenWorldWidth = 31.2f;
+                const float gardenWorldDepth = 47.0f;
+                gardenGo.transform.localScale = new Vector3(
+                    gardenWorldWidth / gardenSprite.bounds.size.x,
+                    gardenWorldDepth / gardenSprite.bounds.size.y,
+                    1f);
+            }
+
             // 2. Stylized cartoonish directional shadows fitted snugly under every obstacle footprint
             for (int i = 0; i < layout.Obstacles.Count; i++)
             {
@@ -857,7 +1001,7 @@ namespace YunaLegend.FlowerHouse.Runtime
             _exitDoorView = doorGo.AddComponent<FlowerHouseExitDoorView>();
             _exitDoorView.Initialize(_sprites);
 
-            // 4. Soft golden-moonlight glow at the top arched exit door (toward the theater)
+            // 4. Soft golden glow at the trellis-gate exit (layout.ExitX/ExitZ)
             var exitGlowGo = new GameObject("TheaterExitBeacon");
             exitGlowGo.transform.SetParent(sceneryRoot, false);
             exitGlowGo.transform.position = new Vector3(layout.ExitX, 0.03f, layout.ExitZ);
@@ -903,7 +1047,12 @@ namespace YunaLegend.FlowerHouse.Runtime
 
             var pollenGo = new GameObject("FloatingPollenParticles");
             pollenGo.transform.SetParent(transform, false);
-            pollenGo.transform.position = new Vector3(0f, 1.8f, 18f);
+            // Rodada B: o pólen flutua sobre a fase inteira, jardim incluso.
+            FlowerHouseLayout pollenLayout = _simulation.Layout;
+            pollenGo.transform.position = new Vector3(
+                (pollenLayout.MinX + pollenLayout.MaxX) * 0.5f,
+                1.8f,
+                (pollenLayout.MinZ + pollenLayout.MaxZ) * 0.5f);
             var ps = pollenGo.AddComponent<ParticleSystem>();
             var main = ps.main;
             main.startLifetime = 6.5f;
@@ -917,7 +1066,7 @@ namespace YunaLegend.FlowerHouse.Runtime
             emission.rateOverTime = 18f;
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Box;
-            shape.scale = new Vector3(24f, 2.5f, 34f);
+            shape.scale = new Vector3(24f, 2.5f, pollenLayout.MaxZ - pollenLayout.MinZ);
 
             var renderer = pollenGo.GetComponent<ParticleSystemRenderer>();
             if (renderer != null)

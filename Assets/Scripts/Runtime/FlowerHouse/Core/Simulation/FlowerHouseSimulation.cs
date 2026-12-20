@@ -123,7 +123,7 @@ namespace YunaLegend.FlowerHouse.Core
         public int AwakenedFlowerCount => _awakenedCount;
 
         // Flores despertadas mínimas para a saída abrir: 2/3 do total no
-        // Normal (8 de 12 hoje; escala para a Rodada B), zero no Easy.
+        // Normal (14 de 20 com o jardim da Rodada B), zero no Easy.
         public int RequiredAwakenedForExit => EasyMode ? 0 : (TotalFlowerCount * 2 + 2) / 3;
 
         public int GetFlowerBloomStage(int poiIndex)
