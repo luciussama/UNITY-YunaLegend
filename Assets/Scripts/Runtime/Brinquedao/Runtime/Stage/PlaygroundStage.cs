@@ -66,7 +66,10 @@ namespace YunaLegend.Brinquedao.Runtime
             int checkpoint = autoPlay ? 0 : CheckpointSave.InitialCheckpoint(gameObject.scene.name);
             bool fromNightmare = enterFromNightmare;
             enterFromNightmare = false;
-            run = new PlaygroundRun(checkpoint);
+            // Balanceamento 2026-12-20: a fase passa a ler o toggle global de
+            // modo facil (antes ignorado pelo Brinquedao).
+            bool easyMode = PlayerPrefs.GetInt("YunaLegend.EasyMode", 0) == 1;
+            run = new PlaygroundRun(checkpoint, easyMode);
             scenery = gameObject.AddComponent<PlaygroundScenery>();
             scenery.Build();
             hud = gameObject.AddComponent<PlaygroundHud>();

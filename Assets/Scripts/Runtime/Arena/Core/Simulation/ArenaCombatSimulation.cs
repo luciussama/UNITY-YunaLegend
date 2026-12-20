@@ -29,6 +29,13 @@ namespace YunaLegend.Arena.Core
         private int comboResetTimer;
         private int nextComboStep;
 
+        // Checkpoint entre waves (balanceamento 2026-12-20): indice da wave
+        // atual; apos derrota, o retry retoma esta wave com HP cheio e
+        // especial restaurado.
+        private int checkpointWaveIndex;
+
+        public int CheckpointWaveIndex => checkpointWaveIndex;
+
         public ArenaTuning Tuning => tuning;
         public ArenaEnemySpec CurrentEnemySpec { get; private set; }
         public ArenaBattleOutcome Outcome { get; private set; } = ArenaBattleOutcome.Ongoing;
@@ -87,7 +94,7 @@ namespace YunaLegend.Arena.Core
         public string StatusHint { get; private set; } = string.Empty;
 
         public event Action OnSwordSwing;
-        public event Action<bool> OnSwordHit; // true = acertou e curou, false = bloqueado na protecao
+        public event Action<bool> OnSwordHit; // true = golpe valido (cura so ao derrotar o inimigo), false = bloqueado na protecao
         public event Action OnAttackBlocked;
         public event Action OnPlayerDamaged;
         public event Action<ArenaEnemyId, ArenaAttackKind> OnEnemyAttackStarted;
@@ -232,7 +239,54 @@ namespace YunaLegend.Arena.Core
             EnemyHitAppliedThisAttack = false;
             EnemyProtectedResponse = false;
             chainPending = false;
+
+            // Checkpoint da wave: um retry apos derrota retoma esta wave.
+            checkpointWaveIndex = index;
+
             OnEnemyChanged?.Invoke(id);
+        }
+
+        /// <summary>
+        /// Apos uma derrota, retoma a batalha no inicio da wave atual (checkpoint
+        /// entre waves) em vez de reiniciar a Arena inteira, com HP cheio e
+        /// especial restaurado. Retorna false se a batalha nao estiver em derrota.
+        /// </summary>
+        public bool RetryFromCheckpoint()
+        {
+            if (Outcome != ArenaBattleOutcome.Defeat)
+            {
+                return false;
+            }
+
+            accumulator = 0f;
+            Outcome = ArenaBattleOutcome.Ongoing;
+            SpecialUsed = false;
+            SpecialPhase = ArenaSpecialPhase.Inactive;
+            specialTick = 0;
+            specialImpactApplied = false;
+            BearEnraged = false;
+            StatusHint = string.Empty;
+
+            PlayerX = PlayerStartX;
+            PlayerY = tuning.GroundY;
+            PlayerVy = 0f;
+            PlayerKnockbackVx = 0f;
+            PlayerFacing = 1;
+            PlayerHp = tuning.MaxPlayerHp;
+            IsCrouching = false;
+            IsGuarding = false;
+            SwordTick = 0;
+            SwordComboStep = 0;
+            nextComboStep = 0;
+            comboResetTimer = 0;
+            SwordCooldown = 0;
+            PlayerImmunity = 0;
+            PlayerHitRecovery = 0;
+            BlockRecovery = 0;
+            SwordHitAppliedThisSwing = false;
+
+            StartWave(checkpointWaveIndex);
+            return true;
         }
 
         private bool TryStartSpecial(ArenaInputState input)
@@ -468,11 +522,9 @@ namespace YunaLegend.Arena.Core
                 return;
             }
 
+            // Balanceamento 2026-12-20: acertar nao cura mais; a cura +1 acontece
+            // somente ao derrotar o inimigo (EnterEnemyDefeated).
             EnemyHp = Math.Max(0, EnemyHp - 1);
-            if (PlayerHp < tuning.MaxPlayerHp)
-            {
-                PlayerHp++;
-            }
 
             float pushDir = EnemyX >= PlayerX ? 1f : -1f;
             EnemyKnockbackVx = pushDir * tuning.SwordHitEnemyKnockbackVelocity;
@@ -508,6 +560,12 @@ namespace YunaLegend.Arena.Core
 
         private void EnterEnemyDefeated()
         {
+            // Cura +1 somente ao derrotar o inimigo (espada ou especial), sem passar do maximo.
+            if (PlayerHp < tuning.MaxPlayerHp)
+            {
+                PlayerHp++;
+            }
+
             defeatedStartX = EnemyX;
             EnemyKnockbackVx = 0f;
             EnemyVy = 0f;

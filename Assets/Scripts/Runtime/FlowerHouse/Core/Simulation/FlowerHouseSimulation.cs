@@ -21,11 +21,17 @@ namespace YunaLegend.FlowerHouse.Core
         public const float GirlDistractedSpeed = 2.95f;
         public const float GirlRadius = 0.36f;
 
+        // Presets de balanceamento (auditoria 2026-12-20, item 10): Normal
+        // pede chamados mais frequentes (foco 5,6 -> 4,6 s); Easy (toggle
+        // global YunaLegend.EasyMode) alonga o foco para 8,0 s e amplia o
+        // raio do chamado de 7,2 para 9,0 m. Sem fail state nos dois modos.
         public const float CallRadius = 7.20f;
+        public const float EasyCallRadius = 9.0f;
         public const float CallCooldownSeconds = 0.55f;
         public const float CallPulseDuration = 0.85f;
 
-        public const float BaseFocusDuration = 5.60f;
+        public const float BaseFocusDuration = 4.60f;
+        public const float EasyFocusDuration = 8.0f;
         public const float FarFairyDistance = 6.20f;
         public const float FarFocusDecayMultiplier = 2.15f;
         public const float FreshCallImmunitySeconds = 0.85f;
@@ -40,6 +46,10 @@ namespace YunaLegend.FlowerHouse.Core
         private int _lastVisitedPoiIndex = -1;
 
         public FlowerHouseLayout Layout => _layout;
+
+        public bool EasyMode { get; }
+        public float FocusDuration => EasyMode ? EasyFocusDuration : BaseFocusDuration;
+        public float EffectiveCallRadius => EasyMode ? EasyCallRadius : CallRadius;
 
         public float ElapsedSeconds { get; private set; }
         public bool IsComplete => GirlState == GirlHerdingState.GoalReached;
@@ -66,7 +76,7 @@ namespace YunaLegend.FlowerHouse.Core
         public float GirlTargetX { get; private set; }
         public float GirlTargetZ { get; private set; }
         public float FocusRemaining { get; private set; }
-        public float FocusNormalized => Math.Max(0f, Math.Min(1f, FocusRemaining / BaseFocusDuration));
+        public float FocusNormalized => Math.Max(0f, Math.Min(1f, FocusRemaining / FocusDuration));
         public bool IsAdmiringFlower { get; private set; }
         public int ActivePoiIndex => _activePoiIndex;
         public int LastVisitedPoiIndex => _lastVisitedPoiIndex;
@@ -77,9 +87,10 @@ namespace YunaLegend.FlowerHouse.Core
         public event Action<int> FlowerAdmired;
         public event Action GoalReached;
 
-        public FlowerHouseSimulation(FlowerHouseLayout layout = null)
+        public FlowerHouseSimulation(FlowerHouseLayout layout = null, bool easyMode = false)
         {
             _layout = layout ?? FlowerHouseLayout.CreateDefault();
+            EasyMode = easyMode;
             Reset();
         }
 
@@ -257,11 +268,11 @@ namespace YunaLegend.FlowerHouse.Core
             FairyCalled?.Invoke(FairyX, FairyZ);
 
             float dist = DistanceBetweenFairyAndGirl();
-            if (dist <= CallRadius)
+            if (dist <= EffectiveCallRadius)
             {
                 IsAdmiringFlower = false;
                 _admireTimer = 0f;
-                FocusRemaining = BaseFocusDuration;
+                FocusRemaining = FocusDuration;
                 _freshCallTimer = FreshCallImmunitySeconds;
                 GirlTargetX = FairyX;
                 GirlTargetZ = FairyZ;

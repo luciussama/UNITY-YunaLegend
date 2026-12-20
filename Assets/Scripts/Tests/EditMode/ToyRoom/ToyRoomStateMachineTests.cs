@@ -24,9 +24,9 @@ namespace YunaLegend.ToyRoom.Tests
 
             Assert.AreEqual(ToyRoomPhase.RecurrenceMystery, machine.CurrentPhase);
 
-            // Re-guarda brinquedo retornado 4 vezes -> InvestigationCutscene
+            // Re-guarda brinquedo retornado 3 vezes -> InvestigationCutscene (balanceamento 2026-12-20)
             string recurringId = ToyRoomCatalog.Toys[5].Id;
-            for (int cycle = 0; cycle < 4; cycle++)
+            for (int cycle = 0; cycle < 3; cycle++)
             {
                 machine.Tick(2.0f, new ToyRoomPoint(0f, 0f), _ => false);
                 Assert.IsTrue(machine.TryPickUpToy(recurringId));

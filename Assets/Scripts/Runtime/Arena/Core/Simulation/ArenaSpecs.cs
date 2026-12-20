@@ -31,7 +31,7 @@ namespace YunaLegend.Arena.Core
         public int BlockRecoveryTicks { get; set; } = 48;
         public float AttackMoveScale { get; set; } = 0.2f;
         public float RecoveryMoveScale { get; set; } = 0.55f;
-        public int EnemyWindupTicks { get; set; } = 54;
+        public int EnemyWindupTicks { get; set; } = 48;
         public int EnemyInterruptibleTicks { get; set; } = 18;
         public int EnemyActiveTicks { get; set; } = 13;
         public int PlayerImmunityTicks { get; set; } = 48;
@@ -97,11 +97,16 @@ namespace YunaLegend.Arena.Core
                 contactScale *= 1.15f;
             }
 
+            // Balanceamento 2026-12-20 (auditoria item 4): windup Normal 48t, Easy 66t;
+            // o assist touch mantem o windup de 62t em qualquer modo.
+            int baseWindupTicks = easyMode ? 66 : 48;
+
             return new ArenaTuning
             {
                 SwordContactScale = contactScale,
-                EnemyWindupTicks = mobileTouchAssist ? 62 : 54,
-                EnemyInterruptibleTicks = mobileTouchAssist ? 24 : 18
+                EnemyWindupTicks = mobileTouchAssist ? 62 : baseWindupTicks,
+                EnemyInterruptibleTicks = mobileTouchAssist ? 24 : 18,
+                MaxPlayerHp = easyMode ? 4 : 3
             };
         }
 
@@ -181,7 +186,8 @@ namespace YunaLegend.Arena.Core
                 {
                     Id = ArenaEnemyId.Bear,
                     Title = "Guardião de Pelúcia",
-                    MaxHp = 8,
+                    // Balanceamento 2026-12-20: Bear 8 HP no Normal, 6 HP no Easy.
+                    MaxHp = easyMode ? 6 : 8,
                     WalkSpeed = 5.4f * walkScale,
                     ChargeSpeed = 9.0f * chargeScale,
                     BodyWidth = 235f,

@@ -84,7 +84,7 @@ namespace YunaLegend.BearChase.Core
         public void ResetFullStage(bool skipEntrance, bool useEasyMode)
         {
             EasyMode = useEasyMode;
-            activeTuning = useEasyMode ? baseTuning.WithEasyModeSpacing() : baseTuning;
+            activeTuning = useEasyMode ? baseTuning.WithEasyMode() : baseTuning;
             MaxHearts = useEasyMode ? activeTuning.EasyMaxHearts : activeTuning.NormalMaxHearts;
             Hearts = MaxHearts;
             fixedAccumulator = 0.0;

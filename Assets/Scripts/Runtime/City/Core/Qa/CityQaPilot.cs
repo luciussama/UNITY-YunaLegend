@@ -87,7 +87,7 @@ namespace YunaLegend.City.Core
                 return new CityInputFrame(0f, 0f, false, false, openDoor: true);
             }
 
-            // Trigger "Fome de ouvido" right before reaching a stage-active bottleneck (timed for the 2.0s active window!)
+            // Trigger "Fome de ouvido" right before reaching a stage-active bottleneck (timed for the mode active window: 1.8s Normal / 3.2s Easy)
             bool nearTrueBlocker = false;
             if (!run.IsEarmuffActive)
             {

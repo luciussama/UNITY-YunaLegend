@@ -168,13 +168,13 @@ namespace YunaLegend.Tests
                 Assert.Greater(reach, gap, $"Alcance do pulo ({reach:F2}m) deve superar o vao ({gap:F2}m) entre plat {i} e {i+1}");
             }
 
-            // Simula Etapa 2 (10 a 21) com escala de velocidade e pulo
+            // Simula Etapa 2 (10 a 21) com a rampa continua de velocidade/pulo
+            // do balanceamento (DarkRoomBalanceTuning, ancorada na plataforma 9)
             var s2 = DarkRoomThreeStageCircuitGenerator.GenerateStage2Platforms();
             for (int i = 0; i < s2.Count - 1; i++)
             {
-                float progress = (float)i / (s2.Count - 1);
-                float vX = Mathf.Lerp(4.0f, 6.0f, progress);
-                float jumpH = Mathf.Lerp(2.5f, 3.4f, progress);
+                float vX = DarkRoomBalanceTuning.Stage2RunSpeed(10 + i, false);
+                float jumpH = DarkRoomBalanceTuning.Stage2JumpHeight(10 + i);
                 float deltaY = s2[i + 1].TopSurfaceCenter.y - s2[i].TopSurfaceCenter.y;
                 float gap = PlatformSupportProfile.Gap(DarkRoomPlatformGeometry.GetSupportProfile(s2[i]), DarkRoomPlatformGeometry.GetSupportProfile(s2[i+1]), 1f);
 

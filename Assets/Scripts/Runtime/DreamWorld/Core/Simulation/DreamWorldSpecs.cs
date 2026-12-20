@@ -209,24 +209,27 @@ namespace YunaLegend.DreamWorld.Core
         High
     }
 
-    /// <summary>Aranhazinha que patrulha um fio de teia em ciclo de 9s.</summary>
+    /// <summary>Aranhazinha que patrulha um fio de teia em ciclo de 9s (10,2s no Easy, com seda mais longa).</summary>
     public sealed class DreamWorldSpiderSpec
     {
-        public DreamWorldSpiderSpec(string id, int climberIndex, float timeOffset)
+        public DreamWorldSpiderSpec(string id, int climberIndex, float timeOffset, bool easyMode = false)
         {
             Id = id;
             ClimberIndex = climberIndex;
             TimeOffset = timeOffset;
+            EasyMode = easyMode;
         }
 
         public string Id { get; }
         public int ClimberIndex { get; }
         public float TimeOffset { get; }
+        public bool EasyMode { get; }
+        public float SilkWindowSeconds => DreamWorldSpiderRhythm.SilkWindowSeconds(EasyMode);
 
-        public float CycleTime(float time) => DreamWorldSpiderRhythm.CycleTime(time, TimeOffset);
-        public DreamWorldSpiderState StateAt(float time) => DreamWorldSpiderRhythm.StateAt(time, TimeOffset);
-        public float YAt(float time) => DreamWorldSpiderRhythm.YAt(time, TimeOffset);
-        public float WarningAt(float time) => DreamWorldSpiderRhythm.WarningAt(time, TimeOffset);
+        public float CycleTime(float time) => DreamWorldSpiderRhythm.CycleTime(time, TimeOffset, EasyMode);
+        public DreamWorldSpiderState StateAt(float time) => DreamWorldSpiderRhythm.StateAt(time, TimeOffset, EasyMode);
+        public float YAt(float time) => DreamWorldSpiderRhythm.YAt(time, TimeOffset, EasyMode);
+        public float WarningAt(float time) => DreamWorldSpiderRhythm.WarningAt(time, TimeOffset, EasyMode);
         public bool HasSilkAt(float time) => YAt(time) > DreamWorldConfig.SpiderHighY;
     }
 
@@ -379,7 +382,8 @@ namespace YunaLegend.DreamWorld.Core
             }
 
             DreamWorldThornPairSpec last = Thorns[Thorns.Count - 1];
-            float exitT = DreamWorldMath.Clamp01((x - last.X) / 300f);
+            float exitSpan = Math.Max(1f, DreamWorldConfig.GlideEndX - last.X);
+            float exitT = DreamWorldMath.Clamp01((x - last.X) / exitSpan);
             return DreamWorldMath.Lerp(last.CenterY, 470f, exitT);
         }
     }

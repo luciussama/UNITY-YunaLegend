@@ -29,6 +29,9 @@ namespace YunaLegend.DreamWorld.Core
         private float regrabCooldown;
         private float glideTimer;
         private bool glideCounterThrustActive;
+        private int glideCheckpointPairIndex = -1;
+        private bool beetleMidCheckpoint;
+        private bool mudMidCheckpoint;
         private int lastClimberIndex = -1;
         private float cockroachClock;
         private float cockroachAnchorX;
@@ -78,6 +81,9 @@ namespace YunaLegend.DreamWorld.Core
         public event Action<DreamWorldPhase> PhaseChanged;
         public event Action<int> CheckpointReached;
         public event Action<string> MessageRaised;
+        public event Action<int> GlideCheckpointReached;
+        public event Action BeetleMidCheckpointReached;
+        public event Action MudMidCheckpointReached;
 
         public bool EasyMode { get; }
         public DreamWorldLayoutSpec Layout { get; }
@@ -125,6 +131,10 @@ namespace YunaLegend.DreamWorld.Core
         }
         public int Facing { get; private set; } = 1;
         public int CheckpointIndex { get; private set; }
+        public float GlideSpeed => DreamWorldConfig.GlideForwardSpeedFor(EasyMode);
+        public int GlideCheckpointPairIndex => glideCheckpointPairIndex;
+        public bool HasBeetleMidCheckpoint => beetleMidCheckpoint;
+        public bool HasMudMidCheckpoint => mudMidCheckpoint;
         public int ClimberIndex { get; private set; } = -1;
         public DreamWorldSupportKind SupportKind { get; private set; }
         public int SupportIndex { get; private set; } = -1;
@@ -338,6 +348,7 @@ namespace YunaLegend.DreamWorld.Core
                     break;
             }
 
+            UpdateMudMidCheckpoint();
             UpdateCockroachEscape(dt);
         }
 
@@ -352,15 +363,133 @@ namespace YunaLegend.DreamWorld.Core
             NightmareIntro.Skip();
             NightmareRevealProgress = 1f;
             regrabCooldown = 0f;
+
+            if (checkpoint.CheckpointIndex == DreamWorldConfig.GlideCheckpointIndex && glideCheckpointPairIndex >= 0)
+            {
+                ResumeGlideFromCheckpoint();
+                return;
+            }
+
+            if (checkpoint.CheckpointIndex == DreamWorldConfig.BeetleSectionEntryCheckpointIndex && beetleMidCheckpoint)
+            {
+                PlaceOnBeetleMidCheckpoint();
+                SetPhase(DreamWorldPhase.Grounded);
+                return;
+            }
+
             float spawnOffset = checkpoint.CheckpointIndex == DreamWorldConfig.MudEscapeCheckpointIndex
                 ? 138f
                 : Math.Min(80f, checkpoint.Width * 0.3f);
+            if (checkpoint.CheckpointIndex == DreamWorldConfig.MudEscapeCheckpointIndex && mudMidCheckpoint)
+            {
+                spawnOffset = DreamWorldConfig.MudCheckpointX - checkpoint.Left;
+            }
+
             PlaceOnPlatform(checkpoint, spawnOffset);
+            if (checkpoint.CheckpointIndex == DreamWorldConfig.MudEscapeCheckpointIndex && mudMidCheckpoint)
+            {
+                // Reancora a barata perto do respawn para a patrulha recomecar do trecho certo.
+                cockroachAnchorX = DreamWorldMath.Clamp(
+                    X + 180f,
+                    DreamWorldConfig.MudEscapeStartX + 420f,
+                    DreamWorldConfig.MudEscapeFinishX - 240f);
+                CockroachX = cockroachAnchorX;
+                CockroachBeamX = CockroachX;
+            }
+
             SetPhase(DreamWorldPhase.Grounded);
             if (checkpoint.CheckpointIndex == DreamWorldConfig.GlideCheckpointIndex)
             {
                 SetPhase(DreamWorldPhase.GlideApproach);
             }
+        }
+
+        private void ResumeGlideFromCheckpoint()
+        {
+            int nextPairIndex = System.Math.Min(glideCheckpointPairIndex + 1, Layout.Thorns.Count - 1);
+            X = Layout.Thorns[nextPairIndex].X - DreamWorldConfig.GlideCheckpointResumeLeadIn;
+            Y = Layout.CorridorCenterAt(X) + DreamWorldGlideContactProfile.CenterOffset;
+            VelocityX = GlideSpeed;
+            VelocityY = 0f;
+            GlidePitch = 0f;
+            glideTimer = (X - DreamWorldConfig.GlideStartX) / GlideSpeed;
+            glideCounterThrustActive = false;
+            ClimberIndex = -1;
+            lastClimberIndex = -1;
+            SupportKind = DreamWorldSupportKind.None;
+            SupportIndex = -1;
+            Facing = 1;
+            landingStartX = 0f;
+            SetPhase(DreamWorldPhase.Gliding);
+        }
+
+        private void PlaceOnBeetleMidCheckpoint()
+        {
+            int index = DreamWorldConfig.BeetleMidCheckpointIndex;
+            for (int i = 0; i <= index; i++)
+            {
+                beetleFlightTime[i] = Layout.Beetles[i].Duration;
+                beetleArrived[i] = true;
+            }
+
+            beetleWait[index] = DreamWorldConfig.BeetleTakeoffDelay;
+            DreamWorldPoint pose = BeetlePosition(index);
+            float offset = 60f;
+            X = pose.X + offset;
+            Y = pose.Y + DreamWorldInsectSupport.Beetle.TopAt(offset);
+            VelocityX = 0f;
+            VelocityY = 0f;
+            ClimberIndex = -1;
+            lastClimberIndex = -1;
+            SupportKind = DreamWorldSupportKind.Beetle;
+            SupportIndex = index;
+            BeetlePositionCache = pose;
+            landingStartX = 0f;
+        }
+
+        private void MarkBeetleMidCheckpoint()
+        {
+            if (beetleMidCheckpoint)
+            {
+                return;
+            }
+
+            beetleMidCheckpoint = true;
+            BeetleMidCheckpointReached?.Invoke();
+        }
+
+        private void UpdateMudMidCheckpoint()
+        {
+            if (mudMidCheckpoint || !IsInCockroachZone || X < DreamWorldConfig.MudCheckpointX)
+            {
+                return;
+            }
+
+            mudMidCheckpoint = true;
+            MudMidCheckpointReached?.Invoke();
+        }
+
+        private void UpdateGlideCheckpoint()
+        {
+            if (EasyMode)
+            {
+                MarkGlideCheckpointPair(DreamWorldConfig.GlideMidCheckpointPairEasyFirst);
+                MarkGlideCheckpointPair(DreamWorldConfig.GlideMidCheckpointPairEasySecond);
+                return;
+            }
+
+            MarkGlideCheckpointPair(DreamWorldConfig.GlideMidCheckpointPairNormal);
+        }
+
+        private void MarkGlideCheckpointPair(int pairIndex)
+        {
+            if (pairIndex <= glideCheckpointPairIndex || X < Layout.Thorns[pairIndex].X)
+            {
+                return;
+            }
+
+            glideCheckpointPairIndex = pairIndex;
+            GlideCheckpointReached?.Invoke(pairIndex);
         }
 
         private void StepOpening(DreamWorldInput input, float dt)
@@ -588,7 +717,7 @@ namespace YunaLegend.DreamWorld.Core
             {
                 glideCounterThrustActive = false;
             }
-            VelocityX = DreamWorldConfig.GlideForwardSpeed;
+            VelocityX = GlideSpeed;
             X += VelocityX * dt;
             Y += VelocityY * dt;
             GlidePitch = DreamWorldConfig.GlideMaxPitchRadians * DreamWorldMath.Clamp(VelocityY / DreamWorldConfig.GlideMaxVertical, -1f, 1f);
@@ -601,8 +730,11 @@ namespace YunaLegend.DreamWorld.Core
                 return;
             }
 
+            UpdateGlideCheckpoint();
+
             if (X >= DreamWorldConfig.GlideEndX)
             {
+                glideCheckpointPairIndex = -1;
                 SetPhase(DreamWorldPhase.GlideLanding);
             }
         }
@@ -759,7 +891,9 @@ namespace YunaLegend.DreamWorld.Core
             }
 
             // Nado obrigatorio dentro da poca: nunca caminha sobre a superficie.
-            float swimSpeed = DreamWorldConfig.WalkSpeed * (IsDivingUnderMud ? 0.44f : 0.62f);
+            float swimSpeed = DreamWorldConfig.WalkSpeed * (IsDivingUnderMud
+                ? DreamWorldConfig.MudDiveSwimSpeedFactor
+                : DreamWorldConfig.MudSwimSpeedFactor);
             VelocityX = move * swimSpeed;
             IsWalking = Math.Abs(move) > 0.05f;
             X += VelocityX * dt;
@@ -1286,6 +1420,11 @@ namespace YunaLegend.DreamWorld.Core
             {
                 BeetlePositionCache = BeetlePosition(index);
                 beetleWait[index] = 0f;
+                if (index > DreamWorldConfig.BeetleMidCheckpointIndex)
+                {
+                    MarkBeetleMidCheckpoint();
+                }
+
                 return;
             }
 
@@ -1412,6 +1551,11 @@ namespace YunaLegend.DreamWorld.Core
 
                     beetleFlightTime[i] = Math.Min(Layout.Beetles[i].Duration, beetleFlightTime[i] + dt);
                     beetleArrived[i] = beetleFlightTime[i] >= Layout.Beetles[i].Duration;
+                    if (i == DreamWorldConfig.BeetleMidCheckpointIndex && beetleArrived[i])
+                    {
+                        MarkBeetleMidCheckpoint();
+                    }
+
                     continue;
                 }
 

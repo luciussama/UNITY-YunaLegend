@@ -24,6 +24,16 @@ namespace YunaLegend.DreamWorld.Tests
             sim.Step(DreamWorldInput.None, 0.5f);
             sim.Step(DreamWorldInput.None, 0.7f);
             Assert.AreEqual(DreamWorldPhase.Gliding, sim.Phase);
+
+            // Balanceamento 2026-12-20: as manobras de medicao comecam logo apos o ultimo par
+            // de espinhos, onde nao ha espinho por perto, para isolar o tempo de inversao da
+            // geometria do percurso — da entrada do voo, a inversao lenta do teclado cruzaria
+            // o plano do par 0. As assercoes de tempo nao mudam.
+            float startX = sim.Layout.Thorns[sim.Layout.Thorns.Count - 1].X + 22f;
+            typeof(DreamWorldSimulation).GetProperty(nameof(sim.X)).SetValue(sim, startX);
+            typeof(DreamWorldSimulation).GetProperty(nameof(sim.Y)).SetValue(sim,
+                sim.Layout.CorridorCenterAt(startX) + DreamWorldGlideContactProfile.CenterOffset);
+            typeof(DreamWorldSimulation).GetProperty(nameof(sim.VelocityY)).SetValue(sim, 0f);
             return sim;
         }
 

@@ -5,6 +5,11 @@ namespace YunaLegend.Brinquedao.Core
     public sealed class PlaygroundRun
     {
         public const float StepSeconds = 1f / 120f;
+        // Balanceamento 2026-12-20 (auditoria item 5): limiar de hits 3 no Normal
+        // e 5 no Easy; teto de velocidade pos-acerto de bola 18 (era 13).
+        public const int NormalHitLimit = 3;
+        public const int EasyHitLimit = 5;
+        public const float PostHitSpeedCap = 18f;
         private const int BreakawayCheckpoint = 6;
         private const int CastleCheckpoint = 7;
         private const int MatBallCount = 44;
@@ -32,6 +37,9 @@ namespace YunaLegend.Brinquedao.Core
         public float Time { get; private set; }
         public float Hurt { get; private set; }
         public int Hits { get; private set; }
+        public bool EasyMode { get; }
+        public int HitLimit => EasyMode ? EasyHitLimit : NormalHitLimit;
+        public float BreakawayTimeLimit => PlaygroundCourse.BreakawayTimeFor(EasyMode);
         public bool Grounded { get; private set; } = true;
         public bool Lost { get; private set; }
         public float LoseTime { get; private set; }
@@ -43,8 +51,9 @@ namespace YunaLegend.Brinquedao.Core
         public PlaygroundCreativeProgress Creative { get; private set; }
         public bool EchoLeap { get; private set; }
 
-        public PlaygroundRun(int savedCheckpoint = 0)
+        public PlaygroundRun(int savedCheckpoint = 0, bool easyMode = false)
         {
+            EasyMode = easyMode;
             for (int i = 0; i < matBalls.Length; i++)
                 matBalls[i] = new PlaygroundMatBall(PlaygroundEpilogue.MatStart + 1.35f + i * 0.86f);
             checkpoint = Math.Max(0, Math.Min(11, savedCheckpoint));
@@ -153,7 +162,7 @@ namespace YunaLegend.Brinquedao.Core
             {
                 for (int i = 0; i < PlaygroundCourse.Cannons.Length; i++)
                 {
-                    float phase = PlaygroundCourse.CannonPhase(i, OpeningBridgeTime);
+                    float phase = PlaygroundCourse.CannonPhase(i, OpeningBridgeTime, EasyMode);
                     float x = PlaygroundCourse.Cannons[i];
                     float y = PlaygroundCourse.Height(x) + PlaygroundCourse.BallHeight(phase);
                     if (phase <= 1.1f && Math.Abs(X - x) < 0.64f && Math.Abs(Y + 0.68f - y) < 0.82f)
@@ -164,7 +173,7 @@ namespace YunaLegend.Brinquedao.Core
                         Grounded = false;
                         VerticalSpeed = 3.5f;
                         Cue?.Invoke("hit");
-                        if (Hits == 3) Lose();
+                        if (Hits >= HitLimit) Lose();
                         break;
                     }
                 }
@@ -236,7 +245,7 @@ namespace YunaLegend.Brinquedao.Core
         {
             bool onBreakaway = Section == PlaygroundSection.Breakaway;
             float ground = onBreakaway ? PlaygroundCourse.BreakawayHeight : PlaygroundCourse.SprintHeight;
-            if (onBreakaway && Hurt > 0f && Speed > 13f) Speed = 13f;
+            if (onBreakaway && Hurt > 0f && Speed > PostHitSpeedCap) Speed = PostHitSpeedCap;
             float end = onBreakaway ? PlaygroundFinale.Start : PlaygroundCourse.FastTubeStart;
             X = Math.Min(end, Math.Max(0f, X + Speed * StepSeconds));
 
@@ -271,7 +280,7 @@ namespace YunaLegend.Brinquedao.Core
                 Grounded = false;
                 VerticalSpeed = 2.8f;
                 Cue?.Invoke("trip");
-                if (Hits >= 3) Lose();
+                if (Hits >= HitLimit) Lose();
             }
 
             if (!Lost && X >= end)
@@ -417,7 +426,7 @@ namespace YunaLegend.Brinquedao.Core
                 }
 
                 float age = BridgeAge(i);
-                if (age >= PlaygroundCourse.BreakawayTime)
+                if (age >= BreakawayTimeLimit)
                 {
                     LostToCollapse = true;
                     CollapseOriginY = Y;
@@ -453,6 +462,9 @@ namespace YunaLegend.Brinquedao.Core
             if (reached > checkpoint)
             {
                 checkpoint = reached;
+                // Balanceamento 2026-12-20: o contador de hits zera ao atingir
+                // um checkpoint novo (antes so zerava no Retry).
+                Hits = 0;
                 CheckpointReached?.Invoke(reached);
             }
         }

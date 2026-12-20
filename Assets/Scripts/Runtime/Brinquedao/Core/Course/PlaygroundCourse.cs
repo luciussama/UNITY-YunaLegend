@@ -29,7 +29,12 @@ namespace YunaLegend.Brinquedao.Core
         public const float BreakawayStart = 615f;
         public const float End = PlaygroundEpilogue.Finished;
         public const float BreakawaySpan = 20f;
-        public const float BreakawayTime = 1.15f;
+        // Balanceamento 2026-12-20 (auditoria item 5): ponte Breakaway 1,60 s no
+        // Normal e 2,2 s no Easy (toggle global YunaLegend.EasyMode).
+        public const float BreakawayTimeNormal = 1.60f;
+        public const float BreakawayTimeEasy = 2.2f;
+        public const float BreakawayTime = BreakawayTimeNormal;
+        public static float BreakawayTimeFor(bool easyMode) => easyMode ? BreakawayTimeEasy : BreakawayTimeNormal;
         public const float BreakawayRunSpeed = 24f;
         public const float BreakawayJumpLead = 6.5f;
         public const float SprintHeight = 13f;
@@ -164,8 +169,15 @@ namespace YunaLegend.Brinquedao.Core
 
         private static readonly float[] CannonOffsets = { 0.56f, 0.08f, 1.74f, 1.36f };
 
-        public static float CannonPhase(int index, float bridgeTime) =>
-            (bridgeTime + CannonOffsets[index]) % (2.05f + index * 0.14f);
+        // Balanceamento 2026-12-20: no Easy o periodo dos canhoes e 20% maior
+        // (a janela de voo da bola, phase <= 1,1 s, nao muda).
+        public const float EasyCannonPeriodMultiplier = 1.2f;
+
+        public static float CannonPeriod(int index, bool easyMode = false) =>
+            (2.05f + index * 0.14f) * (easyMode ? EasyCannonPeriodMultiplier : 1f);
+
+        public static float CannonPhase(int index, float bridgeTime, bool easyMode = false) =>
+            (bridgeTime + CannonOffsets[index]) % CannonPeriod(index, easyMode);
 
         public static float BallHeight(float phase) => -1.05f + 11.2f * phase - 10f * phase * phase;
         public static float WorldX(float x)

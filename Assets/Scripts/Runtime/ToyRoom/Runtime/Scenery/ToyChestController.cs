@@ -11,7 +11,7 @@ namespace YunaLegend.ToyRoom.Runtime
         [SerializeField] private GameObject closedVisual;
         [SerializeField] private GameObject openVisual;
         [SerializeField] private Light interiorGlowLight;
-        [SerializeField] private float deliveryRadius = 2.1f;
+        [SerializeField] private float deliveryRadius = YunaLegend.ToyRoom.Core.ToyRoomBalanceTuning.NormalDeliveryRadius;
         [SerializeField] private float openLidAngle = -68f;
         [SerializeField] private float maxGlowIntensity = 2.8f;
 
@@ -19,6 +19,12 @@ namespace YunaLegend.ToyRoom.Runtime
         private float pulseTimer;
 
         public float DeliveryRadius => deliveryRadius;
+
+        /// <summary>Aplica o preset de dificuldade: no Easy o raio de entrega cresce 30%.</summary>
+        public void ApplyDifficultyPreset(bool easyMode)
+        {
+            deliveryRadius = YunaLegend.ToyRoom.Core.ToyRoomBalanceTuning.DeliveryRadius(easyMode);
+        }
 
         public void Configure(Transform lid, Light glowLight)
         {

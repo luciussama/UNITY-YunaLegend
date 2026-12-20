@@ -167,7 +167,7 @@ namespace YunaLegend.DreamWorld.Core
 
         private static DreamWorldInput ComputeGlidingInput(DreamWorldSimulation sim)
         {
-            float lookAhead = sim.X + DreamWorldConfig.GlideForwardSpeed * 0.25f;
+            float lookAhead = sim.X + sim.GlideSpeed * 0.25f;
             float targetY = sim.Layout.CorridorCenterAt(lookAhead) + DreamWorldGlideContactProfile.CenterOffset;
 
             // Y grows downward; positive Vertical moves Yuna UP (decreases Y).

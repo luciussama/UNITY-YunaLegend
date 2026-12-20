@@ -28,6 +28,7 @@ namespace YunaLegend.BearChase.Core
         public float ThrowIntervalStart { get; }
         public float ThrowIntervalEnd { get; }
         public float EasyModeThrowMultiplier { get; }
+        public float ThrowAimAtYunaChance { get; }
 
         public BearChaseTuningSpec(
             float baseForwardSpeed = 11.4f,
@@ -46,8 +47,9 @@ namespace YunaLegend.BearChase.Core
             float fallenBannerDuration = 1.05f,
             float throwWindupDuration = 0.34f,
             float throwIntervalStart = 1.50f,
-            float throwIntervalEnd = 0.92f,
-            float easyModeThrowMultiplier = 1.0f)
+            float throwIntervalEnd = 0.80f,
+            float easyModeThrowMultiplier = 1.0f,
+            float throwAimAtYunaChance = 0.75f)
         {
             BaseForwardSpeed = baseForwardSpeed;
             MaxForwardSpeed = maxForwardSpeed;
@@ -67,13 +69,17 @@ namespace YunaLegend.BearChase.Core
             ThrowIntervalStart = throwIntervalStart;
             ThrowIntervalEnd = throwIntervalEnd;
             EasyModeThrowMultiplier = easyModeThrowMultiplier;
+            ThrowAimAtYunaChance = throwAimAtYunaChance < 0f ? 0f : (throwAimAtYunaChance > 1f ? 1f : throwAimAtYunaChance);
         }
 
-        public BearChaseTuningSpec WithEasyModeSpacing()
+        public BearChaseTuningSpec WithEasyMode()
         {
+            // Balanceamento 2026-12-20 (item 6): Easy corre de 10,2 a 13,0 m/s
+            // (abaixo dos 11,4 -> 15,2 m/s do Normal), arremessos espacados
+            // por 1,45x e mira na faixa da Yuna preservada em 62%.
             return new BearChaseTuningSpec(
-                BaseForwardSpeed,
-                MaxForwardSpeed,
+                baseForwardSpeed: 10.2f,
+                maxForwardSpeed: 13.0f,
                 LateralSpeed,
                 YunaCollisionRadius,
                 BearInitialLead,
@@ -89,13 +95,26 @@ namespace YunaLegend.BearChase.Core
                 ThrowWindupDuration,
                 ThrowIntervalStart,
                 ThrowIntervalEnd,
-                easyModeThrowMultiplier: 1.24f);
+                easyModeThrowMultiplier: 1.45f,
+                throwAimAtYunaChance: 0.62f);
         }
 
         public float EvaluateForwardSpeed(float normalizedProgress)
         {
             float p = normalizedProgress < 0f ? 0f : (normalizedProgress > 1f ? 1f : normalizedProgress);
             return BaseForwardSpeed + (MaxForwardSpeed - BaseForwardSpeed) * p;
+        }
+
+        public float EvaluateThrowInterval(float normalizedProgress)
+        {
+            float p = normalizedProgress < 0f ? 0f : (normalizedProgress > 1f ? 1f : normalizedProgress);
+            float interval = ThrowIntervalStart + (ThrowIntervalEnd - ThrowIntervalStart) * p;
+            if (EasyModeThrowMultiplier > 1f)
+            {
+                interval *= EasyModeThrowMultiplier;
+            }
+
+            return interval;
         }
     }
 }

@@ -12,7 +12,7 @@ namespace YunaLegend.City.Tests
         [TestCase(30)]
         [TestCase(60)]
         [TestCase(120)]
-        public void SuccessfulCrossing_ClosesBehindAndReturnsReady_WithoutReusingSameFrameInput(int hz)
+        public void SuccessfulCrossing_ClosesBehindAndRechargesForOnePointFiveSeconds(int hz)
         {
             CityRun run = EnterFirstGate();
             int activations = run.EarmuffActivationsCount;
@@ -22,23 +22,32 @@ namespace YunaLegend.City.Tests
                 run.Step(new CityInputFrame(1f, 0f, true, false), dt);
             }
 
+            // Balanceamento 2026-12-20: sem reset gratuito; a travessia
+            // bem-sucedida entra em recarga de 1,5 s.
             Assert.AreEqual(1, run.PassedBarrierCount);
-            Assert.AreEqual(CityEarmuffState.Ready, run.EarmuffState);
-            Assert.AreEqual(0f, run.EarmuffTimer);
-            Assert.AreEqual(1f, run.EarmuffNormalizedCharge);
+            Assert.AreEqual(CityEarmuffState.Recharging, run.EarmuffState);
+            Assert.AreEqual(CityRun.EarmuffPostSuccessRechargeDuration, run.EarmuffTimer, 0.00001f);
+            Assert.AreEqual(0f, run.EarmuffNormalizedCharge);
             Assert.AreEqual(activations, run.EarmuffActivationsCount);
             AssertAllGatesClosed(run);
 
             run.Step(default, dt);
-            Assert.AreEqual(CityEarmuffState.Ready, run.EarmuffState);
+            Assert.AreEqual(CityEarmuffState.Recharging, run.EarmuffState);
             AssertAllGatesClosed(run);
             run.Step(new CityInputFrame(0f, 0f, true, false), dt);
-            Assert.AreEqual(CityEarmuffState.Active, run.EarmuffState, "A fresh action can activate immediately.");
+            Assert.AreEqual(CityEarmuffState.Recharging, run.EarmuffState,
+                "Nao pode reativar durante a recarga pos-sucesso.");
+            Assert.AreEqual(activations, run.EarmuffActivationsCount);
+
+            run.Step(default, CityRun.EarmuffPostSuccessRechargeDuration);
+            Assert.AreEqual(CityEarmuffState.Ready, run.EarmuffState);
+            run.Step(new CityInputFrame(0f, 0f, true, false), dt);
+            Assert.AreEqual(CityEarmuffState.Active, run.EarmuffState, "Apos a recarga, uma nova acao ativa.");
             Assert.AreEqual(activations + 1, run.EarmuffActivationsCount);
         }
 
         [Test]
-        public void UnusedPulse_ExpiresAfterTwoSeconds_AndRequiresThreeSecondRecharge()
+        public void UnusedPulse_ExpiresAfterOnePointEightSeconds_AndRequiresThreeSecondRecharge()
         {
             CityRun run = StartRun();
             run.Step(new CityInputFrame(0f, 0f, true, false), Dt);
@@ -84,7 +93,9 @@ namespace YunaLegend.City.Tests
             onTime.Step(default, onTime.EarmuffTimer - crossingTime - 0.0001f);
             onTime.Step(new CityInputFrame(1f, 0f, false, false), onTime.EarmuffTimer);
             Assert.AreEqual(1, onTime.PassedBarrierCount);
-            Assert.AreEqual(CityEarmuffState.Ready, onTime.EarmuffState);
+            Assert.AreEqual(CityEarmuffState.Recharging, onTime.EarmuffState,
+                "Cruzar no prazo e sucesso: recarga curta pos-sucesso, sem reset gratuito.");
+            Assert.AreEqual(CityRun.EarmuffPostSuccessRechargeDuration, onTime.EarmuffTimer, 0.00001f);
 
             CityRun late = EnterFirstGate();
             crossingTime = TimeToClearFirstGate(late);
@@ -92,6 +103,8 @@ namespace YunaLegend.City.Tests
             late.Step(new CityInputFrame(1f, 0f, false, false), crossingTime + 0.05f);
             Assert.AreEqual(1, late.PassedBarrierCount, "An occupied gate must remain safe to exit.");
             Assert.AreEqual(CityEarmuffState.Recharging, late.EarmuffState, "Crossing after the actual deadline is not a timely success.");
+            Assert.Greater(late.EarmuffTimer, CityRun.EarmuffPostSuccessRechargeDuration,
+                "Quem cruza apos o prazo mantem a recarga longa de expiracao, nao a curta pos-sucesso.");
         }
 
         [Test]

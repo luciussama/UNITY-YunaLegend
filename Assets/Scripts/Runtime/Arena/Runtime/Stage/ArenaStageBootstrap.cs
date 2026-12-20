@@ -362,6 +362,17 @@ namespace YunaLegend.Arena.Runtime
         private void HandleRestartRequested()
         {
             Time.timeScale = 1f;
+
+            // Checkpoint entre waves: apos derrota, "Jogar Novamente" retoma a
+            // wave atual em vez de reiniciar a Arena inteira. O reinicio pelo
+            // menu de pausa (sem derrota) continua recarregando a cena.
+            if (simulation != null && simulation.RetryFromCheckpoint())
+            {
+                hudController?.HideOutcome();
+                WebQaRuntime.LogEvent("arena_checkpoint_retry", $"wave={simulation.WaveIndex + 1}/{simulation.TotalWaves} hp={simulation.PlayerHp}");
+                return;
+            }
+
             SceneManager.LoadScene(SceneManager.GetActiveScene().name);
         }
 

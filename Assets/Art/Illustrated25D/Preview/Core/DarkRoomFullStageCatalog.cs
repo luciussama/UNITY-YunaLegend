@@ -15,6 +15,21 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
         public const float Stage2InitialJumpHeight = 2.55f;
         public const float Stage2MaxJumpHeight = 3.40f;
 
+        // Vaos entre superficies de apoio da Etapa 2 (auditoria de
+        // dificuldade de 2026-12-20, item 9): rampa monotona do vao inicial
+        // ao vao final exato de 4,5 m (20 -> 21), antes 4,15 m.
+        public const float Stage2FirstGap = 2.35f;
+        public const float Stage2FinalGap = 4.5f;
+
+        /// <summary>Vao entre a plataforma indicada (10..20) e a seguinte.</summary>
+        public static float Stage2GapAfter(int platformIndex)
+        {
+            float progress = (platformIndex - 10) / 10f;
+            if (progress < 0f) progress = 0f;
+            if (progress > 1f) progress = 1f;
+            return Lerp(Stage2FirstGap, Stage2FinalGap, progress);
+        }
+
         public const float Stage3InitialSpeed = 4.2f;
         public const float Stage3MaxSpeed = 6.4f;
         public const float Stage3InitialJumpHeight = 2.60f;
@@ -323,7 +338,7 @@ namespace YunaLegend.Illustrated25D.Preview.Controllers
                 }
 
                 float prevProgress = (float)(i - 1) / (stage2Count - 2);
-                float gap = Lerp(2.35f, 4.15f, prevProgress);
+                float gap = Stage2GapAfter(m.Index - 1);
                 float stepY = Lerp(0.32f, 0.46f, prevProgress) + (m.Index == 21 ? 0.25f : 0f);
                 float nextTopY = prev.TopY + stepY;
                 float nextFloorY = nextTopY - m.VisualHeightMetres;

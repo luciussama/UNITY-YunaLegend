@@ -18,10 +18,10 @@ namespace YunaLegend.ToyRoom.Core
         public event Action OnSwordPickupStarted;
         public event Action OnStageCompleted;
 
-        public ToyRoomStateMachine(ToyRecurrencePlanner planner = null)
+        public ToyRoomStateMachine(ToyRecurrencePlanner planner = null, bool easyMode = false)
         {
             CurrentPhase = ToyRoomPhase.Intro;
-            Planner = planner ?? new ToyRecurrencePlanner();
+            Planner = planner ?? new ToyRecurrencePlanner(easyMode: easyMode);
 
             Planner.OnToyRespawned += HandleToyRespawned;
             Planner.OnStrangeDialogueReached += HandleStrangeDialogueReached;

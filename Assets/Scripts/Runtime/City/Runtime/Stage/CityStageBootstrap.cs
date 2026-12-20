@@ -49,6 +49,7 @@ namespace YunaLegend.City.Runtime
         private float _qaWinWorstMs;
 
         public const string ReturnFromFlowerHouseKey = "YunaLegend.City.ReturnFromFlowerHouse";
+        private const string EasyModePrefKey = "YunaLegend.EasyMode";
         private const string FlowerHouseSceneName = "FlowerHouse_Gameplay";
 
         private bool _loadingFlowerHouseScene;
@@ -60,7 +61,8 @@ namespace YunaLegend.City.Runtime
             EnsureEventSystem();
             EnsureCameraAndLighting();
 
-            _run = new CityRun(CityMazeCatalog.CreateDefault());
+            bool easyMode = PlayerPrefs.GetInt(EasyModePrefKey, 0) == 1;
+            _run = new CityRun(CityMazeCatalog.CreateDefault(), easyMode: easyMode);
             if (PlayerPrefs.GetInt(ReturnFromFlowerHouseKey, 0) == 1)
             {
                 PlayerPrefs.DeleteKey(ReturnFromFlowerHouseKey);

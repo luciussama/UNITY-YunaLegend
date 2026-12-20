@@ -69,6 +69,55 @@ namespace YunaLegend.DreamWorld.Tests
             }
         }
 
+        [TestCase(30)]
+        [TestCase(60)]
+        [TestCase(120)]
+        public void EasyLowOpeningLasts1Point2SecondsLonger(int hz)
+        {
+            int lowFrames = 0;
+            for (int frame = 0; frame < hz * DreamWorldSpiderRhythm.CycleSecondsFor(true); frame++)
+            {
+                float time = frame / (float)hz;
+                if (DreamWorldSpiderRhythm.StateAt(time, 0f, true) == DreamWorldSpiderState.Low)
+                {
+                    lowFrames++;
+                }
+            }
+            Assert.That(lowFrames / (float)hz, Is.EqualTo(2.6f).Within(1.01f / hz));
+            Assert.That(DreamWorldSpiderRhythm.StateAt(4.3f, 0f, true), Is.EqualTo(DreamWorldSpiderState.Low));
+            Assert.That(DreamWorldSpiderRhythm.StateAt(5.1f, 0f, true), Is.EqualTo(DreamWorldSpiderState.High));
+            Assert.That(DreamWorldSpiderRhythm.SilkWindowSeconds(true) - DreamWorldSpiderRhythm.SilkWindowSeconds(false),
+                Is.EqualTo(1.2f).Within(0.001f));
+        }
+
+        [TestCase(30)]
+        [TestCase(60)]
+        [TestCase(120)]
+        public void EasyKeepsAFairArrivalWindowForTheActualJump(int hz)
+        {
+            float flight = (260f - DreamWorldConfig.ClimberCaptureHalfWidth - DreamWorldConfig.EasyCaptureMargin)
+                / DreamWorldConfig.ClimbJumpLateral;
+            float arrivalY = 445f - DreamWorldConfig.ClimbJumpVertical * flight
+                + 0.5f * DreamWorldConfig.Gravity * flight * flight;
+            for (int index = 0; index < 5; index++)
+            {
+                int opportunities = 0;
+                for (int frame = 0; frame < hz * DreamWorldSpiderRhythm.CycleSecondsFor(true); frame++)
+                {
+                    float t = frame / (float)hz;
+                    float offset = index * DreamWorldSpiderRhythm.RecommendedPhaseStep;
+                    float next = offset + DreamWorldSpiderRhythm.RecommendedPhaseStep;
+                    bool currentLow = DreamWorldSpiderRhythm.StateAt(t, offset, true) == DreamWorldSpiderState.Low;
+                    bool nextSafe = DreamWorldSpiderRhythm.YAt(t + flight, next, true) > arrivalY + 120f;
+                    if (currentLow && nextSafe)
+                    {
+                        opportunities++;
+                    }
+                }
+                Assert.That(opportunities / (float)hz, Is.GreaterThanOrEqualTo(0.7f), "No fair Easy arrival margin at web " + index);
+            }
+        }
+
         [Test]
         public void NoTeleportAtTheBeginningAndEndOfTheRetraction()
         {

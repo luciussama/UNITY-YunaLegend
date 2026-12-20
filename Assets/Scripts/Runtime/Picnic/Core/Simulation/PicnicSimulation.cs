@@ -86,6 +86,41 @@ namespace YunaLegend.Picnic.Core
         public float Age { get; private set; }
         public float Time { get; private set; }
         public int Hp { get; private set; }
+
+        // Balanceamento 2026-12-20 (auditoria, item 7): windup da lagarta angry
+        // de 0,26 -> 0,38 s no Normal e 0,45 s no Easy (mais tempo de leitura
+        // antes da investida).
+        public const float AngryCaterpillarWindupSeconds = 0.38f;
+        public const float EasyAngryCaterpillarWindupSeconds = 0.45f;
+
+        public static float AngryCaterpillarWindupFor(PicnicDifficulty difficulty)
+        {
+            return difficulty == PicnicDifficulty.Easy ? EasyAngryCaterpillarWindupSeconds : AngryCaterpillarWindupSeconds;
+        }
+
+        public int MaxHp => MaxHpFor(Difficulty);
+
+        public static int MaxHpFor(PicnicDifficulty difficulty)
+        {
+            return difficulty == PicnicDifficulty.Easy ? 6 : 3;
+        }
+
+        /// <summary>
+        /// HP apos alcancar um checkpoint: no Normal cura apenas +1 (com teto);
+        /// no Easy mantem a cura total (acessibilidade, junto do resgate sem derrota).
+        /// </summary>
+        public static int CheckpointHealedHp(int currentHp, PicnicDifficulty difficulty)
+        {
+            int maxHp = MaxHpFor(difficulty);
+            if (difficulty == PicnicDifficulty.Easy)
+            {
+                return maxHp;
+            }
+
+            int healed = currentHp + 1;
+            if (healed < 1) healed = 1;
+            return healed > maxHp ? maxHp : healed;
+        }
         public int CheckpointIndex { get; private set; }
         public float Checkpoint => Level.Checkpoints[CheckpointIndex];
         public int Defeated { get; private set; }
@@ -166,7 +201,7 @@ namespace YunaLegend.Picnic.Core
             CardAge = 0f;
             Age = 0f;
             Time = 0f;
-            Hp = Difficulty == PicnicDifficulty.Easy ? 6 : 3;
+            Hp = MaxHpFor(Difficulty);
             CheckpointIndex = 0;
             Defeated = 0;
             Immunity = 0f;
@@ -274,7 +309,7 @@ namespace YunaLegend.Picnic.Core
         {
             Stage = PicnicStage.Running;
             Age = 0f;
-            Hp = Difficulty == PicnicDifficulty.Easy ? 6 : 3;
+            Hp = MaxHpFor(Difficulty);
             HurtRemaining = 0f;
             Clouds.Clear();
             Recovery = null;
@@ -462,7 +497,7 @@ namespace YunaLegend.Picnic.Core
             // Expire respawned clouds (zero allocation)
             if (Clouds.Count > 0)
             {
-                float cloudDuration = Difficulty == PicnicDifficulty.Easy ? 3.8f : 2.8f;
+                float cloudDuration = PicnicLevelData.CloudDurationFor(Difficulty);
                 scratchExpiredClouds.Clear();
                 foreach (var kv in Clouds)
                 {
@@ -674,7 +709,7 @@ namespace YunaLegend.Picnic.Core
             foreach (var bee in Encounters.Bees)
             {
                 if (Math.Abs(bee.HomeX - PlayerX) > 1000f) continue;
-                PicnicEncountersState.TickBee(bee, Level, PlayerX, PlayerY, dt, out float oldBx, out float oldBy);
+                PicnicEncountersState.TickBee(bee, Level, PlayerX, PlayerY, dt, Difficulty, out float oldBx, out float oldBy);
                 if (!bee.Alive) continue;
                 float top = bee.Y - bee.Height + 3f;
                 float oldRel = prevY - (oldBy - bee.Height + 3f);
@@ -744,7 +779,7 @@ namespace YunaLegend.Picnic.Core
                 if (reached > CheckpointIndex)
                 {
                     CheckpointIndex = reached;
-                    Hp = Difficulty == PicnicDifficulty.Easy ? 6 : 3;
+                    Hp = CheckpointHealedHp(Hp, Difficulty);
                     CheckpointReached?.Invoke(CheckpointIndex);
                     Event?.Invoke("checkpoint:" + Checkpoint);
                 }
@@ -899,7 +934,7 @@ namespace YunaLegend.Picnic.Core
                 {
                     e.Direction = distance < 0f ? -1 : 1;
                     speed = 0f;
-                    if (e.AttackAge > 0.26f) { e.AttackPhase = "charge"; e.AttackAge = 0f; }
+                    if (e.AttackAge > AngryCaterpillarWindupFor(Difficulty)) { e.AttackPhase = "charge"; e.AttackAge = 0f; }
                 }
                 else if (e.AttackPhase == "charge")
                 {

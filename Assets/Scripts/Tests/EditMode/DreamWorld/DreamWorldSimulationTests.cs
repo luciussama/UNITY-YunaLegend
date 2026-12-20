@@ -276,21 +276,21 @@ namespace YunaLegend.DreamWorld.Tests
             Assert.AreEqual(21, layout.Thorns.Count);
             Assert.AreEqual(8, layout.CoverRocks.Count);
             Assert.AreEqual(4, layout.MudPools.Count);
-            Assert.AreEqual(300f, layout.Thorns[0].Gap, 0.01f);
-            Assert.AreEqual(300f, layout.Thorns[7].Gap, 0.01f);
-            Assert.AreEqual(340f, layout.Thorns[8].Gap, 0.01f);
+            Assert.AreEqual(360f, layout.Thorns[0].Gap, 0.01f);
+            Assert.AreEqual(360f, layout.Thorns[7].Gap, 0.01f);
+            Assert.AreEqual(400f, layout.Thorns[8].Gap, 0.01f);
             Assert.AreEqual(DreamWorldPlatformKind.TakeoffBranch,
                 layout.FindCheckpoint(DreamWorldConfig.GlideCheckpointIndex).Kind);
             Assert.AreEqual(DreamWorldPlatformKind.MudGround,
                 layout.FindCheckpoint(DreamWorldConfig.MudEscapeCheckpointIndex).Kind);
 
             DreamWorldLayoutSpec easy = DreamWorldLayout.Build(true);
-            Assert.AreEqual(370f, easy.Thorns[0].Gap, 0.01f);
-            Assert.AreEqual(410f, easy.Thorns[8].Gap, 0.01f);
+            Assert.AreEqual(480f, easy.Thorns[0].Gap, 0.01f);
+            Assert.AreEqual(520f, easy.Thorns[8].Gap, 0.01f);
         }
 
         [Test]
-        public void ThornCorridorMatchesLegacyWaveAndHasNoInvisibleBounds()
+        public void ThornCorridorMatchesBalancedWaveAndHasNoInvisibleBounds()
         {
             DreamWorldLayoutSpec layout = DreamWorldLayout.Build();
             Assert.AreEqual(21, layout.Thorns.Count);
@@ -307,8 +307,8 @@ namespace YunaLegend.DreamWorld.Tests
                 if (i > 0)
                 {
                     DreamWorldThornPairSpec previous = layout.Thorns[i - 1];
-                    Assert.LessOrEqual(System.Math.Abs(current.CenterY - previous.CenterY), 380f,
-                        "Legacy roller-coaster corridor should transition smoothly without sudden offscreen jumps.");
+                    Assert.LessOrEqual(System.Math.Abs(current.CenterY - previous.CenterY), 260f,
+                        "Balanced roller-coaster corridor caps center steps at 260u so the maneuver stays near 63% of the interval.");
                 }
             }
         }
@@ -608,7 +608,8 @@ namespace YunaLegend.DreamWorld.Tests
         public void QaCrossesRetractingSilkAndFinishesTheGlide(int rate, bool easy, float initialTime)
         {
             var sim = StartAtCheckpoint(DreamWorldConfig.GlideCheckpointIndex - 1, easy, initialTime);
-            for (int i = 0; i < rate * 160 && sim.Falls == 0 && sim.Phase != DreamWorldPhase.Finished; i++)
+            // Orcamento de 180s: o voo Easy balanceado dura 65s (antes 51s); as assercoes nao mudam.
+            for (int i = 0; i < rate * 180 && sim.Falls == 0 && sim.Phase != DreamWorldPhase.Finished; i++)
             {
                 sim.Step(DreamWorldQaPilot.ComputeInput(sim), 1f / rate);
             }

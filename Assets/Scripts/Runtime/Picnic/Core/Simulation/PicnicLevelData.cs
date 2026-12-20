@@ -616,6 +616,16 @@ namespace YunaLegend.Picnic.Core
             return platform.Terrain;
         }
 
+        // Balanceamento 2026-12-20 (auditoria, item 7): nuvem solida por menos
+        // tempo no Normal (2,8 -> 2,6 s) e por mais tempo no Easy (3,8 -> 4,2 s).
+        public const float NormalCloudDurationSeconds = 2.6f;
+        public const float EasyCloudDurationSeconds = 4.2f;
+
+        public static float CloudDurationFor(PicnicDifficulty difficulty)
+        {
+            return difficulty == PicnicDifficulty.Easy ? EasyCloudDurationSeconds : NormalCloudDurationSeconds;
+        }
+
         public static PicnicCloudStatus GetCloudStatus(string platformId, IReadOnlyDictionary<string, float> clouds,
             PicnicDifficulty difficulty, float time)
         {
@@ -624,7 +634,7 @@ namespace YunaLegend.Picnic.Core
                 return new PicnicCloudStatus(true, 1f, 0f);
             }
             float elapsed = Math.Max(0f, time - armed);
-            float duration = difficulty == PicnicDifficulty.Easy ? 3.8f : 2.8f;
+            float duration = CloudDurationFor(difficulty);
             if (elapsed >= duration && elapsed < duration + 4f)
             {
                 return new PicnicCloudStatus(false, 0f, elapsed);

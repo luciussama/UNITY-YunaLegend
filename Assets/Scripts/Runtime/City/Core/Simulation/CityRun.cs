@@ -6,16 +6,33 @@ namespace YunaLegend.City.Core
     /// <summary>
     /// Pure deterministic simulation for Phase 08 (City_Gameplay).
     /// Models 5-year-old Yuna navigating a nocturnal 3D isometric maze with her "Fome de ouvido"
-    /// (timed 2s silence pulse / 3s fast recharge) to calm noisy crowds and illuminate the path to PREFEITURA.
+    /// (timed silence pulse with recharge) to calm noisy crowds and illuminate the path to PREFEITURA.
+    /// Balanceamento 2026-12-20 (auditoria, item 8): janela ativa Normal de 1,8 s,
+    /// recarga de 1,5 s apos travessia bem-sucedida (fim do reset gratuito) e
+    /// preset Easy ligado ao toggle global YunaLegend.EasyMode.
     /// </summary>
     public sealed class CityRun
     {
         public const float PlayerRadius = 0.28f;
         public const float PedestrianRadius = 0.36f;
         public const float BaseMoveSpeed = 4.6f;
-        public const float EarmuffActiveDuration = 2.0f;
+
+        // Valores do Normal (constantes publicas historicas).
+        public const float EarmuffActiveDuration = 1.8f;
         public const float EarmuffRechargeDuration = 3.0f;
         public const float OverwhelmedPauseDuration = 1.6f;
+        public const float OverloadFillRatePerSecond = 0.85f;
+
+        // Recarga apos travessia bem-sucedida (substitui o reset gratuito).
+        public const float EarmuffPostSuccessRechargeDuration = 1.5f;
+
+        // Preset Easy (toggle global YunaLegend.EasyMode).
+        public const float EasyEarmuffActiveDuration = 3.2f;
+        public const float EasyEarmuffRechargeDuration = 1.5f;
+        public const float EasyOverwhelmedPauseDuration = 0.8f;
+        public const float EasyOverloadFillRatePerSecond = 0.60f;
+        public const float EasyBlockerPassageOpenThreshold = 0.60f;
+
         public const float MaxSilenceWaveRadius = 26.0f;
         public const float DynamicBlockerArrivalDuration = 1.1f;
         public const float DynamicBlockerSafeMargin = 2.5f;
@@ -38,6 +55,7 @@ namespace YunaLegend.City.Core
         private readonly CitySpatialIndex _peerIndex = new CitySpatialIndex();
         private float _pauseTimer;
         private bool _barrierPassageInProgress;
+        private float _currentRechargeDuration = EarmuffRechargeDuration;
 
         public CityMazeCatalog Catalog => _catalog;
         public CityOpening Opening { get; }
@@ -49,6 +67,15 @@ namespace YunaLegend.City.Core
         public CityStoryStage StoryStage { get; private set; }
         public CityDistrict CurrentDistrict { get; private set; }
         public CityEarmuffState EarmuffState { get; private set; }
+
+        public bool EasyMode { get; }
+        public float ActiveDurationSeconds => EasyMode ? EasyEarmuffActiveDuration : EarmuffActiveDuration;
+        public float ExpiryRechargeSeconds => EasyMode ? EasyEarmuffRechargeDuration : EarmuffRechargeDuration;
+        // No Easy o reset gratuito apos a travessia volta (recarga pos-sucesso 0 s).
+        public float PostSuccessRechargeSeconds => EasyMode ? 0f : EarmuffPostSuccessRechargeDuration;
+        public float PassageOpenThreshold => EasyMode ? EasyBlockerPassageOpenThreshold : BlockerPassageOpenThreshold;
+        public float OverloadFillRate => EasyMode ? EasyOverloadFillRatePerSecond : OverloadFillRatePerSecond;
+        public float OverwhelmedPauseSeconds => EasyMode ? EasyOverwhelmedPauseDuration : OverwhelmedPauseDuration;
 
         public float PlayerX { get; private set; }
         public float PlayerZ { get; private set; }
@@ -131,7 +158,7 @@ namespace YunaLegend.City.Core
                 return false;
             }
 
-            if (CanOpenBlocker(index) && ((IsEarmuffActive && BarrierOpenFactor >= BlockerPassageOpenThreshold) || _blockerClosingDeferred[index]))
+            if (CanOpenBlocker(index) && ((IsEarmuffActive && BarrierOpenFactor >= PassageOpenThreshold) || _blockerClosingDeferred[index]))
             {
                 return false;
             }
@@ -146,8 +173,9 @@ namespace YunaLegend.City.Core
                 && (!spec.IsDynamic || _blockerArrivalFactors[index] > 0.01f);
         }
 
-        public CityRun(CityMazeCatalog catalog = null)
+        public CityRun(CityMazeCatalog catalog = null, bool easyMode = false)
         {
+            EasyMode = easyMode;
             _catalog = catalog ?? CityMazeCatalog.CreateDefault();
             BuildSpatialIndexes();
             _barrierProgression = new CityBarrierProgression(_catalog);
@@ -236,6 +264,7 @@ namespace YunaLegend.City.Core
             AmbientNoiseIntensity = 0.2f;
             EarmuffState = CityEarmuffState.Ready;
             EarmuffTimer = 0f;
+            _currentRechargeDuration = ExpiryRechargeSeconds;
             EarmuffNormalizedCharge = 1f;
             SilenceWaveRadius = 0f;
             AudioMuffleFactor = 0f;
@@ -494,7 +523,7 @@ namespace YunaLegend.City.Core
         private void ActivateEarmuffs()
         {
             EarmuffState = CityEarmuffState.Active;
-            EarmuffTimer = EarmuffActiveDuration;
+            EarmuffTimer = ActiveDurationSeconds;
             EarmuffNormalizedCharge = 1f;
             SilenceWaveRadius = 0.5f;
             EarmuffActivationsCount++;
@@ -509,9 +538,21 @@ namespace YunaLegend.City.Core
                 return;
             }
 
-            EarmuffState = CityEarmuffState.Ready;
-            EarmuffTimer = 0f;
-            EarmuffNormalizedCharge = 1f;
+            // Balanceamento 2026-12-20: no Normal a travessia bem-sucedida nao
+            // reseta mais o abafador gratis; ele recarrega por 1,5 s. No Easy o
+            // reset gratuito volta (recarga pos-sucesso de 0 s).
+            _currentRechargeDuration = PostSuccessRechargeSeconds;
+            if (_currentRechargeDuration <= 0f)
+            {
+                EarmuffState = CityEarmuffState.Ready;
+                EarmuffTimer = 0f;
+                EarmuffNormalizedCharge = 1f;
+                return;
+            }
+
+            EarmuffState = CityEarmuffState.Recharging;
+            EarmuffTimer = _currentRechargeDuration;
+            EarmuffNormalizedCharge = 0f;
         }
 
         private void ExpireEarmuffsIfNeeded()
@@ -523,7 +564,8 @@ namespace YunaLegend.City.Core
 
             DeferOccupiedBlockers();
             EarmuffState = CityEarmuffState.Recharging;
-            EarmuffTimer = EarmuffRechargeDuration;
+            _currentRechargeDuration = ExpiryRechargeSeconds;
+            EarmuffTimer = _currentRechargeDuration;
             EarmuffNormalizedCharge = 0f;
             BarrierOpenFactor = 0f;
         }
@@ -565,7 +607,7 @@ namespace YunaLegend.City.Core
                     AudioMuffleFactor = MoveTowards(AudioMuffleFactor, 1.0f, dt * 6.0f);
                     PathVisibility = MoveTowards(PathVisibility, 1.0f, dt * 5.0f);
                     BarrierOpenFactor = MoveTowards(BarrierOpenFactor, 1.0f, dt * 6.0f);
-                    EarmuffNormalizedCharge = Clamp01(EarmuffTimer / EarmuffActiveDuration);
+                    EarmuffNormalizedCharge = Clamp01(EarmuffTimer / ActiveDurationSeconds);
                     break;
 
                 case CityEarmuffState.Recharging:
@@ -582,7 +624,7 @@ namespace YunaLegend.City.Core
                     }
                     else
                     {
-                        EarmuffNormalizedCharge = Clamp01(1f - (EarmuffTimer / EarmuffRechargeDuration));
+                        EarmuffNormalizedCharge = Clamp01(1f - (EarmuffTimer / _currentRechargeDuration));
                     }
                     break;
 
@@ -1348,11 +1390,11 @@ namespace YunaLegend.City.Core
 
             if (noiseExposure > 0.01f)
             {
-                Overload = Math.Min(1f, Overload + noiseExposure * dt * 0.85f);
+                Overload = Math.Min(1f, Overload + noiseExposure * dt * OverloadFillRate);
                 if (Overload >= 1f)
                 {
                     OverwhelmedCount++;
-                    _pauseTimer = OverwhelmedPauseDuration;
+                    _pauseTimer = OverwhelmedPauseSeconds;
                     Phase = CityPhase.OverwhelmedPause;
                 }
             }

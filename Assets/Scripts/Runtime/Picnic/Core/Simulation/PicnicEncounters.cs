@@ -103,6 +103,16 @@ namespace YunaLegend.Picnic.Core
     /// </summary>
     public sealed class PicnicEncountersState
     {
+        // Balanceamento 2026-12-20 (auditoria, item 7): cooldown da abelha apos
+        // o mergulho de 1,5 s no Normal e 2,6 s no Easy.
+        public const float NormalBeeCooldownSeconds = 1.5f;
+        public const float EasyBeeCooldownSeconds = 2.6f;
+
+        public static float BeeCooldownFor(PicnicDifficulty difficulty)
+        {
+            return difficulty == PicnicDifficulty.Easy ? EasyBeeCooldownSeconds : NormalBeeCooldownSeconds;
+        }
+
         private static readonly string[] BeeHomes =
         {
             "primeiros-bichinhos",
@@ -170,6 +180,12 @@ namespace YunaLegend.Picnic.Core
         public static void TickBee(PicnicBeeState bee, PicnicLevelData level, float playerX, float playerY, float dt,
             out float oldX, out float oldY)
         {
+            TickBee(bee, level, playerX, playerY, dt, PicnicDifficulty.Normal, out oldX, out oldY);
+        }
+
+        public static void TickBee(PicnicBeeState bee, PicnicLevelData level, float playerX, float playerY, float dt,
+            PicnicDifficulty difficulty, out float oldX, out float oldY)
+        {
             oldX = bee.X;
             oldY = bee.Y;
             if (!bee.Alive) return;
@@ -212,7 +228,7 @@ namespace YunaLegend.Picnic.Core
                     bee.Perch = 1 - bee.Perch;
                     bee.Phase = PicnicBeePhase.Patrol;
                     bee.Age = 0f;
-                    bee.Cooldown = 1.8f;
+                    bee.Cooldown = BeeCooldownFor(difficulty);
                 }
             }
         }
