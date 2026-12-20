@@ -179,7 +179,7 @@ namespace YunaLegend.Picnic.Tests
         {
             // Piloto ate a margem do primeiro riacho (x=2440) e depois anda sem pular: cai na agua.
             float accumulatedTime = 0f;
-            for (int frame = 0; frame < 60 * 120 && sim.PlayerX < 2250f && sim.Stage == PicnicStage.Running; frame++)
+            for (int frame = 0; frame < 60 * 120 && sim.PlayerX < 2250f && sim.Stage != PicnicStage.GameOver; frame++)
             {
                 PicnicQaPilot.Advance(sim, 1f / 60f, ref accumulatedTime);
             }
