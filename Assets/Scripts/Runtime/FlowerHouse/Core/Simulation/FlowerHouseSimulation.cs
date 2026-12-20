@@ -658,17 +658,29 @@ namespace YunaLegend.FlowerHouse.Core
             float nx = dx / dist;
             float nz = dz / dist;
 
+            // Movimento separado por eixos (correção de colisão
+            // 2026-12-20): mover X e resolver, depois Z e resolver. O
+            // empurrão diagonal antigo oscilava nos bolsos entre AABBs
+            // sobrepostos do jardim (fonte + canteiros + postes),
+            // prendendo a Yuna num canto; por eixos ela desliza ao
+            // longo das faces e contorna os móveis.
             float nextX = Clamp(GirlX + nx * stepSpeed * dt, _layout.MinX + GirlRadius, _layout.MaxX - GirlRadius);
-            float nextZ = Clamp(GirlZ + nz * stepSpeed * dt, _layout.MinZ + GirlRadius, _layout.MaxZ - GirlRadius);
-
-            for (int iter = 0; iter < 2; iter++)
+            float nextZ = GirlZ;
+            for (int i = 0; i < _layout.Obstacles.Count; i++)
             {
-                for (int i = 0; i < _layout.Obstacles.Count; i++)
-                {
-                    FlowerHouseObstacleSpec obs = _layout.Obstacles[i];
-                    ResolveAabbPush(ref nextX, ref nextZ, obs.CenterX, obs.CenterZ, obs.HalfWidth, obs.HalfDepth, GirlRadius);
-                }
+                FlowerHouseObstacleSpec obs = _layout.Obstacles[i];
+                ResolveAxisPushX(ref nextX, nextZ, GirlX, obs, GirlRadius);
             }
+
+            nextX = Clamp(nextX, _layout.MinX + GirlRadius, _layout.MaxX - GirlRadius);
+            nextZ = Clamp(GirlZ + nz * stepSpeed * dt, _layout.MinZ + GirlRadius, _layout.MaxZ - GirlRadius);
+            for (int i = 0; i < _layout.Obstacles.Count; i++)
+            {
+                FlowerHouseObstacleSpec obs = _layout.Obstacles[i];
+                ResolveAxisPushZ(nextX, ref nextZ, GirlZ, obs, GirlRadius);
+            }
+
+            nextZ = Clamp(nextZ, _layout.MinZ + GirlRadius, _layout.MaxZ - GirlRadius);
 
             float actualDx = nextX - GirlX;
             float actualDz = nextZ - GirlZ;
@@ -1109,6 +1121,45 @@ namespace YunaLegend.FlowerHouse.Core
 
             GirlState = nextState;
             GirlStateChanged?.Invoke(nextState);
+        }
+
+        // Empurrão de um eixo só: se o ponto entrou no AABB expandido
+        // pelo raio, devolve a coordenada do eixo para a face do lado
+        // de onde ela veio (prev). Usado pelo movimento puro separado
+        // por eixos; o empurrão diagonal abaixo segue no caminho
+        // NavMesh (ApplyExternalGirlStep) e no voo da fada.
+        private static void ResolveAxisPushX(
+            ref float x,
+            float z,
+            float prevX,
+            FlowerHouseObstacleSpec obs,
+            float radius)
+        {
+            float minX = obs.CenterX - obs.HalfWidth - radius;
+            float maxX = obs.CenterX + obs.HalfWidth + radius;
+            float minZ = obs.CenterZ - obs.HalfDepth - radius;
+            float maxZ = obs.CenterZ + obs.HalfDepth + radius;
+            if (x > minX && x < maxX && z > minZ && z < maxZ)
+            {
+                x = prevX <= obs.CenterX ? minX : maxX;
+            }
+        }
+
+        private static void ResolveAxisPushZ(
+            float x,
+            ref float z,
+            float prevZ,
+            FlowerHouseObstacleSpec obs,
+            float radius)
+        {
+            float minX = obs.CenterX - obs.HalfWidth - radius;
+            float maxX = obs.CenterX + obs.HalfWidth + radius;
+            float minZ = obs.CenterZ - obs.HalfDepth - radius;
+            float maxZ = obs.CenterZ + obs.HalfDepth + radius;
+            if (x > minX && x < maxX && z > minZ && z < maxZ)
+            {
+                z = prevZ <= obs.CenterZ ? minZ : maxZ;
+            }
         }
 
         private static void ResolveAabbPush(

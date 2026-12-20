@@ -20,6 +20,11 @@ namespace YunaLegend.FlowerHouse.Core
     /// </summary>
     public sealed class FlowerHouseQaPilot : IStageQaPilot<FlowerHouseSimulation, FlowerHouseInputFrame>
     {
+        // Correção de colisão (2026-12-20): os canteiros em arco fecham
+        // o antigo corredor X ±5.5 ao lado da fonte. A saída sobe pelo
+        // caminho central até o vão sul (Z 43.3), segue pelo corredor
+        // externo leste (X 9.3 → 11.7 entre móveis e muro) e cruza
+        // para o portão ao norte dos canteiros do portão (Z 66.5).
         private static readonly (float X, float Z)[] GuideRoute =
         {
             ( 0.0f,  5.8f),
@@ -29,9 +34,11 @@ namespace YunaLegend.FlowerHouse.Core
             ( 0.0f, 25.0f),
             ( 0.0f, 31.0f),
             ( 0.0f, 38.0f),
-            ( 5.8f, 44.0f),
-            ( 5.8f, 52.0f),
-            ( 0.0f, 60.0f),
+            ( 0.0f, 43.3f),
+            ( 9.3f, 43.3f),
+            (11.7f, 52.0f),
+            (11.7f, 67.3f),
+            ( 0.0f, 67.3f),
             ( 0.0f, 70.0f)
         };
 
@@ -43,20 +50,34 @@ namespace YunaLegend.FlowerHouse.Core
         private const float SouthCorridorZ = 11.2f;
         private const float CorridorX = 7.8f;
 
-        // Fonte do jardim: centro (0, 50.6), meia-largura 3.8. Cruzar de
-        // lado na faixa da fonte exige contorno por X ±5.5, ao sul dela
-        // (Z 45.2), sem elevar o piso de progresso além do necessário.
+        // Jardim (correção de colisão 2026-12-20): fonte (0, 50.6, meia
+        // 4.1) + canteiros em arco (X 5.4–8.8, Z 44.0–58.2) formam uma
+        // barreira contínua; o antigo corredor X ±5.5 fechou. Cruzar de
+        // lado no jardim exige contorno: pelo vão sul entre os canteiros
+        // do terraço e o arco (Z 42.6 — abaixo da face sul expandida
+        // dos canteiros, senão a fada para na mesma altura dela e ela
+        // não desce para cruzar) quando ela está ao sul da fonte, ou
+        // pelo norte — corredor externo X ±11.7 até Z 67.3 (acima da
+        // face norte expandida dos canteiros do portão), cruza no
+        // centro e desce pelo outro corredor externo — quando está ao
+        // norte dela.
         private const float FountainCenterZ = 50.6f;
-        private const float FountainHalfWidth = 3.8f;
-        private const float FountainCorridorX = 5.5f;
-        private const float FountainCorridorZ = 45.2f;
+        private const float GardenBandMinZ = 42.6f;
+        private const float GardenSouthGapZ = 42.6f;
+        private const float GardenOuterCorridorX = 9.3f;
+        private const float GardenWallCorridorX = 12.0f;
+        private const float GardenNorthCrossingZ = 67.3f;
 
         private int _waypointIndex;
         private float _lastGirlX;
         private float _lastGirlZ;
         private float _stuckTimer;
+        private float _followStuckTimer;
+        private bool _reachedNorthCrossing;
         private bool _detourViaSouth;
-        private bool _detourViaFountain;
+        private bool _detourViaGarden;
+        private bool _gardenDetourNorth;
+        private int _gardenDetourStage;
 
         public void Reset()
         {
@@ -64,8 +85,12 @@ namespace YunaLegend.FlowerHouse.Core
             _lastGirlX = 0f;
             _lastGirlZ = 0f;
             _stuckTimer = 0f;
+            _followStuckTimer = 0f;
+            _reachedNorthCrossing = false;
             _detourViaSouth = false;
-            _detourViaFountain = false;
+            _detourViaGarden = false;
+            _gardenDetourNorth = false;
+            _gardenDetourStage = 0;
         }
 
         public FlowerHouseInputFrame Decide(FlowerHouseSimulation run, float dt)
@@ -87,7 +112,8 @@ namespace YunaLegend.FlowerHouse.Core
             else
             {
                 _detourViaSouth = false;
-                _detourViaFountain = false;
+                _detourViaGarden = false;
+                _gardenDetourStage = 0;
                 (goalX, goalZ) = ExitGoal(run);
             }
 
@@ -101,6 +127,28 @@ namespace YunaLegend.FlowerHouse.Core
             float leash = Math.Min(run.GirlState == GirlHerdingState.FollowingFairy ? 3.2f : 2.6f, tLen);
             float desiredX = run.GirlX + dirX * leash;
             float desiredZ = run.GirlZ + dirZ * leash;
+
+            // Passo lateral anti-canto: seguindo a fada mas sem sair do
+            // lugar (face de móvel bem à frente, fada alinhada ao norte
+            // ou ao sul dela), a fada voa para o lado do objetivo e um
+            // pouco adiante, puxando a Yuna para fora da face; sem isso
+            // o componente lateral é quase zero e ela fica empurrando
+            // a face até o foco expirar.
+            if (run.GirlState == GirlHerdingState.FollowingFairy && run.GirlSpeed < 0.25f && tLen > 1.5f)
+            {
+                _followStuckTimer += dt;
+            }
+            else
+            {
+                _followStuckTimer = 0f;
+            }
+
+            if (_followStuckTimer > 0.4f)
+            {
+                float side = Math.Abs(tx) > 0.3f ? Math.Sign(tx) : (run.GirlX >= 0f ? 1f : -1f);
+                desiredX = run.GirlX + side * 3.2f;
+                desiredZ = run.GirlZ + Math.Sign(tz) * 1.2f;
+            }
 
             float dx = desiredX - run.FairyX;
             float dz = desiredZ - run.FairyZ;
@@ -148,9 +196,11 @@ namespace YunaLegend.FlowerHouse.Core
                 _detourViaSouth = true;
             }
 
-            if (NeedsFountainDetour(run, poi))
+            if (NeedsGardenDetour(run, poi) && !_detourViaGarden)
             {
-                _detourViaFountain = true;
+                _detourViaGarden = true;
+                _gardenDetourNorth = run.GirlZ > FountainCenterZ;
+                _gardenDetourStage = 0;
             }
 
             if (_detourViaSouth)
@@ -168,22 +218,101 @@ namespace YunaLegend.FlowerHouse.Core
                 }
             }
 
-            if (_detourViaFountain)
+            if (_detourViaGarden)
             {
-                float corridorX = poi.X < 0f ? -FountainCorridorX : FountainCorridorX;
-                bool reachedCorridor = Math.Abs(run.GirlX - corridorX) <= 2.2f && run.GirlZ <= FountainCenterZ;
-                bool onTargetSide = (run.GirlX < 0f) == (poi.X < 0f) || Math.Abs(poi.X) <= FountainHalfWidth;
-                if (reachedCorridor || onTargetSide)
+                bool onTargetSide = (run.GirlX < 0f) == (poi.X < 0f)
+                    && Math.Abs(run.GirlX) >= 7.0f;
+                if (onTargetSide && _gardenDetourStage >= 2)
                 {
-                    _detourViaFountain = false;
+                    _detourViaGarden = false;
+                    _gardenDetourStage = 0;
                 }
                 else
                 {
-                    return (corridorX, FountainCorridorZ);
+                    return GardenDetourGoal(run, poi);
                 }
             }
 
             return (poi.X, poi.Z);
+        }
+
+        // Contorno do jardim em estágios. Sul (ela ao sul da fonte):
+        // desce ao vão Z 43.3 no corredor externo do lado atual, cruza
+        // pelo centro e sobe ao corredor do lado-alvo. Norte (ela ao
+        // norte da fonte): sobe pelo corredor externo junto ao muro
+        // (X ±11.7) até Z 66.5, cruza pelo centro, desce pelo outro
+        // corredor e só então mira a flor.
+        private (float X, float Z) GardenDetourGoal(FlowerHouseSimulation run, FlowerPoiSpec poi)
+        {
+            float girlSide = run.GirlX < 0f ? -1f : 1f;
+            float poiSide = poi.X < 0f ? -1f : 1f;
+
+            if (!_gardenDetourNorth)
+            {
+                if (_gardenDetourStage == 0)
+                {
+                    if (Math.Abs(run.GirlZ - GardenSouthGapZ) <= 1.2f)
+                    {
+                        _gardenDetourStage = 1;
+                    }
+                    else
+                    {
+                        return (girlSide * GardenOuterCorridorX, GardenSouthGapZ);
+                    }
+                }
+
+                if (_gardenDetourStage == 1)
+                {
+                    if (Math.Abs(run.GirlX) <= 1.4f)
+                    {
+                        _gardenDetourStage = 2;
+                    }
+                    else
+                    {
+                        return (0f, GardenSouthGapZ);
+                    }
+                }
+
+                return (poiSide * GardenOuterCorridorX, GardenSouthGapZ);
+            }
+
+            if (_gardenDetourStage == 0)
+            {
+                if (run.GirlZ >= GardenNorthCrossingZ - 1.2f)
+                {
+                    _gardenDetourStage = 1;
+                }
+                else
+                {
+                    return (girlSide * GardenWallCorridorX, GardenNorthCrossingZ);
+                }
+            }
+
+            if (_gardenDetourStage == 1)
+            {
+                if (Math.Abs(run.GirlX) <= 1.4f)
+                {
+                    _gardenDetourStage = 2;
+                }
+                else
+                {
+                    return (0f, GardenNorthCrossingZ);
+                }
+            }
+
+            if (_gardenDetourStage == 2)
+            {
+                if (Math.Abs(run.GirlX - poiSide * GardenWallCorridorX) <= 1.6f)
+                {
+                    _gardenDetourStage = 3;
+                }
+                else
+                {
+                    return (poiSide * GardenWallCorridorX, GardenNorthCrossingZ);
+                }
+            }
+
+            return (poiSide * GardenWallCorridorX, poi.Z);
         }
 
         private static int SelectGatherTarget(FlowerHouseSimulation run)
@@ -247,18 +376,48 @@ namespace YunaLegend.FlowerHouse.Core
             return oppositeSides && girlInIslandBand && poiInIslandBand;
         }
 
-        private static bool NeedsFountainDetour(FlowerHouseSimulation run, FlowerPoiSpec poi)
+        private static bool NeedsGardenDetour(FlowerHouseSimulation run, FlowerPoiSpec poi)
         {
-            bool oppositeSides = (run.GirlX < 0f) != (poi.X < 0f) && Math.Abs(poi.X) > FountainHalfWidth;
-            bool girlInFountainBand = run.GirlZ > FountainCenterZ - 5.5f && run.GirlZ < FountainCenterZ + 5.5f;
-            bool poiInFountainBand = poi.Z > FountainCenterZ - 5.5f && poi.Z < FountainCenterZ + 5.5f;
-            return oppositeSides && girlInFountainBand && poiInFountainBand;
+            bool oppositeSides = (run.GirlX < 0f) != (poi.X < 0f) && Math.Abs(poi.X) > 3.2f;
+            bool girlInGardenBand = run.GirlZ > GardenBandMinZ && run.GirlZ < GardenNorthCrossingZ;
+            bool poiInGardenBand = poi.Z > GardenBandMinZ && poi.Z < GardenNorthCrossingZ;
+            return oppositeSides && girlInGardenBand && poiInGardenBand;
         }
 
         // Objetivo da fase de saída: rota fixa pelo corredor leste, com
         // avanço de waypoint quando a Yuna alcança ou passa por ele.
+        // Dentro do jardim (Z > 42.6), a saída vai pelo NORTE, pelo
+        // corredor externo do lado onde ela está: o piso de progresso
+        // dela já está alto, então os saltos laterais entre chamados
+        // puxam para as flores do norte — sair pelo vão sul lutava
+        // contra os saltos e oscilava sem progresso líquido. Pelo
+        // norte, salto e condução apontam para o mesmo lado.
         private (float X, float Z) ExitGoal(FlowerHouseSimulation run)
         {
+            if (run.GirlZ >= GardenNorthCrossingZ - 1.2f)
+            {
+                _reachedNorthCrossing = true;
+            }
+
+            if (_reachedNorthCrossing)
+            {
+                return GuideRoute[GuideRoute.Length - 1];
+            }
+
+            if (run.GirlZ > GardenBandMinZ)
+            {
+                float corridorX = run.GirlX >= 0f ? GardenWallCorridorX : -GardenWallCorridorX;
+                if (Math.Abs(run.GirlX) < GardenWallCorridorX - 1.2f)
+                {
+                    float aheadZ = Math.Min(
+                        GardenNorthCrossingZ,
+                        Math.Max(FountainCenterZ + 1.4f, run.GirlZ + 2f));
+                    return (corridorX, aheadZ);
+                }
+
+                return (corridorX, GardenNorthCrossingZ);
+            }
+
             while (_waypointIndex < GuideRoute.Length - 1)
             {
                 var wp = GuideRoute[_waypointIndex];
@@ -295,9 +454,11 @@ namespace YunaLegend.FlowerHouse.Core
                 _stuckTimer += dt;
                 if (_stuckTimer >= 1.2f)
                 {
-                    if (run.GirlZ > FountainCenterZ - 8f)
+                    if (run.GirlZ > GardenBandMinZ)
                     {
-                        _detourViaFountain = true;
+                        _detourViaGarden = true;
+                        _gardenDetourNorth = run.GirlZ > FountainCenterZ;
+                        _gardenDetourStage = 0;
                     }
                     else
                     {

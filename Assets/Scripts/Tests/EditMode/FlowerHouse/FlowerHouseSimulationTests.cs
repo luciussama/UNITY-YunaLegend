@@ -68,10 +68,126 @@ namespace YunaLegend.FlowerHouse.Tests
                     hasFountain = true;
                     Assert.That(obs.BlocksFairyFlight, Is.False,
                         "A fonte é obstáculo baixo: a fada voa por cima.");
+                    Assert.That(obs.HalfWidth, Is.EqualTo(4.1f).Within(0.01f),
+                        "AABB da fonte na borda pintada da bacia (correção de colisão).");
+                    Assert.That(obs.HalfDepth, Is.EqualTo(4.1f).Within(0.01f));
                 }
             }
 
             Assert.That(hasFountain, Is.True, "A fonte do jardim é um obstáculo do layout.");
+
+            // Correção de colisão (2026-12-20): canteiros em arco,
+            // canteiros do portão, vasos/canteiros do terraço e postes
+            // de lanterna são obstáculos; os POIs do jardim ficam na
+            // borda do caminho, fora dos AABBs expandidos.
+            string[] collisionIds =
+            {
+                "garden_bed_south_w", "garden_bed_south_e",
+                "garden_bed_north_w", "garden_bed_north_e",
+                "garden_gate_bed_w", "garden_gate_bed_e",
+                "garden_terrace_pots_w", "garden_terrace_pots_e",
+                "garden_terrace_bed_w", "garden_terrace_bed_e",
+                "garden_lantern_south_w", "garden_lantern_south_e",
+                "garden_candle_north_w", "garden_candle_north_e"
+            };
+            foreach (string id in collisionIds)
+            {
+                bool found = false;
+                foreach (FlowerHouseObstacleSpec obs in layout.Obstacles)
+                {
+                    if (obs.Id == id)
+                    {
+                        found = true;
+                        Assert.That(obs.BlocksFairyFlight, Is.False,
+                            $"{id} é obstáculo baixo: a fada voa por cima.");
+                    }
+                }
+
+                Assert.That(found, Is.True, $"Obstáculo de colisão {id} presente no layout.");
+            }
+
+            foreach (FlowerPoiSpec poi in layout.FlowerPois)
+            {
+                if (poi.Id == "poi_garden_arc_south_w" || poi.Id == "poi_garden_arc_south_e"
+                    || poi.Id == "poi_garden_arc_north_w" || poi.Id == "poi_garden_arc_north_e")
+                {
+                    Assert.That(Math.Abs(poi.X), Is.EqualTo(9.3f).Within(0.01f),
+                        $"{poi.Id} fica no corredor externo, ao lado do canteiro.");
+                }
+                else if (poi.Id == "poi_garden_bench_w" || poi.Id == "poi_garden_bench_e")
+                {
+                    Assert.That(Math.Abs(poi.X), Is.EqualTo(9.6f).Within(0.01f));
+                    Assert.That(poi.Z, Is.EqualTo(56.8f).Within(0.01f),
+                        $"{poi.Id} fica no canto sul da bancada, sobre o caminho.");
+                }
+                else if (poi.Id == "poi_garden_terrace_w" || poi.Id == "poi_garden_terrace_e")
+                {
+                    Assert.That(Math.Abs(poi.X), Is.EqualTo(7.8f).Within(0.01f));
+                    Assert.That(poi.Z, Is.EqualTo(37.6f).Within(0.01f),
+                        $"{poi.Id} fica na borda do caminho, ao lado dos vasos.");
+                }
+            }
+        }
+
+        [Test]
+        public void DefaultLayout_EveryPoiHasReachableStandPointOutsideObstacles()
+        {
+            // Correção de colisão (2026-12-20): a Yuna não pode precisar
+            // pisar sobre móveis/canteiros pintados para admirar uma
+            // flor. Para cada POI: o centro fica fora de todo AABB
+            // expandido pelo raio sólido da Yuna (GirlRadius + 0.08, o
+            // mesmo do empurrão no caminho NavMesh) e existe um ponto
+            // dentro do standRadius, dentro dos limites do layout,
+            // também fora de todos os AABBs expandidos.
+            FlowerHouseLayout layout = FlowerHouseLayout.CreateDefault();
+            float solidRadius = FlowerHouseSimulation.GirlRadius + 0.08f;
+
+            bool InsideExpanded(float x, float z, FlowerHouseObstacleSpec obs)
+            {
+                return Math.Abs(x - obs.CenterX) < obs.HalfWidth + solidRadius
+                    && Math.Abs(z - obs.CenterZ) < obs.HalfDepth + solidRadius;
+            }
+
+            foreach (FlowerPoiSpec poi in layout.FlowerPois)
+            {
+                foreach (FlowerHouseObstacleSpec obs in layout.Obstacles)
+                {
+                    Assert.That(InsideExpanded(poi.X, poi.Z, obs), Is.False,
+                        $"Centro de {poi.Id} dentro do AABB expandido de {obs.Id}.");
+                }
+
+                bool reachable = false;
+                for (int angleStep = 0; angleStep < 64 && !reachable; angleStep++)
+                {
+                    double angle = angleStep * Math.PI / 32.0;
+                    for (int ring = 0; ring <= 4 && !reachable; ring++)
+                    {
+                        float r = poi.StandRadius * ring / 4f;
+                        float px = poi.X + (float)Math.Cos(angle) * r;
+                        float pz = poi.Z + (float)Math.Sin(angle) * r;
+                        if (px < layout.MinX + solidRadius || px > layout.MaxX - solidRadius
+                            || pz < layout.MinZ + solidRadius || pz > layout.MaxZ - solidRadius)
+                        {
+                            continue;
+                        }
+
+                        bool blocked = false;
+                        foreach (FlowerHouseObstacleSpec obs in layout.Obstacles)
+                        {
+                            if (InsideExpanded(px, pz, obs))
+                            {
+                                blocked = true;
+                                break;
+                            }
+                        }
+
+                        reachable = !blocked;
+                    }
+                }
+
+                Assert.That(reachable, Is.True,
+                    $"{poi.Id} precisa de um ponto de stand alcançável fora dos obstáculos.");
+            }
         }
 
         [Test]
