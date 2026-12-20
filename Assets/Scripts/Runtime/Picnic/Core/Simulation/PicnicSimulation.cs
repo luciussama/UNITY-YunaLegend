@@ -106,23 +106,48 @@ namespace YunaLegend.Picnic.Core
         }
 
         /// <summary>
-        /// HP apos alcancar um checkpoint: no Normal cura apenas +1 (com teto);
-        /// no Easy mantem a cura total (acessibilidade, junto do resgate sem derrota).
+        /// HP apos ALCANCAR um checkpoint (regras do jogador, 2026-12-20):
+        /// bandeira restaura o HP cheio; checkpoint de posicao nao cura no
+        /// Normal e cura +1 (com teto) no Easy explicito. O respawn apos
+        /// derrota e outra coisa: continua com HP cheio (Retry/RespawnAtCheckpoint).
         /// </summary>
-        public static int CheckpointHealedHp(int currentHp, PicnicDifficulty difficulty)
+        public static int CheckpointHealedHp(int currentHp, PicnicDifficulty difficulty, bool isFlagCheckpoint)
         {
             int maxHp = MaxHpFor(difficulty);
-            if (difficulty == PicnicDifficulty.Easy)
+            if (isFlagCheckpoint)
             {
                 return maxHp;
             }
 
-            int healed = currentHp + 1;
-            if (healed < 1) healed = 1;
-            return healed > maxHp ? maxHp : healed;
+            if (difficulty == PicnicDifficulty.Easy)
+            {
+                int healed = currentHp + 1;
+                if (healed < 1) healed = 1;
+                return healed > maxHp ? maxHp : healed;
+            }
+
+            return currentHp < 1 ? 1 : (currentHp > maxHp ? maxHp : currentHp);
         }
         public int CheckpointIndex { get; private set; }
         public float Checkpoint => Level.Checkpoints[CheckpointIndex];
+
+        // Assistencia oculta por trecho (regras do jogador, 2026-12-20):
+        // 3 derrotas no mesmo trecho (entre checkpoints consecutivos) fazem a
+        // 4a tentativa usar os parametros Easy do trecho (nuvem, abelha,
+        // windup angry, velocidade terrestre e rotas), sem aviso. Alcancar o
+        // proximo checkpoint desliga e zera o contador. Easy explicito nao usa
+        // assistencia (o resgate sem derrota continua valendo nele).
+        public const int DefeatsToAssist = 3;
+        public bool AssistActive { get; private set; }
+        public int SegmentDefeatCount { get; private set; }
+
+        public bool IsFlagCheckpoint(int checkpointIndex)
+        {
+            return Level.IsFlagCheckpoint(checkpointIndex);
+        }
+
+        private PicnicDifficulty EffectiveDifficulty =>
+            AssistActive ? PicnicDifficulty.Easy : Difficulty;
         public int Defeated { get; private set; }
         public float Immunity { get; private set; }
         public int Jumps { get; private set; }
@@ -204,6 +229,8 @@ namespace YunaLegend.Picnic.Core
             Hp = MaxHpFor(Difficulty);
             CheckpointIndex = 0;
             Defeated = 0;
+            SegmentDefeatCount = 0;
+            AssistActive = false;
             Immunity = 0f;
             Jumps = 0;
             HurtRemaining = 0f;
@@ -497,7 +524,7 @@ namespace YunaLegend.Picnic.Core
             // Expire respawned clouds (zero allocation)
             if (Clouds.Count > 0)
             {
-                float cloudDuration = PicnicLevelData.CloudDurationFor(Difficulty);
+                float cloudDuration = PicnicLevelData.CloudDurationFor(EffectiveDifficulty);
                 scratchExpiredClouds.Clear();
                 foreach (var kv in Clouds)
                 {
@@ -506,8 +533,8 @@ namespace YunaLegend.Picnic.Core
                 for (int i = 0; i < scratchExpiredClouds.Count; i++) Clouds.Remove(scratchExpiredClouds[i]);
             }
 
-            Level.QueryPlatformsInto(scratchOldPlatforms, scratchSeenIds, Time - dt, Clouds, Difficulty, PlayerX, 650f);
-            Level.QueryPlatformsInto(scratchPlatforms, scratchSeenIds, Time, Clouds, Difficulty, PlayerX, 650f);
+            Level.QueryPlatformsInto(scratchOldPlatforms, scratchSeenIds, Time - dt, Clouds, EffectiveDifficulty, PlayerX, 650f);
+            Level.QueryPlatformsInto(scratchPlatforms, scratchSeenIds, Time, Clouds, EffectiveDifficulty, PlayerX, 650f);
             var oldPlatforms = scratchOldPlatforms;
             var platforms = scratchPlatforms;
 
@@ -709,7 +736,7 @@ namespace YunaLegend.Picnic.Core
             foreach (var bee in Encounters.Bees)
             {
                 if (Math.Abs(bee.HomeX - PlayerX) > 1000f) continue;
-                PicnicEncountersState.TickBee(bee, Level, PlayerX, PlayerY, dt, Difficulty, out float oldBx, out float oldBy);
+                PicnicEncountersState.TickBee(bee, Level, PlayerX, PlayerY, dt, EffectiveDifficulty, out float oldBx, out float oldBy);
                 if (!bee.Alive) continue;
                 float top = bee.Y - bee.Height + 3f;
                 float oldRel = prevY - (oldBy - bee.Height + 3f);
@@ -779,7 +806,9 @@ namespace YunaLegend.Picnic.Core
                 if (reached > CheckpointIndex)
                 {
                     CheckpointIndex = reached;
-                    Hp = CheckpointHealedHp(Hp, Difficulty);
+                    Hp = CheckpointHealedHp(Hp, Difficulty, Level.IsFlagCheckpoint(reached));
+                    SegmentDefeatCount = 0;
+                    AssistActive = false;
                     CheckpointReached?.Invoke(CheckpointIndex);
                     Event?.Invoke("checkpoint:" + Checkpoint);
                 }
@@ -828,6 +857,11 @@ namespace YunaLegend.Picnic.Core
             {
                 BeginRecovery(kind);
                 return;
+            }
+            SegmentDefeatCount++;
+            if (SegmentDefeatCount >= DefeatsToAssist)
+            {
+                AssistActive = true;
             }
             Encounters.ResetPanic(Checkpoint);
             Hp = 0;
@@ -893,7 +927,7 @@ namespace YunaLegend.Picnic.Core
 
             if (e.Spec.Route != null && e.Spec.Route.Length >= 2)
             {
-                float period = e.RouteLegDuration(Difficulty);
+                float period = e.RouteLegDuration(EffectiveDifficulty);
                 float a = ((e.HopAge + e.Spec.Phase) % period) / period;
                 int count = e.Spec.Route.Length;
                 int cycle = (int)Math.Floor((e.HopAge + e.Spec.Phase) / period) % (2 * (count - 1));
@@ -934,7 +968,7 @@ namespace YunaLegend.Picnic.Core
                 {
                     e.Direction = distance < 0f ? -1 : 1;
                     speed = 0f;
-                    if (e.AttackAge > AngryCaterpillarWindupFor(Difficulty)) { e.AttackPhase = "charge"; e.AttackAge = 0f; }
+                    if (e.AttackAge > AngryCaterpillarWindupFor(EffectiveDifficulty)) { e.AttackPhase = "charge"; e.AttackAge = 0f; }
                 }
                 else if (e.AttackPhase == "charge")
                 {
@@ -954,7 +988,7 @@ namespace YunaLegend.Picnic.Core
                 e.Direction = distance < 0f ? -1 : 1;
             }
 
-            e.X += e.Direction * speed * dt * (Difficulty == PicnicDifficulty.Easy ? 0.8f : 1f);
+            e.X += e.Direction * speed * dt * (EffectiveDifficulty == PicnicDifficulty.Easy ? 0.8f : 1f);
             if (e.X < bLeft || e.X > bRight)
             {
                 e.X = Clamp(e.X, bLeft, bRight);

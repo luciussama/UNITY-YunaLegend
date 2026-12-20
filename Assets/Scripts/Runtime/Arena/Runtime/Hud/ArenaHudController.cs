@@ -54,6 +54,10 @@ namespace YunaLegend.Arena.Runtime
         private bool touchAttackQueued;
         private bool touchSpecialQueued;
 
+        // Bandeira da Arena (wave do Bear): aviso curto ao entrar nela.
+        private bool flagBannerShown;
+        private float flagBannerUntil;
+
         private Vector2 lastCanvasSize = new Vector2(-1f, -1f);
         private float forcedLogicalWidth = -1f;
         private float forcedLogicalHeight = -1f;
@@ -162,9 +166,21 @@ namespace YunaLegend.Arena.Runtime
                 enemyHeartsText.text = FormatHearts(sim.EnemyHp, sim.EnemyMaxHp);
             }
 
+            if (sim.WaveIndex < sim.FlagWaveIndex)
+            {
+                flagBannerShown = false;
+            }
+            else if (!flagBannerShown)
+            {
+                flagBannerShown = true;
+                flagBannerUntil = Time.time + 3f;
+            }
+
             if (statusHintText != null)
             {
-                statusHintText.text = sim.StatusHint;
+                statusHintText.text = Time.time < flagBannerUntil
+                    ? "Checkpoint! HP restaurado"
+                    : sim.StatusHint;
             }
 
             if (specialReadyText != null)

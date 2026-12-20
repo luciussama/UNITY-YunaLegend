@@ -36,21 +36,151 @@ namespace YunaLegend.Picnic.Tests
             Assert.That(PicnicLevelData.GetCloudStatus("nuvem-teste", clouds, PicnicDifficulty.Easy, 4.2f).Solid, Is.False);
         }
 
-        [TestCase(1, 2)]
-        [TestCase(2, 3)]
+        // Bandeiras + assistencia oculta (regras do jogador, 2026-12-20):
+        // checkpoint de posicao nao cura no Normal e cura +1 no Easy;
+        // bandeira restaura o HP cheio nos dois modos.
+        [TestCase(1, 1)]
+        [TestCase(2, 2)]
         [TestCase(3, 3)]
         [TestCase(0, 1)]
-        public void CheckpointHeal_NormalRestoresOnlyOneHp(int currentHp, int expectedHp)
+        public void CheckpointHeal_PositionNormalHealsZero(int currentHp, int expectedHp)
         {
-            Assert.That(PicnicSimulation.CheckpointHealedHp(currentHp, PicnicDifficulty.Normal), Is.EqualTo(expectedHp));
+            Assert.That(
+                PicnicSimulation.CheckpointHealedHp(currentHp, PicnicDifficulty.Normal, isFlagCheckpoint: false),
+                Is.EqualTo(expectedHp));
         }
 
-        [TestCase(1)]
-        [TestCase(5)]
-        [TestCase(6)]
-        public void CheckpointHeal_EasyKeepsFullHeal(int currentHp)
+        [TestCase(1, 2)]
+        [TestCase(5, 6)]
+        [TestCase(6, 6)]
+        public void CheckpointHeal_PositionEasyHealsOne(int currentHp, int expectedHp)
         {
-            Assert.That(PicnicSimulation.CheckpointHealedHp(currentHp, PicnicDifficulty.Easy), Is.EqualTo(6));
+            Assert.That(
+                PicnicSimulation.CheckpointHealedHp(currentHp, PicnicDifficulty.Easy, isFlagCheckpoint: false),
+                Is.EqualTo(expectedHp));
+        }
+
+        [TestCase(PicnicDifficulty.Normal, 1, 3)]
+        [TestCase(PicnicDifficulty.Normal, 2, 3)]
+        [TestCase(PicnicDifficulty.Easy, 1, 6)]
+        [TestCase(PicnicDifficulty.Easy, 5, 6)]
+        public void CheckpointHeal_FlagRestoresFullHp(PicnicDifficulty difficulty, int currentHp, int expectedHp)
+        {
+            Assert.That(
+                PicnicSimulation.CheckpointHealedHp(currentHp, difficulty, isFlagCheckpoint: true),
+                Is.EqualTo(expectedHp));
+        }
+
+        [Test]
+        public void FlagCheckpoints_AreExactlyAerialExitAndFinalRiverRegionStart()
+        {
+            var level = PicnicLevelData.Default;
+
+            Assert.That(level.Checkpoints.Count, Is.EqualTo(10));
+            Assert.That(level.FlagCheckpointIndices.Count, Is.EqualTo(2), "Apenas 2 bandeiras na fase.");
+            Assert.That(level.IsFlagCheckpoint(5), Is.True, "Saida do trecho aereo e bandeira.");
+            Assert.That(level.IsFlagCheckpoint(8), Is.True, "Inicio da regiao do rio final e bandeira.");
+            for (int i = 0; i < level.Checkpoints.Count; i++)
+            {
+                if (i != 5 && i != 8)
+                {
+                    Assert.That(level.IsFlagCheckpoint(i), Is.False, $"Checkpoint {i} deve ser so posicao.");
+                }
+            }
+
+            var sim = new PicnicSimulation();
+            Assert.That(sim.IsFlagCheckpoint(5), Is.True);
+            Assert.That(sim.IsFlagCheckpoint(8), Is.True);
+            Assert.That(sim.IsFlagCheckpoint(1), Is.False);
+        }
+
+        [Test]
+        public void ReachingFlagCheckpoint_RestoresFullHp()
+        {
+            var sim = new PicnicSimulation(initialCheckpoint: 7);
+            bool flagReached = false;
+            sim.CheckpointReached += index => flagReached |= index == 8;
+
+            float accumulatedTime = 0f;
+            for (int frame = 0; frame < 60 * 180 && !flagReached && sim.Stage == PicnicStage.Running; frame++)
+            {
+                PicnicQaPilot.Advance(sim, 1f / 60f, ref accumulatedTime);
+            }
+
+            Assert.That(flagReached, Is.True, $"Stopped at x={sim.PlayerX}, stage={sim.Stage}");
+            Assert.That(sim.Hp, Is.EqualTo(3), "Alcancar a bandeira restaura o HP cheio.");
+        }
+
+        [Test]
+        public void Assist_ThreeDefeatsInSegment_ActivatesEasyParameters_AndAdvanceDisables()
+        {
+            var sim = new PicnicSimulation(initialCheckpoint: 1);
+
+            for (int defeat = 1; defeat <= 3; defeat++)
+            {
+                WalkIntoRiverUntilDefeat(sim);
+                Assert.That(sim.Stage, Is.EqualTo(PicnicStage.GameOver));
+                Assert.That(sim.SegmentDefeatCount, Is.EqualTo(defeat));
+                Assert.That(sim.Retry(), Is.True);
+                Assert.That(sim.Hp, Is.EqualTo(3), "Respawn continua com HP cheio.");
+                if (defeat < 3)
+                {
+                    Assert.That(sim.AssistActive, Is.False, "Assistencia so liga na 4a tentativa.");
+                }
+            }
+
+            Assert.That(sim.AssistActive, Is.True);
+
+            // Parametro comportamental: windup angry do trecho assistido e o do Easy (0,45 s)
+            PicnicEnemyRuntime caterpillar = sim.Enemies.First(
+                e => e.Spec.Kind == PicnicEnemyKind.Caterpillar && e.Spec.Route == null);
+            caterpillar.Hp = 1;
+            caterpillar.AttackPhase = "windup";
+            caterpillar.AttackAge = 0f;
+            for (int i = 0; i < 48; i++)
+            {
+                caterpillar.X = sim.PlayerX + 300f;
+                sim.Step(PicnicLevelData.FixedStep, default);
+            }
+
+            Assert.That(caterpillar.AttackPhase, Is.EqualTo("windup"),
+                "Com assistencia, 0,40 s ainda e windup (Easy 0,45 s; Normal ja teria investido).");
+
+            // Alcancar o proximo checkpoint desliga a assistencia e zera o contador
+            bool advanced = false;
+            sim.CheckpointReached += _ => advanced = true;
+            float accumulatedTime = 0f;
+            for (int frame = 0; frame < 60 * 180 && !advanced && sim.Stage == PicnicStage.Running; frame++)
+            {
+                PicnicQaPilot.Advance(sim, 1f / 60f, ref accumulatedTime);
+            }
+
+            Assert.That(advanced, Is.True, $"Stopped at x={sim.PlayerX}, stage={sim.Stage}");
+            Assert.That(sim.AssistActive, Is.False);
+            Assert.That(sim.SegmentDefeatCount, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void Assist_ExplicitEasyMode_NeverActivates()
+        {
+            var sim = new PicnicSimulation(easyMode: true, initialCheckpoint: 1);
+
+            // No Easy, cair no rio vira resgate (sem derrota): nunca conta nem assiste
+            for (int frame = 0; frame < 60 * 60; frame++)
+            {
+                sim.Step(PicnicLevelData.FixedStep, new PicnicInput(1f, false));
+            }
+
+            Assert.That(sim.SegmentDefeatCount, Is.EqualTo(0));
+            Assert.That(sim.AssistActive, Is.False);
+        }
+
+        private static void WalkIntoRiverUntilDefeat(PicnicSimulation sim)
+        {
+            for (int frame = 0; frame < 60 * 60 && sim.Stage != PicnicStage.GameOver; frame++)
+            {
+                sim.Step(PicnicLevelData.FixedStep, new PicnicInput(1f, false));
+            }
         }
 
         [Test]

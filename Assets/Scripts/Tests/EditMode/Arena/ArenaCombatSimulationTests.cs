@@ -389,88 +389,40 @@ namespace YunaLegend.Arena.Tests
         }
 
         [Test]
-        public void SwordHit_DoesNotHeal_HealPlusOneOnlyOnEnemyDefeat()
+        public void DefeatingEnemy_DoesNotHeal_OnlyFlagWaveHeals()
         {
             var sim = new ArenaCombatSimulation(easyMode: false);
             AdvanceTicks(sim, 70, default);
 
             // Leva um golpe do Trem sem defender: HP 3 -> 2
-            int safety = 0;
-            while (sim.EnemyState != ArenaEnemyState.Windup && safety++ < 250)
-            {
-                sim.TickFixed(new ArenaInputState { MoveX = 1f });
-            }
-
-            AdvanceTicks(sim, 90, default);
+            TakeOneHitStanding(sim);
             Assert.AreEqual(2, sim.PlayerHp, "A menina deve estar ferida antes do teste de cura.");
 
-            // Golpe nao-letal na abertura (defendendo durante o windup): HP nao muda
-            safety = 0;
-            while (sim.EnemyHp == sim.CurrentEnemySpec.MaxHp && safety++ < 1200)
-            {
-                float dist = System.Math.Abs(sim.EnemyX - sim.PlayerX);
-                float range = ArenaCatalog.GetSwordRange(sim.CurrentEnemySpec, sim.Tuning) - 20f;
-                bool enemyThreat = sim.EnemyState == ArenaEnemyState.Windup || sim.EnemyState == ArenaEnemyState.ActiveAttack;
-                bool enemyOpen = sim.EnemyState == ArenaEnemyState.Idle
-                    || sim.EnemyState == ArenaEnemyState.Approaching
-                    || sim.EnemyState == ArenaEnemyState.Recovery;
-
-                var input = new ArenaInputState();
-                if (enemyThreat)
-                {
-                    input.MoveX = -sim.PlayerFacing;
-                }
-                else if (dist > range)
-                {
-                    input.MoveX = sim.PlayerFacing;
-                }
-                else if (enemyOpen && sim.SwordCooldown == 0 && sim.SwordTick == 0 && sim.BlockRecovery == 0)
-                {
-                    input.AttackPressed = true;
-                }
-
-                sim.TickFixed(input);
-            }
-
+            // Golpe nao-letal na abertura: HP nao muda
+            HitEnemyOnceWithSword(sim);
             Assert.AreEqual(2, sim.EnemyHp, "O golpe nao-letal deve ter acertado o Trem.");
-            Assert.AreEqual(2, sim.PlayerHp, "Acertar um golpe nao cura mais.");
+            Assert.AreEqual(2, sim.PlayerHp, "Acertar um golpe nao cura.");
 
-            // Derrota o Trem com o especial: cura +1
-            while (sim.SwordTick > 0 || sim.PlayerHitRecovery > 0)
-            {
-                sim.TickFixed(default);
-            }
-
-            sim.TickFixed(new ArenaInputState { SpecialPressed = true });
-            AdvanceTicks(sim, ArenaSpecialSpec.TotalDurationTicks + 10, default);
-
+            // Derrota o Trem com o especial: continua sem curar (so a bandeira cura)
+            KillCurrentEnemyWithSpecial(sim);
             Assert.AreEqual(ArenaEnemyState.Defeated, sim.EnemyState);
-            Assert.AreEqual(3, sim.PlayerHp, "Derrotar o inimigo deve curar +1 HP.");
+            Assert.AreEqual(2, sim.PlayerHp, "Derrotar o inimigo nao cura mais.");
+
+            // A wave do Robo grava o HP de entrada (2) para o retry de posicao
+            AdvanceTicks(sim, 130, default);
+            Assert.AreEqual(ArenaEnemyId.Robot, sim.CurrentEnemySpec.Id);
+            Assert.AreEqual(2, sim.WaveEntryHp, "O HP de entrada da wave deve ser gravado na primeira entrada.");
         }
 
         [Test]
-        public void HealOnDefeat_DoesNotExceedMaxHp()
+        public void FlagWave_RestoresHpAndSpecial_OnFirstEntry()
         {
             var sim = new ArenaCombatSimulation(easyMode: false);
-            AdvanceTicks(sim, 70, default);
-            Assert.AreEqual(3, sim.PlayerHp);
-
-            sim.TickFixed(new ArenaInputState { SpecialPressed = true });
-            AdvanceTicks(sim, ArenaSpecialSpec.TotalDurationTicks + 10, default);
-
-            Assert.AreEqual(ArenaEnemyState.Defeated, sim.EnemyState);
-            Assert.AreEqual(3, sim.PlayerHp, "A cura da derrota nao deve passar do HP maximo.");
-        }
-
-        [Test]
-        public void Defeat_RetriesFromCurrentWaveCheckpoint_NotFromFirstWave()
-        {
-            var sim = new ArenaCombatSimulation(easyMode: false);
-            Assert.IsFalse(sim.RetryFromCheckpoint(), "Sem derrota, o retry de checkpoint nao se aplica.");
-
+            int flagEvents = 0;
+            sim.OnFlagCheckpointReached += () => flagEvents++;
             AdvanceTicks(sim, 70, default);
 
-            // Fica com 1 HP levando golpes do Trem sem defender
+            // Fica com 1 HP e gasta o especial no Trem
             int safety = 0;
             while (sim.PlayerHp > 1 && safety++ < 4000)
             {
@@ -478,9 +430,155 @@ namespace YunaLegend.Arena.Tests
             }
 
             Assert.AreEqual(1, sim.PlayerHp);
+            KillCurrentEnemyWithSpecial(sim);
+            Assert.IsTrue(sim.SpecialUsed);
+            Assert.AreEqual(1, sim.PlayerHp, "Vencer wave de posicao nao cura.");
 
-            // Derrota o Trem com o especial: cura +1 e avanca para a wave 2 com 2 HP
-            while (sim.PlayerHitRecovery > 0)
+            // Robo e Dinossauro na espada, sem curar no caminho
+            AdvanceTicks(sim, 130, default);
+            KillCurrentEnemyWithSword(sim);
+            AdvanceTicks(sim, 130, default);
+            Assert.AreEqual(ArenaEnemyId.Dinosaur, sim.CurrentEnemySpec.Id);
+            KillCurrentEnemyWithSword(sim);
+            AdvanceTicks(sim, 130, default);
+
+            // Bandeira: entrar na wave do Bear restaura HP ao maximo e o especial
+            Assert.AreEqual(ArenaEnemyId.Bear, sim.CurrentEnemySpec.Id);
+            Assert.AreEqual(sim.FlagWaveIndex, sim.WaveIndex);
+            Assert.AreEqual(sim.PlayerMaxHp, sim.PlayerHp, "A bandeira deve restaurar o HP ao maximo.");
+            Assert.IsFalse(sim.SpecialUsed, "A bandeira deve restaurar o especial ja usado.");
+            Assert.AreEqual(1, flagEvents, "O evento da bandeira deve disparar uma vez.");
+            Assert.AreEqual(8, sim.EnemyHp, "Bear no Normal tem 8 HP.");
+        }
+
+        [Test]
+        public void Retry_PositionWave_RestoresEntryHp_NotFullHp()
+        {
+            var sim = new ArenaCombatSimulation(easyMode: false);
+            Assert.IsFalse(sim.RetryFromCheckpoint(), "Sem derrota, o retry de checkpoint nao se aplica.");
+            AdvanceTicks(sim, 70, default);
+
+            // Entra na wave do Robo com 2 HP (um golpe no Trem, especial no Trem)
+            TakeOneHitStanding(sim);
+            Assert.AreEqual(2, sim.PlayerHp);
+            KillCurrentEnemyWithSpecial(sim);
+            AdvanceTicks(sim, 130, default);
+            Assert.AreEqual(ArenaEnemyId.Robot, sim.CurrentEnemySpec.Id);
+            Assert.AreEqual(1, sim.CheckpointWaveIndex);
+            Assert.AreEqual(2, sim.WaveEntryHp);
+
+            // Morre para o Robo sem defender
+            DieStanding(sim);
+            Assert.AreEqual(ArenaBattleOutcome.Defeat, sim.Outcome);
+            Assert.AreEqual(1, sim.WaveDefeatCount);
+            Assert.IsTrue(sim.RetryFromCheckpoint(), "Apos a derrota, o retry deve retomar o checkpoint da wave.");
+
+            Assert.AreEqual(ArenaBattleOutcome.Ongoing, sim.Outcome);
+            Assert.AreEqual(1, sim.WaveIndex, "O retry deve voltar a wave do Robo, nao a primeira.");
+            Assert.AreEqual(ArenaEnemyId.Robot, sim.CurrentEnemySpec.Id);
+            Assert.AreEqual(sim.CurrentEnemySpec.MaxHp, sim.EnemyHp, "O inimigo da wave deve reiniciar com HP cheio.");
+            Assert.AreEqual(2, sim.PlayerHp, "Wave de posicao: retry restaura o HP de entrada, nao o maximo.");
+            Assert.IsFalse(sim.SpecialUsed, "O retry deve restaurar o especial ja usado.");
+            Assert.IsFalse(sim.AssistActive, "Uma derrota nao liga a assistencia.");
+        }
+
+        [Test]
+        public void Retry_FlagWave_RestoresFullHp()
+        {
+            var sim = new ArenaCombatSimulation(easyMode: false);
+            AdvanceTicks(sim, 70, default);
+            KillCurrentEnemyWithSpecial(sim);
+            AdvanceTicks(sim, 130, default);
+            KillCurrentEnemyWithSword(sim);
+            AdvanceTicks(sim, 130, default);
+            KillCurrentEnemyWithSword(sim);
+            AdvanceTicks(sim, 130, default);
+            Assert.AreEqual(ArenaEnemyId.Bear, sim.CurrentEnemySpec.Id);
+            Assert.AreEqual(sim.PlayerMaxHp, sim.PlayerHp);
+
+            DieStanding(sim);
+            Assert.AreEqual(ArenaBattleOutcome.Defeat, sim.Outcome);
+            Assert.IsTrue(sim.RetryFromCheckpoint());
+
+            Assert.AreEqual(sim.FlagWaveIndex, sim.WaveIndex);
+            Assert.AreEqual(sim.PlayerMaxHp, sim.PlayerHp, "Retry na bandeira volta com HP cheio.");
+            Assert.AreEqual(8, sim.EnemyHp);
+        }
+
+        [Test]
+        public void Assist_ThreeDefeatsSameWave_FourthAttemptUsesEasyTuning()
+        {
+            var sim = new ArenaCombatSimulation(easyMode: false);
+            AdvanceTicks(sim, 70, default);
+
+            for (int defeat = 1; defeat <= 3; defeat++)
+            {
+                DieStanding(sim);
+                Assert.AreEqual(ArenaBattleOutcome.Defeat, sim.Outcome);
+                Assert.AreEqual(defeat, sim.WaveDefeatCount);
+                Assert.IsTrue(sim.RetryFromCheckpoint());
+                if (defeat < 3)
+                {
+                    Assert.IsFalse(sim.AssistActive, "Assistencia so liga na 4a tentativa.");
+                    Assert.AreEqual(48, sim.Tuning.EnemyWindupTicks);
+                    Assert.AreEqual(3, sim.PlayerHp, "Retry de posicao usa o HP de entrada da wave 0 (3).");
+                }
+            }
+
+            // 4a tentativa: tuning Easy completo da wave, sem aviso
+            Assert.IsTrue(sim.AssistActive);
+            Assert.AreEqual(66, sim.Tuning.EnemyWindupTicks, "Wave assistida usa windup Easy.");
+            Assert.AreEqual(4, sim.PlayerMaxHp, "Wave assistida usa MaxPlayerHp Easy.");
+            Assert.AreEqual(4, sim.PlayerHp, "Retry assistido entra com HP cheio.");
+
+            // Vencer a wave desliga a assistencia e zera o contador
+            KillCurrentEnemyWithSpecial(sim);
+            AdvanceTicks(sim, 130, default);
+            Assert.AreEqual(ArenaEnemyId.Robot, sim.CurrentEnemySpec.Id);
+            Assert.IsFalse(sim.AssistActive, "Vencer a wave desliga a assistencia.");
+            Assert.AreEqual(0, sim.WaveDefeatCount);
+            Assert.AreEqual(48, sim.Tuning.EnemyWindupTicks, "A proxima wave volta ao Normal.");
+            Assert.AreEqual(3, sim.PlayerMaxHp);
+        }
+
+        [Test]
+        public void Assist_EasyModeExplicit_NeverActivates()
+        {
+            var sim = new ArenaCombatSimulation(easyMode: true);
+            AdvanceTicks(sim, 70, default);
+
+            for (int defeat = 1; defeat <= 3; defeat++)
+            {
+                DieStanding(sim);
+                Assert.IsTrue(sim.RetryFromCheckpoint());
+                Assert.IsFalse(sim.AssistActive, "Easy explicito nao usa assistencia oculta.");
+                Assert.AreEqual(66, sim.Tuning.EnemyWindupTicks);
+                Assert.AreEqual(4, sim.PlayerHp);
+            }
+        }
+
+        private static void TakeOneHitStanding(ArenaCombatSimulation sim)
+        {
+            int hpBefore = sim.PlayerHp;
+            int safety = 0;
+            while (sim.PlayerHp == hpBefore && safety++ < 4000)
+            {
+                sim.TickFixed(default);
+            }
+        }
+
+        private static void DieStanding(ArenaCombatSimulation sim)
+        {
+            int safety = 0;
+            while (sim.Outcome == ArenaBattleOutcome.Ongoing && safety++ < 20000)
+            {
+                sim.TickFixed(default);
+            }
+        }
+
+        private static void KillCurrentEnemyWithSpecial(ArenaCombatSimulation sim)
+        {
+            while (sim.SwordTick > 0 || sim.PlayerHitRecovery > 0)
             {
                 sim.TickFixed(default);
             }
@@ -488,28 +586,57 @@ namespace YunaLegend.Arena.Tests
             sim.TickFixed(new ArenaInputState { SpecialPressed = true });
             AdvanceTicks(sim, ArenaSpecialSpec.TotalDurationTicks + 10, default);
             Assert.AreEqual(ArenaEnemyState.Defeated, sim.EnemyState);
-            Assert.AreEqual(2, sim.PlayerHp);
+        }
 
-            AdvanceTicks(sim, 130, default);
-            Assert.AreEqual(ArenaEnemyId.Robot, sim.CurrentEnemySpec.Id);
-            Assert.AreEqual(1, sim.CheckpointWaveIndex);
-
-            // Morre para o Robo sem defender
-            safety = 0;
-            while (sim.Outcome == ArenaBattleOutcome.Ongoing && safety++ < 8000)
+        private static void HitEnemyOnceWithSword(ArenaCombatSimulation sim)
+        {
+            int enemyHpBefore = sim.EnemyHp;
+            int safety = 0;
+            while (sim.EnemyHp == enemyHpBefore && safety++ < 4000)
             {
-                sim.TickFixed(default);
+                sim.TickFixed(CombatPolicyInput(sim));
+            }
+        }
+
+        private static void KillCurrentEnemyWithSword(ArenaCombatSimulation sim)
+        {
+            int safety = 0;
+            while (sim.EnemyState != ArenaEnemyState.Defeated && safety++ < 30000)
+            {
+                sim.TickFixed(CombatPolicyInput(sim));
             }
 
-            Assert.AreEqual(ArenaBattleOutcome.Defeat, sim.Outcome);
-            Assert.IsTrue(sim.RetryFromCheckpoint(), "Apos a derrota, o retry deve retomar o checkpoint da wave.");
+            Assert.AreEqual(ArenaEnemyState.Defeated, sim.EnemyState, "A politica de combate deve derrotar o inimigo.");
+        }
 
-            Assert.AreEqual(ArenaBattleOutcome.Ongoing, sim.Outcome);
-            Assert.AreEqual(1, sim.WaveIndex, "O retry deve voltar a wave do Robo, nao a primeira.");
-            Assert.AreEqual(ArenaEnemyId.Robot, sim.CurrentEnemySpec.Id);
-            Assert.AreEqual(sim.CurrentEnemySpec.MaxHp, sim.EnemyHp, "O inimigo da wave deve reiniciar com HP cheio.");
-            Assert.AreEqual(sim.PlayerMaxHp, sim.PlayerHp, "O retry deve restaurar o HP cheio da menina.");
-            Assert.IsFalse(sim.SpecialUsed, "O retry deve restaurar o especial ja usado.");
+        private static ArenaInputState CombatPolicyInput(ArenaCombatSimulation sim)
+        {
+            float dist = System.Math.Abs(sim.EnemyX - sim.PlayerX);
+            float range = ArenaCatalog.GetSwordRange(sim.CurrentEnemySpec, sim.Tuning) - 20f;
+            bool enemyThreat = sim.EnemyState == ArenaEnemyState.Windup || sim.EnemyState == ArenaEnemyState.ActiveAttack;
+            bool enemyOpen = sim.EnemyState == ArenaEnemyState.Idle
+                || sim.EnemyState == ArenaEnemyState.Approaching
+                || sim.EnemyState == ArenaEnemyState.Recovery;
+
+            var input = new ArenaInputState();
+            if (enemyThreat && sim.ActiveAttackKind == ArenaAttackKind.LaserBeam)
+            {
+                input.CrouchHeld = true;
+            }
+            else if (enemyThreat)
+            {
+                input.MoveX = -sim.PlayerFacing;
+            }
+            else if (dist > range)
+            {
+                input.MoveX = sim.PlayerFacing;
+            }
+            else if (enemyOpen && sim.SwordCooldown == 0 && sim.SwordTick == 0 && sim.BlockRecovery == 0)
+            {
+                input.AttackPressed = true;
+            }
+
+            return input;
         }
 
         private static void AdvanceTicks(ArenaCombatSimulation sim, int ticks, ArenaInputState input)

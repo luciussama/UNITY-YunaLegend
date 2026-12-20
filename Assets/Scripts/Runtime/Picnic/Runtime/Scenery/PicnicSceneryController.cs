@@ -186,8 +186,8 @@ namespace YunaLegend.Picnic.Runtime
             {
                 color = new Color(0.502f, 0.353f, 0.247f, 1f),
             };
-            flagMatActive = new Material(lit) { color = new Color(0.957f, 0.722f, 0.373f, 1f) }; // #f4b85f
-            flagMatIdle = new Material(lit) { color = new Color(0.714f, 0.824f, 0.518f, 1f) };   // #b6d284
+            flagMatActive = new Material(lit) { color = new Color(0.957f, 0.553f, 0.200f, 1f) }; // laranja (bandeira alcancada)
+            flagMatIdle = new Material(lit) { color = new Color(0.851f, 0.302f, 0.176f, 1f) };   // vermelho (bandeira por alcancar)
 
             BuildRivers(level);
             BuildHouseAnd3DPorchSteps();
@@ -503,8 +503,16 @@ namespace YunaLegend.Picnic.Runtime
 
         private void BuildCheckpoints(PicnicLevelData level)
         {
+            // Bandeiras desenhadas apenas nos 2 checkpoints-bandeira (os que
+            // restauram HP): mastro marrom alto + bandeira vermelho/laranja.
+            // Checkpoints de posicao nao ganham bandeira.
             for (int i = 1; i < level.Checkpoints.Count; i++)
             {
+                if (!level.IsFlagCheckpoint(i))
+                {
+                    continue;
+                }
+
                 float cx = level.Checkpoints[i];
                 float cy = PicnicLevelData.GroundY;
                 foreach (var p in level.StaticPlatforms)
@@ -515,17 +523,17 @@ namespace YunaLegend.Picnic.Runtime
                         break;
                     }
                 }
-                var cp = new GameObject("Checkpoint3D_" + i);
+                var cp = new GameObject("CheckpointFlag3D_" + i);
                 cp.transform.SetParent(transform, false);
 
                 var pole = BuiltinMeshes.CreateVisual("Pole3D", PrimitiveType.Cylinder, cp.transform);
-                pole.transform.position = PicnicAtlasCatalog.ToUnity(cx, cy - 26f, 0.10f);
-                pole.transform.localScale = new Vector3(0.08f, 0.28f, 0.08f);
+                pole.transform.position = PicnicAtlasCatalog.ToUnity(cx, cy - 46f, 0.10f);
+                pole.transform.localScale = new Vector3(0.09f, 0.50f, 0.09f);
                 pole.GetComponent<MeshRenderer>().sharedMaterial = poleMat;
 
                 var flag = BuiltinMeshes.CreateVisual("Flag3D", PrimitiveType.Cube, cp.transform);
-                flag.transform.position = PicnicAtlasCatalog.ToUnity(cx + 16f, cy - 38f, 0.10f);
-                flag.transform.localScale = new Vector3(0.32f, 0.22f, 0.04f);
+                flag.transform.position = PicnicAtlasCatalog.ToUnity(cx + 25f, cy - 78f, 0.10f);
+                flag.transform.localScale = new Vector3(0.50f, 0.34f, 0.04f);
                 var fmr = flag.GetComponent<MeshRenderer>();
                 fmr.sharedMaterial = flagMatIdle;
                 flags.Add(new CheckpointFlag { X = cx, FlagRenderer = fmr });

@@ -185,6 +185,163 @@ namespace YunaLegend.BearChase.Tests
             return count;
         }
 
+        [Test]
+        public void Assist_TwoDefeatsStillNormal_ThirdDefeatActivatesEasyTuningOnFourthRun()
+        {
+            var sim = new BearChaseSimulation(seed: 42019);
+
+            for (int attempt = 1; attempt <= 3; attempt++)
+            {
+                sim.RetryChase(activateEasyMode: false);
+                Assert.IsFalse(sim.AssistActive, "Assistencia so liga na 4a corrida.");
+                Assert.AreEqual(3, sim.MaxHearts);
+                Assert.AreEqual(11.4f, sim.TuningSpec.BaseForwardSpeed, 0.0001f);
+
+                LoseRunByAimingAtToys(sim);
+                Assert.AreEqual(attempt, sim.ConsecutiveDefeats);
+            }
+
+            // 4a corrida: tuning Easy completo, sem aviso e sem Easy explicito
+            sim.RetryChase(activateEasyMode: false);
+            Assert.IsTrue(sim.AssistActive);
+            Assert.IsFalse(sim.EasyMode, "Assistencia oculta nao e Easy explicito.");
+            Assert.AreEqual(6, sim.MaxHearts);
+            Assert.AreEqual(6, sim.Hearts);
+            Assert.AreEqual(10.2f, sim.TuningSpec.BaseForwardSpeed, 0.0001f);
+            Assert.AreEqual(13.0f, sim.TuningSpec.MaxForwardSpeed, 0.0001f);
+            Assert.AreEqual(1.45f, sim.TuningSpec.EasyModeThrowMultiplier, 0.0001f);
+            Assert.AreEqual(0.62f, sim.TuningSpec.ThrowAimAtYunaChance, 0.0001f);
+        }
+
+        [Test]
+        public void Assist_VictoryResetsCounterAndDisablesAssist()
+        {
+            var sim = new BearChaseSimulation(seed: 42019);
+
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                sim.RetryChase(activateEasyMode: false);
+                LoseRunByAimingAtToys(sim);
+            }
+
+            sim.RetryChase(activateEasyMode: false);
+            Assert.IsTrue(sim.AssistActive);
+
+            // Vence a corrida assistida desviando dos brinquedos
+            for (int i = 0; i < 6000 && sim.Phase != BearChasePhase.Victory; i++)
+            {
+                SteerAwayFromNearestToy(sim);
+                sim.Step(1f / 60f);
+            }
+
+            Assert.AreEqual(BearChasePhase.Victory, sim.Phase);
+            Assert.AreEqual(0, sim.ConsecutiveDefeats, "Vencer zera o contador de derrotas.");
+            Assert.IsFalse(sim.AssistActive, "Vencer desliga a assistencia.");
+
+            sim.RetryChase(activateEasyMode: false);
+            Assert.IsFalse(sim.AssistActive);
+            Assert.AreEqual(3, sim.MaxHearts, "A corrida seguinte volta ao Normal.");
+        }
+
+        [Test]
+        public void Assist_ExplicitEasyMode_NeverActivates()
+        {
+            var sim = new BearChaseSimulation(seed: 42019);
+
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                sim.RetryChase(activateEasyMode: false);
+                LoseRunByAimingAtToys(sim);
+            }
+
+            // Jogador aceita a oferta explicita: Easy de verdade, sem assistencia
+            sim.RetryChase(activateEasyMode: true);
+            Assert.IsTrue(sim.EasyMode);
+            Assert.IsFalse(sim.AssistActive);
+            Assert.AreEqual(6, sim.MaxHearts);
+        }
+
+        private static void LoseRunByAimingAtToys(BearChaseSimulation sim)
+        {
+            for (int i = 0; i < 3600; i++)
+            {
+                AimAtNearestUpcomingToy(sim);
+                sim.Step(1f / 60f);
+                if (sim.Phase == BearChasePhase.RetryModal)
+                {
+                    break;
+                }
+            }
+
+            Assert.AreEqual(0, sim.Hearts, "A corrida deveria terminar em derrota.");
+        }
+
+        private static void AimAtNearestUpcomingToy(BearChaseSimulation sim)
+        {
+            float bestDist = float.MaxValue;
+            float targetLane = 0f;
+            var toys = sim.ActiveThrownToys;
+            for (int i = 0; i < toys.Count; i++)
+            {
+                BearChaseThrownToyState t = toys[i];
+                if (t.Phase == BearChaseThrownToyPhase.Deflected || t.Phase == BearChaseThrownToyPhase.Expired)
+                {
+                    continue;
+                }
+
+                float dz = t.CurrentZ - sim.YunaZ;
+                if (dz >= -0.2f && dz < bestDist)
+                {
+                    bestDist = dz;
+                    targetLane = t.Phase == BearChaseThrownToyPhase.InFlight ? t.TargetLaneX : t.CurrentLaneX;
+                }
+            }
+
+            float diff = targetLane - sim.YunaLaneOffsetX;
+            sim.SetLateralInput(System.Math.Abs(diff) < 0.05f ? 0f : System.Math.Sign(diff));
+        }
+
+        private static void SteerAwayFromNearestToy(BearChaseSimulation sim)
+        {
+            float[] lanes = { -1.85f, 0f, 1.85f };
+            float bestSafeLane = 0f;
+            float bestClearance = -1f;
+
+            for (int l = 0; l < lanes.Length; l++)
+            {
+                float candidate = lanes[l];
+                float minDz = float.MaxValue;
+                var toys = sim.ActiveThrownToys;
+                for (int i = 0; i < toys.Count; i++)
+                {
+                    BearChaseThrownToyState t = toys[i];
+                    if (t.Phase == BearChaseThrownToyPhase.Deflected || t.Phase == BearChaseThrownToyPhase.Expired)
+                    {
+                        continue;
+                    }
+
+                    float lane = t.Phase == BearChaseThrownToyPhase.InFlight ? t.TargetLaneX : t.CurrentLaneX;
+                    if (System.Math.Abs(lane - candidate) < 0.5f)
+                    {
+                        float dz = t.CurrentZ - sim.YunaZ;
+                        if (dz > -0.5f && dz < minDz)
+                        {
+                            minDz = dz;
+                        }
+                    }
+                }
+
+                if (minDz > bestClearance)
+                {
+                    bestClearance = minDz;
+                    bestSafeLane = candidate;
+                }
+            }
+
+            float diff = bestSafeLane - sim.YunaLaneOffsetX;
+            sim.SetLateralInput(System.Math.Abs(diff) < 0.05f ? 0f : System.Math.Sign(diff));
+        }
+
         private static float YunaLaneRate(List<BearChaseThrownToyState> throws, float yunaLaneX)
         {
             if (throws.Count == 0)

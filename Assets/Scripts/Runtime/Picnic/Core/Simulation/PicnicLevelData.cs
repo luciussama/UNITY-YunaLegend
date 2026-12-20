@@ -209,6 +209,25 @@ namespace YunaLegend.Picnic.Core
         public IReadOnlyList<PicnicWaterSpec> Waters { get; }
         public IReadOnlyList<PicnicSectionSpec> Sections { get; }
         public IReadOnlyList<float> Checkpoints { get; }
+
+        // Bandeiras (regras do jogador, 2026-12-20): apenas 2 checkpoints
+        // restauram HP ao serem alcancados e ganham bandeira desenhada no
+        // cenario: a saida do trecho aereo e o inicio da regiao do rio final.
+        // Os demais checkpoints sao so posicao de respawn.
+        public IReadOnlyCollection<int> FlagCheckpointIndices { get; }
+
+        public bool IsFlagCheckpoint(int checkpointIndex)
+        {
+            foreach (int flagIndex in FlagCheckpointIndices)
+            {
+                if (flagIndex == checkpointIndex)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
         public IReadOnlyList<PicnicEnemySpec> Enemies { get; }
         public float Goal { get; }
         public float Width { get; }
@@ -238,6 +257,7 @@ namespace YunaLegend.Picnic.Core
             var waters = new List<PicnicWaterSpec>();
             var sections = new List<PicnicSectionSpec>();
             var checkpoints = new List<float> { 120f };
+            var flagCheckpointIndices = new List<int>();
 
             MutablePlatform Add(string id, float x, float w, PicnicTerrain terrain = PicnicTerrain.Soil,
                 float y = GroundY, bool ground = false, bool aerial = false)
@@ -389,6 +409,7 @@ namespace YunaLegend.Picnic.Core
                     }
                     Ground("aereo-saida", aerialStart + 4000f, 360f);
                     checkpoints.Add(aerialStart + 4120f);
+                    flagCheckpointIndices.Add(checkpoints.Count - 1);
                     cursor = aerialStart + 4360f;
                     sections.Add(new PicnicSectionSpec("aereo", aerialStart, cursor, "Por cima do jardim", 3));
                 }
@@ -397,6 +418,11 @@ namespace YunaLegend.Picnic.Core
                 float secStart = cursor;
                 float progress = region / 5f;
                 checkpoints.Add(secStart + 120f);
+                if (region == layouts.Length - 1)
+                {
+                    // Inicio da ultima regiao (rio final): segunda bandeira.
+                    flagCheckpointIndices.Add(checkpoints.Count - 1);
+                }
 
                 foreach (var item in layouts[region])
                 {
@@ -583,6 +609,7 @@ namespace YunaLegend.Picnic.Core
             Waters = waters;
             Sections = sections;
             Checkpoints = checkpoints;
+            FlagCheckpointIndices = flagCheckpointIndices;
             Enemies = enemies;
         }
 

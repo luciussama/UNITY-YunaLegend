@@ -17,8 +17,11 @@ namespace YunaLegend.Arena.Core
         private const float PlayerStartX = 420f;
         private const float EnemyStartX = 1120f;
 
-        private readonly ArenaTuning tuning;
-        private readonly IReadOnlyDictionary<ArenaEnemyId, ArenaEnemySpec> enemySpecs;
+        // tuning/enemySpecs sao reatribuidos quando a assistencia oculta liga/desliga
+        // (a wave assistida usa o tuning Easy completo; ver ApplyAssistTuning).
+        private ArenaTuning tuning;
+        private IReadOnlyDictionary<ArenaEnemyId, ArenaEnemySpec> enemySpecs;
+        private readonly bool mobileTouchAssist;
 
         private float accumulator;
         private int waveIndex;
@@ -30,11 +33,32 @@ namespace YunaLegend.Arena.Core
         private int nextComboStep;
 
         // Checkpoint entre waves (balanceamento 2026-12-20): indice da wave
-        // atual; apos derrota, o retry retoma esta wave com HP cheio e
-        // especial restaurado.
+        // atual; apos derrota, o retry retoma esta wave.
         private int checkpointWaveIndex;
 
         public int CheckpointWaveIndex => checkpointWaveIndex;
+
+        // Bandeira + assistencia oculta (regras do jogador, 2026-12-20):
+        // a Arena tem UMA bandeira, a wave do Bear (ultima). Entrar nela pela
+        // primeira vez restaura HP ao maximo e o especial; o retry nela tambem
+        // volta com HP cheio. Nas waves de posicao (0-2), o retry restaura o HP
+        // que o jogador tinha ao entrar na wave pela primeira vez (minimo 1),
+        // sem cura por vitoria de wave. Apos 3 derrotas na mesma wave, a 4a
+        // tentativa usa o tuning Easy completo daquela wave, sem aviso; vencer
+        // a wave desliga a assistencia e zera o contador. Easy explicito nao
+        // usa assistencia.
+        public const int DefeatsToAssist = 3;
+        private readonly int[] waveEntryHp = new int[ArenaCatalog.WaveOrder.Length];
+        private readonly bool[] waveEntryRecorded = new bool[ArenaCatalog.WaveOrder.Length];
+        private int waveDefeatCount;
+        private bool assistActive;
+
+        public int FlagWaveIndex => TotalWaves - 1;
+        public bool AssistActive => assistActive;
+        public int WaveDefeatCount => waveDefeatCount;
+        public int WaveEntryHp => waveEntryRecorded[waveIndex] ? waveEntryHp[waveIndex] : tuning.MaxPlayerHp;
+
+        public event Action OnFlagCheckpointReached;
 
         public ArenaTuning Tuning => tuning;
         public ArenaEnemySpec CurrentEnemySpec { get; private set; }
@@ -94,7 +118,7 @@ namespace YunaLegend.Arena.Core
         public string StatusHint { get; private set; } = string.Empty;
 
         public event Action OnSwordSwing;
-        public event Action<bool> OnSwordHit; // true = golpe valido (cura so ao derrotar o inimigo), false = bloqueado na protecao
+        public event Action<bool> OnSwordHit; // true = golpe valido, false = bloqueado na protecao
         public event Action OnAttackBlocked;
         public event Action OnPlayerDamaged;
         public event Action<ArenaEnemyId, ArenaAttackKind> OnEnemyAttackStarted;
@@ -107,6 +131,7 @@ namespace YunaLegend.Arena.Core
         public ArenaCombatSimulation(bool easyMode = false, bool mobileTouchAssist = false)
         {
             EasyMode = easyMode;
+            this.mobileTouchAssist = mobileTouchAssist;
             tuning = ArenaCatalog.CreateTuning(easyMode, mobileTouchAssist);
             enemySpecs = ArenaCatalog.CreateEnemies(easyMode, mobileTouchAssist);
             ResetBattle();
@@ -127,6 +152,15 @@ namespace YunaLegend.Arena.Core
             accumulator = 0f;
             ElapsedSeconds = 0f;
             waveIndex = 0;
+            waveDefeatCount = 0;
+            assistActive = false;
+            tuning = ArenaCatalog.CreateTuning(EasyMode, mobileTouchAssist);
+            enemySpecs = ArenaCatalog.CreateEnemies(EasyMode, mobileTouchAssist);
+            for (int i = 0; i < waveEntryRecorded.Length; i++)
+            {
+                waveEntryRecorded[i] = false;
+                waveEntryHp[i] = 0;
+            }
             Outcome = ArenaBattleOutcome.Ongoing;
             SpecialUsed = false;
             SpecialPhase = ArenaSpecialPhase.Inactive;
@@ -243,13 +277,33 @@ namespace YunaLegend.Arena.Core
             // Checkpoint da wave: um retry apos derrota retoma esta wave.
             checkpointWaveIndex = index;
 
+            // Primeira entrada na wave: a bandeira (wave do Bear) restaura HP
+            // ao maximo e o especial; nas waves de posicao, apenas gravamos o
+            // HP de entrada, que e o HP do retry apos derrota.
+            if (!waveEntryRecorded[index])
+            {
+                if (index == FlagWaveIndex)
+                {
+                    PlayerHp = tuning.MaxPlayerHp;
+                    SpecialUsed = false;
+                    OnFlagCheckpointReached?.Invoke();
+                }
+
+                waveEntryRecorded[index] = true;
+                waveEntryHp[index] = Math.Max(1, PlayerHp);
+            }
+
             OnEnemyChanged?.Invoke(id);
         }
 
         /// <summary>
         /// Apos uma derrota, retoma a batalha no inicio da wave atual (checkpoint
-        /// entre waves) em vez de reiniciar a Arena inteira, com HP cheio e
-        /// especial restaurado. Retorna false se a batalha nao estiver em derrota.
+        /// entre waves) em vez de reiniciar a Arena inteira, com o especial
+        /// restaurado. HP do retry: bandeira (wave do Bear) volta cheio; waves
+        /// de posicao voltam com o HP da primeira entrada na wave. Apos 3
+        /// derrotas na mesma wave (sem Easy explicito), a tentativa usa o
+        /// tuning Easy completo da wave, sem aviso (assistencia oculta).
+        /// Retorna false se a batalha nao estiver em derrota.
         /// </summary>
         public bool RetryFromCheckpoint()
         {
@@ -257,6 +311,10 @@ namespace YunaLegend.Arena.Core
             {
                 return false;
             }
+
+            assistActive = !EasyMode && waveDefeatCount >= DefeatsToAssist;
+            tuning = ArenaCatalog.CreateTuning(EasyMode || assistActive, mobileTouchAssist);
+            enemySpecs = ArenaCatalog.CreateEnemies(EasyMode || assistActive, mobileTouchAssist);
 
             accumulator = 0f;
             Outcome = ArenaBattleOutcome.Ongoing;
@@ -272,7 +330,9 @@ namespace YunaLegend.Arena.Core
             PlayerVy = 0f;
             PlayerKnockbackVx = 0f;
             PlayerFacing = 1;
-            PlayerHp = tuning.MaxPlayerHp;
+            PlayerHp = (assistActive || checkpointWaveIndex == FlagWaveIndex)
+                ? tuning.MaxPlayerHp
+                : Math.Max(1, waveEntryHp[checkpointWaveIndex]);
             IsCrouching = false;
             IsGuarding = false;
             SwordTick = 0;
@@ -522,8 +582,7 @@ namespace YunaLegend.Arena.Core
                 return;
             }
 
-            // Balanceamento 2026-12-20: acertar nao cura mais; a cura +1 acontece
-            // somente ao derrotar o inimigo (EnterEnemyDefeated).
+            // Acertar nao cura; derrotar tambem nao — so a bandeira cura.
             EnemyHp = Math.Max(0, EnemyHp - 1);
 
             float pushDir = EnemyX >= PlayerX ? 1f : -1f;
@@ -560,10 +619,15 @@ namespace YunaLegend.Arena.Core
 
         private void EnterEnemyDefeated()
         {
-            // Cura +1 somente ao derrotar o inimigo (espada ou especial), sem passar do maximo.
-            if (PlayerHp < tuning.MaxPlayerHp)
+            // Sem cura por vitoria de wave: so a bandeira (wave do Bear) cura.
+            // Vencer a wave tambem desliga a assistencia oculta e zera o
+            // contador de derrotas; a proxima wave volta ao tuning Normal.
+            waveDefeatCount = 0;
+            if (assistActive)
             {
-                PlayerHp++;
+                assistActive = false;
+                tuning = ArenaCatalog.CreateTuning(EasyMode, mobileTouchAssist);
+                enemySpecs = ArenaCatalog.CreateEnemies(EasyMode, mobileTouchAssist);
             }
 
             defeatedStartX = EnemyX;
@@ -857,6 +921,7 @@ namespace YunaLegend.Arena.Core
 
             if (PlayerHp <= 0)
             {
+                waveDefeatCount++;
                 Outcome = ArenaBattleOutcome.Defeat;
                 OnBattleEnded?.Invoke(ArenaBattleOutcome.Defeat);
             }

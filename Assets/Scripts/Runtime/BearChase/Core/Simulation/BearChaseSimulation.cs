@@ -46,6 +46,16 @@ namespace YunaLegend.BearChase.Core
         public int MaxHearts { get; private set; }
         public bool EasyMode { get; private set; }
         public int FailureCount { get; private set; }
+
+        // Assistencia oculta (regras do jogador, 2026-12-20): 3 derrotas
+        // consecutivas fazem a 4a corrida usar o tuning Easy completo, sem
+        // aviso; vencer zera o contador e desliga. O contador persiste entre
+        // ResetFullStage da mesma instancia. Easy explicito nao usa assistencia
+        // (a oferta explicita apos 2 derrotas continua valendo).
+        public const int DefeatsToAssist = 3;
+        public bool AssistActive { get; private set; }
+        public int ConsecutiveDefeats => FailureCount;
+
         public bool ShouldOfferEasyMode => !EasyMode && FailureCount >= activeTuning.FailuresToOfferEasyMode;
         public bool IsEntrancePhase => Phase.IsEntrance();
 
@@ -84,8 +94,9 @@ namespace YunaLegend.BearChase.Core
         public void ResetFullStage(bool skipEntrance, bool useEasyMode)
         {
             EasyMode = useEasyMode;
-            activeTuning = useEasyMode ? baseTuning.WithEasyMode() : baseTuning;
-            MaxHearts = useEasyMode ? activeTuning.EasyMaxHearts : activeTuning.NormalMaxHearts;
+            AssistActive = !useEasyMode && FailureCount >= DefeatsToAssist;
+            activeTuning = (useEasyMode || AssistActive) ? baseTuning.WithEasyMode() : baseTuning;
+            MaxHearts = (useEasyMode || AssistActive) ? activeTuning.EasyMaxHearts : activeTuning.NormalMaxHearts;
             Hearts = MaxHearts;
             fixedAccumulator = 0.0;
             TotalElapsedTime = 0f;
@@ -248,6 +259,8 @@ namespace YunaLegend.BearChase.Core
                 BearZ = trackSpec.TrackLength + 1.0f;
                 CurrentForwardSpeed = 0f;
                 BearAction = BearChaseBearAction.Caught;
+                FailureCount = 0;
+                AssistActive = false;
                 SetPhase(BearChasePhase.Victory);
                 OnVictory?.Invoke();
                 return;
