@@ -46,6 +46,7 @@ namespace YunaLegend.FlowerHouse.Runtime
         private float _musicStallTimer;
         private float _nextVolumeSyncTime;
         private bool _musicInitialSeekApplied;
+        private bool _musicUsesCityFallback;
         private bool _wasAdmiringFlower;
         private bool _qaMusicLogged;
 
@@ -297,7 +298,16 @@ namespace YunaLegend.FlowerHouse.Runtime
             _admireSfxSource.volume = 0.55f;
             _admireFlowerClip = BuildFlowerAdmireChimeClip();
 
-            AudioClip theme = Resources.Load<AudioClip>("CityAudio/city-night-theme");
+            // FlowerHouse has its own baroque theme (Suno cover of the city theme, approved 2026-12-20);
+            // fall back to the city theme if the asset is missing. The 4.8s seek skips the city theme's
+            // fade-in tail and must not apply to the baroque theme, whose loop starts at full phrase level.
+            AudioClip theme = Resources.Load<AudioClip>("FlowerHouseAudio/flower-house-baroque");
+            _musicUsesCityFallback = theme == null;
+            if (_musicUsesCityFallback)
+            {
+                theme = Resources.Load<AudioClip>("CityAudio/city-night-theme");
+            }
+
             if (theme != null)
             {
                 if (theme.loadState == AudioDataLoadState.Unloaded)
@@ -308,8 +318,12 @@ namespace YunaLegend.FlowerHouse.Runtime
                 _musicSource.clip = theme;
                 if (theme.loadState == AudioDataLoadState.Loaded && theme.length > 10f)
                 {
-                    // Skip the -41 dBFS 4.8s fade-in tail so the nocturnal melody is audible immediately on frame 0!
-                    _musicSource.time = 4.8f;
+                    if (_musicUsesCityFallback)
+                    {
+                        // Skip the -41 dBFS 4.8s fade-in tail so the nocturnal melody is audible immediately on frame 0!
+                        _musicSource.time = 4.8f;
+                    }
+
                     _musicInitialSeekApplied = true;
                     _musicSource.Play();
                 }
@@ -345,7 +359,11 @@ namespace YunaLegend.FlowerHouse.Runtime
                 _musicStallTimer = 0f;
                 if (!_musicInitialSeekApplied && clip.length > 10f)
                 {
-                    _musicSource.time = 4.8f;
+                    if (_musicUsesCityFallback)
+                    {
+                        _musicSource.time = 4.8f;
+                    }
+
                     _musicInitialSeekApplied = true;
                 }
 
@@ -364,7 +382,11 @@ namespace YunaLegend.FlowerHouse.Runtime
                     _musicSource.Stop();
                     if (clip.length > 10f)
                     {
-                        _musicSource.time = 4.8f;
+                        if (_musicUsesCityFallback)
+                        {
+                            _musicSource.time = 4.8f;
+                        }
+
                         _musicInitialSeekApplied = true;
                     }
 

@@ -285,9 +285,10 @@ namespace YunaLegend.FlowerHouse.Tests
             Assert.That(webSettings.textureCompression, Is.EqualTo(UnityEditor.TextureImporterCompression.Uncompressed),
                 "WebGL map texture must stay uncompressed to prevent 4x4 DXT block jaggies on zoomed linework.");
 
-            var theme = UnityEngine.Resources.Load<UnityEngine.AudioClip>("CityAudio/city-night-theme");
-            Assert.That(theme, Is.Not.Null, "FlowerHouse nocturnal theme must be loadable from Resources.");
+            var theme = UnityEngine.Resources.Load<UnityEngine.AudioClip>("FlowerHouseAudio/flower-house-baroque");
+            Assert.That(theme, Is.Not.Null, "FlowerHouse baroque theme must be loadable from Resources.");
             Assert.That(theme.preloadAudioData, Is.True, "Stage music must have preloadAudioData=true so WebGL decodes buffer before Play().");
+            Assert.That(theme.length, Is.GreaterThan(60f), "Baroque theme must be a full-length loop, not a stub clip.");
         }
     }
 }
