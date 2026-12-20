@@ -12,6 +12,12 @@ namespace YunaLegend.FlowerHouse.Runtime
     /// </summary>
     public sealed class GirlAIController : MonoBehaviour
     {
+        // Proporção visual da Yuna em relação aos móveis do conservatório:
+        // os vasos e mesas liam grandes demais e ela parecia pequena demais
+        // para uma criança de 5 anos (Sérgio, 2026-12-20). Escala apenas
+        // visual (sprite, sombra e halo) — nenhum raio de gameplay muda.
+        private const float GirlVisualScale = 1.25f;
+
         private FlowerHouseSpriteLibrary _sprites;
         private NavMeshAgent _agent;
         private Transform _spriteRoot;
@@ -189,7 +195,7 @@ namespace YunaLegend.FlowerHouse.Runtime
             shadowGo.transform.SetParent(transform, false);
             shadowGo.transform.localPosition = new Vector3(0f, 0.025f, -0.04f);
             shadowGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            shadowGo.transform.localScale = new Vector3(1.12f, 0.70f, 1f);
+            shadowGo.transform.localScale = new Vector3(1.12f * GirlVisualScale, 0.70f * GirlVisualScale, 1f);
             _shadowRenderer = shadowGo.AddComponent<SpriteRenderer>();
             _shadowRenderer.sprite = _sprites.CartoonShadow;
             _shadowRenderer.color = new Color(0.14f, 0.08f, 0.12f, 0.46f);
@@ -199,10 +205,12 @@ namespace YunaLegend.FlowerHouse.Runtime
             spriteGo.transform.SetParent(transform, false);
             spriteGo.transform.localPosition = new Vector3(0f, 0.03f, 0f);
             spriteGo.transform.localRotation = FlowerHouseSpriteLibrary.CameraTilt;
-            spriteGo.transform.localScale = Vector3.one * 0.96f;
+            spriteGo.transform.localScale = Vector3.one * (0.96f * GirlVisualScale);
             _spriteRoot = spriteGo.transform;
             _yunaRenderer = spriteGo.AddComponent<SpriteRenderer>();
 
+            // O halo é filho do sprite: posição e escala locais acompanham
+            // GirlVisualScale automaticamente (proporcional, sem ajuste extra).
             var haloGo = new GameObject("AttentionHalo");
             haloGo.transform.SetParent(_spriteRoot, false);
             haloGo.transform.localPosition = new Vector3(0f, 2.38f, 0f);
@@ -258,7 +266,10 @@ namespace YunaLegend.FlowerHouse.Runtime
 
             if (_shadowRenderer != null)
             {
-                _shadowRenderer.transform.localScale = new Vector3(1.12f * anim.ShadowScale, 0.70f * anim.ShadowScale, 1f);
+                _shadowRenderer.transform.localScale = new Vector3(
+                    1.12f * GirlVisualScale * anim.ShadowScale,
+                    0.70f * GirlVisualScale * anim.ShadowScale,
+                    1f);
             }
 
             TickFootsteps(sim);

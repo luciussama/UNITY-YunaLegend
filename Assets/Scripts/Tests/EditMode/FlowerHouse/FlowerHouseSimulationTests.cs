@@ -89,7 +89,8 @@ namespace YunaLegend.FlowerHouse.Tests
 
             // Easy: a rara distrai durante o follow e, ao terminar de admirar,
             // ela vaga para outra flor sem repetir a última (no Normal ela
-            // ficaria na mesma flor — coberto em FlowerHouseBalanceTests).
+            // pula lateralmente para a flor vizinha — coberto em
+            // FlowerHouseBalanceTests e FlowerHouseRefinementTests).
             var sim = new FlowerHouseSimulation(layout, easyMode: true);
             sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: true), 0.05f);
             Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.FollowingFairy));
@@ -154,10 +155,11 @@ namespace YunaLegend.FlowerHouse.Tests
             pilot.Reset();
 
             float dt = 1f / hz;
-            // Orçamento ampliado na rodada 2: no Normal cada chamado que
-            // acerta consome 20 s de cooldown, então o pastoreio leva
-            // vários ciclos de ~20 s (antes eram 55 s com cooldown de 0,55 s).
-            int maxSteps = (int)(240f * hz);
+            // Orçamento da Rodada A: no Normal cada chamado que acerta
+            // consome 9 s de relaxamento (7,5 s com o bônus rítmico) e o
+            // piloto primeiro desperta 8 das 12 flores para o portão de
+            // saída abrir, então o pastoreio leva vários ciclos.
+            int maxSteps = (int)(300f * hz);
             for (int i = 0; i < maxSteps && !stage.IsComplete; i++)
             {
                 FlowerHouseInputFrame input = pilot.Decide(sim, dt);

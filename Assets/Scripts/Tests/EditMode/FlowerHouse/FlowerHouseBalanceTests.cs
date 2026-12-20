@@ -7,11 +7,15 @@ namespace YunaLegend.FlowerHouse.Tests
 {
     /// <summary>
     /// Balanceamento da Casa de Flores (auditoria de dificuldade de
-    /// 2026-12-20, item 10 + rodada 2 do playtest): Normal com foco de
-    /// 4,6 s, cooldown de 20 s após chamado que acerta, distração por
-    /// qualquer flor e Yuna perdida na flor vizinha; Easy (toggle global)
+    /// 2026-12-20, item 10 + rodada 2 do playtest + Rodada A do
+    /// refinamento): Normal com foco de 4,6 s, relaxamento de 9 s após
+    /// chamado que acerta, distração por qualquer flor e Yuna pulando
+    /// lateralmente entre flores sem retroceder; Easy (toggle global)
     /// com foco de 8,0 s, raio de 9,0 m, cooldown de 0,55 s, distração só
     /// por raras e vagar livre entre flores. Sem fail state nos dois modos.
+    /// Os comportamentos novos da Rodada A (bônus rítmico, piso de
+    /// progresso, portão de saída, florescimento) têm testes dedicados em
+    /// FlowerHouseRefinementTests.
     /// </summary>
     [TestFixture]
     public sealed class FlowerHouseBalanceTests
@@ -115,8 +119,8 @@ namespace YunaLegend.FlowerHouse.Tests
             Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.GoalReached));
         }
 
-        // --- Rodada 2: relaxamento de 20 s, distração por qualquer flor e
-        // Yuna perdida entre flores (somente no Normal) ---
+        // --- Rodada 2 + Rodada A: relaxamento de 9 s (era 20 s), distração
+        // por qualquer flor e Yuna perdida entre flores (somente no Normal) ---
 
         private static FlowerHouseLayout CreateCloseCallLayout(FlowerRarity flowerRarity)
         {
@@ -138,15 +142,21 @@ namespace YunaLegend.FlowerHouse.Tests
         }
 
         [Test]
-        public void CallHit_NormalConsumesTwentySecondCooldown_EasyConsumesShortCooldown()
+        public void CallHit_NormalConsumesNineSecondCooldown_EasyConsumesShortCooldown()
         {
             var normal = new FlowerHouseSimulation(CreateCloseCallLayout(FlowerRarity.Common));
-            Assert.That(normal.EffectiveCallCooldownSeconds, Is.EqualTo(20f).Within(0.0001f));
+            Assert.That(normal.EffectiveCallCooldownSeconds, Is.EqualTo(9f).Within(0.0001f));
+            Assert.That(FlowerHouseSimulation.NormalCallCooldownSeconds, Is.EqualTo(9.0f).Within(0.0001f));
+            Assert.That(FlowerHouseSimulation.RhythmBonusWindowSeconds, Is.EqualTo(0.4f).Within(0.0001f));
+            Assert.That(FlowerHouseSimulation.RhythmBonusSeconds, Is.EqualTo(1.5f).Within(0.0001f));
+            Assert.That(FlowerHouseSimulation.NormalFollowSpeedMultiplier, Is.EqualTo(0.85f).Within(0.0001f));
 
             normal.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: true), 0.05f);
             Assert.That(normal.GirlState, Is.EqualTo(GirlHerdingState.FollowingFairy));
-            Assert.That(normal.CallCooldownRemaining, Is.EqualTo(20f).Within(0.001f),
-                "Acerto no Normal consome o relaxamento de 20 s.");
+            Assert.That(normal.CallCooldownRemaining, Is.EqualTo(9f).Within(0.001f),
+                "Acerto no Normal consome o relaxamento de 9 s (Rodada A; era 20 s).");
+            Assert.That(normal.CallBeatWindowActive, Is.False,
+                "A janela do bonus ritmico so abre quando o relaxamento expira.");
 
             // Chamados durante o relaxamento nao registram nem renovam o foco.
             for (int i = 0; i < 20; i++)
@@ -155,7 +165,7 @@ namespace YunaLegend.FlowerHouse.Tests
             }
 
             Assert.That(normal.TotalCallsCount, Is.EqualTo(1),
-                "Durante os 20 s nenhum novo chamado e aceito.");
+                "Durante os 9 s nenhum novo chamado e aceito.");
             Assert.That(normal.FocusRemaining, Is.LessThan(4.0f),
                 "O foco decai sem renovacao durante o relaxamento.");
 
@@ -187,7 +197,7 @@ namespace YunaLegend.FlowerHouse.Tests
 
             Assert.That(normal.GirlState, Is.EqualTo(GirlHerdingState.Distracted));
             Assert.That(normal.CallCooldownRemaining, Is.EqualTo(0.55f).Within(0.001f),
-                "Chamado no vazio consome so o cooldown curto anti-spam, nao os 20 s.");
+                "Chamado no vazio consome so o cooldown curto anti-spam, nao os 9 s.");
 
             for (int i = 0; i < 12; i++)
             {
@@ -276,22 +286,42 @@ namespace YunaLegend.FlowerHouse.Tests
         }
 
         [Test]
-        public void Admiring_NormalStaysOnSameFlower_EasyWandersToNext()
+        public void Admiring_NormalHopsLaterallyToNextFlower_EasyWandersToNext()
         {
+            // Rodada A: no Normal ela nao fica estatica — apos admirar a
+            // flor A, pula para a flor B (mesma faixa, sem retroceder).
+            // Com apenas duas flores, ao terminar B o piso de progresso
+            // exclui A e o fallback do Core pode devolve-la a A; por isso
+            // o teste afirma a ida a B e o despertar das duas, nao a
+            // posicao final.
             var normal = new FlowerHouseSimulation(CreateAdmireLayout());
             Assert.That(normal.ActivePoiIndex, Is.EqualTo(0));
 
+            bool hoppedToB = false;
+            float maxGirlZ = normal.GirlZ;
             for (int i = 0; i < 240; i++)
             {
                 normal.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: false), 0.05f);
+                if (normal.ActivePoiIndex == 1)
+                {
+                    hoppedToB = true;
+                }
+
+                if (normal.GirlZ > maxGirlZ)
+                {
+                    maxGirlZ = normal.GirlZ;
+                }
             }
 
-            Assert.That(normal.ActivePoiIndex, Is.EqualTo(0),
-                "No Normal ela fica perdida na mesma flor apos admirar (12 s sem trocar).");
-            Assert.That(normal.LastVisitedPoiIndex, Is.EqualTo(0));
-            Assert.That(normal.IsAdmiringFlower, Is.True);
-            Assert.That(normal.GirlZ, Is.LessThan(4.2f),
-                "Ela nao se desloca para a flor B sozinha.");
+            Assert.That(hoppedToB, Is.True,
+                "No Normal, apos admirar a flor A ela pula para a flor B em vez de ficar estatica.");
+            Assert.That(maxGirlZ, Is.GreaterThan(5.5f),
+                "Ela se desloca ate a flor B (Z 6,5) sozinha, sem chamado.");
+            Assert.That(normal.GetFlowerBloomStage(0), Is.GreaterThanOrEqualTo(1),
+                "Admirar a flor A a desperta (estagio >= 1).");
+            Assert.That(normal.GetFlowerBloomStage(1), Is.GreaterThanOrEqualTo(1),
+                "Admirar a flor B tambem a desperta.");
+            Assert.That(normal.AwakenedFlowerCount, Is.EqualTo(2));
 
             var easy = new FlowerHouseSimulation(CreateAdmireLayout(), easyMode: true);
             bool wanderedToB = false;
@@ -309,15 +339,17 @@ namespace YunaLegend.FlowerHouse.Tests
         }
 
         [Test]
-        public void FocusExpiry_NormalGetsLostAtNearestFlower()
+        public void FocusExpiry_NormalHopsLaterallyAboveProgressFloor()
         {
-            // POI inicial e a flor do sul (0,0.5), atras da Yuna. Ela segue a
-            // fada para o norte em velocidade maxima; quando o foco expira,
-            // a flor vizinha e a do meio (3,10) — nao a do sul nem a distante.
+            // Yuna comeca em Z 0,2 (piso inicial -0,8): o POI inicial e a
+            // flor do sul (0,0.5). Ela segue a fada para o norte; quando o
+            // foco expira, o pulo lateral escolhe a flor do meio (3,10) —
+            // menor |dZ| entre as flores acima do piso — nunca a do sul,
+            // que ficou atras do piso de progresso.
             var layout = new FlowerHouseLayout(
                 -12f, 12f, 0f, 22f,
-                girlStartX: 0f, girlStartZ: 2f,
-                fairyStartX: 0f, fairyStartZ: 4f, fairyStartY: 1.6f,
+                girlStartX: 0f, girlStartZ: 0.2f,
+                fairyStartX: 0f, fairyStartZ: 2.2f, fairyStartY: 1.6f,
                 exitX: 0f, exitZ: 21f, exitRadius: 1.5f,
                 flowerPois: new List<FlowerPoiSpec>
                 {
@@ -346,11 +378,13 @@ namespace YunaLegend.FlowerHouse.Tests
 
             Assert.That(expired, Is.True, "O foco deve expirar com a fada voando para longe.");
             Assert.That(sim.ActivePoiIndex, Is.EqualTo(1),
-                "Ao expirar o foco, ela se perde na flor mais proxima (a do meio).");
+                "Ao expirar o foco, ela pula para a flor do meio (menor |dZ| acima do piso).");
+            Assert.That(layout.FlowerPois[sim.ActivePoiIndex].Z, Is.GreaterThanOrEqualTo(sim.ProgressFloorZ),
+                "A flor escolhida nunca fica atras do piso de progresso.");
         }
 
         [Test]
-        public void QaPilot_CompletesHerdingOnNormalWithTwentySecondCooldown()
+        public void QaPilot_CompletesHerdingOnNormalWithNineSecondCooldownAndExitGate()
         {
             var sim = new FlowerHouseSimulation(FlowerHouseLayout.CreateDefault());
             IStageSimulation<FlowerHouseInputFrame> stage = sim;
@@ -358,17 +392,23 @@ namespace YunaLegend.FlowerHouse.Tests
             pilot.Reset();
 
             float dt = 1f / 60f;
-            // Orcamento de 240 s: cada ciclo de chamado rende no maximo
-            // 4,6 s de follow e custa 20 s de cooldown no Normal.
-            int maxSteps = (int)(240f * 60f);
+            // Orcamento de 300 s: o piloto primeiro desperta flores ao
+            // longo do caminho (o portao exige 8 de 12 no Normal) e so
+            // entao conduz a Yuna a saida; cada ciclo rende no maximo
+            // 4,6 s de follow e custa 9 s de relaxamento (7,5 s com o
+            // bonus ritmico, que o piloto acerta ao chamar no tick em
+            // que o cooldown zera).
+            int maxSteps = (int)(300f * 60f);
             for (int i = 0; i < maxSteps && !stage.IsComplete; i++)
             {
                 stage.Advance(pilot.Decide(sim, dt), dt);
             }
 
             Assert.That(stage.IsComplete, Is.True,
-                $"QA pilot deve completar o pastoreio no Normal com cooldown de 20 s (parou em x={sim.GirlX:F1}, z={sim.GirlZ:F1}, estado={sim.GirlState}).");
+                $"QA pilot deve completar o pastoreio no Normal com relaxamento de 9 s e portao de saida (parou em x={sim.GirlX:F1}, z={sim.GirlZ:F1}, estado={sim.GirlState}, despertadas={sim.AwakenedFlowerCount}/{sim.TotalFlowerCount}).");
             Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.GoalReached));
+            Assert.That(sim.AwakenedFlowerCount, Is.GreaterThanOrEqualTo(sim.RequiredAwakenedForExit),
+                "O piloto so conclui apos despertar flores suficientes para o portao abrir.");
         }
     }
 }

@@ -9,6 +9,9 @@ namespace YunaLegend.FlowerHouse.Tests
     /// recebia movimento de teclado/gamepad e a fase nunca completava. Estes testes
     /// provam que input no formato do analógico virtual (vetor analógico + chamadas)
     /// completa o pastoreio até GoalReached, e que sem movimento nada avança.
+    /// Rodada A (2026-12-20): o jogador touch também desperta flores ao
+    /// longo do caminho antes de ir à saída (o portão exige 8 de 12 no
+    /// Normal), com o relaxamento de 9 s entre acertos.
     /// </summary>
     [TestFixture]
     public sealed class FlowerHouseTouchControlsTests
@@ -23,33 +26,49 @@ namespace YunaLegend.FlowerHouse.Tests
             sim.GoalReached += () => goalFired = true;
 
             const float dt = 0.05f;
-            // Orçamento ampliado na rodada 2 (era 3600 ticks = 180 s): no
-            // Normal o chamado que acerta consome 20 s de cooldown e a Yuna
-            // se distrai em qualquer flor, então o pastoreio leva vários ciclos.
+            // Orçamento da Rodada A (10800 ticks = 540 s): no Normal o
+            // chamado que acerta consome 9 s de relaxamento (7,5 s com o
+            // bônus rítmico) e o jogador primeiro desperta 8 das 12
+            // flores para o portão de saída abrir, então o pastoreio
+            // leva vários ciclos de coleta antes da rota final.
             bool pastIsland = false;
-            for (int i = 0; i < 7200 && !goalFired; i++)
+            for (int i = 0; i < 10800 && !goalFired; i++)
             {
                 if (sim.GirlState == GirlHerdingState.FollowingFairy)
                 {
                     sawFollowing = true;
                 }
 
-                // Jogador touch: contorna a ilha central pelo corredor leste
-                // (um jogador de verdade desvia dos móveis; mirar direto na
-                // saída prenderia a Yuna na face sul da ilha) e mantém a fada
-                // voando logo à frente da Yuna no caminho — estacionar num
-                // ponto faria o foco expirar e ela voltar à flor vizinha.
-                // Distraída, a fada espera à frente e chama quando o
-                // cooldown zera.
-                float distToLeg = Vector2.Distance(
-                    new Vector2(sim.GirlX, sim.GirlZ), new Vector2(7.8f, 16.5f));
-                if (!pastIsland && (distToLeg <= 2.6f || sim.GirlZ >= 17.1f))
+                // Jogador touch: enquanto o portão não abre, conduz a
+                // Yuna à flor em botão mais próxima acima do piso de
+                // progresso (ela admira e pula entre flores sozinha);
+                // depois contorna a ilha central pelo corredor leste
+                // (um jogador de verdade desvia dos móveis; mirar direto
+                // na saída prenderia a Yuna na face sul da ilha). A fada
+                // voa logo à frente da Yuna no caminho — estacionar num
+                // ponto faria o foco expirar. Distraída, a fada espera
+                // à frente e chama quando o cooldown zera, sem
+                // interromper a admiração de uma flor ainda em botão.
+                float legX;
+                float legZ;
+                if (sim.AwakenedFlowerCount < sim.RequiredAwakenedForExit
+                    && TryFindGatherTarget(sim, out legX, out legZ))
                 {
-                    pastIsland = true;
+                    // Coleta: objetivo é a próxima flor a despertar.
+                }
+                else
+                {
+                    float distToLeg = Vector2.Distance(
+                        new Vector2(sim.GirlX, sim.GirlZ), new Vector2(7.8f, 16.5f));
+                    if (!pastIsland && (distToLeg <= 2.6f || sim.GirlZ >= 17.1f))
+                    {
+                        pastIsland = true;
+                    }
+
+                    legX = pastIsland ? layout.ExitX : 7.8f;
+                    legZ = pastIsland ? layout.ExitZ : 16.5f;
                 }
 
-                float legX = pastIsland ? layout.ExitX : 7.8f;
-                float legZ = pastIsland ? layout.ExitZ : 16.5f;
                 Vector2 toLeg = new Vector2(legX - sim.GirlX, legZ - sim.GirlZ);
                 float leash = sim.GirlState == GirlHerdingState.FollowingFairy ? 3.2f : 2.6f;
                 Vector2 ahead = new Vector2(sim.GirlX, sim.GirlZ) + Vector2.ClampMagnitude(toLeg, leash);
@@ -65,7 +84,11 @@ namespace YunaLegend.FlowerHouse.Tests
 
                 float distToGirl = Vector2.Distance(
                     new Vector2(sim.FairyX, sim.FairyZ), new Vector2(sim.GirlX, sim.GirlZ));
+                bool admiringUnawakened = sim.IsAdmiringFlower
+                    && sim.ActivePoiIndex >= 0
+                    && sim.GetFlowerBloomStage(sim.ActivePoiIndex) == 0;
                 bool call = sim.GirlState != GirlHerdingState.FollowingFairy
+                    && !admiringUnawakened
                     && distToGirl < sim.EffectiveCallRadius * 0.85f
                     && sim.CallCooldownRemaining <= 0f;
 
@@ -75,8 +98,80 @@ namespace YunaLegend.FlowerHouse.Tests
             Assert.That(sawFollowing, Is.True,
                 "Com chamada touch a Yuna deve entrar em FollowingFairy.");
             Assert.That(goalFired, Is.True,
-                "Input analógico touch deve completar o pastoreio até a porta de saída.");
+                $"Input analógico touch deve completar o pastoreio até a porta de saída (parou em x={sim.GirlX:F1}, z={sim.GirlZ:F1}, despertadas={sim.AwakenedFlowerCount}/{sim.TotalFlowerCount}).");
             Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.GoalReached));
+            Assert.That(sim.AwakenedFlowerCount, Is.GreaterThanOrEqualTo(sim.RequiredAwakenedForExit),
+                "O jogador touch desperta flores suficientes antes de concluir (portão da Rodada A).");
+        }
+
+        // Próxima flor a despertar: em botão, acima do piso de progresso,
+        // com a mesma preferência lateral da Yuna (menor |ΔZ|, depois
+        // distância) e preferência pelo mesmo lado da ilha central. Se a
+        // flor-alvo está do outro lado da ilha, o objetivo imediato é o
+        // contorno pelo sul (Z 11,2), que não eleva o piso.
+        private static bool TryFindGatherTarget(FlowerHouseSimulation sim, out float targetX, out float targetZ)
+        {
+            int bestIndex = -1;
+            float bestAbsDz = float.MaxValue;
+            float bestDistSq = float.MaxValue;
+            for (int pass = 0; pass < 2 && bestIndex < 0; pass++)
+            {
+                for (int i = 0; i < sim.Layout.FlowerPois.Count; i++)
+                {
+                    if (sim.GetFlowerBloomStage(i) > 0)
+                    {
+                        continue;
+                    }
+
+                    FlowerPoiSpec poi = sim.Layout.FlowerPois[i];
+                    if (poi.Z < sim.ProgressFloorZ)
+                    {
+                        continue;
+                    }
+
+                    bool centerPoi = Mathf.Abs(poi.X) <= 5.55f;
+                    bool sameSide = centerPoi || (sim.GirlX < 0f) == (poi.X < 0f);
+                    if (pass == 0 && !sameSide)
+                    {
+                        continue;
+                    }
+
+                    float dx = poi.X - sim.GirlX;
+                    float dz = poi.Z - sim.GirlZ;
+                    float absDz = Mathf.Abs(dz);
+                    float distSq = dx * dx + dz * dz;
+                    bool better = absDz < bestAbsDz - 1e-4f
+                        || (Mathf.Abs(absDz - bestAbsDz) <= 1e-4f && distSq < bestDistSq - 1e-4f);
+                    if (better)
+                    {
+                        bestAbsDz = absDz;
+                        bestDistSq = distSq;
+                        bestIndex = i;
+                    }
+                }
+            }
+
+            if (bestIndex < 0)
+            {
+                targetX = 0f;
+                targetZ = 0f;
+                return false;
+            }
+
+            FlowerPoiSpec target = sim.Layout.FlowerPois[bestIndex];
+            bool oppositeSides = (sim.GirlX < 0f) != (target.X < 0f) && Mathf.Abs(target.X) > 4.95f;
+            bool inIslandBand = sim.GirlZ > 10.95f && sim.GirlZ < 21.95f
+                && target.Z > 10.95f && target.Z < 21.95f;
+            if (oppositeSides && inIslandBand && Mathf.Abs(sim.GirlX) > 2.6f)
+            {
+                targetX = target.X < 0f ? -7.8f : 7.8f;
+                targetZ = 11.2f;
+                return true;
+            }
+
+            targetX = target.X;
+            targetZ = target.Z;
+            return true;
         }
 
         [Test]

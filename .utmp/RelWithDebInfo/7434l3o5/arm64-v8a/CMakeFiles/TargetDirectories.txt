@@ -1,0 +1,5 @@
+/Users/sergio/repos/UNITY-YunaLegend/.utmp/RelWithDebInfo/7434l3o5/arm64-v8a/CMakeFiles/edit_cache.dir
+/Users/sergio/repos/UNITY-YunaLegend/.utmp/RelWithDebInfo/7434l3o5/arm64-v8a/CMakeFiles/rebuild_cache.dir
+/Users/sergio/repos/UNITY-YunaLegend/.utmp/RelWithDebInfo/7434l3o5/arm64-v8a/FramePacing/CMakeFiles/swappywrapper.dir
+/Users/sergio/repos/UNITY-YunaLegend/.utmp/RelWithDebInfo/7434l3o5/arm64-v8a/FramePacing/CMakeFiles/edit_cache.dir
+/Users/sergio/repos/UNITY-YunaLegend/.utmp/RelWithDebInfo/7434l3o5/arm64-v8a/FramePacing/CMakeFiles/rebuild_cache.dir
