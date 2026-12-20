@@ -50,6 +50,7 @@ namespace YunaLegend.FlowerHouse.Runtime
         private FlowerHouseSpriteLibrary _sprites;
         private FairyController _fairyController;
         private GirlAIController _girlController;
+        private InsectPresenter _insectPresenter;
         private FlowerHouseAmbientLife _ambientLife;
         private FlowerHouseHudController _hudController;
         private FlowerHouseExitDoorView _exitDoorView;
@@ -69,6 +70,20 @@ namespace YunaLegend.FlowerHouse.Runtime
         private float _exitCamTargetOrtho;
         private ParticleSystem _exitPetals;
         private int _nextGirlCommentIndex;
+
+        // Balão cômico da fuga dos insetinhos: ocasional (no máximo 1 a
+        // cada 20 s de fase) para não virar spam a cada perseguição.
+        private static readonly string[] GirlFleeComments =
+        {
+            "Ai, ai, ai!",
+            "Socorro, abelhinhas!",
+            "Elas querem o meu perfume!",
+            "Corre, corre, corre!"
+        };
+
+        private const float FleeBubbleCooldownSeconds = 20f;
+        private int _nextFleeCommentIndex;
+        private float _nextFleeBubbleTime;
         private bool _sceneLoadStarted;
         private float _musicStallTimer;
         private float _nextVolumeSyncTime;
@@ -106,6 +121,11 @@ namespace YunaLegend.FlowerHouse.Runtime
             girlGo.transform.SetParent(transform, false);
             _girlController = girlGo.AddComponent<GirlAIController>();
             _girlController.Initialize(_simulation, _sprites);
+
+            var insectGo = new GameObject("ComicBeeInsect");
+            insectGo.transform.SetParent(transform, false);
+            _insectPresenter = insectGo.AddComponent<InsectPresenter>();
+            _insectPresenter.Initialize(_sprites);
 
             var ambientGo = new GameObject("ConservatoryAmbientLife");
             ambientGo.transform.SetParent(transform, false);
@@ -147,6 +167,25 @@ namespace YunaLegend.FlowerHouse.Runtime
                 _hudController.ShowFairyBubble(FlowerHouseHudController.ExitBlockedLine, 2.5f);
                 WebQaRuntime.LogEvent("flowerhouse_exit_blocked", $"n={awakenedCount}/{required}");
             };
+            _simulation.InsectsReleased += poiIndex =>
+            {
+                _insectPresenter.PlayReleasePop();
+                WebQaRuntime.LogEvent("flowerhouse_insects_released", $"poi={poiIndex}");
+            };
+            _simulation.GirlFleeing += (fromPoi, toPoi) =>
+            {
+                if (_simulation.ElapsedSeconds >= _nextFleeBubbleTime)
+                {
+                    _nextFleeBubbleTime = _simulation.ElapsedSeconds + FleeBubbleCooldownSeconds;
+                    string line = GirlFleeComments[_nextFleeCommentIndex % GirlFleeComments.Length];
+                    _nextFleeCommentIndex++;
+                    _hudController.ShowGirlCommentBubble(line);
+                }
+
+                WebQaRuntime.LogEvent("flowerhouse_girl_fleeing", $"from={fromPoi} to={toPoi}");
+            };
+            _simulation.InsectChaseEnded += poiIndex =>
+                WebQaRuntime.LogEvent("flowerhouse_insect_chase_ended", $"poi={poiIndex}");
             _simulation.GoalReached += HandleGoalReached;
             _hudController.SetAwakenedFlowers(_simulation.AwakenedFlowerCount, _simulation.TotalFlowerCount);
 
@@ -194,6 +233,7 @@ namespace YunaLegend.FlowerHouse.Runtime
                 UpdateCozyToyRoomCamera(dt);
                 ClampFairyToCameraFrame();
                 _fairyController.Sync(_simulation, dt);
+                _insectPresenter?.Sync(_simulation, dt);
                 _ambientLife?.Tick(_simulation, dt);
                 _hudController?.TickGirlCommentBubble(_mainCamera, _girlController.transform.position, dt);
                 TickFlowerPois(dt);
@@ -219,6 +259,7 @@ namespace YunaLegend.FlowerHouse.Runtime
             ClampFairyToCameraFrame();
 
             _fairyController.Sync(_simulation, dt);
+            _insectPresenter?.Sync(_simulation, dt);
             _ambientLife?.Tick(_simulation, dt);
             _hudController?.TickBubble(
                 _mainCamera,
@@ -620,6 +661,7 @@ namespace YunaLegend.FlowerHouse.Runtime
         {
             _exitSequenceTimer += dt;
             _exitDoorView?.Tick(dt);
+            _insectPresenter?.Sync(_simulation, dt);
             _ambientLife?.Tick(_simulation, dt);
             _hudController?.TickBubble(
                 _mainCamera,
