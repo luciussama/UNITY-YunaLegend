@@ -1,3 +1,4 @@
+using System;
 using NUnit.Framework;
 using YunaLegend.BearChase.Core;
 
@@ -87,7 +88,7 @@ namespace YunaLegend.Tests.EditMode.BearChase
             // O input muda na granularidade do passo fixo da simulacao (1/60), nao na do
             // chamador: assim o teste mede a invariancia ao agrupamento externo (30/60/120 Hz)
             // sem introduzir diferenca de fase do input entre as taxas.
-            int substepsPerCall = Mathf.Max(1, Mathf.RoundToInt(dt * 60f));
+            int substepsPerCall = Math.Max(1, (int)Math.Round(dt * 60f));
             int substep = 0;
             for (int i = 0; i < steps; i++)
             {
