@@ -155,7 +155,7 @@ namespace YunaLegend.FlowerHouse.Runtime
             _girlController.StepWithNavMesh(_simulation, dt);
             _fairyController.Sync(_simulation, dt);
             _ambientLife?.Tick(_simulation, dt);
-            _hudController?.TickBubble(_mainCamera, _fairyController.transform.position, dt);
+            _hudController?.TickBubble(_mainCamera, _fairyController.transform.position, dt, _simulation.CallCooldownRemaining);
 
             for (int i = 0; i < _pois.Count; i++)
             {
@@ -445,7 +445,7 @@ namespace YunaLegend.FlowerHouse.Runtime
             _exitSequenceTimer += dt;
             _exitDoorView?.Tick(dt);
             _ambientLife?.Tick(_simulation, dt);
-            _hudController?.TickBubble(_mainCamera, _fairyController.transform.position, dt);
+            _hudController?.TickBubble(_mainCamera, _fairyController.transform.position, dt, _simulation.CallCooldownRemaining);
 
             // 0.30s -> 1.65s: Yuna walks smoothly north in Walk Up from Z ~= 27.6 through the open doorway to Z = 31.4
             float walkT = Mathf.Clamp01((_exitSequenceTimer - 0.30f) / 1.35f);

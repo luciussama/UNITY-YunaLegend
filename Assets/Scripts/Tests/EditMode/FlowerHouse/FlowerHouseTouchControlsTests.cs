@@ -23,18 +23,39 @@ namespace YunaLegend.FlowerHouse.Tests
             sim.GoalReached += () => goalFired = true;
 
             const float dt = 0.05f;
-            float callTimer = 0f;
-            for (int i = 0; i < 3600 && !goalFired; i++)
+            // Orçamento ampliado na rodada 2 (era 3600 ticks = 180 s): no
+            // Normal o chamado que acerta consome 20 s de cooldown e a Yuna
+            // se distrai em qualquer flor, então o pastoreio leva vários ciclos.
+            bool pastIsland = false;
+            for (int i = 0; i < 7200 && !goalFired; i++)
             {
                 if (sim.GirlState == GirlHerdingState.FollowingFairy)
                 {
                     sawFollowing = true;
                 }
 
-                // Jogador touch: analógico aponta para a Yuna até ela seguir;
-                // depois aponta para a porta de saída, chamando quando ela se distrai.
-                float targetX = sim.GirlState == GirlHerdingState.FollowingFairy ? layout.ExitX : sim.GirlX;
-                float targetZ = sim.GirlState == GirlHerdingState.FollowingFairy ? layout.ExitZ : sim.GirlZ;
+                // Jogador touch: contorna a ilha central pelo corredor leste
+                // (um jogador de verdade desvia dos móveis; mirar direto na
+                // saída prenderia a Yuna na face sul da ilha) e mantém a fada
+                // voando logo à frente da Yuna no caminho — estacionar num
+                // ponto faria o foco expirar e ela voltar à flor vizinha.
+                // Distraída, a fada espera à frente e chama quando o
+                // cooldown zera.
+                float distToLeg = Vector2.Distance(
+                    new Vector2(sim.GirlX, sim.GirlZ), new Vector2(7.8f, 16.5f));
+                if (!pastIsland && (distToLeg <= 2.6f || sim.GirlZ >= 17.1f))
+                {
+                    pastIsland = true;
+                }
+
+                float legX = pastIsland ? layout.ExitX : 7.8f;
+                float legZ = pastIsland ? layout.ExitZ : 16.5f;
+                Vector2 toLeg = new Vector2(legX - sim.GirlX, legZ - sim.GirlZ);
+                float leash = sim.GirlState == GirlHerdingState.FollowingFairy ? 3.2f : 2.6f;
+                Vector2 ahead = new Vector2(sim.GirlX, sim.GirlZ) + Vector2.ClampMagnitude(toLeg, leash);
+                float targetX = ahead.x;
+                float targetZ = ahead.y;
+
                 Vector2 toTarget = new Vector2(targetX - sim.FairyX, targetZ - sim.FairyZ);
                 Vector2 pad = Vector2.ClampMagnitude(toTarget / 2f, 1f);
                 if (pad.magnitude < 0.18f)
@@ -42,16 +63,11 @@ namespace YunaLegend.FlowerHouse.Tests
                     pad = Vector2.zero;
                 }
 
-                callTimer -= dt;
                 float distToGirl = Vector2.Distance(
                     new Vector2(sim.FairyX, sim.FairyZ), new Vector2(sim.GirlX, sim.GirlZ));
                 bool call = sim.GirlState != GirlHerdingState.FollowingFairy
                     && distToGirl < sim.EffectiveCallRadius * 0.85f
-                    && callTimer <= 0f;
-                if (call)
-                {
-                    callTimer = 1.5f;
-                }
+                    && sim.CallCooldownRemaining <= 0f;
 
                 sim.Advance(new FlowerHouseInputFrame(pad.x, pad.y, 0f, call), dt);
             }

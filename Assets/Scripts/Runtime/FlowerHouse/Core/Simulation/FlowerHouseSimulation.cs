@@ -28,6 +28,11 @@ namespace YunaLegend.FlowerHouse.Core
         public const float CallRadius = 7.20f;
         public const float EasyCallRadius = 9.0f;
         public const float CallCooldownSeconds = 0.55f;
+        // Rodada 2 (playtest 2026-12-20): no Normal, um chamado que ACERTA
+        // impõe 20 s de relaxamento até o próximo chamado; chamado no vazio
+        // consome só o cooldown curto anti-spam (CallCooldownSeconds). No
+        // Easy nada muda: acerto e erro consomem apenas os 0,55 s.
+        public const float NormalCallCooldownSeconds = 20.0f;
         public const float CallPulseDuration = 0.85f;
 
         public const float BaseFocusDuration = 4.60f;
@@ -50,6 +55,7 @@ namespace YunaLegend.FlowerHouse.Core
         public bool EasyMode { get; }
         public float FocusDuration => EasyMode ? EasyFocusDuration : BaseFocusDuration;
         public float EffectiveCallRadius => EasyMode ? EasyCallRadius : CallRadius;
+        public float EffectiveCallCooldownSeconds => EasyMode ? CallCooldownSeconds : NormalCallCooldownSeconds;
 
         public float ElapsedSeconds { get; private set; }
         public bool IsComplete => GirlState == GirlHerdingState.GoalReached;
@@ -262,7 +268,6 @@ namespace YunaLegend.FlowerHouse.Core
                 return;
             }
 
-            CallCooldownRemaining = CallCooldownSeconds;
             CallPulseTimer = CallPulseDuration;
             TotalCallsCount++;
             FairyCalled?.Invoke(FairyX, FairyZ);
@@ -270,6 +275,9 @@ namespace YunaLegend.FlowerHouse.Core
             float dist = DistanceBetweenFairyAndGirl();
             if (dist <= EffectiveCallRadius)
             {
+                // Acerto: consome o relaxamento longo (20 s no Normal;
+                // no Easy, EffectiveCallCooldownSeconds == 0,55 s).
+                CallCooldownRemaining = EffectiveCallCooldownSeconds;
                 IsAdmiringFlower = false;
                 _admireTimer = 0f;
                 FocusRemaining = FocusDuration;
@@ -277,6 +285,12 @@ namespace YunaLegend.FlowerHouse.Core
                 GirlTargetX = FairyX;
                 GirlTargetZ = FairyZ;
                 TransitionGirlState(GirlHerdingState.FollowingFairy);
+            }
+            else
+            {
+                // Chamado no vazio: só o cooldown curto anti-spam, para um
+                // erro de posicionamento não custar os 20 s do Normal.
+                CallCooldownRemaining = CallCooldownSeconds;
             }
         }
 
@@ -293,14 +307,17 @@ namespace YunaLegend.FlowerHouse.Core
                 float decayRate = distToFairy > FarFairyDistance ? FarFocusDecayMultiplier : 1.0f;
                 FocusRemaining = Math.Max(0f, FocusRemaining - dt * decayRate);
 
-                // Passing very close to a Rare flower can joyfully pull Yuna's attention away!
-                if (_freshCallTimer <= 0f && TryFindNearbyRareDistraction(out int rarePoiIndex))
+                // Passar perto de uma flor pode puxar a atenção da Yuna:
+                // no Normal, QUALQUER flor distrai (ela se perde na próxima
+                // flor do caminho); no Easy, só as raras, como antes.
+                FlowerRarity minDistractionRarity = EasyMode ? FlowerRarity.Rare : FlowerRarity.Common;
+                if (_freshCallTimer <= 0f && TryFindNearbyDistraction(out int distractionPoiIndex, minDistractionRarity))
                 {
                     FocusRemaining = 0f;
-                    _activePoiIndex = rarePoiIndex;
-                    FlowerPoiSpec rare = _layout.FlowerPois[rarePoiIndex];
-                    GirlTargetX = rare.X;
-                    GirlTargetZ = rare.Z;
+                    _activePoiIndex = distractionPoiIndex;
+                    FlowerPoiSpec distraction = _layout.FlowerPois[distractionPoiIndex];
+                    GirlTargetX = distraction.X;
+                    GirlTargetZ = distraction.Z;
                     TransitionGirlState(GirlHerdingState.Distracted);
                     return;
                 }
@@ -308,7 +325,16 @@ namespace YunaLegend.FlowerHouse.Core
                 if (FocusRemaining <= 0f)
                 {
                     TransitionGirlState(GirlHerdingState.Distracted);
-                    SelectNextFlowerPoi();
+                    if (EasyMode)
+                    {
+                        SelectNextFlowerPoi();
+                    }
+                    else
+                    {
+                        // Normal: o foco acabou e ela se perde na flor
+                        // vizinha (a mais próxima), não numa distante.
+                        SelectNearestFlowerPoi();
+                    }
                 }
 
                 return;
@@ -347,8 +373,18 @@ namespace YunaLegend.FlowerHouse.Core
                     _admireTimer -= dt;
                     if (_admireTimer <= 0f)
                     {
-                        IsAdmiringFlower = false;
-                        SelectNextFlowerPoi();
+                        if (EasyMode)
+                        {
+                            // Easy: ela vaga de flor em flor sozinha.
+                            IsAdmiringFlower = false;
+                            SelectNextFlowerPoi();
+                        }
+                        else
+                        {
+                            // Normal: perdida nesta flor — continua admirando
+                            // a mesma; só um novo chamado a tira daqui.
+                            _admireTimer = AdmireDurationSeconds;
+                        }
                     }
                 }
             }
@@ -432,7 +468,7 @@ namespace YunaLegend.FlowerHouse.Core
             }
         }
 
-        private bool TryFindNearbyRareDistraction(out int poiIndex)
+        private bool TryFindNearbyDistraction(out int poiIndex, FlowerRarity minRarity)
         {
             poiIndex = -1;
             float bestDistSq = float.MaxValue;
@@ -444,7 +480,7 @@ namespace YunaLegend.FlowerHouse.Core
                 }
 
                 FlowerPoiSpec poi = _layout.FlowerPois[i];
-                if (poi.Rarity != FlowerRarity.Rare)
+                if (poi.Rarity < minRarity)
                 {
                     continue;
                 }
@@ -513,6 +549,40 @@ namespace YunaLegend.FlowerHouse.Core
                         bestScore = distSq;
                         bestIndex = i;
                     }
+                }
+            }
+
+            _activePoiIndex = bestIndex;
+            if (_activePoiIndex >= 0)
+            {
+                GirlTargetX = _layout.FlowerPois[_activePoiIndex].X;
+                GirlTargetZ = _layout.FlowerPois[_activePoiIndex].Z;
+            }
+        }
+
+        // Flor mais próxima da posição atual da Yuna (desempate pelo menor
+        // índice). A última flor admirada fica de fora quando há outra
+        // opção: ela se perde na flor vizinha, não volta para a mesma.
+        private void SelectNearestFlowerPoi()
+        {
+            int bestIndex = -1;
+            float bestDistSq = float.MaxValue;
+
+            for (int i = 0; i < _layout.FlowerPois.Count; i++)
+            {
+                if (i == _lastVisitedPoiIndex && _layout.FlowerPois.Count > 1)
+                {
+                    continue;
+                }
+
+                FlowerPoiSpec poi = _layout.FlowerPois[i];
+                float dx = poi.X - GirlX;
+                float dz = poi.Z - GirlZ;
+                float distSq = dx * dx + dz * dz;
+                if (distSq < bestDistSq)
+                {
+                    bestDistSq = distSq;
+                    bestIndex = i;
                 }
             }
 

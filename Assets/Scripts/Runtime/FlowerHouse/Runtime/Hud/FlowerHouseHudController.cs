@@ -38,6 +38,14 @@ namespace YunaLegend.FlowerHouse.Runtime
         private Vector2 _touchMove;
         private bool _touchCallQueued;
 
+        // Estado visual do cooldown do chamado (rodada 2: 20 s no Normal
+        // após um acerto). Alimentado por SetCallCooldownRemaining/TickBubble.
+        private Button _callButton;
+        private Image _callButtonImage;
+        private Text _callLabel;
+        private float _callCooldownRemaining;
+        private bool _callButtonCooling;
+
         public FlowerHouseHudController(Transform parent)
         {
             var canvasGo = new GameObject("FlowerHouseHudCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
@@ -179,12 +187,14 @@ namespace YunaLegend.FlowerHouse.Runtime
             callImg.color = new Color(0.22f, 0.64f, 0.92f, 0.90f);
             MobileControlVisuals.StyleAction(callImg);
             MobileControlLayout.Attach(callRect, true);
-            var callBtn = callGo.AddComponent<Button>();
-            callBtn.onClick.AddListener(() => _touchCallQueued = true);
+            _callButtonImage = callImg;
+            _callButton = callGo.AddComponent<Button>();
+            _callButton.onClick.AddListener(() => _touchCallQueued = true);
 
             var label = CreateText("TouchCallLabel", callGo.transform, font, 16, FontStyle.Bold,
                 Color.white, TextAnchor.MiddleCenter);
             label.text = "Chamar Nanda";
+            _callLabel = label;
             var labelRect = label.GetComponent<RectTransform>();
             labelRect.anchorMin = Vector2.zero;
             labelRect.anchorMax = Vector2.one;
@@ -204,7 +214,49 @@ namespace YunaLegend.FlowerHouse.Runtime
             }
 
             _touchCallQueued = false;
-            return true;
+
+            // Durante o cooldown o toque é descartado (a simulação também
+            // ignora o chamado); evita um chamado "velho" disparar sozinho
+            // no instante em que o cooldown zera.
+            return _callCooldownRemaining <= 0f;
+        }
+
+        /// <summary>
+        /// Reflete o cooldown do chamado no botão touch: desabilitado e
+        /// esmaecido com a contagem regressiva enquanto restar tempo.
+        /// Quem chama deve passar FlowerHouseSimulation.CallCooldownRemaining
+        /// (via TickBubble ou diretamente); o HUD também decrementa o valor
+        /// local entre atualizações.
+        /// </summary>
+        public void SetCallCooldownRemaining(float seconds)
+        {
+            _callCooldownRemaining = Mathf.Max(0f, seconds);
+            RefreshCallButton();
+        }
+
+        private void RefreshCallButton()
+        {
+            if (_callButton == null)
+            {
+                return;
+            }
+
+            bool cooling = _callCooldownRemaining > 0f;
+            if (cooling != _callButtonCooling)
+            {
+                _callButtonCooling = cooling;
+                _callButton.interactable = !cooling;
+                _callButtonImage.color = cooling
+                    ? new Color(0.34f, 0.42f, 0.50f, 0.55f)
+                    : new Color(0.22f, 0.64f, 0.92f, 0.90f);
+            }
+
+            if (_callLabel != null)
+            {
+                _callLabel.text = cooling
+                    ? $"Chamar ({Mathf.CeilToInt(_callCooldownRemaining)}s)"
+                    : "Chamar Nanda";
+            }
         }
 
         public void SetTouchControlsVisible(bool visible)
@@ -290,8 +342,19 @@ namespace YunaLegend.FlowerHouse.Runtime
             }
         }
 
-        public void TickBubble(Camera cam, Vector3 fairyWorldPos, float dt)
+        public void TickBubble(Camera cam, Vector3 fairyWorldPos, float dt, float callCooldownRemaining = -1f)
         {
+            if (callCooldownRemaining >= 0f)
+            {
+                _callCooldownRemaining = callCooldownRemaining;
+            }
+            else if (_callCooldownRemaining > 0f)
+            {
+                _callCooldownRemaining = Mathf.Max(0f, _callCooldownRemaining - dt);
+            }
+
+            RefreshCallButton();
+
             if (_bubbleTimer <= 0f)
             {
                 if (_bubbleRect.gameObject.activeSelf)
