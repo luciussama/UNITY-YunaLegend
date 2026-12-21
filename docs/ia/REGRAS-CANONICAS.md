@@ -62,12 +62,17 @@ Registrado em 2026-12-20, reunindo decisões de 2026-12-17 a 2026-12-20.
     controle real (runtime), não só na simulação: ela nunca anda abaixo de
     (flor despertada mais ao norte − 1,0 m). Vagar e admirar NÃO sobem o
     piso; só despertar flor nova ao norte sobe.
+    *Cláusula de recuperação: quem está abaixo do piso sempre pode subir
+    de volta a ele — o piso bloqueia descida, nunca a recuperação. Passo
+    que sobe é sempre permitido, esteja ela abaixo, no piso ou acima dele.*
     *Válvula anti-soft-lock: se as flores alcançáveis acima do piso não
     bastarem para abrir o portão (14/20), o piso desce até a flor restante
     mais ao norte — volta dirigida, nunca vagueio livre para trás.*
     *Exceções únicas: fuga dos insetinhos e coreografia de saída.*
     *Origem: playtests de 2026-12-20 — regressão ao sul da ilha central e
-    travamento na flor gêmea do arco sul com o piso bruto.*
+    travamento na flor gêmea do arco sul com o piso bruto; e a trava do
+    corredor leste da ilha (2026-12-21): 0,18 m abaixo do piso, o grampo
+    anulava até a subida de volta e ela congelou a 1,18 m do stand.*
 15. **Prioridade de resolução de travamento (ordem de Sérgio):**
     1º andar na horizontal (lateral); 2º, se a lateral for impossível, andar
     para CIMA (norte). Nunca resolver um travamento descendo.
@@ -85,6 +90,11 @@ Registrado em 2026-12-20, reunindo decisões de 2026-12-17 a 2026-12-20.
     rítmico: chamado em até 0,4 s após o relaxamento ⇒ próximo em 7,5 s);
     a Yuna é um pouco teimosa (segue a 0,85×) e, quando não avança, pula
     lateralmente comentando com poesia.
+    *Raio do chamado: 10,5 m no Normal e 13,0 m no Easy (decisão de
+    2026-12-21). A fase cresceu de 27 m para 71,3 m de profundidade e o
+    raio antigo (7,2/9,0) obrigava a fada a fazer shuttle até perto da
+    Yuna para chamar — a fada guia a partir da flor de destino, não vai
+    e volta.*
 20. **Transições entre ambientes precisam fazer sentido visual.** Nada de
     emenda crua cortando a arte (a emenda casa/jardim fatiava a porta dupla
     pintada): usa-se um elemento de transição (arco com soleira e degraus),

@@ -48,6 +48,12 @@ namespace YunaLegend.FlowerHouse.Core
 
         public int EscalationLevel => _escalation;
 
+        // Diagnóstico QA (girl_trace, 2026-12-21): leitura do relógio
+        // da janela atual e da âncora de deslocamento. Somente leitura
+        // — nenhuma regra de escalada muda por causa destas leituras.
+        public float StuckWindowElapsedSeconds => _windowSeconds;
+        public bool HasStuckAnchor => _hasAnchor;
+
         public void Reset()
         {
             _hasAnchor = false;

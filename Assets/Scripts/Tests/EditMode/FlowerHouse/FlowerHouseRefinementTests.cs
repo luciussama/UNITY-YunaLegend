@@ -121,7 +121,10 @@ namespace YunaLegend.FlowerHouse.Tests
             Assert.That(sim.CallBeatWindowActive, Is.True);
 
             // Fada longe a oeste: chamado no vazio dentro da janela.
-            sim.ApplyExternalFairyPosition(sim.GirlX - 10f, sim.GirlZ);
+            // 12 m > raio Normal atual (10,5); eram 10 m contra o raio
+            // antigo de 7,2 — a distância subiu junto com o raio
+            // (decisão de Sérgio de 2026-12-21).
+            sim.ApplyExternalFairyPosition(sim.GirlX - 12f, sim.GirlZ);
             sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: true), Dt);
 
             Assert.That(sim.CallCooldownRemaining, Is.EqualTo(0.55f).Within(0.001f),

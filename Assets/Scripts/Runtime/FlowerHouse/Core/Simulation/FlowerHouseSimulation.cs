@@ -34,10 +34,15 @@ namespace YunaLegend.FlowerHouse.Core
 
         // Presets de balanceamento (auditoria 2026-12-20, item 10): Normal
         // pede chamados mais frequentes (foco 5,6 -> 4,6 s); Easy (toggle
-        // global YunaLegend.EasyMode) alonga o foco para 8,0 s e amplia o
-        // raio do chamado de 7,2 para 9,0 m. Sem fail state nos dois modos.
-        public const float CallRadius = 7.20f;
-        public const float EasyCallRadius = 9.0f;
+        // global YunaLegend.EasyMode) alonga o foco para 8,0 s. Sem fail
+        // state nos dois modos.
+        // Raio do chamado (decisão de Sérgio, 2026-12-21 00:13): a fase
+        // cresceu de 27 m para 71,3 m de profundidade e o raio antigo
+        // (7,2/9,0) obrigava a fada a fazer shuttle até perto da Yuna
+        // para chamar — ela precisa GUIAR a partir da flor de destino,
+        // não ir e voltar. Normal 7,2 -> 10,5 m; Easy 9,0 -> 13,0 m.
+        public const float CallRadius = 10.5f;
+        public const float EasyCallRadius = 13.0f;
         public const float CallCooldownSeconds = 0.55f;
         // Rodada 2 (playtest 2026-12-20): no Normal, um chamado que ACERTA
         // impõe um relaxamento longo até o próximo chamado; chamado no vazio
