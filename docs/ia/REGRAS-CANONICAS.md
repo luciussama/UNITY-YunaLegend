@@ -134,10 +134,12 @@ Registrado em 2026-12-20, reunindo decisões de 2026-12-17 a 2026-12-20.
     de nada na zona selada. Princípio permanente, válido para a
     fase inteira: **onde a arte não mostra caminho nem estrutura
     que justifique a passagem, a área é inalcançável — nunca rota
-    "porque a caixa deixava".** Se um dia houver passarela
-    horizontal (regra 23, decisão ainda pendente), a aterrissagem
-    compatível no lado do slot é Z ≈ 64,0–65,0 — a faixa de pedra
-    medida —, nunca ao norte do corte.*
+    "porque a caixa deixava".** A passarela horizontal veio
+    (aprovada por Sérgio em 2026-12-21 16:14; aplicação na
+    regra 23): a aterrissagem no slot ficou no eixo Z 64,6 — a
+    faixa de pedra medida (64,25–64,75) sob o tabuleiro — e o
+    selo recuou para a borda norte da estrutura (65,8), nunca ao
+    norte dela sem estrutura.*
 17. **Destravamento automático:** sem deslocamento por 0,8 s com destino
     distante ⇒ repath; persistindo, sidestep — sempre seguindo a prioridade
     da regra 15.
@@ -183,6 +185,22 @@ Registrado em 2026-12-20, reunindo decisões de 2026-12-17 a 2026-12-20.
     "um desenho elegante de saída que continue sendo chão sem
     destruir a arte (ponte/passarela sobre as flores)" — e aprovação
     do mock das passarelas no mesmo dia.*
+    *Aplicação (2026-12-21, par horizontal): aprovado por Sérgio às
+    16:14 do mesmo dia, o segundo par cruza os canteiros do portão
+    atrás dos bancos, do slot lateral à espinha central de pedra —
+    tabuleiro de 9,8 × 2,4 m (eixo L-O) centrado em (±7.4, 64.6),
+    geometria medida na máscara da auditoria (eixo = face norte
+    pintada dos bancos, 63,4, + meia-profundidade 1,2; apoios sobre
+    a faixa de pedra do slot, Z 64,25–64,75, e sobre a praça da
+    espinha); canteiros do portão partidos na faixa do tabuleiro
+    (Z [63.4, 65.8]), corrimãos de 0,10 m nas bordas longitudinais
+    sobre o vão (2,34 m entre faces), mesmo asset rotacionado 90°
+    em resolução cheia, leste espelhado. Com a estrutura no lugar,
+    o selo norte dos slots (regra 16) recuou para a borda norte do
+    tabuleiro (65,8): ao norte da passarela a sebe segue
+    inalcançável. A fase voltou a completar no harness (as 8 falhas
+    de conclusão da baseline fecharam; relatório em
+    docs/ia/flowerhouse-passarelas-horizontais-2026-12-21/).*
 
 ## E. Áudio
 

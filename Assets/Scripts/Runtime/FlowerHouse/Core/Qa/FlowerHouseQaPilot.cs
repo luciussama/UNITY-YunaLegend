@@ -27,16 +27,19 @@ namespace YunaLegend.FlowerHouse.Core
         // redor dos canteiros (segmentos escalonados, com pinch em
         // Z 53–55 onde a sebe boja) + os slots ao lado dos bancos do
         // mirante. Selo norte (2026-12-21, decisão de Sérgio): o fim
-        // norte dos slots é sebe sem caminho e está selado no corte
-        // medido Z 65,0 (garden_slot_seal_north_w/e) — a rota NÃO
-        // sobe mais ao fundo ilustrado da treliça; do slot ela mira
-        // o vão central do portão e o bolso, perna que hoje esbarra
-        // no canteiro do portão e só fecha com o elo futuro
-        // (estrutura-chão da regra 23, com aterrissagem no slot em
-        // Z ≈ 64–65). Os POIs do jardim ficam na espinha central de
-        // pedra (vão sul, pedra ao norte da bacia e vão central),
-        // então a coleta usa a mesma rota para alcançar o bolso
-        // norte da fonte.
+        // norte dos slots é sebe sem caminho e está selado
+        // (garden_slot_seal_north_w/e) — a rota NÃO sobe mais ao
+        // fundo ilustrado da treliça. O elo do bolso é a passarela
+        // horizontal (aprovada por ele em 2026-12-21 16:14, regra
+        // 23): do slot ela embarca no tabuleiro (eixo Z 64,6,
+        // medido na máscara), cruza o canteiro do portão SOBRE a
+        // estrutura entre os corrimãos e desembarca na praça da
+        // espinha central, de onde alcança o bolso e o portão. O
+        // selo recuou para a borda norte do tabuleiro (65,8): ao
+        // norte da passarela, sebe segue inalcançável. Os POIs do
+        // jardim ficam na espinha central de pedra (vão sul, pedra
+        // ao norte da bacia e vão central), então a coleta usa a
+        // mesma rota para alcançar o bolso norte da fonte.
         private static readonly (float X, float Z)[] GuideRoute =
         {
             ( 0.0f,  5.8f),
@@ -54,10 +57,10 @@ namespace YunaLegend.FlowerHouse.Core
         };
 
         // Rota do anel oeste: vão sul → slot do lóbulo → pinch →
-        // slot do banco (até o corte do selo, Z 65,0) → vão central
-        // do portão → bolso. Waypoints de pinch/slot exigem
-        // tolerância apertada (ver RouteGoal); os demais avançam
-        // por proximidade.
+        // slot do banco → passarela horizontal (eixo Z 64,6) →
+        // praça da espinha → bolso. Waypoints de pinch/slot e o
+        // embarque no tabuleiro exigem tolerância apertada (ver
+        // RouteGoal); os demais avançam por proximidade.
         private static readonly (float X, float Z)[] WestRingRoute =
         {
             // Entrada do anel: primeiro o vão sul norte (0, 45.3)
@@ -91,25 +94,36 @@ namespace YunaLegend.FlowerHouse.Core
             (-11.2f, 55.9f),
             (-11.6f, 58.8f),
             (-11.8f, 60.0f),
-            // Selo norte (2026-12-21): os waypoints antigos do slot
-            // ao norte do corte — (-11.8, 68.0) e o ponto sobre o
-            // backdrop (-11.8, 71.6) — SAÍRAM da rota: ao norte de
-            // Z 65,0 o slot é sebe selada, e nenhum alvo pode mais
-            // projetar para dentro da zona. Do slot a rota mira o
-            // vão central do portão (0, 71.2) e desce ao bolso
-            // (0, 64.0); a perna slot→vão esbarra hoje no canteiro
-            // do portão (a fase não completa até o elo da regra 23).
-            ( 0.0f, 71.2f),
-            ( 0.0f, 64.0f)
+            // Passarela horizontal oeste (2026-12-21 16:14): do
+            // slot ela embarca no tabuleiro pelo ponto de embarque
+            // medido (-11.75, 64.6) — centro do canal ao norte dos
+            // bancos (entre a face expandida do muro, -11.86, e a
+            // do canteiro, -11.64) sobre o eixo do tabuleiro —,
+            // cruza o canteiro do portão sobre a estrutura, entre
+            // os corrimãos (waypoints soltos no meio do tabuleiro:
+            // quem a mantém no canal são os corrimãos-obstáculo),
+            // desembarca na praça da espinha (-2.2, 64.6) e desce
+            // ao bolso (0, 64.0). Os waypoints antigos do slot ao
+            // norte do corte e sobre o backdrop saíram da rota no
+            // selo (2026-12-21) e NÃO voltam: ao norte do
+            // tabuleiro a sebe segue selada.
+            (-11.75f, 64.6f),
+            ( -8.0f, 64.6f),
+            ( -4.6f, 64.6f),
+            ( -2.2f, 64.6f),
+            (  0.0f, 64.0f)
         };
 
         // Rota do slot leste (ela já está no anel leste): sobe o
         // anel até o pinch, cruza a volta do canteiro pela
-        // passarela leste (mesma geometria espelhada da oeste) e
-        // sobe pelo slot do banco até o corte do selo (Z 65,0),
-        // daí ao vão central — sem nunca mirar a zona selada nem
-        // o backdrop (os antigos (11.8, 68.0) e (11.8, 71.2)
-        // saíram da rota em 2026-12-21).
+        // passarela vertical leste (mesma geometria espelhada da
+        // oeste), sobe pelo slot do banco até o embarque da
+        // passarela horizontal leste (11.75, 64.6), cruza o
+        // canteiro do portão sobre o tabuleiro e desembarca na
+        // praça da espinha até o bolso — sem nunca mirar a zona
+        // selada ao norte do tabuleiro nem o backdrop (os antigos
+        // (11.8, 68.0) e (11.8, 71.2) saíram da rota no selo de
+        // 2026-12-21 e não voltam).
         private static readonly (float X, float Z)[] EastSlotRoute =
         {
             ( 8.85f, 53.6f),
@@ -117,7 +131,10 @@ namespace YunaLegend.FlowerHouse.Core
             (11.2f, 55.9f),
             (11.6f, 58.8f),
             (11.8f, 60.0f),
-            ( 0.0f, 71.2f),
+            (11.75f, 64.6f),
+            ( 8.0f, 64.6f),
+            ( 4.6f, 64.6f),
+            ( 2.2f, 64.6f),
             ( 0.0f, 64.0f)
         };
 

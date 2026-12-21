@@ -40,6 +40,10 @@ namespace YunaLegend.FlowerHouse.Tests
             // franja fonte↔canteiros fechou. Selo norte (2026-12-21):
             // o slot termina no corte Z 65,0; os pontos do slot ao
             // norte do corte e sobre o backdrop saíram da rota.
+            // Passarelas horizontais (2026-12-21 16:14): a rota
+            // cruza o canteiro do portão sobre o tabuleiro (eixo
+            // Z 64,6) até a praça da espinha e o bolso — espelho
+            // exato das rotas do piloto QA.
             var westRingRoute = new[]
             {
                 new Vector2(0f, 45.6f),
@@ -57,7 +61,12 @@ namespace YunaLegend.FlowerHouse.Tests
                 new Vector2(-11.2f, 55.9f),
                 new Vector2(-11.6f, 58.8f),
                 new Vector2(-11.8f, 60f),
-                new Vector2(0f, 71.6f),
+                // Passarela horizontal oeste: embarque no slot,
+                // travessia do tabuleiro e desembarque na praça.
+                new Vector2(-11.75f, 64.6f),
+                new Vector2(-8f, 64.6f),
+                new Vector2(-4.6f, 64.6f),
+                new Vector2(-2.2f, 64.6f),
                 new Vector2(0f, 64f)
             };
             var eastSlotRoute = new[]
@@ -67,7 +76,10 @@ namespace YunaLegend.FlowerHouse.Tests
                 new Vector2(11.2f, 55.9f),
                 new Vector2(11.6f, 58.8f),
                 new Vector2(11.8f, 60f),
-                new Vector2(0f, 71.6f),
+                new Vector2(11.75f, 64.6f),
+                new Vector2(8f, 64.6f),
+                new Vector2(4.6f, 64.6f),
+                new Vector2(2.2f, 64.6f),
                 new Vector2(0f, 64f)
             };
             int gardenRouteIndex = -1;
