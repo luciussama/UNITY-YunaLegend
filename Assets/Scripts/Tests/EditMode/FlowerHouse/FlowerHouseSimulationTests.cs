@@ -534,6 +534,189 @@ namespace YunaLegend.FlowerHouse.Tests
             Assert.That(recovery.EscalationLevel, Is.EqualTo(0));
         }
 
+        private static FlowerHouseLayout CreateIslandGuardTestLayout()
+        {
+            // Ilha central com as medidas reais do layout padrão
+            // (0, 16,7, half 5,67 x 3,82): face norte em Z = 20,52.
+            return new FlowerHouseLayout(
+                -12f, 12f, 0f, 30f,
+                girlStartX: 0f, girlStartZ: 2f,
+                fairyStartX: 0f, fairyStartZ: 4f, fairyStartY: 1.6f,
+                exitX: 0f, exitZ: 29f, exitRadius: 1.5f,
+                flowerPois: new List<FlowerPoiSpec> { new FlowerPoiSpec("p1", 0f, 22.5f, FlowerRarity.Rare) },
+                obstacles: new List<FlowerHouseObstacleSpec>
+                {
+                    new FlowerHouseObstacleSpec("central_octagonal_island", 0f, 16.7f, 5.67f, 3.82f, 1.10f, blocksFairyFlight: false, isVegetation: true),
+                });
+        }
+
+        [Test]
+        public void ProgressGuard_TargetAcrossIsland_RoutesViaLateralWaypoint()
+        {
+            var guard = new GirlProgressGuard(CreateIslandGuardTestLayout(), startZ: 10f);
+            guard.Observe(12.4f);
+
+            // Ela ao sul da ilha (encostada na face sul expandida), alvo
+            // ao norte: o destino efetivo é o canto leste do waypoint
+            // (X dela = centro -> lado leste determinístico), nunca o
+            // ponto amostrado através da ilha.
+            guard.ResolveTarget(0f, 12.4f, 0f, 22.5f, out float rx, out float rz);
+            Assert.That(rx, Is.EqualTo(5.67f + GirlProgressGuard.WaypointSideClearanceMeters).Within(1e-4f));
+            Assert.That(rz, Is.EqualTo(20.52f + GirlProgressGuard.WaypointNorthClearanceMeters).Within(1e-4f));
+            Assert.That(guard.HasLatchedWaypoint, Is.True);
+        }
+
+        [Test]
+        public void ProgressGuard_WaypointSidePersistsUntilNorthFaceCrossed()
+        {
+            var guard = new GirlProgressGuard(CreateIslandGuardTestLayout(), startZ: 10f);
+            guard.Observe(12.4f);
+
+            // Começa pelo oeste: waypoint no canto oeste.
+            guard.ResolveTarget(-3f, 12.4f, 0f, 22.5f, out float rx, out float rz);
+            Assert.That(rx, Is.EqualTo(-(5.67f + GirlProgressGuard.WaypointSideClearanceMeters)).Within(1e-4f));
+
+            // Ela cruza para o lado leste ainda ao sul da ilha: o lado
+            // travado NÃO oscila — continua pelo oeste.
+            guard.Observe(14f);
+            guard.ResolveTarget(2f, 14f, 0f, 22.5f, out rx, out rz);
+            Assert.That(rx, Is.EqualTo(-(5.67f + GirlProgressGuard.WaypointSideClearanceMeters)).Within(1e-4f),
+                "Lado do waypoint persiste até cruzar a face norte.");
+            Assert.That(guard.HasLatchedWaypoint, Is.True);
+
+            // Cruzou a face norte (+ folga): trava solta e o destino
+            // volta a ser o alvo real.
+            guard.Observe(21.5f);
+            guard.ResolveTarget(-6.67f, 21.5f, 0f, 22.5f, out rx, out rz);
+            Assert.That(guard.HasLatchedWaypoint, Is.False);
+            Assert.That(rx, Is.EqualTo(0f).Within(1e-4f));
+            Assert.That(rz, Is.EqualTo(22.5f).Within(1e-4f));
+        }
+
+        [Test]
+        public void ProgressGuard_SouthernTarget_ClampsDestinationAndStepToFloor()
+        {
+            var guard = new GirlProgressGuard(CreateIslandGuardTestLayout(), startZ: 10f);
+            guard.Observe(22.5f);
+            float floor = 22.5f - FlowerHouseSimulation.ProgressFloorToleranceMeters;
+
+            // Chamado/follow para uma flor ao sul já despertada: o
+            // destino efetivo é o ponto no piso (mesmo X, Z = piso) —
+            // ela não desfaz o caminho.
+            guard.ResolveTarget(0f, 22.5f, -3f, 10.4f, out float rx, out float rz);
+            Assert.That(rx, Is.EqualTo(-3f).Within(1e-4f));
+            Assert.That(rz, Is.EqualTo(floor).Within(1e-4f));
+            Assert.That(guard.HasLatchedWaypoint, Is.False);
+
+            // Passo que cruzaria o piso é grampeado nele; passo acima
+            // do piso passa intacto.
+            float nextX = 0f;
+            float nextZ = 21.2f;
+            guard.ClampStep(0f, 22.5f, ref nextX, ref nextZ);
+            Assert.That(nextZ, Is.EqualTo(floor).Within(1e-4f));
+
+            nextZ = 21.8f;
+            guard.ClampStep(0f, 22.5f, ref nextX, ref nextZ);
+            Assert.That(nextZ, Is.EqualTo(21.8f).Within(1e-4f));
+        }
+
+        [Test]
+        public void ProgressGuard_RegressionMetric_TracksMaxDrawdown()
+        {
+            var guard = new GirlProgressGuard(CreateIslandGuardTestLayout(), startZ: 10f);
+            foreach (float z in new[] { 14f, 18f, 15.2f, 19f, 17.5f })
+            {
+                guard.Observe(z);
+            }
+
+            Assert.That(guard.MaxZ, Is.EqualTo(19f).Within(1e-4f));
+            Assert.That(guard.MaxRegressionMeters, Is.EqualTo(2.8f).Within(1e-3f),
+                "Regressão máxima = maior recuo a partir do pico (18 -> 15,2).");
+            Assert.That(guard.FloorZ, Is.EqualTo(19f - FlowerHouseSimulation.ProgressFloorToleranceMeters).Within(1e-4f));
+        }
+
+        [Test]
+        public void ProgressGuard_NoCrossing_ReturnsTargetUnchanged()
+        {
+            var guard = new GirlProgressGuard(CreateIslandGuardTestLayout(), startZ: 10f);
+            guard.Observe(12f);
+
+            // Segmento a leste da ilha, sem cruzar AABB nenhum e acima
+            // do piso: destino passa intacto, sem waypoint.
+            guard.ResolveTarget(8f, 12f, 9f, 18f, out float rx, out float rz);
+            Assert.That(rx, Is.EqualTo(9f).Within(1e-4f));
+            Assert.That(rz, Is.EqualTo(18f).Within(1e-4f));
+            Assert.That(guard.HasLatchedWaypoint, Is.False);
+        }
+
+        [Test]
+        public void ProgressGuard_WalkAroundIsland_NeverBreaksFloor()
+        {
+            FlowerHouseLayout layout = CreateIslandGuardTestLayout();
+            var guard = new GirlProgressGuard(layout, startZ: 10f);
+            FlowerHouseObstacleSpec island = layout.Obstacles[0];
+            float expansion = GirlProgressGuard.ObstacleExpansionMeters;
+
+            // Caminhada simulada: destino ao norte da ilha, ela ao sul.
+            // Cada micro-passo mira o destino resolvido, sofre o
+            // empurrão para fora do AABB expandido (como o
+            // ApplyExternalGirlStep) e o grampo de piso da guarda.
+            float girlX = 0f;
+            float girlZ = 12.4f;
+            guard.Observe(girlZ);
+            const float step = 0.05f;
+            bool arrived = false;
+            for (int i = 0; i < 4000 && !arrived; i++)
+            {
+                guard.ResolveTarget(girlX, girlZ, 0f, 22.5f, out float tx, out float tz);
+                float dx = tx - girlX;
+                float dz = tz - girlZ;
+                float dist = (float)Math.Sqrt(dx * dx + dz * dz);
+                if (dist <= 0.3f && !guard.HasLatchedWaypoint)
+                {
+                    arrived = true;
+                    break;
+                }
+
+                float move = Math.Min(step, dist);
+                float nextX = girlX + dx / dist * move;
+                float nextZ = girlZ + dz / dist * move;
+
+                // Empurrão para fora do AABB expandido pela face mais
+                // próxima (espelho simplificado do ResolveAabbPush).
+                float localX = nextX - island.CenterX;
+                float localZ = nextZ - island.CenterZ;
+                float boundX = island.HalfWidth + expansion;
+                float boundZ = island.HalfDepth + expansion;
+                if (Math.Abs(localX) < boundX && Math.Abs(localZ) < boundZ)
+                {
+                    float pushX = boundX - Math.Abs(localX);
+                    float pushZ = boundZ - Math.Abs(localZ);
+                    if (pushX < pushZ)
+                    {
+                        nextX = island.CenterX + Math.Sign(localX == 0f ? 1f : localX) * boundX;
+                    }
+                    else
+                    {
+                        nextZ = island.CenterZ + Math.Sign(localZ == 0f ? 1f : localZ) * boundZ;
+                    }
+                }
+
+                guard.ClampStep(girlX, girlZ, ref nextX, ref nextZ);
+                girlX = nextX;
+                girlZ = nextZ;
+                guard.Observe(girlZ);
+
+                Assert.That(guard.MaxZ - girlZ,
+                    Is.LessThanOrEqualTo(FlowerHouseSimulation.ProgressFloorToleranceMeters + 1e-3f),
+                    $"Regressão além do piso no passo {i}: girl=({girlX:F2},{girlZ:F2}) maxZ={guard.MaxZ:F2}.");
+            }
+
+            Assert.That(arrived, Is.True, "Ela contorna a ilha e chega à flor ao norte.");
+            Assert.That(guard.MaxRegressionMeters,
+                Is.LessThanOrEqualTo(FlowerHouseSimulation.ProgressFloorToleranceMeters + 1e-3f));
+        }
+
         [Test]
         public void FairyFlight_FliesOverLowFurniture_ButRespectsTallWallsAndBounds()
         {

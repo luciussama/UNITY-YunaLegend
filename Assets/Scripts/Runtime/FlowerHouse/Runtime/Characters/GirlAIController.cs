@@ -38,6 +38,22 @@ namespace YunaLegend.FlowerHouse.Runtime
         // oscilar entre rotas quando a fada está do outro lado da
         // bacia/canteiros e a amostragem pula de um lado para outro.
         private readonly GirlStuckRecovery _stuckRecovery = new GirlStuckRecovery();
+
+        // Piso de progresso no runtime (regra de Sérgio: "ela para de
+        // voltar para trás"; playtest 2026-12-20, Yuna presa na face
+        // sul da ilha central): a guarda pura do Core resolve o
+        // destino (waypoint lateral determinístico ao redor de
+        // obstáculo largo + destino grampeado no piso) e grampeia o
+        // passo final, porque o NavMesh sozinho roteava a Yuna de
+        // volta ao redor da ilha e a amostragem através do AABB
+        // flip-flopava a rota. Ativa só no Normal — mesma semântica
+        // do piso na simulação pura (no Easy ela vagueia livre) — e
+        // NUNCA em fuga de insetos (o Core já escolhe o vaso de fuga
+        // respeitando o piso), admiração (ela está parada) ou
+        // coreografia de saída (StepExitWalk dirige, sem passar por
+        // este método). Sem exceção nova para follow/chamado.
+        private GirlProgressGuard _progressGuard;
+
         private float _sidestepSeconds;
         private Vector3 _sidestepDirection;
         private Vector3 _lastSampledDestination;
@@ -64,9 +80,16 @@ namespace YunaLegend.FlowerHouse.Runtime
         public NavMeshAgent Agent => _agent;
         public FlowerHouseFacingDirection CurrentFacing => _facing;
 
+        // Instrumentação QA do piso de progresso (HerdingPhaseManager
+        // emite [QA_EVENT] flowerhouse_regression com estes valores).
+        public float ProgressFloorZ => _progressGuard?.FloorZ ?? 0f;
+        public float ProgressMaxZ => _progressGuard?.MaxZ ?? 0f;
+        public float MaxRegressionMeters => _progressGuard?.MaxRegressionMeters ?? 0f;
+
         public void Initialize(FlowerHouseSimulation sim, FlowerHouseSpriteLibrary sprites)
         {
             _sprites = sprites;
+            _progressGuard = new GirlProgressGuard(sim.Layout, sim.GirlZ);
             transform.position = new Vector3(sim.GirlX, 0f, sim.GirlZ);
 
             _agent = gameObject.AddComponent<NavMeshAgent>();
@@ -108,8 +131,29 @@ namespace YunaLegend.FlowerHouse.Runtime
                 return;
             }
 
-            Vector3 targetPos = new Vector3(sim.GirlTargetX, 0f, sim.GirlTargetZ);
+            // A guarda observa a posição real todo frame (ratchet do
+            // piso + métrica de regressão), mesmo nos frames em que a
+            // imposição está desligada.
+            _progressGuard.Observe(sim.GirlZ);
+
             Vector3 currentPos = new Vector3(sim.GirlX, 0f, sim.GirlZ);
+
+            // Imposição do piso: Normal, fora de fuga/admiração/saída.
+            // A admiração já retornou acima (shouldStop); GoalReached
+            // idem. O destino resolvido (waypoint anti-flip-flop ou
+            // destino grampeado no piso) alimenta amostragem, steering
+            // E o detector de travamento — medir a distância até o
+            // destino CRU faria o detector escalar para sempre quando
+            // ela espera no piso com o alvo real ao sul.
+            bool enforceProgressFloor = !sim.EasyMode && !sim.IsFleeing;
+            Vector3 targetPos = new Vector3(sim.GirlTargetX, 0f, sim.GirlTargetZ);
+            if (enforceProgressFloor)
+            {
+                _progressGuard.ResolveTarget(
+                    sim.GirlX, sim.GirlZ, targetPos.x, targetPos.z,
+                    out float resolvedX, out float resolvedZ);
+                targetPos = new Vector3(resolvedX, 0f, resolvedZ);
+            }
 
             // Detector de travamento (Core puro): destino longe e
             // deslocamento real ~zero por 0,8 s -> Repath; persistindo
@@ -225,6 +269,18 @@ namespace YunaLegend.FlowerHouse.Runtime
             if (NavMesh.SamplePosition(nextPos, out NavMeshHit clampedHit, 1.2f, NavMesh.AllAreas))
             {
                 nextPos = new Vector3(clampedHit.position.x, 0f, clampedHit.position.z);
+            }
+
+            // Última palavra do piso de progresso: nenhum passo cruza
+            // o piso — nem o deslize da amostragem acima, nem o passo
+            // lateral do destravamento (perpendicular ao steering,
+            // pode apontar para o sul ao contornar um obstáculo).
+            if (enforceProgressFloor)
+            {
+                float stepX = nextPos.x;
+                float stepZ = nextPos.z;
+                _progressGuard.ClampStep(sim.GirlX, sim.GirlZ, ref stepX, ref stepZ);
+                nextPos = new Vector3(stepX, 0f, stepZ);
             }
 
             if (_agent != null && _agent.isOnNavMesh)

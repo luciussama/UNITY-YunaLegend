@@ -72,6 +72,14 @@ namespace YunaLegend.FlowerHouse.Runtime
         private ParticleSystem _exitPetals;
         private int _nextGirlCommentIndex;
 
+        // Instrumentação QA do piso de progresso runtime (regressão
+        // da ilha, 2026-12-20): a cada 5 s de jogo e no fim da fase,
+        // emite [QA_EVENT] flowerhouse_regression com a regressão
+        // máxima observada — a prova de que a Yuna não volta para
+        // trás no caminho NavMesh. LogEvent é no-op sem o modo QA.
+        private float _qaRegressionTimer;
+        private const float QaRegressionIntervalSeconds = 5f;
+
         // Falas da fuga dos insetinhos (pedido de Sérgio): o grito "Ahhh!"
         // sai em TODA fuga, por 1,6 s; 0,8 s depois a Nanda acalma
         // ("Calma, Yuna, é só um bichinho.", 2,5 s). As falas engraçadas
@@ -322,6 +330,13 @@ namespace YunaLegend.FlowerHouse.Runtime
             _hudController?.TickGirlCommentBubble(_mainCamera, _girlController.transform.position, dt);
 
             TickFlowerPois(dt);
+
+            _qaRegressionTimer += dt;
+            if (_qaRegressionTimer >= QaRegressionIntervalSeconds)
+            {
+                _qaRegressionTimer = 0f;
+                LogRegressionQaEvent();
+            }
 
             if (_simulation.IsAdmiringFlower && !_wasAdmiringFlower && _admireSfxSource != null && _admireFlowerClip != null)
             {
@@ -715,6 +730,19 @@ namespace YunaLegend.FlowerHouse.Runtime
             }
 
             WebQaRuntime.LogEvent("flowerhouse_complete", $"calls={_simulation.TotalCallsCount} t={_simulation.ElapsedSeconds:F1}");
+            LogRegressionQaEvent();
+        }
+
+        private void LogRegressionQaEvent()
+        {
+            if (_girlController == null || _simulation == null)
+            {
+                return;
+            }
+
+            WebQaRuntime.LogEvent(
+                "flowerhouse_regression",
+                $"max={_girlController.MaxRegressionMeters:F2} floor={_girlController.ProgressFloorZ:F2} maxz={_girlController.ProgressMaxZ:F2} t={_simulation.ElapsedSeconds:F1}");
         }
 
         private void BuildExitPetals()
