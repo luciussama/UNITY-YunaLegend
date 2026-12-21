@@ -13,23 +13,49 @@ namespace YunaLegend.FlowerHouse.Core
     /// destino através do AABB gerava o mesmo flip-flop de rota já
     /// visto no vão sul da fonte.
     ///
-    /// Três serviços, todos puros e testáveis:
-    /// 1. Piso de progresso (ratchet): maior Z observado menos
-    ///    <see cref="FlowerHouseSimulation.ProgressFloorToleranceMeters"/>.
-    ///    <see cref="ResolveTarget"/> substitui destinos abaixo do piso
-    ///    pelo ponto no piso (mesmo X, Z = piso) e
-    ///    <see cref="ClampStep"/> impede qualquer passo de cruzar o
-    ///    piso — inclusive o passo lateral do GirlStuckRecovery, cuja
-    ///    componente perpendicular pode apontar para o sul.
-    /// 2. Anti-flip-flop em obstáculo largo: quando o segmento
+    /// Serviços, todos puros e testáveis:
+    /// 1. Piso de progresso ANCORADO (correção refK, 2026-12-20): o
+    ///    piso NÃO segue mais o maxZ bruto da posição. A primeira
+    ///    versão ancorava no maior Z alcançado e criou um soft-lock
+    ///    real: ela despertou uma flor do arco sul (stand 43,2), vagou
+    ///    admirando até 46,67 e o piso bruto (45,67) ficou ACIMA do
+    ///    stand da flor gêmea (43,2), que nunca mais pôde ser
+    ///    alcançada. Agora o ratchet é a ÂNCORA: o stand da flor
+    ///    DESPERTADA mais ao norte, alimentado explicitamente por
+    ///    <see cref="ObserveAwakenedPoi"/>/<see cref="ObserveAwakenedAnchor"/>.
+    ///    Vagar, admirar, contornar e fugir NÃO sobem o piso; só
+    ///    despertar flor nova ao norte sobe. Antes de qualquer flor,
+    ///    a âncora é o Z inicial dela. FloorZ = âncora − tolerância.
+    /// 2. LIBERAÇÃO DE EMERGÊNCIA ANTI-SOFT-LOCK: se as flores não
+    ///    despertadas alcançáveis acima do piso (standZ >= piso da
+    ///    âncora) forem menos que as necessárias para abrir o portão
+    ///    de saída (RequiredAwakenedForExit − já despertadas), o piso
+    ///    desce para (maior StandZ entre as não despertadas) −
+    ///    tolerância. É uma válvula, não uma exceção de movimento
+    ///    livre: ela só desce ATÉ a flor restante mais ao norte, nunca
+    ///    abaixo dela, e é recalculada a cada despertar — a viagem de
+    ///    retorno é dirigida, flor a flor, nunca um passeio ao sul.
+    /// 3. Anti-flip-flop em obstáculo largo: quando o segmento
     ///    posição→destino cruza um AABB de obstáculo expandido pelo
     ///    raio sólido e o destino está além da face norte, o destino
     ///    efetivo vira um waypoint lateral determinístico no canto do
     ///    lado em que ela já está (X = centro ± (meia-largura + 1,0),
     ///    Z = face norte + 0,8). O lado fica travado até ela cruzar a
     ///    face norte — sem oscilação de lado.
-    /// 3. Métrica de regressão: maior (maxZ − Z atual) observado,
-    ///    para a instrumentação QA provar o piso em captura runtime.
+    /// 4. Resolução de travamento na ordem de Sérgio (2026-12-20
+    ///    23:53): "se for possível, andar sempre na horizontal; se não
+    ///    for possível, sempre optar por andar para CIMA — é melhor a
+    ///    personagem subir do que deixar o player travado na lateral".
+    ///    <see cref="ClampStep"/> e <see cref="ResolveEscapeDirection"/>
+    ///    tentam (a) lateral puro (X, mantendo Z), depois (b) norte
+    ///    (+Z); NUNCA resolvem descendo (−Z). Descer só acontece como
+    ///    destino dirigido acima do piso/liberação, nunca como
+    ///    resolução de travamento.
+    /// 5. Métricas QA: <see cref="MaxRegressionMeters"/> (drawdown
+    ///    bruto desde o maior Z de posição) e
+    ///    <see cref="MaxAnchorDrawdownMeters"/> (drawdown desde a
+    ///    âncora) — leituras separadas e nomeadas, porque com a âncora
+    ///    elas contam histórias diferentes.
     ///
     /// Quem chama decide QUANDO a guarda está ativa (só no Normal, e
     /// nunca em fuga de insetos, admiração ou coreografia de saída —
@@ -50,38 +76,126 @@ namespace YunaLegend.FlowerHouse.Core
         // sólido que ApplyExternalGirlStep impõe (GirlRadius + 0,08).
         public const float ObstacleExpansionMeters = FlowerHouseSimulation.GirlRadius + 0.08f;
 
+        // Distância da sondagem de liberdade da direção de escape: o
+        // passo lateral do destravamento dura 0,45 s a ~2,5 m/s
+        // (~1,1 m); sondar 0,9 m à frente decide se o corredor lateral
+        // comporta o passo sem encostar no AABB expandido.
+        public const float EscapeProbeMeters = 0.9f;
+
+        // Margem de borda do layout na sondagem de escape: a mesma do
+        // grampo de posição da simulação (GirlRadius + 0,35).
+        private const float LayoutEdgeMarginMeters = FlowerHouseSimulation.GirlRadius + 0.35f;
+
         private readonly FlowerHouseLayout _layout;
+        private readonly bool[] _awakenedPoiFlags;
         private float _maxZ;
+        private float _anchorStandZ;
+        private int _awakenedCount;
+        private int _requiredAwakenedForExit = -1;
+        private float _releaseFloorZ = float.PositiveInfinity;
         private float _maxRegressionMeters;
+        private float _maxAnchorDrawdownMeters;
         private int _latchedObstacleIndex = -1;
         private float _latchedSideSign;
 
         public GirlProgressGuard(FlowerHouseLayout layout, float startZ)
         {
             _layout = layout ?? throw new ArgumentNullException(nameof(layout));
+            _awakenedPoiFlags = new bool[layout.FlowerPois.Count];
             _maxZ = startZ;
+            _anchorStandZ = startZ;
         }
 
         public float MaxZ => _maxZ;
 
-        public float FloorZ => _maxZ - FlowerHouseSimulation.ProgressFloorToleranceMeters;
+        /// <summary>Stand da flor despertada mais ao norte (ou o Z inicial, antes de qualquer flor).</summary>
+        public float AnchorZ => _anchorStandZ;
+
+        /// <summary>Piso derivado só da âncora, sem a liberação de emergência.</summary>
+        public float AnchorFloorZ => _anchorStandZ - FlowerHouseSimulation.ProgressFloorToleranceMeters;
+
+        /// <summary>Piso efetivo: âncora, possivelmente rebaixado pela liberação anti-soft-lock.</summary>
+        public float FloorZ => Math.Min(AnchorFloorZ, _releaseFloorZ);
+
+        /// <summary>Verdadeiro quando a válvula de liberação está efetivamente rebaixando o piso.</summary>
+        public bool IsReleaseActive => _releaseFloorZ < AnchorFloorZ;
+
+        public int AwakenedCount => _awakenedCount;
 
         public float MaxRegressionMeters => _maxRegressionMeters;
+
+        public float MaxAnchorDrawdownMeters => _maxAnchorDrawdownMeters;
 
         public bool HasLatchedWaypoint => _latchedObstacleIndex >= 0;
 
         public void Reset(float startZ)
         {
             _maxZ = startZ;
+            _anchorStandZ = startZ;
+            _awakenedCount = 0;
+            Array.Clear(_awakenedPoiFlags, 0, _awakenedPoiFlags.Length);
             _maxRegressionMeters = 0f;
+            _maxAnchorDrawdownMeters = 0f;
             _latchedObstacleIndex = -1;
             _latchedSideSign = 0f;
+            RecomputeReleaseFloor();
         }
 
         /// <summary>
-        /// Alimenta o ratchet com a posição real dela (chamar todo
-        /// frame, mesmo com a guarda inativa: a métrica de regressão e
-        /// o piso acompanham a partida inteira).
+        /// Informa quantas flores o portão de saída exige
+        /// (FlowerHouseSimulation.RequiredAwakenedForExit). Sem este
+        /// dado a válvula de liberação nunca abre — ela existe para
+        /// garantir o portão, não para adivinhar. Recalcula a válvula.
+        /// </summary>
+        public void SetExitRequirement(int requiredAwakenedForExit)
+        {
+            _requiredAwakenedForExit = requiredAwakenedForExit;
+            RecomputeReleaseFloor();
+        }
+
+        /// <summary>
+        /// Registra o despertar de uma flor pelo índice do POI: sobe a
+        /// âncora até o stand dela (se for o mais ao norte) e recalcula
+        /// a liberação. É O ponto em que o piso pode subir — posição,
+        /// admiração e contorno não chamam isto.
+        /// </summary>
+        public void ObserveAwakenedPoi(int poiIndex)
+        {
+            if (poiIndex < 0 || poiIndex >= _layout.FlowerPois.Count)
+            {
+                return;
+            }
+
+            if (_awakenedPoiFlags[poiIndex])
+            {
+                return;
+            }
+
+            _awakenedPoiFlags[poiIndex] = true;
+            _awakenedCount++;
+            ObserveAwakenedAnchor(_layout.FlowerPois[poiIndex].Z);
+            RecomputeReleaseFloor();
+        }
+
+        /// <summary>
+        /// Sobe a âncora para um stand despertado conhecido, sem tocar
+        /// no conjunto de flores da válvula (quem conhece o índice usa
+        /// <see cref="ObserveAwakenedPoi"/>). A âncora nunca desce por
+        /// aqui: stand ao sul do atual é ignorado.
+        /// </summary>
+        public void ObserveAwakenedAnchor(float standZ)
+        {
+            if (standZ > _anchorStandZ)
+            {
+                _anchorStandZ = standZ;
+            }
+        }
+
+        /// <summary>
+        /// Alimenta as MÉTRICAS com a posição real dela (chamar todo
+        /// frame, mesmo com a guarda inativa). Não move o piso: desde a
+        /// correção refK, posição não é progresso — progresso é flor
+        /// despertada (ver <see cref="ObserveAwakenedPoi"/>).
         /// </summary>
         public void Observe(float girlZ)
         {
@@ -95,13 +209,19 @@ namespace YunaLegend.FlowerHouse.Core
             {
                 _maxRegressionMeters = regression;
             }
+
+            float anchorDrawdown = _anchorStandZ - girlZ;
+            if (anchorDrawdown > _maxAnchorDrawdownMeters)
+            {
+                _maxAnchorDrawdownMeters = anchorDrawdown;
+            }
         }
 
         /// <summary>
         /// Destino efetivo de steering: waypoint lateral travado se o
         /// segmento até o destino cruza um obstáculo largo com o
         /// destino além da face norte; senão o destino com Z grampeado
-        /// no piso de progresso.
+        /// no piso de progresso (âncora/liberação).
         /// </summary>
         public void ResolveTarget(
             float girlX,
@@ -131,9 +251,11 @@ namespace YunaLegend.FlowerHouse.Core
 
         /// <summary>
         /// Impede um passo (posição atual → próxima posição) de cruzar
-        /// o piso. Se o ponto grampeado no piso cair dentro de um AABB
-        /// expandido, o passo desliza lateralmente na altura atual em
-        /// vez de ser projetado para dentro do obstáculo.
+        /// o piso, resolvendo na ordem de Sérgio: (a) lateral puro —
+        /// aplica o X do passo mantendo o Z atual; (b) ponto no piso —
+        /// aplica o X com Z no piso; (c) segura a posição. Nenhuma
+        /// tentativa desce além do piso nem projeta o ponto para
+        /// dentro de um AABB expandido.
         /// </summary>
         public void ClampStep(float currentX, float currentZ, ref float nextX, ref float nextZ)
         {
@@ -143,13 +265,125 @@ namespace YunaLegend.FlowerHouse.Core
                 return;
             }
 
-            float heldZ = currentZ >= floor ? floor : currentZ;
-            if (IsInsideAnyExpandedObstacle(nextX, heldZ))
+            if (!IsInsideAnyExpandedObstacle(nextX, currentZ))
             {
-                heldZ = currentZ;
+                nextZ = currentZ;
+                return;
             }
 
-            nextZ = heldZ;
+            if (!IsInsideAnyExpandedObstacle(nextX, floor))
+            {
+                nextZ = floor;
+                return;
+            }
+
+            nextX = currentX;
+            nextZ = currentZ;
+        }
+
+        /// <summary>
+        /// Direção de escape para o passo lateral do destravamento
+        /// (GirlStuckRecovery), na ordem de Sérgio: (a) lateral puro
+        /// no lado preferido (o sinal do destravamento vira preferência,
+        /// não destino); (b) lateral puro no outro lado; (c) norte
+        /// puro. Lateral "livre" = ponto sondado a
+        /// <see cref="EscapeProbeMeters"/> fora de qualquer AABB
+        /// expandido, dentro das bordas do layout e — com
+        /// <paramref name="enforceFloor"/> — sem cruzar o piso. O norte
+        /// é devolvido mesmo com a sondagem ocupada: melhor empurrar
+        /// para cima e deixar o empurrão de AABB deslizar do que
+        /// travar ou descer. NUNCA devolve componente −Z.
+        /// </summary>
+        public void ResolveEscapeDirection(
+            float girlX,
+            float girlZ,
+            float preferredSideSign,
+            bool enforceFloor,
+            out float dirX,
+            out float dirZ)
+        {
+            float sign = preferredSideSign < 0f ? -1f : 1f;
+            if (IsEscapeLandingFree(girlX + sign * EscapeProbeMeters, girlZ, enforceFloor))
+            {
+                dirX = sign;
+                dirZ = 0f;
+                return;
+            }
+
+            if (IsEscapeLandingFree(girlX - sign * EscapeProbeMeters, girlZ, enforceFloor))
+            {
+                dirX = -sign;
+                dirZ = 0f;
+                return;
+            }
+
+            dirX = 0f;
+            dirZ = 1f;
+        }
+
+        private bool IsEscapeLandingFree(float x, float z, bool enforceFloor)
+        {
+            if (x < _layout.MinX + LayoutEdgeMarginMeters || x > _layout.MaxX - LayoutEdgeMarginMeters)
+            {
+                return false;
+            }
+
+            if (z < _layout.MinZ + LayoutEdgeMarginMeters || z > _layout.MaxZ - LayoutEdgeMarginMeters)
+            {
+                return false;
+            }
+
+            if (enforceFloor && z < FloorZ - 1e-4f)
+            {
+                return false;
+            }
+
+            return !IsInsideAnyExpandedObstacle(x, z);
+        }
+
+        private void RecomputeReleaseFloor()
+        {
+            _releaseFloorZ = float.PositiveInfinity;
+            if (_requiredAwakenedForExit < 0)
+            {
+                return;
+            }
+
+            int needed = _requiredAwakenedForExit - _awakenedCount;
+            if (needed <= 0)
+            {
+                return;
+            }
+
+            float anchorFloor = AnchorFloorZ;
+            int reachable = 0;
+            float northernmostUnawakenedZ = 0f;
+            bool anyUnawakened = false;
+            for (int i = 0; i < _layout.FlowerPois.Count; i++)
+            {
+                if (_awakenedPoiFlags[i])
+                {
+                    continue;
+                }
+
+                float standZ = _layout.FlowerPois[i].Z;
+                if (!anyUnawakened || standZ > northernmostUnawakenedZ)
+                {
+                    northernmostUnawakenedZ = standZ;
+                }
+
+                anyUnawakened = true;
+                if (standZ >= anchorFloor)
+                {
+                    reachable++;
+                }
+            }
+
+            if (anyUnawakened && reachable < needed)
+            {
+                _releaseFloorZ = northernmostUnawakenedZ
+                    - FlowerHouseSimulation.ProgressFloorToleranceMeters;
+            }
         }
 
         private bool TryResolveLatchedWaypoint(

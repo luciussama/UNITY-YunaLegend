@@ -23,12 +23,16 @@ namespace YunaLegend.FlowerHouse.Core
     /// <see cref="ProgressThresholdMeters"/> por uma janela de
     /// <see cref="StuckWindowSeconds"/>, escala: 1ª janela -> Repath
     /// (recalcular o caminho); janelas seguintes -> Sidestep, com o
-    /// sinal alternando de lado a cada pedido (passo lateral de desvio,
-    /// espelhando o anti-canto do piloto). Progresso real ou chegada ao
-    /// alvo zeram a escalada. Não conhece o piso de progresso nem os
-    /// estados da simulação: só mede deslocamento, então não interfere
-    /// em admiração, fuga ou chamado — quem chama decide quando há
-    /// destino de movimento.
+    /// sinal alternando de lado a cada pedido. Desde a regra de Sérgio
+    /// de 2026-12-20 (lateral -> norte -> nunca descer), esse sinal é
+    /// só a PREFERÊNCIA de lado: quem resolve a direção concreta do
+    /// passo é o GirlProgressGuard.ResolveEscapeDirection, que testa a
+    /// liberdade dos corredores laterais e empurra para o norte quando
+    /// nenhum lateral está livre — o passo nunca resolve descendo.
+    /// Progresso real ou chegada ao alvo zeram a escalada. Não conhece
+    /// o piso de progresso nem os estados da simulação: só mede
+    /// deslocamento, então não interfere em admiração, fuga ou chamado
+    /// — quem chama decide quando há destino de movimento.
     /// </summary>
     public sealed class GirlStuckRecovery
     {

@@ -334,13 +334,17 @@ namespace YunaLegend.FlowerHouse.Core
 
             // Enforce solid AABB push against EVERY obstacle even when driven by Unity NavMeshAgent
             // matched 1:1 with NavMesh agentRadius so Yuna never clips AND never deadlocks in corridors.
+            // A ejeção de dentro da caixa segue a ordem de Sérgio
+            // (2026-12-20): lateral primeiro, depois norte, NUNCA sul —
+            // resolver travamento descendo era o que a fazia "voltar"
+            // presa nas laterais (preferGirlEscapeEjection: true).
             float solidRadius = GirlRadius + 0.08f;
             for (int pass = 0; pass < 2; pass++)
             {
                 for (int i = 0; i < _layout.Obstacles.Count; i++)
                 {
                     FlowerHouseObstacleSpec obs = _layout.Obstacles[i];
-                    ResolveAabbPush(ref clampedX, ref clampedZ, obs.CenterX, obs.CenterZ, obs.HalfWidth, obs.HalfDepth, solidRadius);
+                    ResolveAabbPush(ref clampedX, ref clampedZ, obs.CenterX, obs.CenterZ, obs.HalfWidth, obs.HalfDepth, solidRadius, preferGirlEscapeEjection: true);
                 }
             }
 
@@ -402,7 +406,7 @@ namespace YunaLegend.FlowerHouse.Core
                         continue;
                     }
 
-                    ResolveAabbPush(ref targetX, ref targetZ, obs.CenterX, obs.CenterZ, obs.HalfWidth, obs.HalfDepth, FairyRadius);
+                    ResolveAabbPush(ref targetX, ref targetZ, obs.CenterX, obs.CenterZ, obs.HalfWidth, obs.HalfDepth, FairyRadius, preferGirlEscapeEjection: false);
                 }
 
                 FairyX = targetX;
@@ -1180,7 +1184,8 @@ namespace YunaLegend.FlowerHouse.Core
             float centerZ,
             float halfWidth,
             float halfDepth,
-            float radius)
+            float radius,
+            bool preferGirlEscapeEjection)
         {
             float minX = centerX - halfWidth;
             float maxX = centerX + halfWidth;
@@ -1201,6 +1206,22 @@ namespace YunaLegend.FlowerHouse.Core
                     float push = radius - dist;
                     x += (dx / dist) * push;
                     z += (dz / dist) * push;
+                }
+                else if (preferGirlEscapeEjection)
+                {
+                    // Ponto DENTRO da caixa (ela foi projetada para o
+                    // meio do obstáculo): a ejeção é uma RESOLUÇÃO de
+                    // travamento, e a ordem de Sérgio é lateral mais
+                    // próxima primeiro, norte depois, sul NUNCA — a
+                    // ejeção pela face mais próxima ejetava para o sul
+                    // quando ela entrava pelo norte encostada na face
+                    // sul, e ela "voltava" sem o jogador entender.
+                    float penLeft = Math.Abs(x - minX);
+                    float penRight = Math.Abs(maxX - x);
+                    float penTop = Math.Abs(maxZ - z);
+                    if (penLeft <= penRight && penLeft <= penTop) x = minX - radius;
+                    else if (penRight <= penTop) x = maxX + radius;
+                    else z = maxZ + radius;
                 }
                 else
                 {
