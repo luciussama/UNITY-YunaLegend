@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using YunaLegend.FlowerHouse.Core;
 
 namespace YunaLegend.FlowerHouse.Runtime
 {
@@ -103,6 +104,25 @@ namespace YunaLegend.FlowerHouse.Runtime
         public static int SortingOrderForZ(float worldZ, int layerOffset = 0)
         {
             return Mathf.RoundToInt((42f - worldZ) * 20f) + layerOffset;
+        }
+
+        // Camada superior dos personagens (decisão de Sérgio,
+        // 2026-12-21): Yuna e Nanda desenham SEMPRE acima dos
+        // painéis e dos objetos da fase, em qualquer Z — a fórmula
+        // por Z sozinha jogava o corpo da Yuna para trás do painel
+        // do jardim ao norte de Z 52,45 (hipótese H1 da auditoria do
+        // guardrail). A matemática vive no Core
+        // (FlowerHouseSortingPolicy, testável); aqui é só o adaptador.
+        // As sombras de chão dos personagens NÃO usam estes helpers:
+        // continuam fixas e baixas (-70/-50), coladas no piso.
+        public static int GirlSortingOrderForZ(float worldZ)
+        {
+            return FlowerHouseSortingPolicy.GirlOrderForZ(worldZ);
+        }
+
+        public static int FairySortingOrderForZ(float worldZ, int layerOffset)
+        {
+            return FlowerHouseSortingPolicy.FairyOrderForZ(worldZ, layerOffset);
         }
 
         private Sprite[] LoadHorizontalStripOrFallback(string resourcePath, int frameCount, Vector2 pivot, float pixelsPerUnit, Sprite[] fallback)

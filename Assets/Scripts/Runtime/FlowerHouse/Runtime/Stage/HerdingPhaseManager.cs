@@ -54,6 +54,18 @@ namespace YunaLegend.FlowerHouse.Runtime
         private FlowerHouseAmbientLife _ambientLife;
         private FlowerHouseHudController _hudController;
         private FlowerHouseExitDoorView _exitDoorView;
+
+        // Spike QA "grama se abrindo" (protótipo para julgamento de
+        // Sérgio, 2026-12-21): materiais de distorção ótica dos dois
+        // painéis, só criados no modo QA opt-in. Fora do QA os
+        // painéis usam o material padrão de sprite, sem uniforme
+        // algum — o caminho do jogador não muda.
+        private Material _housePanelPartMaterial;
+        private Material _gardenPanelPartMaterial;
+        private bool _panelPartPrototypeActive;
+        private const float PanelPartRadiusMeters = 0.85f;
+        private const float PanelPartMaxStrengthMeters = 0.22f;
+
         private CityFlowerHouseCinematic _openingDialogue;
         private AudioSource _musicSource;
         private AudioSource _ambienceSource;
@@ -277,6 +289,7 @@ namespace YunaLegend.FlowerHouse.Runtime
                 // Keep ambient butterflies, Yuna's gentle wonder, and Nanda's hover alive during the intro dialogue!
                 _simulation.Step(new FlowerHouseInputFrame(0f, 0f, 0f, false), dt, driveGirlDirectly: false);
                 _girlController.StepWithNavMesh(_simulation, dt);
+                TickPanelGrassPart();
                 UpdateCozyToyRoomCamera(dt);
                 ClampFairyToCameraFrame();
                 _fairyController.Sync(_simulation, dt);
@@ -300,6 +313,7 @@ namespace YunaLegend.FlowerHouse.Runtime
 
             _simulation.Step(input, dt, driveGirlDirectly: false);
             _girlController.StepWithNavMesh(_simulation, dt);
+            TickPanelGrassPart();
 
             // Rodada B: a porta antiga é a passagem para o jardim — abre
             // por proximidade quando a Yuna se aproxima dela, sem esperar
@@ -1053,9 +1067,12 @@ namespace YunaLegend.FlowerHouse.Runtime
             // 8,0 m de largura (altura proporcional ~4,40 m), o
             // patamar de pedra pintado na base cobre a linha da
             // emenda na tela e os postes (obstáculos arch_post_w/e
-            // no layout) emolduram a passagem da porta. A ordenação
-            // por Z faz a Yuna desenhar na frente ao sul do arco e
-            // atrás ao norte. A porta antiga segue atrás do arco:
+            // no layout) emolduram a passagem da porta. (Até
+            // 2026-12-21 a ordenação por Z desenhava a Yuna atrás do
+            // arco ao norte dele; a decisão de Sérgio da camada
+            // superior — FlowerHouseSortingPolicy — a mantém sempre
+            // na frente, como todos os objetos da fase.) A porta
+            // antiga segue atrás do arco:
             // fechada, lê-se como porta ao fundo do pórtico; aberta,
             // as folhas recuam para as ombreiras e o arco emoldura a
             // passagem — sem sobreposição nova (o portal estrelado
@@ -1093,6 +1110,70 @@ namespace YunaLegend.FlowerHouse.Runtime
                 FlowerPOI poi = poiGo.AddComponent<FlowerPOI>();
                 poi.Initialize(layout.FlowerPois[i], i, _sprites);
                 _pois.Add(poi);
+            }
+
+            InitializePanelPartPrototype(mapSr, gardenSr);
+        }
+
+        // Spike QA "grama se abrindo": troca o material dos painéis
+        // pelo shader de distorção ótica SOMENTE no modo QA opt-in.
+        // Os uniformes de retângulo seguem o mapeamento mundo<->uv da
+        // máscara da auditoria (u = oeste->leste, v = sul->norte).
+        private void InitializePanelPartPrototype(SpriteRenderer housePanel, SpriteRenderer gardenPanel)
+        {
+            if (!WebQaRuntime.Current.Enabled)
+            {
+                return;
+            }
+
+            Shader partShader = Shader.Find("YunaLegend/FlowerHouse/PanelGrassPart");
+            if (partShader == null || housePanel == null || gardenPanel == null)
+            {
+                Debug.LogWarning("[FlowerHouse] Spike de distorção do painel desligado: shader/painéis ausentes.");
+                return;
+            }
+
+            _housePanelPartMaterial = CreatePanelPartMaterial(partShader, -15.6f, -3.0f, 31.2f, 42.4f);
+            _gardenPanelPartMaterial = CreatePanelPartMaterial(partShader, -15.6f, 28.0f, 31.2f, 47.0f);
+            housePanel.material = _housePanelPartMaterial;
+            gardenPanel.material = _gardenPanelPartMaterial;
+            _panelPartPrototypeActive = true;
+            WebQaRuntime.LogEvent("grass_part_ready", "panels=house+garden shader=PanelGrassPart");
+        }
+
+        private static Material CreatePanelPartMaterial(Shader shader, float minX, float minZ, float sizeX, float sizeZ)
+        {
+            var material = new Material(shader);
+            material.SetVector("_PanelMin", new Vector4(minX, minZ, 0f, 0f));
+            material.SetVector("_PanelSize", new Vector4(sizeX, sizeZ, 0f, 0f));
+            material.SetFloat("_PartRadius", PanelPartRadiusMeters);
+            material.SetFloat("_PartStrength", 0f);
+            return material;
+        }
+
+        // Por frame (só QA): o centro do efeito são os pés dela e a
+        // força é a intensidade do GirlGrassEffect dela — os dois
+        // efeitos do protótipo nascem e morrem juntos, para a
+        // captura mostrar a combinação que Sérgio vai julgar.
+        private void TickPanelGrassPart()
+        {
+            if (!_panelPartPrototypeActive || _girlController == null || _simulation == null)
+            {
+                return;
+            }
+
+            float strength = _girlController.GrassEffectIntensity * PanelPartMaxStrengthMeters;
+            var center = new Vector4(_simulation.GirlX, _simulation.GirlZ, 0f, 0f);
+            if (_housePanelPartMaterial != null)
+            {
+                _housePanelPartMaterial.SetVector("_PartCenter", center);
+                _housePanelPartMaterial.SetFloat("_PartStrength", strength);
+            }
+
+            if (_gardenPanelPartMaterial != null)
+            {
+                _gardenPanelPartMaterial.SetVector("_PartCenter", center);
+                _gardenPanelPartMaterial.SetFloat("_PartStrength", strength);
             }
         }
 

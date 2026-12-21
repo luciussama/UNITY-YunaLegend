@@ -1,0 +1,324 @@
+{
+  "centros_alcancaveis_grade_010m": 55982,
+  "area_alcancavel_m2": 559.8,
+  "centros_disco_sobre_naochao": 47280,
+  "pct_disco": 84.46,
+  "piores_disco": [
+    [
+      0.6025000810623169,
+      -11.71,
+      67.39
+    ],
+    [
+      0.6025000810623169,
+      -11.71,
+      66.69
+    ],
+    [
+      0.6025000214576721,
+      11.79,
+      67.99
+    ],
+    [
+      0.6025000214576721,
+      11.79,
+      67.69
+    ],
+    [
+      0.6025000214576721,
+      11.79,
+      67.39
+    ],
+    [
+      0.6025000214576721,
+      11.69,
+      68.09
+    ],
+    [
+      0.6025000214576721,
+      11.69,
+      67.99
+    ],
+    [
+      0.6025000214576721,
+      11.69,
+      67.69
+    ],
+    [
+      0.6025000214576721,
+      11.69,
+      67.19
+    ],
+    [
+      0.6025000214576721,
+      11.69,
+      67.09
+    ],
+    [
+      0.6025000214576721,
+      11.69,
+      66.89
+    ],
+    [
+      0.6025000214576721,
+      -11.71,
+      67.89
+    ],
+    [
+      0.6025000214576721,
+      -11.71,
+      67.69
+    ],
+    [
+      0.6025000214576721,
+      -11.71,
+      67.19
+    ],
+    [
+      0.6025000214576721,
+      -11.71,
+      67.09
+    ]
+  ],
+  "centros_corpo_sobre_naochao": 51276,
+  "pct_corpo": 91.59,
+  "piores_corpo": [
+    [
+      2.8700000000000006,
+      11.79,
+      68.09
+    ],
+    [
+      2.8700000000000006,
+      11.79,
+      67.99
+    ],
+    [
+      2.8700000000000006,
+      11.79,
+      67.89
+    ],
+    [
+      2.8700000000000006,
+      11.79,
+      67.79
+    ],
+    [
+      2.8700000000000006,
+      11.79,
+      67.69
+    ],
+    [
+      2.8700000000000006,
+      11.79,
+      67.59
+    ],
+    [
+      2.8700000000000006,
+      11.79,
+      67.49
+    ],
+    [
+      2.8700000000000006,
+      11.79,
+      67.39
+    ],
+    [
+      2.8700000000000006,
+      11.79,
+      67.29
+    ],
+    [
+      2.8700000000000006,
+      11.79,
+      67.19
+    ],
+    [
+      2.8700000000000006,
+      11.79,
+      67.09
+    ],
+    [
+      2.8700000000000006,
+      11.79,
+      66.99
+    ],
+    [
+      2.8700000000000006,
+      11.79,
+      66.89
+    ],
+    [
+      2.8700000000000006,
+      11.79,
+      66.79
+    ],
+    [
+      2.8700000000000006,
+      11.79,
+      66.69
+    ]
+  ],
+  "stands": [
+    {
+      "id": "poi_entry_hydrangea_w",
+      "x": -6.8,
+      "z": 5.0,
+      "stand_r": 1.25,
+      "stand_quadrado_sobre_naochao_m2": 0.058,
+      "corpo_admire_pior_direcao_m2": 0.05
+    },
+    {
+      "id": "poi_entry_marigold_e",
+      "x": 6.8,
+      "z": 5.0,
+      "stand_r": 1.25,
+      "stand_quadrado_sobre_naochao_m2": 0.118,
+      "corpo_admire_pior_direcao_m2": 0.075
+    },
+    {
+      "id": "poi_entry_lavender_w",
+      "x": -6.8,
+      "z": 9.8,
+      "stand_r": 1.25,
+      "stand_quadrado_sobre_naochao_m2": 0.128,
+      "corpo_admire_pior_direcao_m2": 0.138
+    },
+    {
+      "id": "poi_entry_herb_e",
+      "x": 6.8,
+      "z": 9.8,
+      "stand_r": 1.25,
+      "stand_quadrado_sobre_naochao_m2": 0.078,
+      "corpo_admire_pior_direcao_m2": 0.128
+    },
+    {
+      "id": "poi_island_rare_south",
+      "x": 0.0,
+      "z": 10.4,
+      "stand_r": 1.35,
+      "stand_quadrado_sobre_naochao_m2": 0.205,
+      "corpo_admire_pior_direcao_m2": 0.123
+    },
+    {
+      "id": "poi_island_fern_w",
+      "x": -7.6,
+      "z": 16.4,
+      "stand_r": 1.3,
+      "stand_quadrado_sobre_naochao_m2": 0.018,
+      "corpo_admire_pior_direcao_m2": 0.253
+    },
+    {
+      "id": "poi_island_lily_e",
+      "x": 7.6,
+      "z": 16.4,
+      "stand_r": 1.3,
+      "stand_quadrado_sobre_naochao_m2": 0.19,
+      "corpo_admire_pior_direcao_m2": 0.163
+    },
+    {
+      "id": "poi_island_rare_north",
+      "x": 0.0,
+      "z": 22.5,
+      "stand_r": 1.35,
+      "stand_quadrado_sobre_naochao_m2": 0.003,
+      "corpo_admire_pior_direcao_m2": 0.638
+    },
+    {
+      "id": "poi_gallery_rare_w",
+      "x": -2.9,
+      "z": 23.9,
+      "stand_r": 0.95,
+      "stand_quadrado_sobre_naochao_m2": 0.028,
+      "corpo_admire_pior_direcao_m2": 0.268
+    },
+    {
+      "id": "poi_gallery_rare_e",
+      "x": 2.9,
+      "z": 23.9,
+      "stand_r": 0.95,
+      "stand_quadrado_sobre_naochao_m2": 0.025,
+      "corpo_admire_pior_direcao_m2": 0.288
+    },
+    {
+      "id": "poi_exit_shelf_w",
+      "x": -1.2,
+      "z": 27.8,
+      "stand_r": 0.8,
+      "stand_quadrado_sobre_naochao_m2": 0.105,
+      "corpo_admire_pior_direcao_m2": 1.203
+    },
+    {
+      "id": "poi_exit_shelf_e",
+      "x": 1.2,
+      "z": 27.8,
+      "stand_r": 0.8,
+      "stand_quadrado_sobre_naochao_m2": 0.208,
+      "corpo_admire_pior_direcao_m2": 0.913
+    },
+    {
+      "id": "poi_garden_terrace_w",
+      "x": -7.8,
+      "z": 31.9,
+      "stand_r": 0.9,
+      "stand_quadrado_sobre_naochao_m2": 0.0,
+      "corpo_admire_pior_direcao_m2": 0.393
+    },
+    {
+      "id": "poi_garden_terrace_e",
+      "x": 7.8,
+      "z": 31.9,
+      "stand_r": 0.9,
+      "stand_quadrado_sobre_naochao_m2": 0.0,
+      "corpo_admire_pior_direcao_m2": 0.42
+    },
+    {
+      "id": "poi_garden_arc_south_w",
+      "x": -2.6,
+      "z": 43.2,
+      "stand_r": 0.85,
+      "stand_quadrado_sobre_naochao_m2": 0.495,
+      "corpo_admire_pior_direcao_m2": 1.96
+    },
+    {
+      "id": "poi_garden_arc_south_e",
+      "x": 2.6,
+      "z": 43.2,
+      "stand_r": 0.85,
+      "stand_quadrado_sobre_naochao_m2": 0.368,
+      "corpo_admire_pior_direcao_m2": 1.155
+    },
+    {
+      "id": "poi_garden_arc_north_w",
+      "x": -2.6,
+      "z": 58.15,
+      "stand_r": 0.85,
+      "stand_quadrado_sobre_naochao_m2": 0.56,
+      "corpo_admire_pior_direcao_m2": 1.273
+    },
+    {
+      "id": "poi_garden_arc_north_e",
+      "x": 2.6,
+      "z": 58.15,
+      "stand_r": 0.85,
+      "stand_quadrado_sobre_naochao_m2": 0.15,
+      "corpo_admire_pior_direcao_m2": 0.698
+    },
+    {
+      "id": "poi_garden_bench_w",
+      "x": -1.9,
+      "z": 58.2,
+      "stand_r": 1.05,
+      "stand_quadrado_sobre_naochao_m2": 0.47,
+      "corpo_admire_pior_direcao_m2": 0.885
+    },
+    {
+      "id": "poi_garden_bench_e",
+      "x": 1.9,
+      "z": 58.2,
+      "stand_r": 1.05,
+      "stand_quadrado_sobre_naochao_m2": 0.24,
+      "corpo_admire_pior_direcao_m2": 0.803
+    }
+  ]
+}
