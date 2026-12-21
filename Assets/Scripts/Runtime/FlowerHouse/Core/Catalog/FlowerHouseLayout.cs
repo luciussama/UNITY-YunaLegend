@@ -124,18 +124,33 @@ namespace YunaLegend.FlowerHouse.Core
                 new FlowerHouseObstacleSpec("back_bench_e",  7.2f, 27.2f, 4.6f, 1.3f, 1.25f, blocksFairyFlight: false, isVegetation: true),
 
                 // Jardim (flower_house_garden_2d.png, painel Z 28–75)
-                // Fonte central: bacia pintada ±4.31; AABB ±4.1 + raio
-                // da Yuna cobre a borda de pedra
-                new FlowerHouseObstacleSpec("garden_fountain", 0.0f, 50.6f, 4.1f, 4.1f, 0.85f, blocksFairyFlight: false),
+                // Fonte central: bacia pintada é um círculo de raio
+                // 4,31 — AABB assimétrico em 3 caixas que cobrem o
+                // círculo inteiro (caixa central de borda a borda do
+                // círculo; caixas laterais recuadas para Z >= 47,3).
+                // O quadrado único anterior (half 4,1) fechava os
+                // cantos SW/SE da bacia sobre a pedra pintada e
+                // formava, com os postes e os arcos s3/s2, o bolso
+                // onde a navegação runtime prendia a Yuna no vão sul
+                // (playtest 2026-12-20). A união das 3 caixas cobre o
+                // círculo inteiro (provado em teste), então ela nunca
+                // pisa na bacia; os cantos de pedra ao redor ficam
+                // livres.
+                new FlowerHouseObstacleSpec("garden_fountain",   0.0f, 50.6f, 2.6f, 4.31f, 0.85f, blocksFairyFlight: false),
+                new FlowerHouseObstacleSpec("garden_fountain_e", 3.45f, 50.6f, 0.86f, 3.3f, 0.85f, blocksFairyFlight: false),
+                new FlowerHouseObstacleSpec("garden_fountain_w", -3.45f, 50.6f, 0.86f, 3.3f, 0.85f, blocksFairyFlight: false),
 
                 // Muros laterais de pedra com trepadeiras (a folhagem
                 // da parede fica dentro do AABB do muro)
                 new FlowerHouseObstacleSpec("garden_wall_w", -13.5f, 49.0f, 1.2f, 21.0f, 2.6f, blocksFairyFlight: true),
                 new FlowerHouseObstacleSpec("garden_wall_e",  13.5f, 49.0f, 1.2f, 21.0f, 2.6f, blocksFairyFlight: true),
 
-                // Postes de lanterna ao sul da fonte e velas ao norte
-                new FlowerHouseObstacleSpec("garden_lantern_south_w", -4.1f, 46.7f, 0.45f, 0.45f, 1.3f, blocksFairyFlight: false),
-                new FlowerHouseObstacleSpec("garden_lantern_south_e",  4.1f, 46.7f, 0.45f, 0.45f, 1.3f, blocksFairyFlight: false),
+                // Postes de lanterna ao sul da fonte e velas ao norte.
+                // A base pintada do poste mede ~0,64 m: half 0,32 (o
+                // 0,45 anterior inflava o poste até quase encostar na
+                // bacia e no arco, fechando o canto do vão sul).
+                new FlowerHouseObstacleSpec("garden_lantern_south_w", -4.1f, 46.7f, 0.32f, 0.32f, 1.3f, blocksFairyFlight: false),
+                new FlowerHouseObstacleSpec("garden_lantern_south_e",  4.1f, 46.7f, 0.32f, 0.32f, 1.3f, blocksFairyFlight: false),
                 new FlowerHouseObstacleSpec("garden_candle_north_w", -2.9f, 61.8f, 0.45f, 0.45f, 1.3f, blocksFairyFlight: false),
                 new FlowerHouseObstacleSpec("garden_candle_north_e",  2.9f, 61.8f, 0.45f, 0.45f, 1.3f, blocksFairyFlight: false),
 

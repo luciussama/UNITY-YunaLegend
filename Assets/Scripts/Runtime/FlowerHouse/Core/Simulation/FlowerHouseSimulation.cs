@@ -21,6 +21,17 @@ namespace YunaLegend.FlowerHouse.Core
         public const float GirlDistractedSpeed = 2.95f;
         public const float GirlRadius = 0.36f;
 
+        // Raio de erosão do bake do NavMesh runtime (FlowerHouseNavMeshBuilder):
+        // igual ao raio da Yuna. O acréscimo anterior (+0,06) erodia os
+        // corredores mais estreitos do jardim para 0,26 m (pinch Z53–55) e
+        // 0,36 m (slot dos bancos) livres — 2–3 voxels do bake — e a
+        // navegação runtime prendia a Yuna no vão sul da fonte (playtest
+        // 2026-12-20, 12/20 flores). Com a erosão igual ao raio dela, todo
+        // corredor de travessia mantém >= 0,38 m livres e o empurrão sólido
+        // (GirlRadius + 0,08, em ApplyExternalGirlStep) segue como a
+        // autoridade de colisão do centro dela.
+        public const float NavMeshAgentRadius = GirlRadius;
+
         // Presets de balanceamento (auditoria 2026-12-20, item 10): Normal
         // pede chamados mais frequentes (foco 5,6 -> 4,6 s); Easy (toggle
         // global YunaLegend.EasyMode) alonga o foco para 8,0 s e amplia o

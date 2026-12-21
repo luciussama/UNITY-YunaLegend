@@ -29,6 +29,22 @@ namespace YunaLegend.FlowerHouse.Runtime
         private Vector3 _smoothedVelocity;
         private float _repathCooldown;
 
+        // Recuperação de travamento do steering runtime (vão sul da
+        // fonte, playtest 2026-12-20): o detector puro do Core mede o
+        // deslocamento real; Repath força caminho novo e Sidestep
+        // impõe um passo lateral curto perpendicular à direção de
+        // steering. O destino amostrado tem histerese (só repatha se
+        // o ponto amostrado se moveu > 0,35 m) para o caminho não
+        // oscilar entre rotas quando a fada está do outro lado da
+        // bacia/canteiros e a amostragem pula de um lado para outro.
+        private readonly GirlStuckRecovery _stuckRecovery = new GirlStuckRecovery();
+        private float _sidestepSeconds;
+        private Vector3 _sidestepDirection;
+        private Vector3 _lastSampledDestination;
+        private bool _hasSampledDestination;
+        private const float SidestepDurationSeconds = 0.45f;
+        private const float DestinationHysteresisMeters = 0.35f;
+
         // Correria cômica da fuga dos insetinhos (Rodada B): o ciclo de
         // pulinhos visual acelera x1.4 sobre o ciclo da simulação, sem
         // tocar no ciclo lógico (o Core continua dono dele). Durante a
@@ -84,6 +100,8 @@ namespace YunaLegend.FlowerHouse.Runtime
             bool shouldStop = sim.IsAdmiringFlower && sim.GirlState == GirlHerdingState.Distracted;
             if (shouldStop)
             {
+                _stuckRecovery.Reset();
+                _sidestepSeconds = 0f;
                 _smoothedVelocity = Vector3.Lerp(_smoothedVelocity, Vector3.zero, Mathf.Clamp01(dt * 10f));
                 sim.ApplyExternalGirlStep(sim.GirlX, sim.GirlZ, sim.GirlFacingX, sim.GirlFacingZ, 0f, dt);
                 SyncVisuals(sim, Vector3.zero);
@@ -91,22 +109,55 @@ namespace YunaLegend.FlowerHouse.Runtime
             }
 
             Vector3 targetPos = new Vector3(sim.GirlTargetX, 0f, sim.GirlTargetZ);
+            Vector3 currentPos = new Vector3(sim.GirlX, 0f, sim.GirlZ);
+
+            // Detector de travamento (Core puro): destino longe e
+            // deslocamento real ~zero por 0,8 s -> Repath; persistindo
+            // -> passo lateral. Roda antes do repath para o Repath
+            // forçar destino novo neste mesmo frame.
+            float targetDistance = Vector3.Distance(currentPos, targetPos);
+            GirlStuckAction stuckAction = _stuckRecovery.Tick(
+                hasMoveTarget: true,
+                targetDistance: targetDistance,
+                girlX: sim.GirlX,
+                girlZ: sim.GirlZ,
+                dt: dt,
+                sidestepSign: out float sidestepSign);
+            if (stuckAction == GirlStuckAction.Repath)
+            {
+                if (_agent != null && _agent.isOnNavMesh)
+                {
+                    _agent.ResetPath();
+                }
+
+                _hasSampledDestination = false;
+                _repathCooldown = 0f;
+            }
+
             _repathCooldown -= dt;
             if (_agent != null && _agent.isOnNavMesh && _repathCooldown <= 0f)
             {
-                if (NavMesh.SamplePosition(targetPos, out NavMeshHit destHit, 2.5f, NavMesh.AllAreas))
+                // Amostragem com raio curto (1,0 m): o raio antigo
+                // (2,5 m) saltava a bacia/canteiros e o destino pulava
+                // de um lado para outro da barreira a cada repath.
+                Vector3 destination = targetPos;
+                if (NavMesh.SamplePosition(targetPos, out NavMeshHit destHit, 1.0f, NavMesh.AllAreas))
                 {
-                    _agent.SetDestination(destHit.position);
+                    destination = destHit.position;
                 }
-                else
+
+                if (!_hasSampledDestination
+                    || (destination - _lastSampledDestination).sqrMagnitude
+                        > DestinationHysteresisMeters * DestinationHysteresisMeters)
                 {
-                    _agent.SetDestination(targetPos);
+                    _agent.SetDestination(destination);
+                    _lastSampledDestination = destination;
+                    _hasSampledDestination = true;
                 }
 
                 _repathCooldown = 0.14f;
             }
 
-            Vector3 currentPos = new Vector3(sim.GirlX, 0f, sim.GirlZ);
             Vector3 steerDir;
             if (_agent != null && _agent.isOnNavMesh && _agent.hasPath)
             {
@@ -126,6 +177,27 @@ namespace YunaLegend.FlowerHouse.Runtime
             else
             {
                 steerDir = Vector3.zero;
+            }
+
+            if (stuckAction == GirlStuckAction.Sidestep)
+            {
+                Vector3 baseDir = steerDir != Vector3.zero
+                    ? steerDir
+                    : new Vector3(sim.GirlFacingX, 0f, sim.GirlFacingZ);
+                if (baseDir == Vector3.zero)
+                {
+                    baseDir = Vector3.forward;
+                }
+
+                baseDir.Normalize();
+                _sidestepDirection = new Vector3(-baseDir.z, 0f, baseDir.x) * sidestepSign;
+                _sidestepSeconds = SidestepDurationSeconds;
+            }
+
+            if (_sidestepSeconds > 0f)
+            {
+                _sidestepSeconds -= dt;
+                steerDir = _sidestepDirection;
             }
 
             float baseSpeed = sim.GirlState == GirlHerdingState.FollowingFairy

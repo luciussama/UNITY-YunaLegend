@@ -49,7 +49,11 @@ namespace YunaLegend.FlowerHouse.Runtime
             }
 
             NavMeshBuildSettings settings = NavMesh.GetSettingsByID(0);
-            settings.agentRadius = FlowerHouseSimulation.GirlRadius + 0.06f;
+            // Erosão igual ao raio da Yuna (ver NavMeshAgentRadius no
+            // Core): os corredores estreitos do jardim (pinch, slot dos
+            // bancos, canais médios) precisam de cada centímetro para a
+            // malha manter tiras navegáveis de >= 3 voxels.
+            settings.agentRadius = FlowerHouseSimulation.NavMeshAgentRadius;
             settings.agentHeight = 1.25f;
             settings.agentSlope = 35f;
             settings.agentClimb = 0.25f;
