@@ -597,7 +597,7 @@ namespace YunaLegend.FlowerHouse.Tests
         public void ProgressGuard_SouthernTarget_ClampsDestinationAndStepToFloor()
         {
             var guard = new GirlProgressGuard(CreateIslandGuardTestLayout(), startZ: 10f);
-            guard.Observe(22.5f);
+            guard.ObserveAwakenedAnchor(22.5f);
             float floor = 22.5f - FlowerHouseSimulation.ProgressFloorToleranceMeters;
 
             // Chamado/follow para uma flor ao sul já despertada: o
@@ -608,13 +608,16 @@ namespace YunaLegend.FlowerHouse.Tests
             Assert.That(rz, Is.EqualTo(floor).Within(1e-4f));
             Assert.That(guard.HasLatchedWaypoint, Is.False);
 
-            // Passo que cruzaria o piso é grampeado nele; passo acima
-            // do piso passa intacto.
+            // Passo que cruzaria o piso resolve PRIMEIRO na horizontal
+            // (ordem de Sérgio): aplica o X e mantém o Z atual, sem
+            // descer um milímetro em direção ao alvo ao sul.
             float nextX = 0f;
             float nextZ = 21.2f;
             guard.ClampStep(0f, 22.5f, ref nextX, ref nextZ);
-            Assert.That(nextZ, Is.EqualTo(floor).Within(1e-4f));
+            Assert.That(nextZ, Is.EqualTo(22.5f).Within(1e-4f),
+                "Resolução de travamento tenta o lateral puro antes de qualquer descida.");
 
+            // Passo que NÃO cruza o piso passa intacto.
             nextZ = 21.8f;
             guard.ClampStep(0f, 22.5f, ref nextX, ref nextZ);
             Assert.That(nextZ, Is.EqualTo(21.8f).Within(1e-4f));
@@ -632,7 +635,13 @@ namespace YunaLegend.FlowerHouse.Tests
             Assert.That(guard.MaxZ, Is.EqualTo(19f).Within(1e-4f));
             Assert.That(guard.MaxRegressionMeters, Is.EqualTo(2.8f).Within(1e-3f),
                 "Regressão máxima = maior recuo a partir do pico (18 -> 15,2).");
-            Assert.That(guard.FloorZ, Is.EqualTo(19f - FlowerHouseSimulation.ProgressFloorToleranceMeters).Within(1e-4f));
+            // Correção refK: posição NÃO sobe mais o piso — sem flor
+            // despertada, a âncora continua no Z inicial (10) e o piso
+            // em 9, por mais que ela vagueie até 19.
+            Assert.That(guard.FloorZ, Is.EqualTo(10f - FlowerHouseSimulation.ProgressFloorToleranceMeters).Within(1e-4f),
+                "Vagar não sobe o piso: a âncora só anda com flor despertada.");
+            Assert.That(guard.MaxAnchorDrawdownMeters, Is.EqualTo(0f).Within(1e-4f),
+                "Drawdown da âncora: ela nunca ficou ao sul do Z inicial nesta sequência.");
         }
 
         [Test]
@@ -715,6 +724,266 @@ namespace YunaLegend.FlowerHouse.Tests
             Assert.That(arrived, Is.True, "Ela contorna a ilha e chega à flor ao norte.");
             Assert.That(guard.MaxRegressionMeters,
                 Is.LessThanOrEqualTo(FlowerHouseSimulation.ProgressFloorToleranceMeters + 1e-3f));
+        }
+
+        [Test]
+        public void ProgressGuard_Anchor_RisesOnlyOnAwakening()
+        {
+            var guard = new GirlProgressGuard(CreateIslandGuardTestLayout(), startZ: 10f);
+            float startFloor = 10f - FlowerHouseSimulation.ProgressFloorToleranceMeters;
+
+            // Vagar, admirar e contornar até o norte NÃO sobem o piso.
+            guard.Observe(28f);
+            Assert.That(guard.AnchorZ, Is.EqualTo(10f).Within(1e-4f));
+            Assert.That(guard.FloorZ, Is.EqualTo(startFloor).Within(1e-4f));
+
+            // Despertar ao norte sobe a âncora; despertar ao sul dela
+            // não a move (âncora é ratchet, não média).
+            guard.ObserveAwakenedAnchor(22.5f);
+            Assert.That(guard.AnchorZ, Is.EqualTo(22.5f).Within(1e-4f));
+            Assert.That(guard.FloorZ, Is.EqualTo(22.5f - FlowerHouseSimulation.ProgressFloorToleranceMeters).Within(1e-4f));
+            guard.ObserveAwakenedAnchor(12f);
+            Assert.That(guard.AnchorZ, Is.EqualTo(22.5f).Within(1e-4f));
+
+            // Drawdown da âncora mede o recuo desde o stand despertado,
+            // separado da regressão bruta de posição.
+            guard.Observe(19.7f);
+            Assert.That(guard.MaxAnchorDrawdownMeters, Is.EqualTo(2.8f).Within(1e-3f));
+        }
+
+        private static int FindPoiIndex(FlowerHouseLayout layout, string id)
+        {
+            for (int i = 0; i < layout.FlowerPois.Count; i++)
+            {
+                if (layout.FlowerPois[i].Id == id)
+                {
+                    return i;
+                }
+            }
+
+            throw new ArgumentException($"POI nao encontrado: {id}");
+        }
+
+        [Test]
+        public void ProgressGuard_TwinArcSouth_SisterStaysReachableAfterWandering()
+        {
+            // Cenário EXATO do soft-lock da captura refK: ela desperta
+            // uma flor do arco sul (stand 43,2), vaga/admira até 46,67
+            // e a gêmea do mesmo arco (43,2) precisa continuar
+            // alcançável — com a âncora, vagar não sobe o piso.
+            FlowerHouseLayout layout = FlowerHouseLayout.CreateDefault();
+            var sim = new FlowerHouseSimulation(layout);
+            var guard = new GirlProgressGuard(layout, layout.GirlStartZ);
+            guard.SetExitRequirement(sim.RequiredAwakenedForExit);
+
+            int west = FindPoiIndex(layout, "poi_garden_arc_south_w");
+            int east = FindPoiIndex(layout, "poi_garden_arc_south_e");
+            Assert.That(layout.FlowerPois[west].Z, Is.EqualTo(43.2f).Within(1e-4f));
+
+            guard.ObserveAwakenedPoi(west);
+            guard.Observe(46.67f);
+
+            float expectedFloor = 43.2f - FlowerHouseSimulation.ProgressFloorToleranceMeters;
+            Assert.That(guard.FloorZ, Is.EqualTo(expectedFloor).Within(1e-3f),
+                "O piso fica ancorado no stand despertado (43,2), não no pico de posição (46,67).");
+            Assert.That(guard.IsReleaseActive, Is.False,
+                "A gêmea alcançável dispensa a válvula de liberação.");
+
+            // O destino da gêmea passa intacto pela guarda: alcançável.
+            guard.ResolveTarget(0f, 46.67f, layout.FlowerPois[east].X, layout.FlowerPois[east].Z,
+                out float rx, out float rz);
+            Assert.That(rx, Is.EqualTo(layout.FlowerPois[east].X).Within(1e-4f));
+            Assert.That(rz, Is.EqualTo(43.2f).Within(1e-4f));
+
+            // E o passo em direção a ela não é grampeado.
+            float nextX = 1.5f;
+            float nextZ = 45.9f;
+            guard.ClampStep(0.5f, 46.67f, ref nextX, ref nextZ);
+            Assert.That(nextZ, Is.EqualTo(45.9f).Within(1e-4f));
+        }
+
+        [Test]
+        public void ProgressGuard_ReleaseValve_SkipExtreme_DescendsTierByTier()
+        {
+            // Skip extremo: ela desperta primeiro as flores do norte
+            // (bancos, 58,2). Sozinhas elas não abrem o portão (14), e
+            // todas as restantes ficam ao sul do piso da âncora — a
+            // válvula desce o piso degrau a degrau, sempre só até a
+            // flor restante mais ao norte, até o portão ser alcançável.
+            FlowerHouseLayout layout = FlowerHouseLayout.CreateDefault();
+            var sim = new FlowerHouseSimulation(layout);
+            var guard = new GirlProgressGuard(layout, layout.GirlStartZ);
+            guard.SetExitRequirement(sim.RequiredAwakenedForExit);
+            Assert.That(sim.RequiredAwakenedForExit, Is.EqualTo(14));
+
+            // Ordem de despertar: do stand mais ao norte para o mais
+            // ao sul (a viagem de retorno dirigida que a válvula deve
+            // permitir, sem nunca virar movimento livre).
+            var order = new List<int>();
+            for (int i = 0; i < layout.FlowerPois.Count; i++)
+            {
+                order.Add(i);
+            }
+
+            order.Sort((a, b) => layout.FlowerPois[b].Z.CompareTo(layout.FlowerPois[a].Z));
+
+            int awakened = 0;
+            foreach (int poiIndex in order)
+            {
+                float standZ = layout.FlowerPois[poiIndex].Z;
+                Assert.That(standZ, Is.GreaterThanOrEqualTo(guard.FloorZ - 1e-3f),
+                    $"Stand {standZ:F1} inalcançável com piso {guard.FloorZ:F2} (despertadas={awakened}).");
+                if (guard.IsReleaseActive)
+                {
+                    // Com a válvula ativa, o piso é EXATAMENTE a flor
+                    // restante mais ao norte (esta, na ordem descendente)
+                    // menos a tolerância — nunca um milímetro abaixo.
+                    Assert.That(guard.FloorZ,
+                        Is.EqualTo(standZ - FlowerHouseSimulation.ProgressFloorToleranceMeters).Within(1e-3f),
+                        "A válvula nunca desce abaixo da flor restante mais ao norte menos a tolerância.");
+                }
+
+                guard.ObserveAwakenedPoi(poiIndex);
+                awakened++;
+                if (awakened == 2)
+                {
+                    // Bancos despertados (58,2): piso da âncora 57,2,
+                    // alcançáveis acima dele = 0 < 12 necessárias ->
+                    // válvula desce até o arco norte (55,8) - 1,0.
+                    Assert.That(guard.IsReleaseActive, Is.True);
+                    Assert.That(guard.FloorZ, Is.EqualTo(55.8f - FlowerHouseSimulation.ProgressFloorToleranceMeters).Within(1e-3f));
+                }
+
+                if (awakened >= sim.RequiredAwakenedForExit)
+                {
+                    break;
+                }
+            }
+
+            Assert.That(awakened, Is.EqualTo(sim.RequiredAwakenedForExit),
+                "A viagem de retorno dirigida completa as 14 flores do portão.");
+        }
+
+        [Test]
+        public void ProgressGuard_ClampStep_LateralBlocked_FallsBackToFloorPoint()
+        {
+            // Obstáculo baixo cobrindo (nextX, Z atual) mas não
+            // (nextX, piso): sem lateral puro, o passo cai no ponto do
+            // piso — nunca abaixo dele.
+            var layout = new FlowerHouseLayout(
+                -12f, 12f, 0f, 30f,
+                girlStartX: 0f, girlStartZ: 2f,
+                fairyStartX: 0f, fairyStartZ: 4f, fairyStartY: 1.6f,
+                exitX: 0f, exitZ: 29f, exitRadius: 1.5f,
+                flowerPois: new List<FlowerPoiSpec>(),
+                obstacles: new List<FlowerHouseObstacleSpec>
+                {
+                    new FlowerHouseObstacleSpec("low_shelf", 0f, 22.3f, 1.0f, 0.3f, 0.6f, blocksFairyFlight: false, isVegetation: false),
+                });
+            var guard = new GirlProgressGuard(layout, startZ: 2f);
+            guard.ObserveAwakenedAnchor(22.4f);
+            float floor = 22.4f - FlowerHouseSimulation.ProgressFloorToleranceMeters;
+
+            float nextX = 0f;
+            float nextZ = 21.2f;
+            guard.ClampStep(2.5f, 22.4f, ref nextX, ref nextZ);
+            Assert.That(nextX, Is.EqualTo(0f).Within(1e-4f));
+            Assert.That(nextZ, Is.EqualTo(floor).Within(1e-4f),
+                "Sem lateral livre, a resolução cai no ponto do piso (nunca abaixo).");
+        }
+
+        [Test]
+        public void ProgressGuard_Escape_LateralFree_KeepsZ()
+        {
+            // Encostada na face sul da ilha com os dois laterais livres:
+            // o escape é lateral puro no lado preferido, sem perder Z.
+            var guard = new GirlProgressGuard(CreateIslandGuardTestLayout(), startZ: 10f);
+            guard.ResolveEscapeDirection(0f, 12.4f, preferredSideSign: 1f, enforceFloor: true,
+                out float dirX, out float dirZ);
+            Assert.That(dirX, Is.EqualTo(1f).Within(1e-4f));
+            Assert.That(dirZ, Is.EqualTo(0f).Within(1e-4f));
+
+            guard.ResolveEscapeDirection(0f, 12.4f, preferredSideSign: -1f, enforceFloor: true,
+                out dirX, out dirZ);
+            Assert.That(dirX, Is.EqualTo(-1f).Within(1e-4f));
+            Assert.That(dirZ, Is.EqualTo(0f).Within(1e-4f));
+        }
+
+        [Test]
+        public void ProgressGuard_Escape_NoLateralFree_GoesNorth()
+        {
+            // Beco: obstáculos colados nos dois lados sondados — o
+            // escape empurra para CIMA (norte), nunca para baixo.
+            var layout = new FlowerHouseLayout(
+                -12f, 12f, 0f, 30f,
+                girlStartX: 0f, girlStartZ: 18f,
+                fairyStartX: 0f, fairyStartZ: 20f, fairyStartY: 1.6f,
+                exitX: 0f, exitZ: 29f, exitRadius: 1.5f,
+                flowerPois: new List<FlowerPoiSpec>(),
+                obstacles: new List<FlowerHouseObstacleSpec>
+                {
+                    new FlowerHouseObstacleSpec("pocket_w", -1.2f, 20f, 0.5f, 0.5f, 1.0f, blocksFairyFlight: false, isVegetation: false),
+                    new FlowerHouseObstacleSpec("pocket_e", 1.2f, 20f, 0.5f, 0.5f, 1.0f, blocksFairyFlight: false, isVegetation: false),
+                });
+            var guard = new GirlProgressGuard(layout, startZ: 18f);
+            guard.ResolveEscapeDirection(0f, 20f, preferredSideSign: 1f, enforceFloor: true,
+                out float dirX, out float dirZ);
+            Assert.That(dirX, Is.EqualTo(0f).Within(1e-4f));
+            Assert.That(dirZ, Is.EqualTo(1f).Within(1e-4f),
+                "Sem lateral livre, o escape sobe — é melhor subir do que travar ou descer.");
+        }
+
+        [Test]
+        public void ProgressGuard_Escape_NeverResolvesDownward()
+        {
+            // Varredura ao redor da ilha: em nenhuma posição/sinal a
+            // direção de escape tem componente para o sul.
+            FlowerHouseLayout layout = CreateIslandGuardTestLayout();
+            var guard = new GirlProgressGuard(layout, startZ: 10f);
+            for (float x = -8f; x <= 8f; x += 2f)
+            {
+                for (float z = 8f; z <= 26f; z += 2f)
+                {
+                    foreach (float sign in new[] { -1f, 1f })
+                    {
+                        foreach (bool enforce in new[] { false, true })
+                        {
+                            guard.ResolveEscapeDirection(x, z, sign, enforce, out float dirX, out float dirZ);
+                            Assert.That(dirZ, Is.GreaterThanOrEqualTo(0f),
+                                $"Escape desceu em ({x},{z}) sign={sign} enforce={enforce}.");
+                            bool isLateral = Math.Abs(Math.Abs(dirX) - 1f) < 1e-4f && Math.Abs(dirZ) < 1e-4f;
+                            bool isNorth = Math.Abs(dirX) < 1e-4f && Math.Abs(dirZ - 1f) < 1e-4f;
+                            Assert.That(isLateral || isNorth, Is.True,
+                                "Escape só resolve lateral puro ou norte puro.");
+                        }
+                    }
+                }
+            }
+        }
+
+        [Test]
+        public void GirlAabbEjection_InsideIsland_NeverEjectsSouth()
+        {
+            // Ponto projetado para DENTRO da ilha, encostado na face
+            // sul: a ejeção do ApplyExternalGirlStep sai pela lateral
+            // mais próxima (ordem de Sérgio), mantendo o Z — a ejeção
+            // antiga pela face mais próxima a devolveria para o sul.
+            FlowerHouseLayout layout = CreateIslandGuardTestLayout();
+            var sim = new FlowerHouseSimulation(layout);
+            float solidRadius = FlowerHouseSimulation.GirlRadius + 0.08f;
+
+            sim.ApplyExternalGirlStep(0f, 14.0f, facingX: 0f, facingZ: 1f, speed: 0f, dt: 0.016f);
+            Assert.That(sim.GirlZ, Is.EqualTo(14.0f).Within(1e-3f),
+                "Ejeção lateral mantém o Z: ela não 'volta' para o sul.");
+            Assert.That(sim.GirlX, Is.EqualTo(-5.67f - solidRadius).Within(1e-3f),
+                "Ejeção pela lateral mais próxima (oeste, em empate determinístico).");
+
+            // Encostada na face norte: a ejeção sobe, como manda a regra.
+            var sim2 = new FlowerHouseSimulation(layout);
+            sim2.ApplyExternalGirlStep(0f, 20.0f, facingX: 0f, facingZ: 1f, speed: 0f, dt: 0.016f);
+            Assert.That(sim2.GirlZ, Is.EqualTo(20.52f + solidRadius).Within(1e-3f),
+                "Perto da face norte, a ejeção é para o norte.");
+            Assert.That(sim2.GirlX, Is.EqualTo(0f).Within(1e-3f));
         }
 
         [Test]

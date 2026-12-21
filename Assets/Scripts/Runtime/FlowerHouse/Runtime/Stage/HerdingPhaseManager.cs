@@ -742,7 +742,7 @@ namespace YunaLegend.FlowerHouse.Runtime
 
             WebQaRuntime.LogEvent(
                 "flowerhouse_regression",
-                $"max={_girlController.MaxRegressionMeters:F2} floor={_girlController.ProgressFloorZ:F2} maxz={_girlController.ProgressMaxZ:F2} t={_simulation.ElapsedSeconds:F1}");
+                $"max={_girlController.MaxRegressionMeters:F2} draw={_girlController.MaxAnchorDrawdownMeters:F2} anchor={_girlController.ProgressAnchorZ:F2} rel={(_girlController.ProgressReleaseActive ? 1 : 0)} floor={_girlController.ProgressFloorZ:F2} maxz={_girlController.ProgressMaxZ:F2} t={_simulation.ElapsedSeconds:F1}");
         }
 
         private void BuildExitPetals()

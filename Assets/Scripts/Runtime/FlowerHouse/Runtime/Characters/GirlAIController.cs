@@ -82,14 +82,28 @@ namespace YunaLegend.FlowerHouse.Runtime
 
         // Instrumentação QA do piso de progresso (HerdingPhaseManager
         // emite [QA_EVENT] flowerhouse_regression com estes valores).
+        // max = regressão bruta de posição; draw = drawdown desde a
+        // âncora (stand despertado mais ao norte); rel = liberação
+        // anti-soft-lock ativa.
         public float ProgressFloorZ => _progressGuard?.FloorZ ?? 0f;
         public float ProgressMaxZ => _progressGuard?.MaxZ ?? 0f;
+        public float ProgressAnchorZ => _progressGuard?.AnchorZ ?? 0f;
         public float MaxRegressionMeters => _progressGuard?.MaxRegressionMeters ?? 0f;
+        public float MaxAnchorDrawdownMeters => _progressGuard?.MaxAnchorDrawdownMeters ?? 0f;
+        public bool ProgressReleaseActive => _progressGuard?.IsReleaseActive ?? false;
 
         public void Initialize(FlowerHouseSimulation sim, FlowerHouseSpriteLibrary sprites)
         {
             _sprites = sprites;
             _progressGuard = new GirlProgressGuard(sim.Layout, sim.GirlZ);
+
+            // Âncora do piso (correção refK): a guarda só sobe o piso
+            // quando o sim registra DESPERTAR de flor — este é o ponto
+            // de observação. Vagar/admirar/contornar passam por
+            // Observe(posição), que alimenta só as métricas. A exigência
+            // do portão alimenta a válvula de liberação anti-soft-lock.
+            _progressGuard.SetExitRequirement(sim.RequiredAwakenedForExit);
+            sim.FlowerAwakened += OnFlowerAwakened;
             transform.position = new Vector3(sim.GirlX, 0f, sim.GirlZ);
 
             _agent = gameObject.AddComponent<NavMeshAgent>();
@@ -112,6 +126,14 @@ namespace YunaLegend.FlowerHouse.Runtime
             BuildFootstepAudio();
         }
 
+        // Ponto de observação da âncora: o sim desperta a flor
+        // (RaiseBloomStage, transição 0 -> 1) e a guarda registra o
+        // stand dela como progresso — é o único evento que sobe o piso.
+        private void OnFlowerAwakened(int poiIndex, int awakenedCount)
+        {
+            _progressGuard?.ObserveAwakenedPoi(poiIndex);
+        }
+
         public void StepWithNavMesh(FlowerHouseSimulation sim, float dt)
         {
             if (sim.GirlState == GirlHerdingState.GoalReached)
@@ -131,9 +153,10 @@ namespace YunaLegend.FlowerHouse.Runtime
                 return;
             }
 
-            // A guarda observa a posição real todo frame (ratchet do
-            // piso + métrica de regressão), mesmo nos frames em que a
-            // imposição está desligada.
+            // A guarda observa a posição real todo frame (só as
+            // MÉTRICAS de regressão/drawdown — o piso sobe apenas no
+            // despertar de flor, via OnFlowerAwakened), mesmo nos
+            // frames em que a imposição está desligada.
             _progressGuard.Observe(sim.GirlZ);
 
             Vector3 currentPos = new Vector3(sim.GirlX, 0f, sim.GirlZ);
@@ -225,16 +248,34 @@ namespace YunaLegend.FlowerHouse.Runtime
 
             if (stuckAction == GirlStuckAction.Sidestep)
             {
-                Vector3 baseDir = steerDir != Vector3.zero
-                    ? steerDir
-                    : new Vector3(sim.GirlFacingX, 0f, sim.GirlFacingZ);
-                if (baseDir == Vector3.zero)
+                // Resolução do passo de destravamento na ordem de
+                // Sérgio (2026-12-20): lateral puro livre primeiro,
+                // norte se nenhum lateral estiver livre, NUNCA descer.
+                // O sinal alternado do GirlStuckRecovery vira só a
+                // preferência de lado da guarda; antes ele girava a
+                // perpendicular do steering e metade dos passos
+                // empurrava ela para o sul ao contornar obstáculos.
+                if (_progressGuard != null)
                 {
-                    baseDir = Vector3.forward;
+                    _progressGuard.ResolveEscapeDirection(
+                        sim.GirlX, sim.GirlZ, sidestepSign, enforceProgressFloor,
+                        out float escapeX, out float escapeZ);
+                    _sidestepDirection = new Vector3(escapeX, 0f, escapeZ);
+                }
+                else
+                {
+                    Vector3 baseDir = steerDir != Vector3.zero
+                        ? steerDir
+                        : new Vector3(sim.GirlFacingX, 0f, sim.GirlFacingZ);
+                    if (baseDir == Vector3.zero)
+                    {
+                        baseDir = Vector3.forward;
+                    }
+
+                    baseDir.Normalize();
+                    _sidestepDirection = new Vector3(-baseDir.z, 0f, baseDir.x) * sidestepSign;
                 }
 
-                baseDir.Normalize();
-                _sidestepDirection = new Vector3(-baseDir.z, 0f, baseDir.x) * sidestepSign;
                 _sidestepSeconds = SidestepDurationSeconds;
             }
 
