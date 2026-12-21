@@ -207,7 +207,12 @@ namespace YunaLegend.FlowerHouse.Runtime
                 // Side strip faces RIGHT by default, so flipX = true only when flying Left.
                 _fairyRenderer.flipX = _facing == FlowerHouseFacingDirection.Left;
 
-                int fairyOrder = FlowerHouseSpriteLibrary.SortingOrderForZ(sim.FairyZ, layerOffset: 420);
+                // Camada superior (decisão de Sérgio, 2026-12-21):
+                // a Nanda já ficava acima dos painéis em quase toda
+                // a fase pelo offset +420, mas a fórmula por Z a
+                // jogava para trás do painel do jardim ao norte de
+                // Z ~71 — o piso da política fecha esse buraco.
+                int fairyOrder = FlowerHouseSpriteLibrary.FairySortingOrderForZ(sim.FairyZ, layerOffset: 420);
                 _fairyRenderer.sortingOrder = fairyOrder;
                 if (_auraRenderer != null)
                 {
@@ -290,7 +295,7 @@ namespace YunaLegend.FlowerHouse.Runtime
                 ? new Color(0.78f, 0.97f, 1.0f, 0.95f)
                 : new Color(0.50f, 0.88f, 1.0f, 0.32f + pulse * 0.36f);
             _conductorRingRenderer.sortingOrder =
-                FlowerHouseSpriteLibrary.SortingOrderForZ(sim.FairyZ, layerOffset: 422);
+                FlowerHouseSpriteLibrary.FairySortingOrderForZ(sim.FairyZ, layerOffset: 422);
         }
 
         private void TickFairyDustTrail(float flySpeed, float dt, float fairyZ)
@@ -314,7 +319,7 @@ namespace YunaLegend.FlowerHouse.Runtime
             }
 
             const float maxAge = 0.55f;
-            int order = FlowerHouseSpriteLibrary.SortingOrderForZ(fairyZ, layerOffset: 410);
+            int order = FlowerHouseSpriteLibrary.FairySortingOrderForZ(fairyZ, layerOffset: 410);
             for (int i = 0; i < _trailDots.Length; i++)
             {
                 if (_trailAges[i] >= maxAge)

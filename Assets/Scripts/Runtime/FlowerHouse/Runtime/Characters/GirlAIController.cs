@@ -55,6 +55,30 @@ namespace YunaLegend.FlowerHouse.Runtime
         // este método). Sem exceção nova para follow/chamado.
         private GirlProgressGuard _progressGuard;
 
+        // Protótipo QA do efeito "ela entrou na grama" (decisão de
+        // Sérgio, 2026-12-21; atrás da flag QA, sem mudar o
+        // comportamento padrão): com o modo QA ligado, a classe do
+        // solo sob os pés dela (máscara por pixel da auditoria,
+        // asset flowerhouse_ground_mask.bytes) dirige a intensidade
+        // pura do GirlGrassEffect; o Runtime traduz em fade de alfa
+        // na parte inferior do sprite (shader GirlGrassFade) +
+        // afundamento do sprite. O HerdingPhaseManager lê
+        // GrassEffectIntensity para o spike de distorção do painel.
+        // Sem QA (jogador), nada disto existe: material padrão,
+        // nenhum afundamento, nenhuma leitura de máscara.
+        private GirlGrassEffect _grassEffect;
+        private FlowerHouseGroundMask _groundMask;
+        private Material _grassMaterial;
+        private bool _grassPrototypeActive;
+        private float _grassLogTimer;
+        private float _frameDt;
+
+        /// <summary>Intensidade 0..1 do efeito de grama (0 sem o protótipo).</summary>
+        public float GrassEffectIntensity => _grassEffect?.Intensity ?? 0f;
+
+        /// <summary>Classe do solo sob os pés dela (Unknown sem o protótipo).</summary>
+        public FlowerHouseGroundClass GroundClassUnderFeet { get; private set; } = FlowerHouseGroundClass.Unknown;
+
         private float _sidestepSeconds;
         private Vector3 _sidestepDirection;
         private Vector3 _lastSampledDestination;
@@ -148,6 +172,73 @@ namespace YunaLegend.FlowerHouse.Runtime
 
             Build2DSpriteView();
             BuildFootstepAudio();
+            InitializeGrassPrototype();
+        }
+
+        // Liga o protótipo de grama SOMENTE no modo QA opt-in
+        // (AGENTS.md §9/§14). Qualquer peça faltando (asset da
+        // máscara, shader) desliga o protótipo com aviso — nunca
+        // quebra a fase nem muda o caminho padrão.
+        private void InitializeGrassPrototype()
+        {
+            if (!WebQaRuntime.Current.Enabled)
+            {
+                return;
+            }
+
+            var maskAsset = Resources.Load<TextAsset>("FlowerHouse/flowerhouse_ground_mask");
+            _groundMask = maskAsset != null
+                ? FlowerHouseGroundMask.TryCreateEmbedded(maskAsset.bytes)
+                : null;
+            Shader grassShader = Shader.Find("YunaLegend/FlowerHouse/GirlGrassFade");
+            if (_groundMask == null || grassShader == null || _yunaRenderer == null)
+            {
+                Debug.LogWarning(
+                    "[FlowerHouse] Protótipo de grama desligado: " +
+                    $"mask={(_groundMask != null)} shader={(grassShader != null)} renderer={(_yunaRenderer != null)}");
+                _groundMask = null;
+                return;
+            }
+
+            _grassEffect = new GirlGrassEffect();
+            _grassMaterial = new Material(grassShader);
+            _grassMaterial.SetFloat("_GrassIntensity", 0f);
+            _yunaRenderer.material = _grassMaterial;
+            _grassPrototypeActive = true;
+            WebQaRuntime.LogEvent("grass_fx_ready", "mask=auditoria-0.10m shader=GirlGrassFade");
+        }
+
+        // Um tick do efeito: fração do disco sólido sobre vegetação
+        // -> alvo puro -> intensidade amortecida -> uniforme do
+        // shader. O afundamento é aplicado no SyncVisuals (posição
+        // local do sprite). Log [QA_EVENT] grass_fx a 2 Hz para a
+        // captura do Mac conferir classe/intensidade frame a frame.
+        private void TickGrassEffect(FlowerHouseSimulation sim)
+        {
+            if (!_grassPrototypeActive)
+            {
+                return;
+            }
+
+            GroundClassUnderFeet = _groundMask.ClassAt(sim.GirlX, sim.GirlZ);
+            float fraction = _groundMask.VegetationFractionAround(
+                sim.GirlX, sim.GirlZ, FlowerHouseSimulation.GirlRadius + 0.08f);
+            float target = GirlGrassEffect.TargetIntensityForVegetationFraction(fraction);
+            _grassEffect.Tick(target, _frameDt);
+            if (_grassMaterial != null)
+            {
+                _grassMaterial.SetFloat("_GrassIntensity", _grassEffect.Intensity);
+            }
+
+            _grassLogTimer += _frameDt;
+            if (_grassLogTimer >= 0.5f)
+            {
+                _grassLogTimer = 0f;
+                WebQaRuntime.LogEvent(
+                    "grass_fx",
+                    $"pos=({sim.GirlX:F2},{sim.GirlZ:F2}) cls={GroundClassUnderFeet} " +
+                    $"vegfrac={fraction:F2} target={target:F2} inten={_grassEffect.Intensity:F2}");
+            }
         }
 
         // Ponto de observação da âncora: o sim desperta a flor
@@ -160,6 +251,7 @@ namespace YunaLegend.FlowerHouse.Runtime
 
         public void StepWithNavMesh(FlowerHouseSimulation sim, float dt)
         {
+            _frameDt = dt;
             if (sim.GirlState == GirlHerdingState.GoalReached)
             {
                 SyncVisuals(sim, Vector3.zero);
@@ -454,7 +546,10 @@ namespace YunaLegend.FlowerHouse.Runtime
                 _yunaRenderer.sprite = upFrames[idx];
                 _yunaRenderer.flipX = false;
                 _yunaRenderer.color = new Color(1f, 1f, 1f, Mathf.Clamp01(alpha));
-                _yunaRenderer.sortingOrder = FlowerHouseSpriteLibrary.SortingOrderForZ(worldPos.z, layerOffset: 10);
+                // Camada superior também na saída (decisão de Sérgio,
+                // 2026-12-21): ela cruza o portão VISÍVEL, na frente
+                // da ilustração da treliça — só o fade a some no fim.
+                _yunaRenderer.sortingOrder = FlowerHouseSpriteLibrary.GirlSortingOrderForZ(worldPos.z);
             }
 
             if (_shadowRenderer != null)
@@ -573,13 +668,22 @@ namespace YunaLegend.FlowerHouse.Runtime
             }
 
             _yunaRenderer.flipX = anim.FlipHorizontal;
-            int order = FlowerHouseSpriteLibrary.SortingOrderForZ(sim.GirlZ, layerOffset: 10);
+            // Camada superior (decisão de Sérgio, 2026-12-21): o
+            // corpo dela nunca desenha atrás do painel do jardim nem
+            // de objeto algum da fase — ver FlowerHouseSortingPolicy.
+            int order = FlowerHouseSpriteLibrary.GirlSortingOrderForZ(sim.GirlZ);
             _yunaRenderer.sortingOrder = order;
 
             // Na fuga, pulinho extra + balanço lateral de pânico reforçam
             // a pose de medo das tiras yuna_flee_*.
             float fleeHop = sim.IsFleeing ? Mathf.Abs(Mathf.Sin(_visualSkipCycle)) * 0.07f : 0f;
-            _spriteRoot.localPosition = new Vector3(0f, 0.03f + anim.SubtleHopY + fleeHop, 0f);
+
+            // Protótipo de grama (só QA): tick do efeito ANTES de
+            // posicionar o sprite, para o afundamento deste frame já
+            // valer. Fora do QA, TickGrassEffect é no-op e o sink é 0.
+            TickGrassEffect(sim);
+            float grassSink = _grassPrototypeActive ? _grassEffect.SinkMeters : 0f;
+            _spriteRoot.localPosition = new Vector3(0f, 0.03f + anim.SubtleHopY + fleeHop - grassSink, 0f);
             float fleeLean = sim.IsFleeing ? Mathf.Sin(_visualSkipCycle * 2f) * 3.5f : 0f;
             _spriteRoot.localRotation = FlowerHouseSpriteLibrary.CameraTilt * Quaternion.Euler(0f, 0f, fleeLean);
 

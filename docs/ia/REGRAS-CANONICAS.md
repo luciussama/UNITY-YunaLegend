@@ -163,3 +163,13 @@ Registrado em 2026-12-20, reunindo decisões de 2026-12-17 a 2026-12-20.
     FlowerHouse tem tema barroco próprio (cover do tema da City com
     cravos, contrabaixo orquestral, viola no ritmo e violino solo) — tema de
     outra fase nunca vira o tema definitivo de uma fase.
+
+## Regra 24 — Guardrail de entrega da FlowerHouse (Sérgio, 2026-12-21)
+
+**Proibido entregar build desta fase sem mapear 100% do chão da fase e 100% de todas as posições visíveis (silhuetas dos objetos), e sem garantir que a Yuna não invade nenhum objeto.** A prova do modelo (varredura sobre AABBs) NÃO basta: a prova tem que ser contra a arte real (máscara por pixel dos dois painéis) e contra o runtime real (posições dela frame a frame na captura, conferidas contra a máscara). Não adivinhar e não assumir: área ambígua na arte é dúvida declarada e perguntada a Sérgio, nunca decidida em silêncio. Origem: playtest do jardim7 — ela ainda se escondia no meio dos objetos e entrava nas flores apesar da varredura verde do modelo.
+
+## Regra 25 — Camada superior dos personagens e grama com efeito (Sérgio, 2026-12-21)
+
+**Tratando o desenho como camadas, Yuna e Nanda desenham SEMPRE acima dos painéis e de qualquer objeto da fase, em qualquer Z** (as sombras de chão delas continuam baixas e fixas, coladas no piso). A matemática é a `FlowerHouseSortingPolicy` do Core (pisos 300 para a Yuna e 340+ para as peças da Nanda sobre a fórmula por Z). *Origem: hipótese H1 da auditoria da regra 24 — a fórmula por Z jogava o corpo da Yuna para trás do painel do jardim ao norte de Z 52,45 (e a fada ao norte de Z ~71): era desenho, não colisão. Decisão dele ao receber a auditoria: "traga a Yuna e a Nanda para a camada superior".*
+
+**Grama/vegetação rasteira com efeito:** ele quer a Yuna podendo entrar em vegetação **se** um efeito vender a entrada (sem sensação de flutuar). Estado: protótipo atrás da flag QA aguardando o julgamento dele na captura — efeito (a) alfa na parte inferior do sprite + afundamento, dirigido pela classe do solo da máscara da auditoria (`GirlGrassEffect`/`FlowerHouseGroundMask`), julgado **viável**; efeito (b) "grama se abrindo" julgado **inviável** sobre pintura plana (só distorção ótica, spike no QA para ele ver). **Enquanto ele não aprovar o efeito e o escopo (dúvidas G1–G3 do relatório da rodada), a regra 16 vale integralmente: ela não entra em vegetação nenhuma, e nenhuma área nova foi liberada.** Se nenhum efeito for aprovado, a decisão dele (item 3) é definitiva: nunca entrar na vegetação. Reduzir a grama dos caminhos é o último fallback, o que ele menos aconselha. Relatório: `docs/ia/flowerhouse-efeitos-grama-2026-12-21/RELATORIO.md`.

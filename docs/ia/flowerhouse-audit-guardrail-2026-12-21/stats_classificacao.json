@@ -1,0 +1,750 @@
+{
+  "casa": {
+    "agua_candidatos_casa_px": 688031,
+    "agua_candidatos_casa_area_visivel_px": 122694,
+    "componentes_chao_nao_semeados": [
+      {
+        "painel": "casa",
+        "area_m2": 0.203,
+        "x_min": -1.26,
+        "x_max": 0.59,
+        "z_min": 18.11,
+        "z_max": 19.27
+      },
+      {
+        "painel": "casa",
+        "area_m2": 0.152,
+        "x_min": 0.43,
+        "x_max": 2.01,
+        "z_min": 17.87,
+        "z_max": 18.67
+      },
+      {
+        "painel": "casa",
+        "area_m2": 0.207,
+        "x_min": -3.54,
+        "x_max": -2.43,
+        "z_min": 17.29,
+        "z_max": 18.15
+      },
+      {
+        "painel": "casa",
+        "area_m2": 0.053,
+        "x_min": -2.99,
+        "x_max": -2.51,
+        "z_min": 15.45,
+        "z_max": 15.88
+      }
+    ],
+    "solo_sem_folhagem": [],
+    "classes_px": {
+      "1": 6427447,
+      "2": 956179,
+      "3": 756514,
+      "4": 0,
+      "5": 3050132
+    },
+    "duvida_px": 4688413
+  },
+  "jardim": {
+    "agua_candidatos_fora_da_bacia_px": 40132,
+    "componentes_chao_nao_semeados": [
+      {
+        "painel": "jardim",
+        "area_m2": 0.09,
+        "x_min": 10.45,
+        "x_max": 11.39,
+        "z_min": 74.64,
+        "z_max": 75.0
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.054,
+        "x_min": 14.71,
+        "x_max": 15.26,
+        "z_min": 73.7,
+        "z_max": 74.13
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.114,
+        "x_min": 11.31,
+        "x_max": 12.13,
+        "z_min": 72.42,
+        "z_max": 73.92
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.141,
+        "x_min": 14.01,
+        "x_max": 14.59,
+        "z_min": 72.35,
+        "z_max": 72.95
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.384,
+        "x_min": 13.02,
+        "x_max": 13.91,
+        "z_min": 71.51,
+        "z_max": 72.4
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.344,
+        "x_min": -14.66,
+        "x_max": -13.7,
+        "z_min": 71.22,
+        "z_max": 72.18
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.061,
+        "x_min": -15.43,
+        "x_max": -15.05,
+        "z_min": 71.65,
+        "z_max": 72.11
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.632,
+        "x_min": -9.61,
+        "x_max": -8.43,
+        "z_min": 70.81,
+        "z_max": 72.01
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.68,
+        "x_min": -11.31,
+        "x_max": -9.61,
+        "z_min": 69.78,
+        "z_max": 71.27
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.074,
+        "x_min": -14.71,
+        "x_max": -14.3,
+        "z_min": 70.74,
+        "z_max": 71.24
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.174,
+        "x_min": -13.07,
+        "x_max": -12.18,
+        "z_min": 70.23,
+        "z_max": 70.98
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.117,
+        "x_min": 13.58,
+        "x_max": 14.23,
+        "z_min": 70.26,
+        "z_max": 70.76
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.251,
+        "x_min": -14.16,
+        "x_max": -13.43,
+        "z_min": 69.9,
+        "z_max": 70.62
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.071,
+        "x_min": 14.23,
+        "x_max": 14.76,
+        "z_min": 69.85,
+        "z_max": 70.47
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.056,
+        "x_min": -15.02,
+        "x_max": -14.71,
+        "z_min": 69.51,
+        "z_max": 70.04
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.085,
+        "x_min": 14.88,
+        "x_max": 15.36,
+        "z_min": 68.86,
+        "z_max": 69.99
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.663,
+        "x_min": 11.31,
+        "x_max": 13.48,
+        "z_min": 68.09,
+        "z_max": 69.97
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.202,
+        "x_min": -14.47,
+        "x_max": -13.58,
+        "z_min": 68.96,
+        "z_max": 69.85
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.101,
+        "x_min": 13.67,
+        "x_max": 14.28,
+        "z_min": 68.4,
+        "z_max": 69.8
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.115,
+        "x_min": -12.13,
+        "x_max": -11.48,
+        "z_min": 68.23,
+        "z_max": 69.12
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.866,
+        "x_min": -15.55,
+        "x_max": -13.24,
+        "z_min": 67.34,
+        "z_max": 69.1
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.071,
+        "x_min": -11.07,
+        "x_max": -10.66,
+        "z_min": 67.87,
+        "z_max": 68.38
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.069,
+        "x_min": 10.66,
+        "x_max": 11.03,
+        "z_min": 67.8,
+        "z_max": 68.31
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.05,
+        "x_min": 9.94,
+        "x_max": 10.38,
+        "z_min": 67.75,
+        "z_max": 68.14
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.184,
+        "x_min": 12.76,
+        "x_max": 13.65,
+        "z_min": 67.46,
+        "z_max": 68.11
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.352,
+        "x_min": -13.1,
+        "x_max": -12.23,
+        "z_min": 66.84,
+        "z_max": 67.92
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.096,
+        "x_min": 10.5,
+        "x_max": 11.24,
+        "z_min": 67.25,
+        "z_max": 67.82
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.19,
+        "x_min": -11.53,
+        "x_max": -10.81,
+        "z_min": 66.93,
+        "z_max": 67.8
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.14,
+        "x_min": 14.42,
+        "x_max": 15.02,
+        "z_min": 66.77,
+        "z_max": 67.37
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.078,
+        "x_min": -15.58,
+        "x_max": -15.0,
+        "z_min": 66.77,
+        "z_max": 67.32
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.236,
+        "x_min": -14.56,
+        "x_max": -13.84,
+        "z_min": 66.43,
+        "z_max": 67.17
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.241,
+        "x_min": -15.38,
+        "x_max": -14.59,
+        "z_min": 65.9,
+        "z_max": 66.64
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.286,
+        "x_min": 11.56,
+        "x_max": 12.71,
+        "z_min": 65.73,
+        "z_max": 66.6
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.121,
+        "x_min": 13.51,
+        "x_max": 14.35,
+        "z_min": 65.61,
+        "z_max": 66.6
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.392,
+        "x_min": -14.11,
+        "x_max": -13.0,
+        "z_min": 65.49,
+        "z_max": 66.48
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.164,
+        "x_min": 12.83,
+        "x_max": 13.39,
+        "z_min": 65.18,
+        "z_max": 65.9
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.114,
+        "x_min": 14.83,
+        "x_max": 15.58,
+        "z_min": 64.41,
+        "z_max": 65.56
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.077,
+        "x_min": -14.95,
+        "x_max": -14.56,
+        "z_min": 64.57,
+        "z_max": 65.08
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.085,
+        "x_min": -8.71,
+        "x_max": -7.41,
+        "z_min": 64.26,
+        "z_max": 64.98
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.522,
+        "x_min": -7.68,
+        "x_max": -5.87,
+        "z_min": 62.17,
+        "z_max": 64.48
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.293,
+        "x_min": -5.34,
+        "x_max": -3.95,
+        "z_min": 62.72,
+        "z_max": 63.83
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.076,
+        "x_min": -8.28,
+        "x_max": -7.58,
+        "z_min": 62.46,
+        "z_max": 63.01
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 1.371,
+        "x_min": -5.9,
+        "x_max": -3.49,
+        "z_min": 60.72,
+        "z_max": 62.91
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.18,
+        "x_min": -13.36,
+        "x_max": -12.74,
+        "z_min": 59.45,
+        "z_max": 60.34
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.321,
+        "x_min": -7.87,
+        "x_max": -6.93,
+        "z_min": 58.58,
+        "z_max": 59.83
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.239,
+        "x_min": -11.05,
+        "x_max": -10.06,
+        "z_min": 56.63,
+        "z_max": 57.3
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.308,
+        "x_min": 15.07,
+        "x_max": 15.58,
+        "z_min": 54.17,
+        "z_max": 56.48
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.059,
+        "x_min": 11.17,
+        "x_max": 11.82,
+        "z_min": 55.95,
+        "z_max": 56.46
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.311,
+        "x_min": 9.41,
+        "x_max": 10.71,
+        "z_min": 55.52,
+        "z_max": 56.34
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.083,
+        "x_min": 8.52,
+        "x_max": 9.0,
+        "z_min": 55.74,
+        "z_max": 56.24
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.373,
+        "x_min": -12.98,
+        "x_max": -12.09,
+        "z_min": 53.86,
+        "z_max": 54.97
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.082,
+        "x_min": -13.72,
+        "x_max": -13.19,
+        "z_min": 54.1,
+        "z_max": 54.63
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.169,
+        "x_min": -12.18,
+        "x_max": -11.63,
+        "z_min": 53.88,
+        "z_max": 54.63
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 1.233,
+        "x_min": 12.83,
+        "x_max": 15.58,
+        "z_min": 50.83,
+        "z_max": 54.0
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.526,
+        "x_min": -14.28,
+        "x_max": -12.16,
+        "z_min": 52.39,
+        "z_max": 53.28
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.077,
+        "x_min": -7.25,
+        "x_max": -6.84,
+        "z_min": 51.84,
+        "z_max": 52.34
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.116,
+        "x_min": 15.19,
+        "x_max": 15.58,
+        "z_min": 50.03,
+        "z_max": 50.92
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.061,
+        "x_min": 6.48,
+        "x_max": 7.15,
+        "z_min": 48.71,
+        "z_max": 49.14
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 1.653,
+        "x_min": -4.94,
+        "x_max": -2.58,
+        "z_min": 45.02,
+        "z_max": 48.3
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.095,
+        "x_min": -7.82,
+        "x_max": -7.29,
+        "z_min": 47.7,
+        "z_max": 48.25
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.134,
+        "x_min": -15.36,
+        "x_max": -14.59,
+        "z_min": 46.85,
+        "z_max": 47.62
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.313,
+        "x_min": 12.64,
+        "x_max": 13.65,
+        "z_min": 45.12,
+        "z_max": 46.11
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.323,
+        "x_min": 13.77,
+        "x_max": 14.69,
+        "z_min": 44.52,
+        "z_max": 45.43
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.272,
+        "x_min": 12.09,
+        "x_max": 12.9,
+        "z_min": 44.45,
+        "z_max": 45.17
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.831,
+        "x_min": 10.16,
+        "x_max": 11.7,
+        "z_min": 43.46,
+        "z_max": 44.85
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.114,
+        "x_min": -15.6,
+        "x_max": -15.02,
+        "z_min": 43.43,
+        "z_max": 44.45
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.1,
+        "x_min": 12.76,
+        "x_max": 13.31,
+        "z_min": 43.63,
+        "z_max": 44.23
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.501,
+        "x_min": 11.65,
+        "x_max": 12.69,
+        "z_min": 42.88,
+        "z_max": 44.01
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.264,
+        "x_min": 14.95,
+        "x_max": 15.58,
+        "z_min": 43.14,
+        "z_max": 43.96
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.05,
+        "x_min": -15.43,
+        "x_max": -14.83,
+        "z_min": 43.24,
+        "z_max": 43.67
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.585,
+        "x_min": 10.86,
+        "x_max": 12.04,
+        "z_min": 41.72,
+        "z_max": 43.31
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.117,
+        "x_min": 12.98,
+        "x_max": 13.55,
+        "z_min": 42.47,
+        "z_max": 43.1
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.453,
+        "x_min": -15.31,
+        "x_max": -13.53,
+        "z_min": 41.75,
+        "z_max": 42.86
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.093,
+        "x_min": 15.24,
+        "x_max": 15.58,
+        "z_min": 41.53,
+        "z_max": 42.42
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.063,
+        "x_min": 14.59,
+        "x_max": 15.0,
+        "z_min": 41.46,
+        "z_max": 41.97
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.074,
+        "x_min": -14.66,
+        "x_max": -14.23,
+        "z_min": 40.76,
+        "z_max": 41.36
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.078,
+        "x_min": 7.05,
+        "x_max": 7.9,
+        "z_min": 37.37,
+        "z_max": 38.16
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.055,
+        "x_min": 5.25,
+        "x_max": 5.78,
+        "z_min": 37.46,
+        "z_max": 37.94
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.467,
+        "x_min": -11.53,
+        "x_max": -10.14,
+        "z_min": 36.64,
+        "z_max": 37.51
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.235,
+        "x_min": -14.2,
+        "x_max": -13.17,
+        "z_min": 36.5,
+        "z_max": 37.46
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.111,
+        "x_min": 12.42,
+        "x_max": 12.88,
+        "z_min": 35.1,
+        "z_max": 35.8
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.115,
+        "x_min": 14.81,
+        "x_max": 15.41,
+        "z_min": 34.81,
+        "z_max": 35.46
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.431,
+        "x_min": 11.05,
+        "x_max": 12.78,
+        "z_min": 33.68,
+        "z_max": 35.03
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.129,
+        "x_min": 15.02,
+        "x_max": 15.58,
+        "z_min": 31.68,
+        "z_max": 32.26
+      },
+      {
+        "painel": "jardim",
+        "area_m2": 0.136,
+        "x_min": 14.93,
+        "x_max": 15.58,
+        "z_min": 30.53,
+        "z_max": 31.54
+      }
+    ],
+    "solo_sem_folhagem": [],
+    "classes_px": {
+      "1": 1072199,
+      "2": 470791,
+      "3": 227420,
+      "4": 21982,
+      "5": 737400
+    },
+    "duvida_px": 1120657
+  },
+  "mundo": {
+    "1": 485481,
+    "2": 129073,
+    "3": 66490,
+    "4": 5056,
+    "5": 287340
+  }
+}
