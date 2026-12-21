@@ -121,10 +121,10 @@ namespace YunaLegend.FlowerHouse.Runtime
             }
 
             _isOpening = true;
-            if (_portalRenderer != null)
-            {
-                _portalRenderer.color = Color.white;
-            }
+            // O portal estrelado NÃO aparece mais ao abrir: atrás da porta agora
+            // existe o jardim de verdade (painel + arco de transição), e o portal
+            // claro lia como um vazio branco na abertura. Ele segue invisível
+            // (alfa 0 da construção); quem revela é o próprio jardim.
 
             if (_doorAudio != null && _doorOpenClip != null)
             {
