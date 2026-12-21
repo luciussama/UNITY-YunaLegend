@@ -221,11 +221,25 @@ namespace YunaLegend.FlowerHouse.Tests
                 if (sim.AwakenedFlowerCount < sim.RequiredAwakenedForExit
                     && TryFindGatherTarget(sim, out legX, out legZ))
                 {
+                    // Travessia do arco de transição (2026-12-20,
+                    // espelho do piloto): os postes do pórtico em
+                    // (±1,75, 29.3) cortam as diagonais
+                    // prateleiras↔terraço da coleta; sem o waypoint
+                    // pelo vão central a Yuna empurra o canto do
+                    // poste e oscila entre os alvos até o orçamento
+                    // acabar (parou em z=27,9 com 11/20).
+                    if (gardenRouteIndex < 0
+                        && ((legZ > 30.2f && sim.GirlZ < 30.2f)
+                            || (legZ < 28.4f && sim.GirlZ > 28.4f && sim.GirlZ < 44f)))
+                    {
+                        legX = 0f;
+                        legZ = sim.GirlZ < 30.2f ? 31f : 27.4f;
+                    }
                     // Coleta: objetivo é a próxima flor a despertar; se
                     // ela está no bolso norte (ou a Yuna está nele e a
                     // flor está ao sul), segue a rota do anel/slot
                     // (mesma lógica do piloto).
-                    if (NeedsGardenRoute(legX, legZ) && gardenRouteIndex < 0)
+                    else if (NeedsGardenRoute(legX, legZ) && gardenRouteIndex < 0)
                     {
                         StartGardenRoute(sim.GirlZ >= 54.7f && legZ < 54.7f);
                     }

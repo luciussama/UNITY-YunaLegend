@@ -123,6 +123,22 @@ namespace YunaLegend.FlowerHouse.Core
                 new FlowerHouseObstacleSpec("back_bench_w", -7.2f, 27.2f, 4.6f, 1.3f, 1.25f, blocksFairyFlight: false, isVegetation: true),
                 new FlowerHouseObstacleSpec("back_bench_e",  7.2f, 27.2f, 4.6f, 1.3f, 1.25f, blocksFairyFlight: false, isVegetation: true),
 
+                // Postes do arco de transição casa/jardim (arte
+                // aprovada por Sérgio em 2026-12-20): o billboard do
+                // pórtico tem 8,0 m de largura em (0, 29.3) e os
+                // postes pintados medem, na textura 2096x1152,
+                // centros em ~27,5% e ~70,5% da largura (núcleos de
+                // madeira medidos por máscara de cor) — daí os
+                // centros em ±1,75 e half 0,42 (largura pintada do
+                // poste ~0,8 m). A passagem central entre as faces
+                // internas fica com ~2,66 m livres (1,94 m após a
+                // erosão do bake): a rota da porta (0,31) e os stands
+                // das prateleiras (±1,2, 27.8) não são bloqueados.
+                // Madeira/pedra, sem vegetação: fora do limite
+                // anti-mato. A fada passa por cima/entre as vigas.
+                new FlowerHouseObstacleSpec("arch_post_w", -1.75f, 29.3f, 0.42f, 0.45f, 2.6f, blocksFairyFlight: false),
+                new FlowerHouseObstacleSpec("arch_post_e",  1.75f, 29.3f, 0.42f, 0.45f, 2.6f, blocksFairyFlight: false),
+
                 // Jardim (flower_house_garden_2d.png, painel Z 28–75)
                 // Fonte central: bacia pintada é um círculo de raio
                 // 4,31 — AABB assimétrico em 3 caixas que cobrem o
