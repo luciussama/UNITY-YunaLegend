@@ -56,6 +56,17 @@ namespace YunaLegend.FlowerHouse.Core
     ///    <see cref="MaxAnchorDrawdownMeters"/> (drawdown desde a
     ///    âncora) — leituras separadas e nomeadas, porque com a âncora
     ///    elas contam histórias diferentes.
+    /// 6. Destino alcançável (correção refL, diagnóstico #3375): o
+    ///    follow mira a posição da fada, que paira sobre a folhagem
+    ///    das bordas; um destino bruto dentro de um AABB expandido é
+    ///    inalcançável por construção e nenhum elo o tirava de lá.
+    ///    <see cref="ResolveTarget"/> projeta esse destino para o
+    ///    ponto alcançável mais próximo (face de menor penetração +
+    ///    GirlRadius + 0,1 além da face expandida) antes de qualquer
+    ///    outro elo consumi-lo. E o <see cref="ClampStep"/> só bloqueia
+    ///    DESCIDA abaixo do piso: quem está abaixo dele sempre pode
+    ///    SUBIR de volta — o piso bloqueia descida, nunca a
+    ///    recuperação.
     ///
     /// Quem chama decide QUANDO a guarda está ativa (só no Normal, e
     /// nunca em fuga de insetos, admiração ou coreografia de saída —
@@ -220,8 +231,10 @@ namespace YunaLegend.FlowerHouse.Core
         /// <summary>
         /// Destino efetivo de steering: waypoint lateral travado se o
         /// segmento até o destino cruza um obstáculo largo com o
-        /// destino além da face norte; senão o destino com Z grampeado
-        /// no piso de progresso (âncora/liberação).
+        /// destino além da face norte; senão o destino — antes
+        /// projetado para fora de qualquer AABB expandido que o
+        /// contenha — com Z grampeado no piso de progresso
+        /// (âncora/liberação).
         /// </summary>
         public void ResolveTarget(
             float girlX,
@@ -236,7 +249,16 @@ namespace YunaLegend.FlowerHouse.Core
                 return;
             }
 
-            if (TryFindCrossedObstacle(girlX, girlZ, targetX, targetZ, out int obstacleIndex))
+            // Destino bruto dentro de um AABB expandido é inalcançável
+            // por construção (o follow mira a posição da fada, e a fada
+            // paira sobre a folhagem das bordas — diagnóstico #3375):
+            // projeta para o ponto alcançável mais próximo ANTES de
+            // qualquer outro elo consumir o destino.
+            float tx = targetX;
+            float tz = targetZ;
+            ProjectOutOfExpandedObstacles(ref tx, ref tz);
+
+            if (TryFindCrossedObstacle(girlX, girlZ, tx, tz, out int obstacleIndex))
             {
                 FlowerHouseObstacleSpec obs = _layout.Obstacles[obstacleIndex];
                 _latchedObstacleIndex = obstacleIndex;
@@ -245,23 +267,134 @@ namespace YunaLegend.FlowerHouse.Core
                 return;
             }
 
-            resolvedX = targetX;
-            resolvedZ = Math.Max(targetZ, FloorZ);
+            resolvedX = tx;
+            resolvedZ = Math.Max(tz, FloorZ);
         }
 
         /// <summary>
-        /// Impede um passo (posição atual → próxima posição) de cruzar
-        /// o piso, resolvendo na ordem de Sérgio: (a) lateral puro —
-        /// aplica o X do passo mantendo o Z atual; (b) ponto no piso —
-        /// aplica o X com Z no piso; (c) segura a posição. Nenhuma
-        /// tentativa desce além do piso nem projeta o ponto para
-        /// dentro de um AABB expandido.
+        /// Empurra um ponto para fora de qualquer AABB expandido que o
+        /// contenha: face de menor penetração, com o ponto final a
+        /// (GirlRadius + 0,1) além da face expandida — fora do alcance
+        /// do empurrão sólido, em chão alcançável. Determinístico:
+        /// varredura em ordem de índice, desempate pela ordem fixa de
+        /// faces (oeste, leste, sul, norte) via comparações estritas,
+        /// sem depender de POI nem de estado. A varredura repete até o
+        /// ponto estar fora de todos os AABBs (caixas sobrepostas),
+        /// com teto de passagens igual ao número de obstáculos.
+        /// </summary>
+        private void ProjectOutOfExpandedObstacles(ref float x, ref float z)
+        {
+            for (int pass = 0; pass < _layout.Obstacles.Count; pass++)
+            {
+                bool projected = false;
+                for (int i = 0; i < _layout.Obstacles.Count; i++)
+                {
+                    if (TryProjectOutOfExpanded(_layout.Obstacles[i], ref x, ref z))
+                    {
+                        projected = true;
+                    }
+                }
+
+                if (!projected)
+                {
+                    return;
+                }
+            }
+        }
+
+        private static bool TryProjectOutOfExpanded(FlowerHouseObstacleSpec obs, ref float x, ref float z)
+        {
+            float minX = obs.CenterX - obs.HalfWidth - ObstacleExpansionMeters;
+            float maxX = obs.CenterX + obs.HalfWidth + ObstacleExpansionMeters;
+            float minZ = obs.CenterZ - obs.HalfDepth - ObstacleExpansionMeters;
+            float maxZ = obs.CenterZ + obs.HalfDepth + ObstacleExpansionMeters;
+            if (x <= minX || x >= maxX || z <= minZ || z >= maxZ)
+            {
+                return false;
+            }
+
+            float push = FlowerHouseSimulation.GirlRadius + 0.1f;
+            float penWest = x - minX;
+            float penEast = maxX - x;
+            float penSouth = z - minZ;
+            float penNorth = maxZ - z;
+
+            // Menor penetração vence; em empate, fica a primeira face
+            // na ordem oeste, leste, sul, norte (comparações estritas).
+            float best = penWest;
+            int face = 0;
+            if (penEast < best)
+            {
+                best = penEast;
+                face = 1;
+            }
+
+            if (penSouth < best)
+            {
+                best = penSouth;
+                face = 2;
+            }
+
+            if (penNorth < best)
+            {
+                face = 3;
+            }
+
+            switch (face)
+            {
+                case 0:
+                    x = minX - push;
+                    break;
+                case 1:
+                    x = maxX + push;
+                    break;
+                case 2:
+                    z = minZ - push;
+                    break;
+                default:
+                    z = maxZ + push;
+                    break;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Impede um passo (posição atual → próxima posição) de
+        /// DESCER para baixo do piso. O grampo só atua sobre passo que
+        /// desce (nextZ &lt; Z atual) E termina abaixo do piso —
+        /// incluindo o passo que, estando acima/na altura do piso, o
+        /// cruza para baixo. Passo que SOBE (nextZ &gt; Z atual) é
+        /// sempre permitido, esteja ela abaixo, no piso ou acima dele:
+        /// o piso bloqueia descida, nunca a recuperação (correção da
+        /// trava refL, diagnóstico #3375: com a âncora subida por uma
+        /// flor do outro lado da ilha, ela ficou 0,18 ABAIXO do piso
+        /// e a versão anterior resolvia TODO passo para o norte como
+        /// "lateral puro" — o Z congelou e ela nunca mais voltou nem
+        /// ao piso). Passo lateral puro (nextZ == Z atual) também não
+        /// desce: passa intacto.
+        ///
+        /// Quando o grampo atua, resolve na ordem de Sérgio: (a)
+        /// lateral puro — aplica o X do passo mantendo o Z atual; (b)
+        /// ponto no piso — aplica o X com Z no piso (para quem já está
+        /// abaixo do piso, isto é uma SUBIDA de volta a ele); (c)
+        /// segura a posição. Nenhuma tentativa desce além do piso nem
+        /// projeta o ponto para dentro de um AABB expandido.
         /// </summary>
         public void ClampStep(float currentX, float currentZ, ref float nextX, ref float nextZ)
         {
+            if (nextZ >= currentZ)
+            {
+                // Sobe ou anda na horizontal: nunca é descida, o piso
+                // não tem o que bloquear — inclusive a subida de
+                // recuperação de quem está abaixo do piso.
+                return;
+            }
+
             float floor = FloorZ;
             if (nextZ >= floor)
             {
+                // Desce, mas termina no piso ou acima dele.
                 return;
             }
 

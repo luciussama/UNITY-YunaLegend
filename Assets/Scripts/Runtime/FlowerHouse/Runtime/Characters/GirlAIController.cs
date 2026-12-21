@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.AI;
 using YunaLegend.FlowerHouse.Core;
+using YunaLegend.Qa.Runtime;
 
 namespace YunaLegend.FlowerHouse.Runtime
 {
@@ -60,6 +61,29 @@ namespace YunaLegend.FlowerHouse.Runtime
         private bool _hasSampledDestination;
         private const float SidestepDurationSeconds = 0.45f;
         private const float DestinationHysteresisMeters = 0.35f;
+
+        // Instrumentação QA temporária (diagnóstico da trava do
+        // corredor leste da ilha, captura refL, 2026-12-21): retrato
+        // do último frame da cadeia destino bruto -> resolvido ->
+        // amostrado -> steering, emitido 1x/s como [QA_EVENT]
+        // girl_trace via WebQaRuntime (no-op sem o modo QA). Não
+        // altera NENHUMA decisão de movimento: só lê e registra.
+        // Remover junto com EmitQaGirlTrace quando o diagnóstico
+        // fechar.
+        private float _traceRawX;
+        private float _traceRawZ;
+        private float _traceResolvedX;
+        private float _traceResolvedZ;
+        private float _traceSampledX;
+        private float _traceSampledZ;
+        private bool _traceSampledOk;
+        private float _traceSteerX;
+        private float _traceSteerZ;
+        private bool _traceSteerHasPath;
+        private GirlStuckAction _traceStuckAction = GirlStuckAction.None;
+        private float _traceTargetDistance;
+        private float _traceTimer;
+        private const float QaGirlTraceIntervalSeconds = 1.0f;
 
         // Correria cômica da fuga dos insetinhos (Rodada B): o ciclo de
         // pulinhos visual acelera x1.4 sobre o ciclo da simulação, sem
@@ -150,6 +174,19 @@ namespace YunaLegend.FlowerHouse.Runtime
                 _smoothedVelocity = Vector3.Lerp(_smoothedVelocity, Vector3.zero, Mathf.Clamp01(dt * 10f));
                 sim.ApplyExternalGirlStep(sim.GirlX, sim.GirlZ, sim.GirlFacingX, sim.GirlFacingZ, 0f, dt);
                 SyncVisuals(sim, Vector3.zero);
+                _traceRawX = sim.GirlTargetX;
+                _traceRawZ = sim.GirlTargetZ;
+                _traceResolvedX = _traceRawX;
+                _traceResolvedZ = _traceRawZ;
+                _traceSampledX = sim.GirlX;
+                _traceSampledZ = sim.GirlZ;
+                _traceSampledOk = false;
+                _traceSteerX = sim.GirlX;
+                _traceSteerZ = sim.GirlZ;
+                _traceSteerHasPath = false;
+                _traceStuckAction = GirlStuckAction.None;
+                _traceTargetDistance = 0f;
+                TickQaGirlTrace(sim, dt);
                 return;
             }
 
@@ -170,6 +207,8 @@ namespace YunaLegend.FlowerHouse.Runtime
             // ela espera no piso com o alvo real ao sul.
             bool enforceProgressFloor = !sim.EasyMode && !sim.IsFleeing;
             Vector3 targetPos = new Vector3(sim.GirlTargetX, 0f, sim.GirlTargetZ);
+            _traceRawX = targetPos.x;
+            _traceRawZ = targetPos.z;
             if (enforceProgressFloor)
             {
                 _progressGuard.ResolveTarget(
@@ -177,6 +216,9 @@ namespace YunaLegend.FlowerHouse.Runtime
                     out float resolvedX, out float resolvedZ);
                 targetPos = new Vector3(resolvedX, 0f, resolvedZ);
             }
+
+            _traceResolvedX = targetPos.x;
+            _traceResolvedZ = targetPos.z;
 
             // Detector de travamento (Core puro): destino longe e
             // deslocamento real ~zero por 0,8 s -> Repath; persistindo
@@ -190,6 +232,8 @@ namespace YunaLegend.FlowerHouse.Runtime
                 girlZ: sim.GirlZ,
                 dt: dt,
                 sidestepSign: out float sidestepSign);
+            _traceStuckAction = stuckAction;
+            _traceTargetDistance = targetDistance;
             if (stuckAction == GirlStuckAction.Repath)
             {
                 if (_agent != null && _agent.isOnNavMesh)
@@ -208,10 +252,15 @@ namespace YunaLegend.FlowerHouse.Runtime
                 // (2,5 m) saltava a bacia/canteiros e o destino pulava
                 // de um lado para outro da barreira a cada repath.
                 Vector3 destination = targetPos;
+                _traceSampledOk = false;
                 if (NavMesh.SamplePosition(targetPos, out NavMeshHit destHit, 1.0f, NavMesh.AllAreas))
                 {
                     destination = destHit.position;
+                    _traceSampledOk = true;
                 }
+
+                _traceSampledX = destination.x;
+                _traceSampledZ = destination.z;
 
                 if (!_hasSampledDestination
                     || (destination - _lastSampledDestination).sqrMagnitude
@@ -229,10 +278,16 @@ namespace YunaLegend.FlowerHouse.Runtime
             if (_agent != null && _agent.isOnNavMesh && _agent.hasPath)
             {
                 Vector3 nextCorner = _agent.steeringTarget;
+                _traceSteerX = nextCorner.x;
+                _traceSteerZ = nextCorner.z;
+                _traceSteerHasPath = true;
                 steerDir = new Vector3(nextCorner.x - currentPos.x, 0f, nextCorner.z - currentPos.z);
             }
             else
             {
+                _traceSteerX = targetPos.x;
+                _traceSteerZ = targetPos.z;
+                _traceSteerHasPath = false;
                 steerDir = new Vector3(targetPos.x - currentPos.x, 0f, targetPos.z - currentPos.z);
             }
 
@@ -339,7 +394,52 @@ namespace YunaLegend.FlowerHouse.Runtime
                 _agent.nextPosition = new Vector3(sim.GirlX, 0f, sim.GirlZ);
             }
             SyncVisuals(sim, _smoothedVelocity);
+            TickQaGirlTrace(sim, dt);
         }
+
+        // Emissão do girl_trace (1x/s de jogo). WebQaRuntime.LogEvent
+        // é no-op sem o modo QA, então fora de captura o custo é um
+        // acumulador de tempo. state: estado do sim + flags admire/
+        // flee; stuck: última ação do GirlStuckRecovery + nível de
+        // escalada + relógio da janela + segundos de sidestep ativos.
+        private void TickQaGirlTrace(FlowerHouseSimulation sim, float dt)
+        {
+            _traceTimer += dt;
+            if (_traceTimer < QaGirlTraceIntervalSeconds)
+            {
+                return;
+            }
+
+            _traceTimer = 0f;
+            string state = sim.GirlState.ToString();
+            if (sim.IsAdmiringFlower)
+            {
+                state += "+admire";
+            }
+
+            if (sim.IsFleeing)
+            {
+                state += "+flee";
+            }
+
+            WebQaRuntime.LogEvent(
+                "girl_trace",
+                $"t={sim.ElapsedSeconds:F1} " +
+                $"pos=({sim.GirlX:F2},{sim.GirlZ:F2}) " +
+                $"state={state} poi={sim.ActivePoiIndex} " +
+                $"fairy=({sim.FairyX:F2},{sim.FairyZ:F2}) fdist={sim.DistanceBetweenFairyAndGirl():F2} " +
+                $"callr={sim.EffectiveCallRadius:F2} calls={sim.TotalCallsCount} " +
+                $"raw=({_traceRawX:F2},{_traceRawZ:F2}) " +
+                $"res=({_traceResolvedX:F2},{_traceResolvedZ:F2}) " +
+                $"smp=({_traceSampledX:F2},{_traceSampledZ:F2}) smpok={(_traceSampledOk ? 1 : 0)} " +
+                $"steer=({_traceSteerX:F2},{_traceSteerZ:F2}) path={(_traceSteerHasPath ? 1 : 0)} " +
+                $"floor={ProgressFloorZ:F2} anchor={ProgressAnchorZ:F2} rel={(ProgressReleaseActive ? 1 : 0)} " +
+                $"stuck={_traceStuckAction} esc={_stuckRecovery.EscalationLevel} " +
+                $"win={_stuckRecovery.StuckWindowElapsedSeconds:F2} side={_sidestepSeconds:F2} " +
+                $"tdist={_traceTargetDistance:F2}");
+        }
+
+
 
         /// <summary>
         /// Drives Yuna walking smoothly north through the open arched exit door into the moonlight.

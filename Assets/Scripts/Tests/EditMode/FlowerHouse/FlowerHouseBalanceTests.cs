@@ -11,7 +11,7 @@ namespace YunaLegend.FlowerHouse.Tests
     /// refinamento): Normal com foco de 4,6 s, relaxamento de 9 s após
     /// chamado que acerta, distração por qualquer flor e Yuna pulando
     /// lateralmente entre flores sem retroceder; Easy (toggle global)
-    /// com foco de 8,0 s, raio de 9,0 m, cooldown de 0,55 s, distração só
+    /// com foco de 8,0 s, raio de 13,0 m, cooldown de 0,55 s, distração só
     /// por raras e vagar livre entre flores. Sem fail state nos dois modos.
     /// Os comportamentos novos da Rodada A (bônus rítmico, piso de
     /// progresso, portão de saída, florescimento) têm testes dedicados em
@@ -22,52 +22,54 @@ namespace YunaLegend.FlowerHouse.Tests
     {
         private static FlowerHouseLayout CreateCallRangeLayout()
         {
-            // Yuna em (0,2), Nanda em (0,10): distancia de 8,0 m — fora do
-            // raio Normal (7,2) e dentro do raio Easy (9,0).
+            // Yuna em (0,2), Nanda em (0,14): distancia de 12,0 m — fora
+            // do raio Normal (10,5) e dentro do raio Easy (13,0). (Era
+            // 8,0 m contra os raios antigos 7,2/9,0; a geometria subiu
+            // junto com os raios da decisão de Sérgio de 2026-12-21.)
             return new FlowerHouseLayout(
                 -10f, 10f, 0f, 20f,
                 girlStartX: 0f, girlStartZ: 2f,
-                fairyStartX: 0f, fairyStartZ: 10f, fairyStartY: 1.6f,
+                fairyStartX: 0f, fairyStartZ: 14f, fairyStartY: 1.6f,
                 exitX: 0f, exitZ: 19f, exitRadius: 1.5f,
                 flowerPois: new List<FlowerPoiSpec> { new FlowerPoiSpec("p1", 8f, 2f, FlowerRarity.Common) },
                 obstacles: new List<FlowerHouseObstacleSpec>());
         }
 
         [Test]
-        public void NormalPreset_Focus46_AndCallRadius72()
+        public void NormalPreset_Focus46_AndCallRadius105()
         {
             var sim = new FlowerHouseSimulation(CreateCallRangeLayout());
 
             Assert.That(sim.EasyMode, Is.False);
             Assert.That(sim.FocusDuration, Is.EqualTo(4.6f).Within(0.0001f));
-            Assert.That(sim.EffectiveCallRadius, Is.EqualTo(7.2f).Within(0.0001f));
+            Assert.That(sim.EffectiveCallRadius, Is.EqualTo(10.5f).Within(0.0001f));
             Assert.That(FlowerHouseSimulation.BaseFocusDuration, Is.EqualTo(4.6f).Within(0.0001f));
         }
 
         [Test]
-        public void EasyPreset_Focus80_AndCallRadius90()
+        public void EasyPreset_Focus80_AndCallRadius130()
         {
             var sim = new FlowerHouseSimulation(CreateCallRangeLayout(), easyMode: true);
 
             Assert.That(sim.EasyMode, Is.True);
             Assert.That(sim.FocusDuration, Is.EqualTo(8.0f).Within(0.0001f));
-            Assert.That(sim.EffectiveCallRadius, Is.EqualTo(9.0f).Within(0.0001f));
+            Assert.That(sim.EffectiveCallRadius, Is.EqualTo(13.0f).Within(0.0001f));
         }
 
         [Test]
-        public void CallAtEightMeters_WhiffsOnNormal_AndConnectsOnEasy()
+        public void CallAtTwelveMeters_WhiffsOnNormal_AndConnectsOnEasy()
         {
             var normal = new FlowerHouseSimulation(CreateCallRangeLayout());
             normal.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: true), 0.05f);
             Assert.That(normal.TotalCallsCount, Is.EqualTo(1));
             Assert.That(normal.GirlState, Is.EqualTo(GirlHerdingState.Distracted),
-                "A 8,0 m o chamado Normal (raio 7,2) nao alcanca a Yuna.");
+                "A 12,0 m o chamado Normal (raio 10,5) nao alcanca a Yuna.");
 
             var easy = new FlowerHouseSimulation(CreateCallRangeLayout(), easyMode: true);
             easy.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: true), 0.05f);
             Assert.That(easy.GirlState, Is.EqualTo(GirlHerdingState.FollowingFairy),
-                "A 8,0 m o chamado Easy (raio 9,0) alcanca a Yuna.");
-            // 8,0 s menos o decaimento do primeiro tick (fada a 8 m > FarFairyDistance).
+                "A 12,0 m o chamado Easy (raio 13,0) alcanca a Yuna.");
+            // 8,0 s menos o decaimento do primeiro tick (fada a 12 m > FarFairyDistance).
             Assert.That(easy.FocusRemaining, Is.GreaterThan(7.8f));
         }
 
@@ -191,7 +193,7 @@ namespace YunaLegend.FlowerHouse.Tests
         [Test]
         public void CallMiss_NormalConsumesOnlyShortCooldown()
         {
-            // CreateCallRangeLayout: 8,0 m de distancia — fora do raio Normal.
+            // CreateCallRangeLayout: 12,0 m de distancia — fora do raio Normal.
             var normal = new FlowerHouseSimulation(CreateCallRangeLayout());
             normal.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: true), 0.05f);
 

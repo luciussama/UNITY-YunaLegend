@@ -986,6 +986,223 @@ namespace YunaLegend.FlowerHouse.Tests
             Assert.That(sim2.GirlX, Is.EqualTo(0f).Within(1e-3f));
         }
 
+        // ---------------------------------------------------------------
+        // Trava refL (diagnóstico #3375, correção #3376): geometria da
+        // trava runtime do corredor LESTE da ilha central. Captura
+        // medida: Yuna estacionada 60+ s a ~1,2 m ao sul do stand da
+        // lily leste (±7,6, 16,4), fada sobre as plantas da borda
+        // leste da ilha; QA: anchor=16.40, floor=15.40, maxz=15.22,
+        // draw=1.18. O diagnóstico isolou os elos no puro; os testes
+        // abaixo afirmam o comportamento CORRIGIDO na mesma geometria:
+        // (1) destino dentro de AABB expandido é projetado para fora;
+        // (2) abaixo do piso, passo que sobe sempre passa — a
+        // recuperação alcança o stand; (3) o passo de escape norte do
+        // destravamento não é mais anulado pelo grampo. O elo NavMesh
+        // (SamplePosition/steering) é Unity e a prova dele é a captura
+        // do Mac com o [QA_EVENT] girl_trace.
+        // ---------------------------------------------------------------
+
+        [Test]
+        public void DiagRefL_ResolvedTarget_FairyOverIsland_ProjectsOutOfExpandedAabb()
+        {
+            FlowerHouseLayout layout = FlowerHouseLayout.CreateDefault();
+            var guard = new GirlProgressGuard(layout, layout.GirlStartZ);
+            guard.SetExitRequirement(14);
+            guard.ObserveAwakenedPoi(FindPoiIndex(layout, "poi_island_fern_w"));
+            Assert.That(guard.AnchorZ, Is.EqualTo(16.4f).Within(1e-4f));
+            Assert.That(guard.FloorZ, Is.EqualTo(15.4f).Within(1e-4f));
+
+            // Fada sobre as plantas da borda leste da ilha (o destino
+            // bruto do follow é a posição da fada): ponto DENTRO do
+            // AABB expandido da ilha, mas NÃO além da face norte
+            // (20,52). Correção: o ResolveTarget projeta o destino
+            // para a face de menor penetração — a leste (0,91 m) —
+            // empurrado para fora por GirlRadius + 0,1.
+            guard.ResolveTarget(7.6f, 15.22f, 5.2f, 17.8f, out float rx, out float rz);
+            Assert.That(guard.HasLatchedWaypoint, Is.False,
+                "Sem waypoint: o anti-flip-flop só dispara com o destino além da face norte.");
+
+            FlowerHouseObstacleSpec island = layout.Obstacles[FindObstacleIndex(layout, "central_octagonal_island")];
+            float expansion = GirlProgressGuard.ObstacleExpansionMeters;
+            float expectedX = island.CenterX + island.HalfWidth + expansion
+                + FlowerHouseSimulation.GirlRadius + 0.1f;
+            Assert.That(rx, Is.EqualTo(expectedX).Within(1e-4f),
+                "Projeção pela face leste (menor penetração), GirlRadius + 0,1 além da face expandida.");
+            Assert.That(rz, Is.EqualTo(17.8f).Within(1e-4f),
+                "A projeção pela face lateral preserva o Z do destino.");
+
+            // E o ponto resolvido está FORA do AABB EXPANDIDO da ilha
+            // — a guarda não entrega mais ao NavMesh um destino
+            // inalcançável por construção.
+            bool insideExpanded = Math.Abs(rx - island.CenterX) < island.HalfWidth + expansion
+                && Math.Abs(rz - island.CenterZ) < island.HalfDepth + expansion;
+            Assert.That(insideExpanded, Is.False,
+                "Destino resolvido fora do AABB expandido da ilha: alcançável.");
+        }
+
+        [Test]
+        public void DiagRefL_BelowFloor_NorthwardSteps_RecoverToTheStand()
+        {
+            FlowerHouseLayout layout = FlowerHouseLayout.CreateDefault();
+            var guard = new GirlProgressGuard(layout, layout.GirlStartZ);
+            guard.ObserveAwakenedAnchor(16.4f);
+            Assert.That(guard.FloorZ, Is.EqualTo(15.4f).Within(1e-4f));
+
+            // Posição medida da trava: (7,6, 15,22) — 0,18 ABAIXO do
+            // piso (a âncora subiu com a samambaia OESTE enquanto ela
+            // estava no corredor leste). Alvo: o stand da lily leste,
+            // 1,18 ao norte. Correção: o ClampStep só bloqueia passo
+            // que DESCE abaixo do piso; cada micro-passo para o norte
+            // SOBE, então passa intacto — o Z recupera, cruza o piso
+            // e fecha a distância até o stand, sem nunca descer.
+            float girlX = 7.6f;
+            float girlZ = 15.22f;
+            float previousZ = girlZ;
+            bool crossedFloor = false;
+            for (int i = 0; i < 400; i++)
+            {
+                float dx = 7.6f - girlX;
+                float dz = 16.4f - girlZ;
+                float len = (float)Math.Sqrt(dx * dx + dz * dz);
+                if (len < 1e-4f)
+                {
+                    break;
+                }
+
+                float stepLen = Math.Min(0.05f, len);
+                float nextX = girlX + dx / len * stepLen;
+                float nextZ = girlZ + dz / len * stepLen;
+                guard.ClampStep(girlX, girlZ, ref nextX, ref nextZ);
+                girlX = nextX;
+                girlZ = nextZ;
+                Assert.That(girlZ, Is.GreaterThanOrEqualTo(previousZ - 1e-6f),
+                    $"A subida de recuperação nunca desce (passo {i}).");
+                previousZ = girlZ;
+                if (girlZ >= guard.FloorZ)
+                {
+                    crossedFloor = true;
+                }
+            }
+
+            Assert.That(crossedFloor, Is.True,
+                "Abaixo do piso, ela sobe de volta e cruza o piso: o grampo bloqueia descida, não a recuperação.");
+            float distToStand = (float)Math.Sqrt(
+                (7.6f - girlX) * (7.6f - girlX) + (16.4f - girlZ) * (16.4f - girlZ));
+            Assert.That(distToStand, Is.LessThan(0.1f),
+                "Os passos para o norte alcançam o stand: a distância de 1,18 m da trava se fecha.");
+        }
+
+        [Test]
+        public void DiagRefL_StuckRecovery_NorthEscapeStep_RecoversInsteadOfFreezing()
+        {
+            FlowerHouseLayout layout = FlowerHouseLayout.CreateDefault();
+            var guard = new GirlProgressGuard(layout, layout.GirlStartZ);
+            guard.ObserveAwakenedAnchor(16.4f);
+
+            // Com a projeção, o destino resolvido sai do AABB
+            // expandido, mas continua longe (~2,78 m — acima da
+            // distância de chegada de 0,45 do destravamento). Numa
+            // posição sinteticamente congelada o destravamento
+            // seguiria escalando: ele não é a correção — quem
+            // destrava é o PASSO andar (asserções no fim).
+            guard.ResolveTarget(7.6f, 15.22f, 5.2f, 17.8f, out float rx, out float rz);
+            float dx = rx - 7.6f;
+            float dz = rz - 15.22f;
+            float targetDistance = (float)Math.Sqrt(dx * dx + dz * dz);
+            Assert.That(targetDistance, Is.GreaterThan(GirlStuckRecovery.ArriveDistanceMeters));
+
+            var recovery = new GirlStuckRecovery();
+            bool sawRepath = false;
+            var sidestepSigns = new List<float>();
+            for (int i = 0; i < 400; i++)
+            {
+                GirlStuckAction action = recovery.Tick(
+                    hasMoveTarget: true,
+                    targetDistance: targetDistance,
+                    girlX: 7.6f,
+                    girlZ: 15.22f,
+                    dt: 0.05f,
+                    sidestepSign: out float sign);
+                if (action == GirlStuckAction.Repath)
+                {
+                    sawRepath = true;
+                }
+                else if (action == GirlStuckAction.Sidestep)
+                {
+                    sidestepSigns.Add(sign);
+                }
+            }
+
+            Assert.That(sawRepath, Is.True);
+            Assert.That(sidestepSigns.Count, Is.GreaterThanOrEqualTo(4),
+                "Sem deslocamento, o destravamento pede sidesteps sem parar: ele ordena, mas quem executa é o passo.");
+            for (int i = 1; i < sidestepSigns.Count; i++)
+            {
+                Assert.That(sidestepSigns[i], Is.EqualTo(-sidestepSigns[i - 1]),
+                    "Os sinais alternam: cada sidestep desfaz o anterior no eixo lateral.");
+            }
+
+            // A direção resolvida para cada sidestep, na posição da
+            // trava, continua sendo NORTE PURO nos dois sinais: os
+            // pousos laterais sondados têm o Z ATUAL (15,22), que está
+            // ABAIXO do piso (15,40) — com enforceFloor, pouso abaixo
+            // do piso não é "livre", então a guarda cai para o norte,
+            // como manda a regra de Sérgio. A diferença da correção:
+            // o passo para o norte resultante NÃO morre mais no
+            // ClampStep — subir é sempre permitido, e é isso que
+            // quebra o congelamento medido na captura.
+            foreach (float sign in new[] { -1f, 1f })
+            {
+                guard.ResolveEscapeDirection(7.6f, 15.22f, sign, enforceFloor: true,
+                    out float dirX, out float dirZ);
+                Assert.That(dirX, Is.EqualTo(0f).Within(1e-4f));
+                Assert.That(dirZ, Is.EqualTo(1f).Within(1e-4f),
+                    "Abaixo do piso, os laterais sondados também estão abaixo do piso: o escape resolve NORTE.");
+
+                float nextX = 7.6f;
+                float nextZ = 15.22f + 0.05f;
+                guard.ClampStep(7.6f, 15.22f, ref nextX, ref nextZ);
+                Assert.That(nextZ, Is.EqualTo(15.27f).Within(1e-4f),
+                    "O passo de escape para o norte sobrevive ao ClampStep: a recuperação anda 0,05 em vez de congelar.");
+            }
+        }
+
+        [Test]
+        public void DiagRefL_Ejection_NearIslandEastEdge_LandsOutsideStandRadius()
+        {
+            // Elo da ejeção (ApplyExternalGirlStep, código real do
+            // sim): um ponto projetado pela amostragem para dentro do
+            // AABB sólido junto à borda leste é ejetado para a face
+            // leste — e o ponto de pouso fica FORA do raio de stand da
+            // lily leste (1,30), ou seja, mesmo encostando na ilha ela
+            // não entra em foco por esse caminho.
+            var sim = new FlowerHouseSimulation();
+            FlowerPoiSpec lilyEast = sim.Layout.FlowerPois[FindPoiIndex(sim.Layout, "poi_island_lily_e")];
+            sim.ApplyExternalGirlStep(5.9f, 17.8f, facingX: 0f, facingZ: 1f, speed: 0f, dt: 0.016f);
+
+            float solidRadius = FlowerHouseSimulation.GirlRadius + 0.08f;
+            Assert.That(sim.GirlX, Is.EqualTo(5.67f + solidRadius).Within(1e-3f),
+                "Ejeção pela face leste (a mais próxima, na ordem lateral da regra).");
+            float distToStand = (float)Math.Sqrt(
+                (sim.GirlX - lilyEast.X) * (sim.GirlX - lilyEast.X)
+                + (sim.GirlZ - lilyEast.Z) * (sim.GirlZ - lilyEast.Z));
+            Assert.That(distToStand, Is.GreaterThan(lilyEast.StandRadius),
+                "O pouso da ejeção fica fora do raio de stand: foco/admire não dispara por proximidade da ilha.");
+        }
+
+        private static int FindObstacleIndex(FlowerHouseLayout layout, string obstacleId)
+        {
+            for (int i = 0; i < layout.Obstacles.Count; i++)
+            {
+                if (layout.Obstacles[i].Id == obstacleId)
+                {
+                    return i;
+                }
+            }
+
+            throw new AssertionException($"Obstaculo nao encontrado no layout padrao: {obstacleId}");
+        }
+
         [Test]
         public void FairyFlight_FliesOverLowFurniture_ButRespectsTallWallsAndBounds()
         {
