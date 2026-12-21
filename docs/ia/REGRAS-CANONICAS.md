@@ -219,6 +219,32 @@ Registrado em 2026-12-20, reunindo decisões de 2026-12-17 a 2026-12-20.
     sobre a pintura do fundo só existe na cena do portão
     (praça, até 1,32 m², pés limpos) — família da dúvida D7,
     que segue aberta e é dele.*
+
+    *Adendo — anel de canteiros encolhido em 1,0 m/lado
+    (2026-12-21, ideia de Sérgio às 18:05, variante aprovada
+    às 18:21 e arte de produção aprovada às 18:37): medidos,
+    os corredores laterais do anel ao redor da fonte tinham
+    só 0,60 m livres típicos (gargalos de 0,40 m nos
+    escalonamentos e 0,25 m na volta) — era onde ela raspava,
+    travava e oscilava. A pintura nova recuou a folhagem em
+    direção à fonte e os 17 segmentos `garden_arc_w/e_s1..s9`
+    recuaram juntos, com a borda interna ancorada em
+    |X| = 4,35 e a margem de +0,5 m sobre a pintura nova
+    preservada (recuo de 1,0 m; o s1 leste, de AABB curta,
+    recuou 0,45 m); os stands não se mexeram. Medido no
+    layout final: anel livre típico 1,60 m, escalonamento
+    1,40 m, volta 1,25 m, mínima aberta 1,25 m; exposição do
+    disco dos pés à pintura de canteiro na banda caiu
+    (média 0,0251 → 0,0199 m²) sem invasão nova — o pior
+    ponto é o mesmo canto de degrau s2/s3 já quantificado
+    (0,378 → 0,385 m²). **Os mesmos 16 POIs alcançáveis e o
+    portão no mesmo estado (sem caminho): encolher o anel
+    não reabre o norte** — a distância da célula alcançável
+    mais próxima do portão mudou de 17,17 m para 16,68 m só
+    porque o componente alcançável cresceu dentro do anel;
+    as fronteiras por setor são idênticas e a decisão do
+    norte segue com ele. Relatório:
+    docs/ia/flowerhouse-anel-1m-2026-12-21/.*
 17. **Destravamento automático:** sem deslocamento por 0,8 s com destino
     distante ⇒ repath; persistindo, sidestep — sempre seguindo a prioridade
     da regra 15.

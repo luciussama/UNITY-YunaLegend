@@ -277,23 +277,33 @@ namespace YunaLegend.FlowerHouse.Core
                 // pintada da banda + 0,5. As transições de banda são
                 // escalonadas contra as das sebes para o anel de pedra
                 // entre canteiro e sebe nunca selar nos cantos.
-                new FlowerHouseObstacleSpec("garden_arc_e_s1", 4.825f, 42.04f, 0.475f, 0.96f, 0.7f, blocksFairyFlight: false, isVegetation: true),
-                new FlowerHouseObstacleSpec("garden_arc_e_s2", 5.475f, 44.6f, 1.125f, 1.6f, 0.7f, blocksFairyFlight: false, isVegetation: true),
-                new FlowerHouseObstacleSpec("garden_arc_e_s3", 6.025f, 46.95f, 1.675f, 0.75f, 0.7f, blocksFairyFlight: false, isVegetation: true),
-                new FlowerHouseObstacleSpec("garden_arc_e_s4", 6.775f, 48.7f, 2.425f, 1.0f, 0.7f, blocksFairyFlight: false, isVegetation: true),
-                new FlowerHouseObstacleSpec("garden_arc_e_s5", 6.925f, 50.55f, 2.575f, 0.85f, 0.7f, blocksFairyFlight: false, isVegetation: true),
-                new FlowerHouseObstacleSpec("garden_arc_e_s6", 6.625f, 52.0f, 2.275f, 0.6f, 0.7f, blocksFairyFlight: false, isVegetation: true),
-                new FlowerHouseObstacleSpec("garden_arc_e_s7", 6.325f, 54.1f, 1.975f, 1.5f, 0.7f, blocksFairyFlight: false, isVegetation: true),
-                new FlowerHouseObstacleSpec("garden_arc_e_s8", 7.425f, 56.6f, 3.075f, 1.0f, 0.7f, blocksFairyFlight: false, isVegetation: true),
-                new FlowerHouseObstacleSpec("garden_arc_e_s9", 7.725f, 58.55f, 3.375f, 0.95f, 0.7f, blocksFairyFlight: false, isVegetation: true),
-                new FlowerHouseObstacleSpec("garden_arc_w_s1", -5.475f, 44.485f, 1.125f, 1.715f, 0.7f, blocksFairyFlight: false, isVegetation: true),
-                new FlowerHouseObstacleSpec("garden_arc_w_s2", -6.025f, 46.95f, 1.675f, 0.75f, 0.7f, blocksFairyFlight: false, isVegetation: true),
-                new FlowerHouseObstacleSpec("garden_arc_w_s3", -6.775f, 48.7f, 2.425f, 1.0f, 0.7f, blocksFairyFlight: false, isVegetation: true),
-                new FlowerHouseObstacleSpec("garden_arc_w_s4", -6.925f, 50.55f, 2.575f, 0.85f, 0.7f, blocksFairyFlight: false, isVegetation: true),
-                new FlowerHouseObstacleSpec("garden_arc_w_s5", -6.625f, 52.0f, 2.275f, 0.6f, 0.7f, blocksFairyFlight: false, isVegetation: true),
-                new FlowerHouseObstacleSpec("garden_arc_w_s6", -6.325f, 54.1f, 1.975f, 1.5f, 0.7f, blocksFairyFlight: false, isVegetation: true),
-                new FlowerHouseObstacleSpec("garden_arc_w_s7", -7.425f, 56.6f, 3.075f, 1.0f, 0.7f, blocksFairyFlight: false, isVegetation: true),
-                new FlowerHouseObstacleSpec("garden_arc_w_s8", -7.725f, 58.55f, 3.375f, 0.95f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                // Encolhimento de 1,0 m/lado (decisão de Sérgio,
+                // 2026-12-21 18:21; arte aprovada às 18:37): a pintura
+                // nova recuou a folhagem em direção à fonte e as faces
+                // externas abaixo recuaram o mesmo tanto, preservando
+                // a margem de +0,5 sobre a pintura nova (medido na
+                // máscara da candidata: anel livre típico 0,60 → 1,60 m;
+                // relatório em docs/ia/flowerhouse-anel-1m-2026-12-21/).
+                // Exceção medida: o s1 leste, de AABB curta, recuou
+                // 0,45 m (mantém 0,5 m de AABB). Os stands NÃO se
+                // mexeram — a borda interna é a âncora.
+                new FlowerHouseObstacleSpec("garden_arc_e_s1", 4.6f, 42.04f, 0.25f, 0.96f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_arc_e_s2", 4.975f, 44.6f, 0.625f, 1.6f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_arc_e_s3", 5.525f, 46.95f, 1.175f, 0.75f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_arc_e_s4", 6.275f, 48.7f, 1.925f, 1.0f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_arc_e_s5", 6.425f, 50.55f, 2.075f, 0.85f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_arc_e_s6", 6.125f, 52.0f, 1.775f, 0.6f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_arc_e_s7", 5.825f, 54.1f, 1.475f, 1.5f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_arc_e_s8", 6.925f, 56.6f, 2.575f, 1.0f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_arc_e_s9", 7.225f, 58.55f, 2.875f, 0.95f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_arc_w_s1", -4.975f, 44.485f, 0.625f, 1.715f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_arc_w_s2", -5.525f, 46.95f, 1.175f, 0.75f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_arc_w_s3", -6.275f, 48.7f, 1.925f, 1.0f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_arc_w_s4", -6.425f, 50.55f, 2.075f, 0.85f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_arc_w_s5", -6.125f, 52.0f, 1.775f, 0.6f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_arc_w_s6", -5.825f, 54.1f, 1.475f, 1.5f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_arc_w_s7", -6.925f, 56.6f, 2.575f, 1.0f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_arc_w_s8", -7.225f, 58.55f, 2.875f, 0.95f, 0.7f, blocksFairyFlight: false, isVegetation: true),
 
                 // Sebes junto aos muros do jardim, em segmentos: borda
                 // interna = folhagem pintada da banda − 0,5 (o segmento
