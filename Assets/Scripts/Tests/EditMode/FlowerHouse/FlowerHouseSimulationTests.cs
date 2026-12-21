@@ -60,21 +60,51 @@ namespace YunaLegend.FlowerHouse.Tests
             Assert.That(sim.RequiredAwakenedForExit, Is.EqualTo(14),
                 "Portão de saída da Rodada B: 14 de 20 flores despertadas.");
 
-            bool hasFountain = false;
+            // Fonte assimétrica (correção do vão sul, 2026-12-20):
+            // 3 caixas cobrindo o círculo pintado da bacia (raio
+            // 4,31): caixa central com a face sul em Z 46,5 e caixas
+            // laterais recuadas, liberando os cantos de pedra onde a
+            // navegação runtime prendia.
+            var fountainBoxes = new List<FlowerHouseObstacleSpec>();
             foreach (FlowerHouseObstacleSpec obs in layout.Obstacles)
             {
-                if (obs.Id == "garden_fountain")
+                if (obs.Id.StartsWith("garden_fountain"))
                 {
-                    hasFountain = true;
+                    fountainBoxes.Add(obs);
                     Assert.That(obs.BlocksFairyFlight, Is.False,
                         "A fonte é obstáculo baixo: a fada voa por cima.");
-                    Assert.That(obs.HalfWidth, Is.EqualTo(4.1f).Within(0.01f),
-                        "AABB da fonte na borda pintada da bacia (correção de colisão).");
-                    Assert.That(obs.HalfDepth, Is.EqualTo(4.1f).Within(0.01f));
+                }
+
+                if (obs.Id == "garden_fountain")
+                {
+                    Assert.That(obs.HalfWidth, Is.EqualTo(2.6f).Within(0.01f),
+                        "Caixa central da fonte: largura do miolo do círculo.");
+                    Assert.That(obs.HalfDepth, Is.EqualTo(4.31f).Within(0.01f),
+                        "Caixa central vai de borda a borda do círculo pintado (raio 4,31).");
                 }
             }
 
-            Assert.That(hasFountain, Is.True, "A fonte do jardim é um obstáculo do layout.");
+            Assert.That(fountainBoxes.Count, Is.EqualTo(3),
+                "A fonte do jardim tem 3 caixas de colisão (círculo aproximado).");
+            for (int step = 0; step < 72; step++)
+            {
+                double angle = step * Math.PI / 36.0;
+                float px = (float)Math.Cos(angle) * 4.31f;
+                float pz = 50.6f + (float)Math.Sin(angle) * 4.31f;
+                bool covered = false;
+                foreach (FlowerHouseObstacleSpec box in fountainBoxes)
+                {
+                    if (Math.Abs(px - box.CenterX) <= box.HalfWidth + 0.01f
+                        && Math.Abs(pz - box.CenterZ) <= box.HalfDepth + 0.01f)
+                    {
+                        covered = true;
+                        break;
+                    }
+                }
+
+                Assert.That(covered, Is.True,
+                    $"Ponto do círculo da bacia ({px:F2}, {pz:F2}) fora das caixas da fonte.");
+            }
 
             // Limite anti-mato (2026-12-20): canteiros em arco em
             // segmentos com borda interna ±4.35 (franja fechada),
@@ -293,6 +323,155 @@ namespace YunaLegend.FlowerHouse.Tests
 
             Assert.That(walkable, Is.GreaterThan(1000),
                 "A varredura precisa cobrir a área jogável de verdade.");
+        }
+
+        [Test]
+        public void DefaultLayout_TraversalCorridors_KeepMinimumFreeWidthAfterNavMeshErosion()
+        {
+            // Diagnóstico do travamento no vão sul (playtest
+            // 2026-12-20, Yuna parada entre a bacia e os postes com
+            // 12/20 flores): a boca do vão e os canais inferiores são
+            // largos, mas pinch (Z53–55), slot dos bancos e canais
+            // médios são tiras finas — com a erosão antiga do bake
+            // (0,42) o pinch tinha 0,26 m livres (~2 voxels) e o slot
+            // 0,36 m. Este teste mede em scanlines reais do layout a
+            // largura livre de cada corredor de travessia, já erodida
+            // pelo raio do bake (NavMeshAgentRadius), e trava os
+            // mínimos honestos de cada um: vãos >= 1,6 m; anel
+            // >= 1,2 m; tiras finas >= 0,35–0,55 m (>= 3 voxels).
+            FlowerHouseLayout layout = FlowerHouseLayout.CreateDefault();
+            float erosion = FlowerHouseSimulation.NavMeshAgentRadius;
+
+            float FreeWidthAt(float z, float seedX)
+            {
+                float lo = layout.MinX;
+                float hi = layout.MaxX;
+                foreach (FlowerHouseObstacleSpec obs in layout.Obstacles)
+                {
+                    if (Math.Abs(z - obs.CenterZ) >= obs.HalfDepth + erosion)
+                    {
+                        continue;
+                    }
+
+                    float a = obs.CenterX - obs.HalfWidth - erosion;
+                    float b = obs.CenterX + obs.HalfWidth + erosion;
+                    if (a <= seedX && seedX <= b)
+                    {
+                        return 0f;
+                    }
+
+                    if (b <= seedX)
+                    {
+                        lo = Math.Max(lo, b);
+                    }
+
+                    if (a >= seedX)
+                    {
+                        hi = Math.Min(hi, a);
+                    }
+                }
+
+                return hi - lo;
+            }
+
+            void CheckCorridor(string name, float z, float seedX, float minFree)
+            {
+                float free = FreeWidthAt(z, seedX);
+                Assert.That(free, Is.GreaterThanOrEqualTo(minFree),
+                    $"{name}: largura livre {free:F2} m < mínimo {minFree:F2} m (Z={z}, erosão {erosion:F2}).");
+            }
+
+            CheckCorridor("Boca do vão sul", 44.0f, 0.0f, 1.6f);
+            CheckCorridor("Vão sul leste (canal inferior)", 42.0f, 6.6f, 1.6f);
+            CheckCorridor("Vão sul oeste (canal inferior)", 42.0f, -6.0f, 1.6f);
+            CheckCorridor("Canal médio leste", 44.4f, 7.26f, 0.55f);
+            CheckCorridor("Canal médio oeste", 44.4f, -7.26f, 0.55f);
+            CheckCorridor("Anel leste", 51.0f, 10.65f, 1.2f);
+            CheckCorridor("Anel oeste", 51.0f, -10.65f, 1.2f);
+            CheckCorridor("Pinch leste Z53-55", 54.1f, 8.85f, 0.35f);
+            CheckCorridor("Pinch oeste Z53-55", 54.1f, -8.85f, 0.35f);
+            CheckCorridor("Slot do banco leste", 58.5f, 11.65f, 0.45f);
+            CheckCorridor("Slot do banco oeste", 58.5f, -11.65f, 0.45f);
+            CheckCorridor("Vão norte (portão)", 66.0f, 0.0f, 1.6f);
+        }
+
+        [Test]
+        public void StuckRecovery_StationaryGirlEscalatesRepathThenAlternatingSidesteps()
+        {
+            var recovery = new GirlStuckRecovery();
+            const float dt = 0.1f;
+
+            Assert.That(recovery.Tick(true, 5f, 0f, 45f, dt, out _),
+                Is.EqualTo(GirlStuckAction.None), "Primeiro tick só ancora a posição.");
+
+            GirlStuckAction action = GirlStuckAction.None;
+            for (int i = 0; i < 8; i++)
+            {
+                action = recovery.Tick(true, 5f, 0f, 45f, dt, out _);
+            }
+
+            Assert.That(action, Is.EqualTo(GirlStuckAction.Repath),
+                "0,8 s sem deslocamento com alvo longe pede repath.");
+
+            float firstSign = 0f;
+            for (int i = 0; i < 8; i++)
+            {
+                action = recovery.Tick(true, 5f, 0f, 45f, dt, out float sign);
+                if (action == GirlStuckAction.Sidestep)
+                {
+                    firstSign = sign;
+                }
+            }
+
+            Assert.That(action, Is.EqualTo(GirlStuckAction.Sidestep),
+                "Persistindo o travamento, entra o passo lateral.");
+            Assert.That(Math.Abs(firstSign), Is.EqualTo(1f));
+
+            float secondSign = 0f;
+            for (int i = 0; i < 8; i++)
+            {
+                action = recovery.Tick(true, 5f, 0f, 45f, dt, out float sign);
+                if (action == GirlStuckAction.Sidestep)
+                {
+                    secondSign = sign;
+                }
+            }
+
+            Assert.That(action, Is.EqualTo(GirlStuckAction.Sidestep));
+            Assert.That(secondSign, Is.EqualTo(-firstSign),
+                "O passo lateral alterna de lado a cada escalada.");
+        }
+
+        [Test]
+        public void StuckRecovery_ProgressOrArrivalNeverEscalates()
+        {
+            var recovery = new GirlStuckRecovery();
+            const float dt = 0.1f;
+
+            float x = 0f;
+            for (int i = 0; i < 40; i++)
+            {
+                x += 0.03f;
+                Assert.That(recovery.Tick(true, 5f, x, 45f, dt, out _),
+                    Is.EqualTo(GirlStuckAction.None),
+                    "Andando de verdade (0,3 m/s), nunca escala.");
+            }
+
+            for (int i = 0; i < 30; i++)
+            {
+                Assert.That(recovery.Tick(true, 0.3f, x, 45f, dt, out _),
+                    Is.EqualTo(GirlStuckAction.None),
+                    "Perto do alvo é chegada, não travamento.");
+            }
+
+            for (int i = 0; i < 30; i++)
+            {
+                Assert.That(recovery.Tick(false, 5f, x, 45f, dt, out _),
+                    Is.EqualTo(GirlStuckAction.None),
+                    "Sem destino de movimento, nunca escala.");
+            }
+
+            Assert.That(recovery.EscalationLevel, Is.EqualTo(0));
         }
 
         [Test]
