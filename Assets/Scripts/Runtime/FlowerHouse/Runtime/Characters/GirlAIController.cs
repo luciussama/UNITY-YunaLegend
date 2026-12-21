@@ -40,6 +40,29 @@ namespace YunaLegend.FlowerHouse.Runtime
         // bacia/canteiros e a amostragem pula de um lado para outro.
         private readonly GirlStuckRecovery _stuckRecovery = new GirlStuckRecovery();
 
+        // Locomoção dirigida pelo DESLOCAMENTO REAL (Sérgio,
+        // 2026-12-21: "se ela parou de se movimentar fisicamente,
+        // ela tem que parar de movimentar os pés"). Até esta correção
+        // o valor reportado ao sim era a magnitude da velocidade
+        // DESEJADA do steering (_smoothedVelocity) — intenção, não
+        // movimento: contra um obstáculo ou borda, o passo era
+        // grampeado a ~zero mas GirlSpeed seguia cheia, o ciclo de
+        // passos avançava e ela "trocava o passo parada no lugar"
+        // (visto por ele no celular e no vídeo do checkpoint,
+        // andando para cima contra o fim do corredor). Agora o
+        // controlador mede a distância que o corpo REALMENTE
+        // percorreu em cada passo externo (posição do sim antes x
+        // depois, já resolvidos NavMesh, piso de progresso e o
+        // empurrão de AABBs do sim) e reporta só a velocidade medida
+        // pelo medidor puro GirlLocomotionActivity (suavização +
+        // histerese). O valor lido no passo é o acumulado até o frame
+        // anterior — um frame de atraso, imperceptível, em troca de
+        // nunca reportar intenção como movimento.
+        private readonly GirlLocomotionActivity _locomotion = new GirlLocomotionActivity();
+        private float _lastGirlX;
+        private float _lastGirlZ;
+        private bool _hasLastGirlPosition;
+
         // Piso de progresso no runtime (regra de Sérgio: "ela para de
         // voltar para trás"; playtest 2026-12-20, Yuna presa na face
         // sul da ilha central): a guarda pura do Core resolve o
@@ -265,6 +288,7 @@ namespace YunaLegend.FlowerHouse.Runtime
                 _sidestepSeconds = 0f;
                 _smoothedVelocity = Vector3.Lerp(_smoothedVelocity, Vector3.zero, Mathf.Clamp01(dt * 10f));
                 sim.ApplyExternalGirlStep(sim.GirlX, sim.GirlZ, sim.GirlFacingX, sim.GirlFacingZ, 0f, dt);
+                TickMeasuredLocomotion(sim, dt);
                 SyncVisuals(sim, Vector3.zero);
                 _traceRawX = sim.GirlTargetX;
                 _traceRawZ = sim.GirlTargetZ;
@@ -476,17 +500,50 @@ namespace YunaLegend.FlowerHouse.Runtime
                 _agent.nextPosition = nextPos;
             }
 
-            float actualSpeed = _smoothedVelocity.magnitude;
-            float faceX = actualSpeed > 0.1f ? _smoothedVelocity.x / actualSpeed : sim.GirlFacingX;
-            float faceZ = actualSpeed > 0.1f ? _smoothedVelocity.z / actualSpeed : sim.GirlFacingZ;
+            // O facing continua vindo da velocidade de steering (ela
+            // olha para onde quer ir, mesmo encostada num obstáculo);
+            // a VELOCIDADE reportada ao sim, não: é a medida do
+            // deslocamento real acumulado pelo GirlLocomotionActivity
+            // — é ela que alimenta GirlSpeed, o avanço do ciclo de
+            // passos, a pose do rig e o som dos passinhos.
+            float steerSpeed = _smoothedVelocity.magnitude;
+            float faceX = steerSpeed > 0.1f ? _smoothedVelocity.x / steerSpeed : sim.GirlFacingX;
+            float faceZ = steerSpeed > 0.1f ? _smoothedVelocity.z / steerSpeed : sim.GirlFacingZ;
 
-            sim.ApplyExternalGirlStep(nextPos.x, nextPos.z, faceX, faceZ, actualSpeed, dt);
+            sim.ApplyExternalGirlStep(nextPos.x, nextPos.z, faceX, faceZ, _locomotion.EffectiveSpeedMetersPerSecond, dt);
             if (_agent != null && _agent.isOnNavMesh)
             {
                 _agent.nextPosition = new Vector3(sim.GirlX, 0f, sim.GirlZ);
             }
+
+            TickMeasuredLocomotion(sim, dt);
             SyncVisuals(sim, _smoothedVelocity);
             TickQaGirlTrace(sim, dt);
+        }
+
+        // Mede o deslocamento REAL que o passo externo realizou
+        // (posição do sim agora x posição registrada no tick
+        // anterior) e alimenta o medidor de locomoção. Roda DEPOIS
+        // do ApplyExternalGirlStep para a medida já incluir todos os
+        // grampos (amostragem do NavMesh, ClampStep do piso de
+        // progresso e o empurrão de AABBs dentro do sim). No primeiro
+        // tick só registra a referência, sem medir salto de teleporte.
+        private void TickMeasuredLocomotion(FlowerHouseSimulation sim, float dt)
+        {
+            if (!_hasLastGirlPosition)
+            {
+                _lastGirlX = sim.GirlX;
+                _lastGirlZ = sim.GirlZ;
+                _hasLastGirlPosition = true;
+                _locomotion.Tick(0f, dt);
+                return;
+            }
+
+            float movedX = sim.GirlX - _lastGirlX;
+            float movedZ = sim.GirlZ - _lastGirlZ;
+            _lastGirlX = sim.GirlX;
+            _lastGirlZ = sim.GirlZ;
+            _locomotion.Tick(Mathf.Sqrt(movedX * movedX + movedZ * movedZ), dt);
         }
 
         // Emissão do girl_trace (1x/s de jogo). WebQaRuntime.LogEvent
