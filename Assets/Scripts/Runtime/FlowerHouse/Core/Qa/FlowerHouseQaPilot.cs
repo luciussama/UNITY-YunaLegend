@@ -26,13 +26,17 @@ namespace YunaLegend.FlowerHouse.Core
         // a única travessia norte-sul do jardim é o anel de pedra ao
         // redor dos canteiros (segmentos escalonados, com pinch em
         // Z 53–55 onde a sebe boja) + os slots ao lado dos bancos do
-        // mirante até o norte do portão. A rota de saída sobe pelo
-        // anel OESTE (o slot leste do terraço selou com as margens;
-        // o anel leste só se alcança pelo norte), cruza ao norte dos
-        // postes da treliça e entra pelo vão central. Os POIs do
-        // jardim ficam na espinha central de pedra (vão sul, pedra
-        // ao norte da bacia e vão central), então a coleta usa a
-        // mesma rota para alcançar o bolso norte da fonte.
+        // mirante. Selo norte (2026-12-21, decisão de Sérgio): o fim
+        // norte dos slots é sebe sem caminho e está selado no corte
+        // medido Z 65,0 (garden_slot_seal_north_w/e) — a rota NÃO
+        // sobe mais ao fundo ilustrado da treliça; do slot ela mira
+        // o vão central do portão e o bolso, perna que hoje esbarra
+        // no canteiro do portão e só fecha com o elo futuro
+        // (estrutura-chão da regra 23, com aterrissagem no slot em
+        // Z ≈ 64–65). Os POIs do jardim ficam na espinha central de
+        // pedra (vão sul, pedra ao norte da bacia e vão central),
+        // então a coleta usa a mesma rota para alcançar o bolso
+        // norte da fonte.
         private static readonly (float X, float Z)[] GuideRoute =
         {
             ( 0.0f,  5.8f),
@@ -50,9 +54,10 @@ namespace YunaLegend.FlowerHouse.Core
         };
 
         // Rota do anel oeste: vão sul → slot do lóbulo → pinch →
-        // slot do banco → norte dos postes → vão central (bolso) →
-        // portão. Waypoints de pinch/slot exigem tolerância apertada
-        // (ver RouteGoal); os demais avançam por proximidade.
+        // slot do banco (até o corte do selo, Z 65,0) → vão central
+        // do portão → bolso. Waypoints de pinch/slot exigem
+        // tolerância apertada (ver RouteGoal); os demais avançam
+        // por proximidade.
         private static readonly (float X, float Z)[] WestRingRoute =
         {
             // Entrada do anel: primeiro o vão sul norte (0, 45.3)
@@ -86,8 +91,14 @@ namespace YunaLegend.FlowerHouse.Core
             (-11.2f, 55.9f),
             (-11.6f, 58.8f),
             (-11.8f, 60.0f),
-            (-11.8f, 68.0f),
-            (-11.8f, 71.6f),
+            // Selo norte (2026-12-21): os waypoints antigos do slot
+            // ao norte do corte — (-11.8, 68.0) e o ponto sobre o
+            // backdrop (-11.8, 71.6) — SAÍRAM da rota: ao norte de
+            // Z 65,0 o slot é sebe selada, e nenhum alvo pode mais
+            // projetar para dentro da zona. Do slot a rota mira o
+            // vão central do portão (0, 71.2) e desce ao bolso
+            // (0, 64.0); a perna slot→vão esbarra hoje no canteiro
+            // do portão (a fase não completa até o elo da regra 23).
             ( 0.0f, 71.2f),
             ( 0.0f, 64.0f)
         };
@@ -95,8 +106,10 @@ namespace YunaLegend.FlowerHouse.Core
         // Rota do slot leste (ela já está no anel leste): sobe o
         // anel até o pinch, cruza a volta do canteiro pela
         // passarela leste (mesma geometria espelhada da oeste) e
-        // sobe pelo slot do banco até o norte dos postes, entrando
-        // pelo vão central.
+        // sobe pelo slot do banco até o corte do selo (Z 65,0),
+        // daí ao vão central — sem nunca mirar a zona selada nem
+        // o backdrop (os antigos (11.8, 68.0) e (11.8, 71.2)
+        // saíram da rota em 2026-12-21).
         private static readonly (float X, float Z)[] EastSlotRoute =
         {
             ( 8.85f, 53.6f),
@@ -104,8 +117,6 @@ namespace YunaLegend.FlowerHouse.Core
             (11.2f, 55.9f),
             (11.6f, 58.8f),
             (11.8f, 60.0f),
-            (11.8f, 68.0f),
-            (11.8f, 71.2f),
             ( 0.0f, 71.2f),
             ( 0.0f, 64.0f)
         };
@@ -391,35 +402,12 @@ namespace YunaLegend.FlowerHouse.Core
                 _gardenRouteIndex--;
             }
 
-            // Já ao norte dos postes (Z > 70.86) com o objetivo
-            // ainda no waypoint do slot norte: avança direto ao
-            // vão central, sem gastar a janela de foco indo ao
-            // oeste para depois cruzar a faixa de volta.
-            if (!_gardenRouteEast && _gardenRouteIndex + 1 < route.Length
-                && route[_gardenRouteIndex].Z > 71f && route[_gardenRouteIndex].X < -11f
-                && run.GirlZ > 70.86f)
-            {
-                _gardenRouteIndex++;
-            }
-
-            // Travessia norte: se um pulo devolveu a Yuna para a
-            // face norte dos canteiros do portão (Z < 70.9) com o
-            // objetivo já no vão central norte, mira num ponto
-            // intermediário da faixa norte (-6.5, 71.6) em vez de
-            // voltar ao slot oeste: a perna NW é curta e sobra
-            // janela de foco para cruzar a faixa até o vão.
-            if (!_gardenRouteEast
-                && Math.Abs(route[_gardenRouteIndex].X) < 0.01f
-                && route[_gardenRouteIndex].Z > 71f
-                && run.GirlZ < 70.9f && run.GirlX < -2f)
-            {
-                float idx = -6.5f - run.GirlX;
-                float idz = 71.6f - run.GirlZ;
-                if (idx * idx + idz * idz > 1.5f * 1.5f)
-                {
-                    return (-6.5f, 71.6f);
-                }
-            }
+            // (Os dois atalhos da antiga travessia do backdrop —
+            // o salto "já ao norte dos postes" e o alvo
+            // intermediário (-6.5, 71.6) sobre a faixa ilustrada —
+            // foram removidos em 2026-12-21 com o selo norte:
+            // nenhum alvo pode projetar para dentro da zona
+            // selada nem do backdrop.)
 
             // Regressão do bolso: se um pulo lateral devolveu a Yuna
             // ao bolso entre fonte e s1/s2 (faces leste dos
@@ -455,11 +443,10 @@ namespace YunaLegend.FlowerHouse.Core
             float distSq = dx * dx + dz * dz;
             // Pinch do anel (Z 53–55), slots dos bancos e o vão sul
             // norte (0, 45.6 — eleva o piso de progresso): tolerância
-            // apertada para alinhar a entrada.
-            // Slots dos bancos e pinch: apertado. O waypoint do
-            // slot norte (-11.8, 71.6) fica solto (2,4): apertado,
-            // a Yuna gasta a janela de foco indo ao oeste para
-            // depois cruzar a faixa norte inteira de volta.
+            // apertada para alinhar a entrada nos vãos estreitos.
+            // (O antigo waypoint do slot norte (-11.8, 71.6), que
+            // ficava solto sobre o backdrop, saiu da rota com o
+            // selo de 2026-12-21.)
             bool tight = (Math.Abs(wp.X) > 11f && wp.Z < 71f)
                 || Math.Abs(Math.Abs(wp.X) - 8.85f) < 0.01f
                 || Math.Abs(Math.Abs(wp.X) - 10.6f) < 0.01f
@@ -560,7 +547,7 @@ namespace YunaLegend.FlowerHouse.Core
         // A rota do jardim é necessária quando a flor-alvo e a Yuna
         // estão em zonas separadas pela barreira fonte+canteiros:
         // bolso norte (Z >= 54.7) de um lado, sul/anel do outro; ou
-        // anel leste isolado (só sai pelo slot norte).
+        // anel leste isolado (só sai pelo slot leste, até o corte).
         private static bool NeedsGardenRoute(FlowerHouseSimulation run, FlowerPoiSpec poi)
         {
             bool poiInPocket = poi.Z >= PocketMinZ;

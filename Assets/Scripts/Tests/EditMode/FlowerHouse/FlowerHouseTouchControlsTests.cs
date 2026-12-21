@@ -36,8 +36,10 @@ namespace YunaLegend.FlowerHouse.Tests
             bool pastIsland = false;
             // Limite anti-mato (2026-12-20): a saída pelo jardim segue
             // a mesma rota do piloto — vão sul, anel oeste com pinch
-            // em Z 53–55, slot do banco, norte dos postes e vão
-            // central — porque a franja fonte↔canteiros fechou.
+            // em Z 53–55, slot do banco e vão central — porque a
+            // franja fonte↔canteiros fechou. Selo norte (2026-12-21):
+            // o slot termina no corte Z 65,0; os pontos do slot ao
+            // norte do corte e sobre o backdrop saíram da rota.
             var westRingRoute = new[]
             {
                 new Vector2(0f, 45.6f),
@@ -55,8 +57,6 @@ namespace YunaLegend.FlowerHouse.Tests
                 new Vector2(-11.2f, 55.9f),
                 new Vector2(-11.6f, 58.8f),
                 new Vector2(-11.8f, 60f),
-                new Vector2(-11.8f, 68f),
-                new Vector2(-11.8f, 71.6f),
                 new Vector2(0f, 71.6f),
                 new Vector2(0f, 64f)
             };
@@ -67,8 +67,6 @@ namespace YunaLegend.FlowerHouse.Tests
                 new Vector2(11.2f, 55.9f),
                 new Vector2(11.6f, 58.8f),
                 new Vector2(11.8f, 60f),
-                new Vector2(11.8f, 68f),
-                new Vector2(11.8f, 71.6f),
                 new Vector2(0f, 71.6f),
                 new Vector2(0f, 64f)
             };
@@ -161,21 +159,10 @@ namespace YunaLegend.FlowerHouse.Tests
                     gardenRouteIndex--;
                 }
 
-                if (!gardenRouteEast && gardenRouteIndex + 1 < route.Length
-                    && route[gardenRouteIndex].y > 71f && route[gardenRouteIndex].x < -11f
-                    && sim.GirlZ > 70.86f)
-                {
-                    gardenRouteIndex++;
-                }
-
-                if (!gardenRouteEast
-                    && Mathf.Abs(route[gardenRouteIndex].x) < 0.01f
-                    && route[gardenRouteIndex].y > 71f
-                    && sim.GirlZ < 70.9f && sim.GirlX < -2f
-                    && Vector2.Distance(new Vector2(sim.GirlX, sim.GirlZ), new Vector2(-6.5f, 71.6f)) > 1.5f)
-                {
-                    return new Vector2(-6.5f, 71.6f);
-                }
+                // (Os atalhos da antiga travessia do backdrop — o
+                // salto "já ao norte dos postes" e o alvo
+                // intermediário (-6.5, 71.6) — foram removidos em
+                // 2026-12-21 com o selo norte, igual ao piloto.)
 
                 if (!gardenRouteEast && gardenRouteIndex > 1
                     && sim.GirlX > -4.6f && sim.GirlZ > 42.4f && sim.GirlZ < 47f)

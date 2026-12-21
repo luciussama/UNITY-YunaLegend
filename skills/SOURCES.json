@@ -24,7 +24,8 @@
   "project_authored": [
     "yuna-project",
     "yuna-visual-validation",
-    "yuna-webgl"
+    "yuna-webgl",
+    "yuna-collision-boundary-audit"
   ],
   "scope": "Instrucoes e recursos de autoria; nao inclui contas, chaves, executaveis de Unity ou provedores de ferramentas."
 }

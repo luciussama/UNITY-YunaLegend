@@ -111,6 +111,33 @@ Registrado em 2026-12-20, reunindo decisões de 2026-12-17 a 2026-12-20.
     (−11.7, 67.5, com 14/20 despertadas) e a fase segue sem completar
     até Sérgio decidir esse elo (nova estrutura no mesmo desenho,
     repintar o trecho como caminho de pedra, ou mover o portão).*
+
+    *Adendo — selo norte dos slots (2026-12-21, fecha as dúvidas
+    D1/G1 da auditoria): vendo o quadro da captura refO — a Yuna no
+    fim norte do slot oeste, encostada na treliça/sebe — Sérgio
+    decidiu: ali não há caminho nem estrutura que justifique a
+    subida; sem escada nem passarela, o trecho é sebe e fica
+    INACESSÍVEL. Corte medido na máscara da auditoria por
+    componente, no canal de cada slot: o último trecho contínuo de
+    chão atravessando o canal (1,25–1,30 m) está em Z 64,25–64,75;
+    de Z 65,0 em diante o maior trecho contínuo é ≤ 0,30 m (bordas
+    de pedra do canteiro e da base do muro) e some em 66,5; de 68,6
+    é o fundo ilustrado. Selo: regiões `nonfloor_slot_north_w/e` +
+    obstáculos gêmeos `garden_slot_seal_north_w/e`, X ±[11.0,
+    12.6], Z [65.0, 68.6] (constante `SlotNorthSealCutZ` do
+    layout). Os pontos de rota do piloto ao norte do corte e sobre
+    o backdrop saíram da rota, e nenhum alvo de seguir/admirar
+    projeta mais para dentro da zona; com o selo, o piloto nem
+    mira mais o fim do slot — para no corte. Os stands mais ao
+    norte (arco norte, Z 58,15; bancos, Z 58,2) ficam ao sul do
+    corte: piso de progresso e válvula de liberação não dependem
+    de nada na zona selada. Princípio permanente, válido para a
+    fase inteira: **onde a arte não mostra caminho nem estrutura
+    que justifique a passagem, a área é inalcançável — nunca rota
+    "porque a caixa deixava".** Se um dia houver passarela
+    horizontal (regra 23, decisão ainda pendente), a aterrissagem
+    compatível no lado do slot é Z ≈ 64,0–65,0 — a faixa de pedra
+    medida —, nunca ao norte do corte.*
 17. **Destravamento automático:** sem deslocamento por 0,8 s com destino
     distante ⇒ repath; persistindo, sidestep — sempre seguindo a prioridade
     da regra 15.
@@ -173,3 +200,7 @@ Registrado em 2026-12-20, reunindo decisões de 2026-12-17 a 2026-12-20.
 **Tratando o desenho como camadas, Yuna e Nanda desenham SEMPRE acima dos painéis e de qualquer objeto da fase, em qualquer Z** (as sombras de chão delas continuam baixas e fixas, coladas no piso). A matemática é a `FlowerHouseSortingPolicy` do Core (pisos 300 para a Yuna e 340+ para as peças da Nanda sobre a fórmula por Z). *Origem: hipótese H1 da auditoria da regra 24 — a fórmula por Z jogava o corpo da Yuna para trás do painel do jardim ao norte de Z 52,45 (e a fada ao norte de Z ~71): era desenho, não colisão. Decisão dele ao receber a auditoria: "traga a Yuna e a Nanda para a camada superior".*
 
 **Grama/vegetação rasteira com efeito:** ele quer a Yuna podendo entrar em vegetação **se** um efeito vender a entrada (sem sensação de flutuar). Estado: protótipo atrás da flag QA aguardando o julgamento dele na captura — efeito (a) alfa na parte inferior do sprite + afundamento, dirigido pela classe do solo da máscara da auditoria (`GirlGrassEffect`/`FlowerHouseGroundMask`), julgado **viável**; efeito (b) "grama se abrindo" julgado **inviável** sobre pintura plana (só distorção ótica, spike no QA para ele ver). **Enquanto ele não aprovar o efeito e o escopo (dúvidas G1–G3 do relatório da rodada), a regra 16 vale integralmente: ela não entra em vegetação nenhuma, e nenhuma área nova foi liberada.** Se nenhum efeito for aprovado, a decisão dele (item 3) é definitiva: nunca entrar na vegetação. Reduzir a grama dos caminhos é o último fallback, o que ele menos aconselha. Relatório: `docs/ia/flowerhouse-efeitos-grama-2026-12-21/RELATORIO.md`.
+
+## Regra 26 — "Não sei" declarado vence chute executado (Sérgio, 2026-12-21)
+
+**Assumir "não sei" é preferível a fazer algo sem certeza.** Diante de dúvida real — na arte, na geometria, no comportamento — a IA declara a dúvida e pergunta a Sérgio ANTES de executar; nunca preenche a lacuna com uma suposição silenciosa, uma exceção não documentada ou uma área liberada "porque parecia caminho". Vale para todas as IAs do projeto e reforça a regra 24 (auditoria da FlowerHouse: os corredores ao norte eram sebe pintada e a rota subia nela como se fosse caminho — o erro nasceu de assumir, sem declarar, que slot medido em caixa era caminho na arte).

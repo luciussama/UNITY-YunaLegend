@@ -16,6 +16,18 @@ namespace YunaLegend.FlowerHouse.Core
         public const float DefaultMinZ = 1.2f;
         public const float DefaultMaxZ = 72.5f;
 
+        // Selo norte dos corredores laterais (decisão de Sérgio,
+        // 2026-12-21): corte MEDIDO na máscara da auditoria
+        // (mask_mundo_classes.npy, grade 0,05 m), por componente,
+        // no canal livre de cada slot — o último trecho contínuo
+        // de CHÃO atravessando o canal some em Z 65,0 nos DOIS
+        // lados. Ao norte do corte o slot é sebe/grama sem caminho
+        // (e, de Z 68,6, o fundo ilustrado da treliça, cuja face
+        // sul é SlotNorthSealMaxZ): inalcançável, sem exceção —
+        // não há escada nem estrutura que justifique a subida.
+        public const float SlotNorthSealCutZ = 65.0f;
+        public const float SlotNorthSealMaxZ = 68.6f;
+
         public float MinX { get; }
         public float MaxX { get; }
         public float MinZ { get; }
@@ -101,7 +113,11 @@ namespace YunaLegend.FlowerHouse.Core
             // onde a arte mostra folhagem além dos AABBs antigos
             // (ilha, mesas de orquídea, bancadas sul, canteiros de
             // parede norte, prateleiras da porta); pilastras são
-            // pedra sem vegetação e não mudaram.
+            // pedra sem vegetação e não mudaram. Adendo 2026-12-21:
+            // o slot ao lado dos bancos é passagem só até Z 65,0 —
+            // o fim norte dele é sebe sem caminho e está SELADO
+            // (garden_slot_seal_north_w/e; ver o comentário do selo
+            // e a regra canônica 16).
             var obstacles = new List<FlowerHouseObstacleSpec>
             {
                 // South Wing — potting benches com plantas (folhagem
@@ -352,7 +368,31 @@ namespace YunaLegend.FlowerHouse.Core
                 // cima da ilustração. Só o vão central do portão
                 // (|X| < 2.15) é caminho de pedra.
                 new FlowerHouseObstacleSpec("garden_gate_backdrop_e",  7.375f, 70.55f, 5.225f, 1.95f, 3.0f, blocksFairyFlight: true),
-                new FlowerHouseObstacleSpec("garden_gate_backdrop_w", -7.375f, 70.55f, 5.225f, 1.95f, 3.0f, blocksFairyFlight: true)
+                new FlowerHouseObstacleSpec("garden_gate_backdrop_w", -7.375f, 70.55f, 5.225f, 1.95f, 3.0f, blocksFairyFlight: true),
+
+                // Selo norte dos slots (decisão de Sérgio,
+                // 2026-12-21, fechando as dúvidas D1/G1 da
+                // auditoria): o corredor lateral ao lado dos bancos
+                // só é caminho até o corte medido na máscara
+                // (SlotNorthSealCutZ = 65,0): o último trecho
+                // contínuo de pedra atravessando o canal mede
+                // 1,25–1,30 m em Z 64,25–64,75; de 65,0 em diante
+                // o maior trecho contínuo de chão no canal é
+                // <= 0,30 m (respingos da borda de pedra do
+                // canteiro do portão e da base do muro — menos que
+                // o diâmetro dela) e some de vez em 66,5; o resto
+                // é sebe/grama de clareira e, de 68,6, o fundo
+                // ilustrado. Acima do corte não há escada nem
+                // estrutura que justifique a subida: é sebe, e
+                // sebe é inalcançável (regra canônica 16). O selo
+                // cobre o canal inteiro, do corte até encostar na
+                // face sul do backdrop (68,6), entre o muro (face
+                // leste ∓12,3) e o canteiro do portão (face oeste
+                // ±11,2), com folga sobre os dois vizinhos — a
+                // Yuna para no corte, nunca mais encostada na
+                // treliça como na captura refO.
+                new FlowerHouseObstacleSpec("garden_slot_seal_north_w", -11.8f, 66.8f, 0.8f, 1.8f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_slot_seal_north_e",  11.8f, 66.8f, 0.8f, 1.8f, 0.7f, blocksFairyFlight: false, isVegetation: true)
             };
 
             // POIs de flores com stands 100% sobre pedra/madeira
@@ -443,7 +483,14 @@ namespace YunaLegend.FlowerHouse.Core
                 new FlowerHouseObstacleSpec("nonfloor_bed_wrap_w_outer", -12.175f, 55.9f, 0.175f, 1.4f, 0.7f, blocksFairyFlight: false, isVegetation: true),
                 new FlowerHouseObstacleSpec("nonfloor_bed_wrap_w_inner",  -9.425f, 55.9f, 0.175f, 1.4f, 0.7f, blocksFairyFlight: false, isVegetation: true),
                 new FlowerHouseObstacleSpec("nonfloor_gate_backdrop_e",  7.375f, 70.55f, 5.225f, 1.95f, 3.0f, blocksFairyFlight: true),
-                new FlowerHouseObstacleSpec("nonfloor_gate_backdrop_w", -7.375f, 70.55f, 5.225f, 1.95f, 3.0f, blocksFairyFlight: true)
+                new FlowerHouseObstacleSpec("nonfloor_gate_backdrop_w", -7.375f, 70.55f, 5.225f, 1.95f, 3.0f, blocksFairyFlight: true),
+                // Fim norte dos slots além do corte medido
+                // (Z 65,0 → face sul do backdrop, 68,6): sebe/
+                // clareira sem caminho na arte — região gêmea dos
+                // obstáculos garden_slot_seal_north_w/e acima
+                // (decisão de Sérgio, 2026-12-21; dúvidas D1/G1).
+                new FlowerHouseObstacleSpec("nonfloor_slot_north_w", -11.8f, 66.8f, 0.8f, 1.8f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("nonfloor_slot_north_e",  11.8f, 66.8f, 0.8f, 1.8f, 0.7f, blocksFairyFlight: false, isVegetation: true)
             };
 
             return new FlowerHouseLayout(

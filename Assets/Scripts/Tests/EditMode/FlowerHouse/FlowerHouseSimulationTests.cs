@@ -344,7 +344,7 @@ namespace YunaLegend.FlowerHouse.Tests
             Assert.That(layout.NonFloorRegions, Is.Not.Null,
                 "O layout padrão precisa declarar as regiões de não-chão medidas.");
             Assert.That(layout.NonFloorRegions.Count, Is.GreaterThanOrEqualTo(14),
-                "A revisão mediu 14 regiões de não-chão (7 por lado); com a volta partida nas passarelas são 16 (8 por lado).");
+                "A revisão mediu 14 regiões de não-chão (7 por lado); com a volta partida nas passarelas são 16 (8 por lado); com o selo norte dos slots (2026-12-21) são 18 (9 por lado).");
             float solidRadius = FlowerHouseSimulation.GirlRadius + 0.08f;
 
             bool InsideExpanded(float x, float z, FlowerHouseObstacleSpec obs, float expand)
@@ -411,6 +411,120 @@ namespace YunaLegend.FlowerHouse.Tests
 
             Assert.That(walkable, Is.GreaterThan(1000),
                 "A varredura precisa cobrir a área jogável de verdade.");
+        }
+
+        [Test]
+        public void DefaultLayout_SlotNorthSealed_NoWalkablePointNorthOfMeasuredCut()
+        {
+            // Selo norte dos slots (decisão de Sérgio, 2026-12-21,
+            // fechando as dúvidas D1/G1 da auditoria): vendo o
+            // quadro da captura refO — a Yuna no fim norte do slot
+            // oeste, encostada na treliça — ele decidiu: ali não há
+            // caminho nem estrutura que justifique a subida; o
+            // trecho é sebe e fica INACESSÍVEL. Corte MEDIDO na
+            // máscara da auditoria (mask_mundo_classes.npy, grade
+            // 0,05 m), por componente, no canal livre de cada slot
+            // (oeste X [-12.3, -11.0]; leste espelhado):
+            //   - o último trecho contínuo de CHÃO atravessando o
+            //     canal mede 1,30 m (oeste) e 1,25–1,30 m (leste)
+            //     em Z 64,25–64,75;
+            //   - de Z 65,0 em diante o maior trecho contínuo de
+            //     chão no canal é <= 0,30 m (respingos da borda de
+            //     pedra do canteiro do portão e da base do muro —
+            //     menos que o diâmetro dela) e some em Z 66,5;
+            //   - de Z 68,6 o canal é FUNDO (o backdrop já selava).
+            // Corte: Z = 65,0 nos dois lados (SlotNorthSealCutZ do
+            // layout). Este teste trava: (1) a geometria do selo —
+            // região e obstáculo gêmeos, do corte até a face sul do
+            // backdrop; (2) NENHUM ponto caminhável (critério da
+            // varredura de chão, grade 0,25 m) ao norte do corte
+            // nas bandas dos corredores, incluindo as franjas do
+            // canteiro do portão e do backdrop; (3) a passagem do
+            // slot ao sul do corte segue aberta; (4) nenhum stand
+            // de POI cai no selo — os mais ao norte (arco norte,
+            // Z 58,15; bancos, Z 58,2) ficam ao sul do corte, logo
+            // o piso de progresso e a válvula de liberação não
+            // dependem de nada na zona selada.
+            FlowerHouseLayout layout = FlowerHouseLayout.CreateDefault();
+            float cut = FlowerHouseLayout.SlotNorthSealCutZ;
+            float solidRadius = FlowerHouseSimulation.GirlRadius + 0.08f;
+
+            bool InsideExpanded(float x, float z, FlowerHouseObstacleSpec obs, float expand)
+            {
+                return Math.Abs(x - obs.CenterX) < obs.HalfWidth + expand
+                    && Math.Abs(z - obs.CenterZ) < obs.HalfDepth + expand;
+            }
+
+            bool Blocked(float x, float z)
+            {
+                foreach (FlowerHouseObstacleSpec obs in layout.Obstacles)
+                {
+                    if (InsideExpanded(x, z, obs, solidRadius))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+            FlowerHouseObstacleSpec FindRegion(string id)
+            {
+                foreach (FlowerHouseObstacleSpec region in layout.NonFloorRegions)
+                {
+                    if (region.Id == id)
+                    {
+                        return region;
+                    }
+                }
+
+                Assert.Fail($"Região de não-chão {id} não encontrada.");
+                return default;
+            }
+
+            int checkedPoints = 0;
+            foreach (float side in new[] { -1f, 1f })
+            {
+                string s = side < 0f ? "w" : "e";
+                FlowerHouseObstacleSpec region = FindRegion("nonfloor_slot_north_" + s);
+                Assert.That(region.CenterX, Is.EqualTo(side * 11.8f).Within(0.001f),
+                    $"Selo {s} fora do canal do slot.");
+                Assert.That(region.CenterZ - region.HalfDepth, Is.EqualTo(cut).Within(0.001f),
+                    $"Face sul do selo {s} precisa ser o corte medido (Z 65,0).");
+                Assert.That(region.CenterZ + region.HalfDepth,
+                    Is.EqualTo(FlowerHouseLayout.SlotNorthSealMaxZ).Within(0.001f),
+                    $"Face norte do selo {s} precisa encostar na face sul do backdrop (Z 68,6).");
+
+                // (2) Nenhum ponto caminhável ao norte do corte na
+                // banda do corredor — do muro ao canteiro do portão,
+                // passando pelo backdrop.
+                for (float z = cut + 0.125f; z <= 69.2f; z += 0.25f)
+                {
+                    for (float ax = 10.2f; ax <= 12.6f; ax += 0.25f)
+                    {
+                        checkedPoints++;
+                        Assert.That(Blocked(side * ax, z), Is.True,
+                            $"Ponto caminhável ({side * ax:F2}, {z:F2}) ao norte do corte no corredor {s}: o selo furou.");
+                    }
+                }
+
+                // (3) A passagem do slot ao sul do corte segue
+                // aberta (waypoint real da rota do piloto).
+                Assert.That(Blocked(side * 11.65f, 58.8f), Is.False,
+                    $"Passagem do slot {s} ao sul do corte fechou indevidamente.");
+            }
+
+            Assert.That(checkedPoints, Is.GreaterThan(300),
+                "A varredura do selo precisa cobrir as duas bandas de verdade.");
+
+            // (4) Nenhum stand de POI dentro do selo, em nenhum lado.
+            foreach (FlowerPoiSpec poi in layout.FlowerPois)
+            {
+                Assert.That(InsideExpanded(poi.X, poi.Z, FindRegion("nonfloor_slot_north_w"), 0f), Is.False,
+                    $"Stand {poi.Id} dentro do selo norte oeste.");
+                Assert.That(InsideExpanded(poi.X, poi.Z, FindRegion("nonfloor_slot_north_e"), 0f), Is.False,
+                    $"Stand {poi.Id} dentro do selo norte leste.");
+            }
         }
 
         [Test]
@@ -602,8 +716,8 @@ namespace YunaLegend.FlowerHouse.Tests
                 }
             }
 
-            Assert.That(layout.NonFloorRegions.Count, Is.EqualTo(16),
-                "14 regiões da revisão chão-somente, com a volta partida em 2 por lado = 16.");
+            Assert.That(layout.NonFloorRegions.Count, Is.EqualTo(18),
+                "14 regiões da revisão chão-somente, com a volta partida em 2 por lado = 16, mais o selo norte dos slots (1 por lado, 2026-12-21) = 18.");
         }
 
         [Test]
