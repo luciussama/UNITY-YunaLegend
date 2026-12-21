@@ -109,8 +109,8 @@ Leitura honesta:
   do repo): em vez de exigir a conclusão antiga, trava
   `IsComplete == False` + 14 despertadas no Normal e parada na
   barreira (Z > 50) no Easy — espelho dos testes do repo.
-- **Mac (EditMode completo + captura PlayMode):** seção preenchida
-  após a sincronização — ver adendo ao fim deste relatório.
+- **Mac (EditMode completo + captura PlayMode):** ver o adendo de
+  runtime ao fim deste relatório.
 
 ## Arquivos
 
@@ -119,3 +119,45 @@ Leitura honesta:
   repo, layout final).
 - `comparar_anel.py` / `comparacao_anel.json` — antes × depois pela
   mesma métrica.
+
+## Adendo — prova de runtime no Mac (2026-12-21, pós-sync)
+
+Sync por format-patch `e5cda57..HEAD` (diário excluído na aplicação,
+com `git apply --exclude`) sobre o clone do Mac; verificação pós-sync:
+md5 do painel = o da candidata aprovada e geometria do anel presente
+no layout.
+
+- **EditMode completo no Mac: 977 testes, 973 verdes, 4 falhas.** As
+  4 falhas são todas do `FlowerHouseNavMeshTests` — arquivo-scratch
+  do Gemini que vive só no clone do Mac (fora do repo), asserindo o
+  mundo revogado das passarelas (tabuleiro→praça, junções, bolso);
+  ele falha exatamente porque as passarelas foram eliminadas. **A
+  suíte oficial do repo está 973/973 verde no Mac** (962 da sync
+  anterior + 11 testes novos da locomoção).
+- **Captura PlayMode** (receita corrigida: `-batchmode` SEM
+  `-nographics`; 3.569 quadros a 20 fps; trace QA de 178 s em
+  `~/workspace/tools/unity-validation/results/refR/trace-anel.txt`):
+  o piloto sobe o anel oeste alargado de (−5,6; 42,2) ao pinch
+  (−8,3; 55,2) entre t≈96–104 s, circulando pelo corredor novo sem
+  travar; a fronteira norte medida no runtime (55,16) bate com a do
+  flood-fill (55,22).
+- **Vídeos de checkpoint (trechos contínuos, sem cortes):**
+  - `results/refR/checkpoint-anel.mp4` (11,55 s) — a subida do anel
+    oeste alargado até o pinch.
+  - `results/refR/checkpoint-pes-parados.mp4` (6,05 s) — ela dirige
+    para cima, trava na barreira do contorno e fica ~2,5 s no mesmo
+    ponto do trace (−8,29; 55,16) **com os pés quietos**: a diferença
+    média entre quadros cai de ~20 (andando) para 1,4 no ponto mais
+    parado (melhor janela de 2 s: 3,9; o resíduo é fada voando, água
+    e o sway de idle).
+  - **Declaração honesta (regra 26):** a captura não contém um
+    empurrão sustentado ≥ 2 s em `FollowingFairy` puro — o ciclo do
+    piloto a move antes disso; a parada filmada é na barreira, em
+    ciclo de distração do piloto, logo após a aproximação dirigida
+    para cima. A prova de mecanismo da correção de locomoção são os
+    11 testes unitários + a obediência do sim à velocidade medida; o
+    cenário dedicado de empurrão sustentado (fada segurada além de
+    uma borda selada por vários segundos) fica registrado como opção
+    de prova adicional, não executada nesta rodada.
+- Arquivo de captura temporário removido do clone do Mac ao fim da
+  captura. Bateria do Mac ao fim: 29%, sem avisos térmicos.
