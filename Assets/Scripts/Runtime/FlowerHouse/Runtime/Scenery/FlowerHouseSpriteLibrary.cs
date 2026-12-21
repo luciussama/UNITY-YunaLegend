@@ -34,13 +34,10 @@ namespace YunaLegend.FlowerHouse.Runtime
         // billboard vertical nasce no chão, como os personagens.
         public Sprite ArchTransitionSprite => LoadSingle("FlowerHouse/flower_house_arch_transition", new Vector2(0.5f, 0.0f), 100f);
 
-        // Passarelas elevadas sobre a volta do canteiro de
-        // hortênsias (arte aprovada por Sérgio em 2026-12-21,
-        // resolução cheia, sem downscale): prop plano na perspectiva
-        // do painel do jardim — tabuleiro de madeira com corrimãos
-        // baixos e degraus de pedra nas pontas. Pivot central: o
-        // sprite deita no plano do chão como os painéis.
-        public Sprite WalkwaySprite => LoadSingle("FlowerHouse/flower_house_walkway", new Vector2(0.5f, 0.5f), 100f);
+        // A propriedade WalkwaySprite (passarelas) foi removida
+        // em 2026-12-21 17:21 junto com as estruturas, por
+        // decisão de Sérgio; o asset PNG permanece no projeto
+        // como registro histórico da arte aprovada e revogada.
         public Sprite DoorLeafLeft => LoadSingle("FlowerHouse/door_leaf_left", new Vector2(0.0f, 0.0f), 100f);
         public Sprite DoorLeafRight => LoadSingle("FlowerHouse/door_leaf_right", new Vector2(1.0f, 0.0f), 100f);
 

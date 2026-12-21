@@ -103,8 +103,16 @@ namespace YunaLegend.FlowerHouse.Tests
         }
 
         [Test]
-        public void QaPilot_CompletesHerdingOnEasyPreset()
+        public void QaPilot_OnEasyPreset_DrivesStraightToTheSealedContour()
         {
+            // Estado pós-revogação das passarelas (2026-12-21
+            // 17:21): no Easy o portão não exige flores (conta 0),
+            // então o piloto vai direto pela rota de saída — e para
+            // na barreira do contorno (pinch/volta, Z ~54), porque
+            // o portão não tem caminho pelo chão de contorno
+            // (flood-fill em docs/ia/flowerhouse-remocao-
+            // passarelas-2026-12-21/). A fase não completa nem no
+            // Easy neste estado, por decisão de design.
             var sim = new FlowerHouseSimulation(FlowerHouseLayout.CreateDefault(), easyMode: true);
             IStageSimulation<FlowerHouseInputFrame> stage = sim;
             IStageQaPilot<FlowerHouseSimulation, FlowerHouseInputFrame> pilot = new FlowerHouseQaPilot();
@@ -117,8 +125,11 @@ namespace YunaLegend.FlowerHouse.Tests
                 stage.Advance(pilot.Decide(sim, dt), dt);
             }
 
-            Assert.That(stage.IsComplete, Is.True, "QA pilot deve completar o pastoreio tambem no preset Easy.");
-            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.GoalReached));
+            Assert.That(stage.IsComplete, Is.False,
+                "Sem caminho de contorno ao portão, o Easy também não completa neste estado.");
+            Assert.That(sim.GirlState, Is.Not.EqualTo(GirlHerdingState.GoalReached));
+            Assert.That(sim.GirlZ, Is.GreaterThan(50f),
+                $"O piloto Easy deve levar a Yuna até a barreira do contorno ao norte da fonte (parou em x={sim.GirlX:F1}, z={sim.GirlZ:F1}).");
         }
 
         // --- Rodada 2 + Rodada A: relaxamento de 9 s (era 20 s), distração
@@ -386,7 +397,7 @@ namespace YunaLegend.FlowerHouse.Tests
         }
 
         [Test]
-        public void QaPilot_CompletesHerdingOnNormalWithNineSecondCooldownAndExitGate()
+        public void QaPilot_OnNormalWithNineSecondCooldown_StopsAtTheSealedContour()
         {
             var sim = new FlowerHouseSimulation(FlowerHouseLayout.CreateDefault());
             IStageSimulation<FlowerHouseInputFrame> stage = sim;
@@ -394,23 +405,29 @@ namespace YunaLegend.FlowerHouse.Tests
             pilot.Reset();
 
             float dt = 1f / 60f;
-            // Orcamento de 600 s (Rodada B): o piloto primeiro desperta
-            // flores ao longo do caminho (o portao exige 14 de 20 no
-            // Normal, jardim incluso) e so entao conduz a Yuna ao portao
-            // de trelica; cada ciclo rende no maximo 4,6 s de follow e
-            // custa 9 s de relaxamento (7,5 s com o bonus ritmico, que o
-            // piloto acerta ao chamar no tick em que o cooldown zera).
+            // Orcamento de 600 s (Rodada B): o piloto desperta
+            // flores ao longo do caminho com o relaxamento de 9 s
+            // (7,5 s com o bonus ritmico); cada ciclo rende no
+            // maximo 4,6 s de follow. Estado pós-revogação das
+            // passarelas (2026-12-21 17:21): ele desperta 14 —
+            // a conta do portao (14 de 20) é satisfeita — mas o
+            // portao de trelica nao tem caminho pelo chao de
+            // contorno (flood-fill em docs/ia/flowerhouse-
+            // remocao-passarelas-2026-12-21/), entao a fase nao
+            // completa: o que falta é o caminho, nao a conta.
             int maxSteps = (int)(600f * 60f);
             for (int i = 0; i < maxSteps && !stage.IsComplete; i++)
             {
                 stage.Advance(pilot.Decide(sim, dt), dt);
             }
 
-            Assert.That(stage.IsComplete, Is.True,
-                $"QA pilot deve completar o pastoreio no Normal com relaxamento de 9 s e portao de saida (parou em x={sim.GirlX:F1}, z={sim.GirlZ:F1}, estado={sim.GirlState}, despertadas={sim.AwakenedFlowerCount}/{sim.TotalFlowerCount}).");
-            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.GoalReached));
+            Assert.That(stage.IsComplete, Is.False,
+                $"Sem caminho de contorno ao portao, a fase nao completa neste estado (parou em x={sim.GirlX:F1}, z={sim.GirlZ:F1}, estado={sim.GirlState}, despertadas={sim.AwakenedFlowerCount}/{sim.TotalFlowerCount}).");
+            Assert.That(sim.GirlState, Is.Not.EqualTo(GirlHerdingState.GoalReached));
+            Assert.That(sim.AwakenedFlowerCount, Is.EqualTo(14),
+                "O piloto desperta deterministicamente 14 flores neste estado (a conta do portao).");
             Assert.That(sim.AwakenedFlowerCount, Is.GreaterThanOrEqualTo(sim.RequiredAwakenedForExit),
-                "O piloto so conclui apos despertar flores suficientes para o portao abrir.");
+                "A conta do portao é satisfeita — o que falta é o caminho.");
         }
     }
 }

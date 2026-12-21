@@ -1021,34 +1021,11 @@ namespace YunaLegend.FlowerHouse.Runtime
                     1f);
             }
 
-            // 1c. Passarelas elevadas sobre a volta do canteiro de
-            // hortênsias (arte aprovada por Sérgio em 2026-12-21):
-            // sprites PLANOS no padrão dos painéis (rotação 90°,
-            // escala não uniforme para a pegada exata do tabuleiro:
-            // 2,4 m × 4,6 m centrados em (±10.8, 55.9), eixo N-S),
-            // sobre o painel do jardim (-199) e abaixo de tudo o que
-            // caminha — sortingOrder -198. Os corrimãos pintados nas
-            // bordas do prop alinham com os obstáculos
-            // garden_walkway_rail_* do layout; a faixa do tabuleiro
-            // É chão (canteiro partido na faixa, ver
-            // FlowerHouseLayout). A passarela do leste é a mesma
-            // arte espelhada (escala X negativa), como no mock
-            // aprovado.
-            CreateWalkwaySprite(sceneryRoot, -10.8f, mirrored: false);
-            CreateWalkwaySprite(sceneryRoot, 10.8f, mirrored: true);
-
-            // 1d. Passarelas horizontais do portão (arte aprovada
-            // por Sérgio em 2026-12-21 16:14): o mesmo prop
-            // rotacionado 90° no plano, tabuleiro de 9,8 × 2,4 m
-            // centrado em (±7.4, 64.6) — do slot lateral à praça
-            // da espinha central, sobre o canteiro do portão e
-            // atrás dos bancos. sortingOrder -198, como o par
-            // vertical; os corrimãos pintados alinham com os
-            // obstáculos garden_gate_walkway_rail_* do layout e a
-            // faixa do tabuleiro É chão (canteiro partido na
-            // faixa, ver FlowerHouseLayout).
-            CreateGateWalkwaySprite(sceneryRoot, -7.4f, mirrored: false);
-            CreateGateWalkwaySprite(sceneryRoot, 7.4f, mirrored: true);
+            // (Blocos 1c/1d removidos em 2026-12-21 17:21: os
+            // sprites das passarelas vertical e horizontal foram
+            // eliminados por decisão de Sérgio no checkpoint —
+            // a área do norte é inteiramente inacessível e ela
+            // anda só pelo chão que faz o contorno do lugar.)
 
             // 2. Stylized cartoonish directional shadows fitted snugly under every obstacle footprint
             for (int i = 0; i < layout.Obstacles.Count; i++)
@@ -1190,68 +1167,11 @@ namespace YunaLegend.FlowerHouse.Runtime
             }
         }
 
-        // Uma passarela elevada (ver o bloco 1c em
-        // Build2DConservatoryScenery): sprite plano do prop aprovado,
-        // pegada exata do tabuleiro do layout (2,4 × 4,6 m em
-        // (±10.8, 55.9)). Espelhar com escala X negativa mantém a
-        // mesma textura/resolução nas duas passagens.
-        private void CreateWalkwaySprite(Transform parent, float centerX, bool mirrored)
-        {
-            var walkwayGo = new GameObject(mirrored ? "WalkwayEast" : "WalkwayWest");
-            walkwayGo.transform.SetParent(parent, false);
-            walkwayGo.transform.position = new Vector3(centerX, 0f, 55.9f);
-            walkwayGo.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
-
-            var walkwaySr = walkwayGo.AddComponent<SpriteRenderer>();
-            Sprite walkwaySprite = _sprites.WalkwaySprite;
-            walkwaySr.sprite = walkwaySprite;
-            walkwaySr.sortingOrder = -198;
-
-            if (walkwaySprite != null && walkwaySprite.bounds.size.x > 0.01f && walkwaySprite.bounds.size.y > 0.01f)
-            {
-                const float walkwayWorldWidth = 2.4f;
-                const float walkwayWorldDepth = 4.6f;
-                float scaleX = walkwayWorldWidth / walkwaySprite.bounds.size.x;
-                walkwayGo.transform.localScale = new Vector3(
-                    mirrored ? -scaleX : scaleX,
-                    walkwayWorldDepth / walkwaySprite.bounds.size.y,
-                    1f);
-            }
-        }
-
-        // Uma passarela horizontal do portão (ver o bloco 1d em
-        // Build2DConservatoryScenery): o mesmo prop do par
-        // vertical, rotacionado 90° no plano do chão — a largura
-        // da textura (2,4 m) passa a correr em Z e o comprimento
-        // (9,8 m de tabuleiro, escala não uniforme para a pegada
-        // exata do layout) em X, com os degraus de pedra das
-        // pontas no slot e na praça da espinha. Espelhar com a
-        // escala do comprimento negativa mantém a mesma
-        // textura/resolução nos dois lados.
-        private void CreateGateWalkwaySprite(Transform parent, float centerX, bool mirrored)
-        {
-            var walkwayGo = new GameObject(mirrored ? "GateWalkwayEast" : "GateWalkwayWest");
-            walkwayGo.transform.SetParent(parent, false);
-            walkwayGo.transform.position = new Vector3(centerX, 0f, FlowerHouseLayout.GateWalkwayCenterZ);
-            walkwayGo.transform.rotation = Quaternion.Euler(90f, 0f, 90f);
-
-            var walkwaySr = walkwayGo.AddComponent<SpriteRenderer>();
-            Sprite walkwaySprite = _sprites.WalkwaySprite;
-            walkwaySr.sprite = walkwaySprite;
-            walkwaySr.sortingOrder = -198;
-
-            if (walkwaySprite != null && walkwaySprite.bounds.size.x > 0.01f && walkwaySprite.bounds.size.y > 0.01f)
-            {
-                const float walkwayWorldDepth = 2.4f;
-                float deckLength = FlowerHouseLayout.GateWalkwayDeckOuterX
-                    - FlowerHouseLayout.GateWalkwayDeckInnerX;
-                float scaleX = walkwayWorldDepth / walkwaySprite.bounds.size.x;
-                walkwayGo.transform.localScale = new Vector3(
-                    scaleX,
-                    (mirrored ? -1f : 1f) * deckLength / walkwaySprite.bounds.size.y,
-                    1f);
-            }
-        }
+        // Os construtores dos sprites das passarelas (vertical e
+        // horizontal) foram removidos em 2026-12-21 17:21 junto
+        // com as estruturas — decisão de Sérgio: a área do norte
+        // é inteiramente inacessível e ela anda só pelo chão que
+        // faz o contorno do lugar (regras canônicas 16 e 23).
 
         private void EnsureCozyToyRoomCameraAndParticles()
         {

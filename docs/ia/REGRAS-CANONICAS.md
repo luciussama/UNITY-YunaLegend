@@ -140,6 +140,85 @@ Registrado em 2026-12-20, reunindo decisões de 2026-12-17 a 2026-12-20.
     faixa de pedra medida (64,25–64,75) sob o tabuleiro — e o
     selo recuou para a borda norte da estrutura (65,8), nunca ao
     norte dela sem estrutura.*
+
+    *Adendo — princípio do contorno e revogação das passarelas
+    (2026-12-21 17:21, decisão de Sérgio vendo o vídeo do
+    checkpoint das passarelas): "Elimine por completo essa ponte
+    e essa passagem para subir. Essa área vai ser inteiramente
+    inacessível e ela vai andar apenas pelo chão que faz o
+    contorno do lugar." Executado no mesmo dia, sem commit,
+    aguardando o checkpoint dele: os dois pares de passarelas
+    (vertical e horizontal) foram eliminados por completo —
+    sprites, tabuleiros-chão, corrimãos e as partições dos
+    canteiros; a volta das hortênsias e os canteiros do portão
+    voltaram a ser regiões de não-chão inteiras; a correção da
+    junção slot↔passarela (NavMeshLink) foi revertida por não
+    ter mais objeto; o selo norte voltou ao corte integral de
+    65,0. **Princípio do contorno (permanente): a Yuna anda
+    apenas pelo chão que faz o contorno do lugar — onde o
+    contorno medido não chega, a área é inteiramente
+    inacessível, ainda que exista chão pintado isolado além da
+    barreira.** Flood-fill sobre a máscara da auditoria com o
+    layout resultante (docs/ia/flowerhouse-remocao-passarelas-
+    2026-12-21/): **16 dos 20 POIs seguem alcançáveis** (casa
+    inteira, terraço e vão sul do jardim); **o bolso norte
+    (arco norte ±2,6/58,15 e bancos ±1,9/58,2) e o portão
+    (0, 70) ficaram sem caminho** — a célula alcançável mais
+    próxima do portão está a 17,17 m. A conta de conclusão é
+    satisfeita (16 alcançáveis ≥ 14 exigidas): o que falta é o
+    caminho, não a conta. NENHUM rebalanceamento foi feito: se
+    o norte reabre (repintura, estrutura nova, portão movido)
+    ou se a fase passa a concluir com o que o contorno alcança,
+    é decisão de Sérgio no checkpoint, com flood-fill novo
+    acompanhando qualquer mudança.*
+
+    *Adendo — princípio absoluto "nada de subir na parede" e
+    varredura total (2026-12-21 17:52, ordem de Sérgio sobre o
+    mapa de alcançabilidade): "Elimine completa e absolutamente,
+    tanto da parte verde quanto da vermelha, subir naquela
+    parede. Nada de subir na parede — segue o contorno do chão."
+    **Princípio absoluto (permanente, fase inteira): é proibido
+    a Yuna ter apoio sobre pintura de parede/sebe/treliça/fundo
+    em QUALQUER zona — no componente alcançável (verde) e nos
+    componentes isolados (vermelho), porque o isolado de hoje
+    pode ser conectado amanhã; o movimento segue estritamente o
+    contorno do chão de pedra/madeira medido.** A varredura
+    executada no mesmo dia (máscara da auditoria, grade 0,05 m,
+    TODOS os componentes caminháveis; disco dos pés r = 0,44 m
+    e projeção do corpo medidos por classe; relatório em
+    docs/ia/flowerhouse-parede-contorno-2026-12-21/) achou e
+    apertou, com medida antes/depois: (1) **os canais dos slots
+    (zona D1) não são chão** — a pintura do canal é a face do
+    muro de pedra com trepadeira e o encosto dos bancos
+    (recortes da arte), 100% das células das tiras são dúvida
+    do classificador e o disco cobria em média 0,19–0,27 m² de
+    não-chão por posição (só 7–10% das posições com o disco
+    limpo): o selo dos slots desceu até a face norte da volta
+    das hortênsias e o canal inteiro, de Z 57,3 ao backdrop
+    (68,6), é um bloco só de sebe inalcançável
+    (garden_slot_seal_south_w/e + regiões gêmeas; as tiras
+    isoladas de 2,97 m² por lado sumiram do modelo, sem tocar
+    o contorno); (2) **as luminárias de parede da casa**
+    (±11,6, 13,7) avançavam sobre a borda do assoalho além
+    das pilastras e havia centros caminháveis pousando na
+    pintura da lâmpada (disco até 0,47/0,36 m² de OBJETO):
+    obstáculos wall_lamp_w/e cobrem as silhuetas pintadas e o
+    disco não alcança mais a pintura (máximo da casa caiu de
+    0,47 para 0,11 m², resíduo genérico de silhuetas). Flood-
+    fill pós-aperto: **os mesmos 16 POIs alcançáveis e o portão
+    no mesmo estado (17,17 m)** — os apertos não mudaram a
+    alcançabilidade do contorno; a área inundada caiu 5,06 m²,
+    exatamente as faixas de dúvida junto às luminárias.
+    Registrado SEM aperto, com medida, para a decisão dele no
+    checkpoint do portão: o fim do caminho do portão além do
+    disco da saída (Z > 71,65) tem o disco sobre a pintura da
+    treliça/fundo (até 0,29 m²) — é o corredor da saída, cuja
+    sorte está na decisão pendente do portão; dentro da faixa
+    de trabalho da saída (Z ≤ 71,65) o disco sobre FUNDO é
+    ≤ 0,0175 m² (derrame da borda orgânica, dúvida D4). Corpo
+    sobre a pintura do fundo só existe na cena do portão
+    (praça, até 1,32 m², pés limpos) — família da dúvida D7,
+    que segue aberta e é dele.*
 17. **Destravamento automático:** sem deslocamento por 0,8 s com destino
     distante ⇒ repath; persistindo, sidestep — sempre seguindo a prioridade
     da regra 15.
@@ -169,6 +248,15 @@ Registrado em 2026-12-20, reunindo decisões de 2026-12-17 a 2026-12-20.
     corrimãos impedem a descida lateral no meio do trecho. Jamais
     liberar a Yuna para pisar em canteiro/grama/cenário "só naquele
     trecho", e jamais encolher região medida para abrir passagem.
+    **ESTADO (2026-12-21 17:21): as duas aplicações abaixo foram
+    REVOGADAS por Sérgio no checkpoint — vendo o vídeo da travessia
+    completa, ele eliminou as passarelas e a passagem de subida e
+    instituiu o princípio do contorno (regra 16): a área do norte
+    é inteiramente inacessível. As estruturas foram removidas do
+    layout, do cenário e das rotas. Esta regra fica como registro
+    histórico da técnica e do desenho aprovado; ela NÃO autoriza
+    reintroduzir passarela nenhuma sem decisão nova e explícita
+    dele.**
     *Aplicação (2026-12-21): duas passarelas simétricas sobre a volta
     do canteiro de hortênsias ao sul dos bancos — tabuleiro de
     2,4 × 4,6 m (eixo N-S) centrado em (±10.8, 55.9), degraus nas
@@ -222,3 +310,11 @@ Registrado em 2026-12-20, reunindo decisões de 2026-12-17 a 2026-12-20.
 ## Regra 26 — "Não sei" declarado vence chute executado (Sérgio, 2026-12-21)
 
 **Assumir "não sei" é preferível a fazer algo sem certeza.** Diante de dúvida real — na arte, na geometria, no comportamento — a IA declara a dúvida e pergunta a Sérgio ANTES de executar; nunca preenche a lacuna com uma suposição silenciosa, uma exceção não documentada ou uma área liberada "porque parecia caminho". Vale para todas as IAs do projeto e reforça a regra 24 (auditoria da FlowerHouse: os corredores ao norte eram sebe pintada e a rota subia nela como se fosse caminho — o erro nasceu de assumir, sem declarar, que slot medido em caixa era caminho na arte).
+
+## Regra 27 — Human in the loop: checkpoints em vídeo e dúvida sempre com Sérgio (2026-12-21)
+
+**Sérgio participa do trabalho enquanto ele anda, não só na entrega final.** Em trabalho visual/de gameplay, a cada checkpoint relevante (correção aplicada, travessia nova, comportamento alterado) a IA manda um **vídeo curto da parte sendo trabalhada** para o olhar dele — o olhar humano dele enxerga correções que a IA não pensa. Isso NÃO substitui a prova completa nem o playtest final; é participação contínua. E reforça a regra 26: **na dúvida, sempre incluí-lo** — dúvida não se resolve sozinho nem se adia para a entrega.
+
+## Regra 28 — "Se está difícil demais, é porque está errado": parar e discutir (Sérgio, 2026-12-21)
+
+**Ditados de Sérgio, desenvolvedor: "se está difícil é porque está errado."** Esforço desproporcional é um SINAL, não um obstáculo a vencer na teimosia. Quando uma solução começa a empilhar remendos — exceção sobre exceção, segunda estrutura para salvar a primeira, hack para costurar o que o sistema rejeita, tentativas repetidas da mesma abordagem — a IA **para, declara a dificuldade com honestidade e discute a saída com Sérgio antes de continuar**, trazendo alternativas mais simples (inclusive remover a funcionalidade ou mudar o desenho). Caso canônico: as passarelas da FlowerHouse — a revisão chão-somente selou o bolso → passarela vertical (exceção) → segundo selo → passarela horizontal → grafo do NavMesh partido → elos de costura; cada remendo "resolvia" o problema criado pelo remendo anterior, e a leitura certa era a do olhar dele: a ponte não pertencia àquele lugar. Vale para todas as IAs do projeto, em código, design e processo.
