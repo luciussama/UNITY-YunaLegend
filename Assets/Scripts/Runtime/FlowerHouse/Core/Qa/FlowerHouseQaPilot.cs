@@ -109,6 +109,16 @@ namespace YunaLegend.FlowerHouse.Core
         // entre bacia, bancos e canteiros do portão, alcançado pelo
         // vão central a partir do norte).
         private const float FountainCenterZ = 50.6f;
+
+        // Arco de transição casa/jardim (2026-12-20): os postes do
+        // pórtico em (±1,75, 29.3), expandidos pelo raio sólido,
+        // ocupam X ±[0.89, 2.61] na faixa Z 28.4–30.2 e cortam as
+        // diagonais prateleiras↔terraço da coleta — sem waypoint a
+        // Yuna empurra o canto do poste e o alvo alterna de lado
+        // até o foco expirar. A travessia da emenda é sempre pelo
+        // vão central, como a GuideRoute já faz na saída.
+        private const float ArchBandSouthZ = 28.4f;
+        private const float ArchBandNorthZ = 30.2f;
         private const float GardenBandMinZ = 42.6f;
         private const float PocketMinZ = 54.7f;
         private const float NorthGateZ = 68.9f;
@@ -248,6 +258,18 @@ namespace YunaLegend.FlowerHouse.Core
             }
 
             FlowerPoiSpec poi = run.Layout.FlowerPois[poiIndex];
+
+            // Travessia do arco: com a rota do jardim inativa e a
+            // emenda entre a Yuna e a flor-alvo, guia pelo vão
+            // central do pórtico — (0, 31) rumo ao norte (o mesmo
+            // ponto da GuideRoute) ou (0, 27.4) rumo ao sul — até
+            // ela sair da faixa dos postes; daí o alvo volta a ser
+            // a flor (e a rota do jardim, se for o caso).
+            if (!_gardenRouteActive && NeedsArchCrossing(run, poi))
+            {
+                return run.GirlZ < ArchBandNorthZ ? (0f, 31.0f) : (0f, 27.4f);
+            }
+
             if (NeedsIslandDetour(run, poi))
             {
                 _detourViaSouth = true;
@@ -491,6 +513,22 @@ namespace YunaLegend.FlowerHouse.Core
             }
 
             return bestIndex;
+        }
+
+        // A emenda do arco separa a Yuna da flor quando um está ao
+        // sul da faixa dos postes e o outro ao norte. Rumo ao sul a
+        // guarda só vale até a boca do jardim (Z < 44): mais ao
+        // norte, quem traz a Yuna de volta é a rota do jardim.
+        private static bool NeedsArchCrossing(FlowerHouseSimulation run, FlowerPoiSpec poi)
+        {
+            if (poi.Z > ArchBandNorthZ && run.GirlZ < ArchBandNorthZ)
+            {
+                return true;
+            }
+
+            return poi.Z < ArchBandSouthZ
+                && run.GirlZ > ArchBandSouthZ
+                && run.GirlZ < GardenBandMinZ + 1.4f;
         }
 
         private static bool NeedsIslandDetour(FlowerHouseSimulation run, FlowerPoiSpec poi)

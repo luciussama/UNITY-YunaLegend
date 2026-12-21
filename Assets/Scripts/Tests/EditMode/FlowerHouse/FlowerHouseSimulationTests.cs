@@ -396,6 +396,66 @@ namespace YunaLegend.FlowerHouse.Tests
         }
 
         [Test]
+        public void DefaultLayout_ArchPostsFrameDoorwayPassage()
+        {
+            // Arco de transição casa/jardim (2026-12-20): só os
+            // postes pintados do pórtico colidem; a passagem central
+            // da porta antiga (rota (0,31), stands das prateleiras)
+            // segue livre, inclusive após a erosão do bake.
+            FlowerHouseLayout layout = FlowerHouseLayout.CreateDefault();
+            FlowerHouseObstacleSpec? postW = null;
+            FlowerHouseObstacleSpec? postE = null;
+            foreach (FlowerHouseObstacleSpec obs in layout.Obstacles)
+            {
+                if (obs.Id == "arch_post_w")
+                {
+                    postW = obs;
+                }
+
+                if (obs.Id == "arch_post_e")
+                {
+                    postE = obs;
+                }
+            }
+
+            Assert.That(postW.HasValue, Is.True, "Poste oeste do arco existe.");
+            Assert.That(postE.HasValue, Is.True, "Poste leste do arco existe.");
+            Assert.That(postW.Value.CenterX, Is.EqualTo(-1.75f).Within(0.01f));
+            Assert.That(postE.Value.CenterX, Is.EqualTo(1.75f).Within(0.01f));
+            Assert.That(postW.Value.CenterZ, Is.EqualTo(29.3f).Within(0.01f));
+            Assert.That(postE.Value.CenterZ, Is.EqualTo(29.3f).Within(0.01f));
+            Assert.That(postW.Value.HalfWidth, Is.EqualTo(0.42f).Within(0.01f));
+            Assert.That(postW.Value.HalfDepth, Is.EqualTo(0.45f).Within(0.01f));
+            Assert.That(postW.Value.Height, Is.EqualTo(2.6f).Within(0.01f));
+            Assert.That(postW.Value.BlocksFairyFlight, Is.False,
+                "A fada passa por cima/entre as vigas do arco.");
+            Assert.That(postW.Value.IsVegetation, Is.False,
+                "Poste de madeira: fora do limite anti-mato.");
+
+            // Passagem central: faces internas a ±1,33; com a erosão
+            // do bake sobram ~1,94 m livres para o centro da Yuna.
+            float erosion = FlowerHouseSimulation.NavMeshAgentRadius;
+            float freeWidth = (postE.Value.CenterX - postE.Value.HalfWidth - erosion)
+                - (postW.Value.CenterX + postW.Value.HalfWidth + erosion);
+            Assert.That(freeWidth, Is.GreaterThanOrEqualTo(1.6f),
+                $"Passagem do arco com {freeWidth:F2} m livres após erosão (< 1,6 m).");
+
+            // O eixo da porta e a rota de saída não tocam nenhum
+            // obstáculo expandido pelo raio sólido.
+            float solidRadius = FlowerHouseSimulation.GirlRadius + 0.08f;
+            foreach ((float px, float pz) in new[] { (0.0f, 29.3f), (0.0f, 31.0f) })
+            {
+                foreach (FlowerHouseObstacleSpec obs in layout.Obstacles)
+                {
+                    bool inside = Math.Abs(px - obs.CenterX) < obs.HalfWidth + solidRadius
+                        && Math.Abs(pz - obs.CenterZ) < obs.HalfDepth + solidRadius;
+                    Assert.That(inside, Is.False,
+                        $"Ponto da rota ({px:F1}, {pz:F1}) dentro de {obs.Id} expandido.");
+                }
+            }
+        }
+
+        [Test]
         public void StuckRecovery_StationaryGirlEscalatesRepathThenAlternatingSidesteps()
         {
             var recovery = new GirlStuckRecovery();

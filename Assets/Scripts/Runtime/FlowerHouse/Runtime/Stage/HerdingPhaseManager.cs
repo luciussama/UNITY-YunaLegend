@@ -1001,6 +1001,36 @@ namespace YunaLegend.FlowerHouse.Runtime
             _exitDoorView = doorGo.AddComponent<FlowerHouseExitDoorView>();
             _exitDoorView.Initialize(_sprites);
 
+            // 3b. Arco de transição casa/jardim (arte aprovada por
+            // Sérgio em 2026-12-20): billboard vertical no padrão dos
+            // personagens (tilt da câmera, pivot na base), centrado
+            // em (0, 29.3) sobre a emenda dos painéis (borda sul do
+            // jardim em Z 28, porta pintada em Z 27.98–33.66). Com
+            // 8,0 m de largura (altura proporcional ~4,40 m), o
+            // patamar de pedra pintado na base cobre a linha da
+            // emenda na tela e os postes (obstáculos arch_post_w/e
+            // no layout) emolduram a passagem da porta. A ordenação
+            // por Z faz a Yuna desenhar na frente ao sul do arco e
+            // atrás ao norte. A porta antiga segue atrás do arco:
+            // fechada, lê-se como porta ao fundo do pórtico; aberta,
+            // as folhas recuam para as ombreiras e o arco emoldura a
+            // passagem — sem sobreposição nova (o portal estrelado
+            // continua invisível sob o painel do jardim).
+            var archGo = new GameObject("TransitionArch");
+            archGo.transform.SetParent(sceneryRoot, false);
+            archGo.transform.position = new Vector3(0f, 0f, 29.3f);
+            archGo.transform.rotation = FlowerHouseSpriteLibrary.CameraTilt;
+            var archSr = archGo.AddComponent<SpriteRenderer>();
+            Sprite archSprite = _sprites.ArchTransitionSprite;
+            archSr.sprite = archSprite;
+            archSr.sortingOrder = FlowerHouseSpriteLibrary.SortingOrderForZ(29.3f);
+            if (archSprite != null && archSprite.bounds.size.x > 0.01f)
+            {
+                const float archWorldWidth = 8.0f;
+                float archScale = archWorldWidth / archSprite.bounds.size.x;
+                archGo.transform.localScale = new Vector3(archScale, archScale, 1f);
+            }
+
             // 4. Soft golden glow at the trellis-gate exit (layout.ExitX/ExitZ)
             var exitGlowGo = new GameObject("TheaterExitBeacon");
             exitGlowGo.transform.SetParent(sceneryRoot, false);

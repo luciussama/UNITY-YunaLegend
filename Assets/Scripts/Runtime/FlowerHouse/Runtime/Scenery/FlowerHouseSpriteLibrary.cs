@@ -26,6 +26,12 @@ namespace YunaLegend.FlowerHouse.Runtime
         // Rodada B: painel do jardim ao norte (arte aprovada por Sérgio
         // em 2026-12-20), continuação do mapa do conservatório.
         public Sprite GardenMapSprite => LoadSingle("FlowerHouse/flower_house_garden_2d", new Vector2(0.5f, 0.5f), 100f);
+
+        // Arco de transição casa/jardim (arte aprovada por Sérgio em
+        // 2026-12-20): pórtico de madeira com trepadeira sobre a
+        // emenda dos painéis em Z 28. Pivot na base central — o
+        // billboard vertical nasce no chão, como os personagens.
+        public Sprite ArchTransitionSprite => LoadSingle("FlowerHouse/flower_house_arch_transition", new Vector2(0.5f, 0.0f), 100f);
         public Sprite DoorLeafLeft => LoadSingle("FlowerHouse/door_leaf_left", new Vector2(0.0f, 0.0f), 100f);
         public Sprite DoorLeafRight => LoadSingle("FlowerHouse/door_leaf_right", new Vector2(1.0f, 0.0f), 100f);
 
