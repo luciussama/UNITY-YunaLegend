@@ -48,9 +48,12 @@ namespace YunaLegend.FlowerHouse.Tests
                 new Vector2(-10.6f, 50f),
                 new Vector2(-10.6f, 52.2f),
                 new Vector2(-8.85f, 53.6f),
-                new Vector2(-8.85f, 54.6f),
-                new Vector2(-8.85f, 55.4f),
-                new Vector2(-11.5f, 56f),
+                // Passarela oeste (2026-12-21): boca sul do
+                // tabuleiro, canal entre corrimãos e saída no slot
+                // (mesma rota do piloto QA).
+                new Vector2(-10.8f, 52.7f),
+                new Vector2(-11.2f, 55.9f),
+                new Vector2(-11.6f, 58.8f),
                 new Vector2(-11.8f, 60f),
                 new Vector2(-11.8f, 68f),
                 new Vector2(-11.8f, 71.6f),
@@ -59,6 +62,10 @@ namespace YunaLegend.FlowerHouse.Tests
             };
             var eastSlotRoute = new[]
             {
+                new Vector2(8.85f, 53.6f),
+                new Vector2(10.8f, 52.7f),
+                new Vector2(11.2f, 55.9f),
+                new Vector2(11.6f, 58.8f),
                 new Vector2(11.8f, 60f),
                 new Vector2(11.8f, 68f),
                 new Vector2(11.8f, 71.6f),
@@ -124,6 +131,7 @@ namespace YunaLegend.FlowerHouse.Tests
 
                     Vector2 revWp = route[revIndex];
                     float revTol = Mathf.Abs(revWp.x) > 11f || Mathf.Abs(Mathf.Abs(revWp.x) - 8.85f) < 0.01f
+                        || Mathf.Abs(Mathf.Abs(revWp.x) - 10.8f) < 0.01f
                         || (Mathf.Abs(revWp.x) < 0.01f && revWp.y > 45f && revWp.y < 46f) ? 1.1f : 2.4f;
                     if (Vector2.Distance(new Vector2(sim.GirlX, sim.GirlZ), revWp) <= revTol)
                     {
@@ -180,6 +188,7 @@ namespace YunaLegend.FlowerHouse.Tests
                     || Mathf.Abs(Mathf.Abs(wp.x) - 8.85f) < 0.01f ? 0.5f
                     : (Mathf.Abs(wp.x) > 11f && wp.y < 71f) || Mathf.Abs(Mathf.Abs(wp.x) - 8.85f) < 0.01f
                     || Mathf.Abs(Mathf.Abs(wp.x) - 10.6f) < 0.01f
+                    || Mathf.Abs(Mathf.Abs(wp.x) - 10.8f) < 0.01f
                     || (Mathf.Abs(wp.x) < 0.01f && wp.y > 71f)
                     || (Mathf.Abs(wp.x) < 0.01f && wp.y > 45f && wp.y < 46f) ? 1.1f : 2.4f;
                 if (Vector2.Distance(new Vector2(sim.GirlX, sim.GirlZ), wp) <= tol)
