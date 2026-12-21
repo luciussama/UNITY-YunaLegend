@@ -72,11 +72,19 @@ namespace YunaLegend.FlowerHouse.Core
             // prenderia a Yuna na face sul do s4.
             (-10.6f, 52.2f),
             (-8.85f, 53.6f),
-            (-8.85f, 54.6f),
-            // Saída norte do pinch (ao norte da sebe h5, Z 54.56)
-            // antes de virar para o slot do banco.
-            (-8.85f, 55.4f),
-            (-11.5f, 56.0f),
+            // Passarela oeste (2026-12-21): do pinch ela volta à
+            // boca sul do tabuleiro (-10.8, 52.7) e cruza a volta
+            // do canteiro SOBRE a passarela, pelo canal entre os
+            // corrimãos. No trecho do arco s7 (Z 55.2–58.0) a
+            // folhagem avança sobre a faixa leste do tabuleiro e o
+            // canal livre aperta para o lado oeste: o waypoint do
+            // meio do tabuleiro é (-11.2, 55.9), encostado no
+            // corrimão oeste — nunca sobre o canteiro. A saída
+            // norte funila entre o corrimão, o canto do banco e o
+            // arco s8 até o slot (-11.6, 58.8).
+            (-10.8f, 52.7f),
+            (-11.2f, 55.9f),
+            (-11.6f, 58.8f),
             (-11.8f, 60.0f),
             (-11.8f, 68.0f),
             (-11.8f, 71.6f),
@@ -84,11 +92,17 @@ namespace YunaLegend.FlowerHouse.Core
             ( 0.0f, 64.0f)
         };
 
-        // Rota do slot leste (ela já está no anel leste): sobe pelo
-        // slot do banco até o norte dos postes e entra pelo vão
-        // central.
+        // Rota do slot leste (ela já está no anel leste): sobe o
+        // anel até o pinch, cruza a volta do canteiro pela
+        // passarela leste (mesma geometria espelhada da oeste) e
+        // sobe pelo slot do banco até o norte dos postes, entrando
+        // pelo vão central.
         private static readonly (float X, float Z)[] EastSlotRoute =
         {
+            ( 8.85f, 53.6f),
+            (10.8f, 52.7f),
+            (11.2f, 55.9f),
+            (11.6f, 58.8f),
             (11.8f, 60.0f),
             (11.8f, 68.0f),
             (11.8f, 71.2f),
@@ -449,6 +463,10 @@ namespace YunaLegend.FlowerHouse.Core
             bool tight = (Math.Abs(wp.X) > 11f && wp.Z < 71f)
                 || Math.Abs(Math.Abs(wp.X) - 8.85f) < 0.01f
                 || Math.Abs(Math.Abs(wp.X) - 10.6f) < 0.01f
+                // Boca sul das passarelas (±10.8, 52.7): apertado
+                // para ela alinhar no eixo do tabuleiro antes de
+                // entrar no canal entre corrimãos.
+                || Math.Abs(Math.Abs(wp.X) - 10.8f) < 0.01f
                 || (Math.Abs(wp.X) < 0.01f && wp.Z > 71f)
                 || (Math.Abs(wp.X) < 0.01f && wp.Z > 45f && wp.Z < 46f);
             // Escape do bolso (-4.5, 41.8): só avança depois de

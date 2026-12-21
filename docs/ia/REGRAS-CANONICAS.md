@@ -77,10 +77,40 @@ Registrado em 2026-12-20, reunindo decisões de 2026-12-17 a 2026-12-20.
     1º andar na horizontal (lateral); 2º, se a lateral for impossível, andar
     para CIMA (norte). Nunca resolver um travamento descendo.
     *"É melhor a personagem subir do que deixar o player travado na lateral."*
-16. **A Yuna nunca anda sobre objetos nem entra/some na vegetação.** Colisão
-    é medida na arte pintada de cada obstáculo; vegetação recebe margem de
-    0,5 m além da folhagem pintada. A prova é uma varredura: nenhum ponto
-    alcançável pode cair dentro da vegetação pintada.
+16. **A Yuna anda SOMENTE onde tem chão — e nunca sobre objetos nem
+    dentro da vegetação.** Chão = madeira (assoalho) e pedra (caminhos,
+    terraço, soleira, degraus, avental da fonte) medidos na arte pintada.
+    NÃO-chão bloqueia igual à folhagem: solo/terra de canteiro, grama,
+    terra da ilha, água da fonte e cenário pintado sem piso (o fundo
+    ilustrado da treliça ao norte do portão). Ela pode admirar as flores
+    — sempre a partir do stand sobre o chão, nunca entrando no canteiro
+    para "chegar mais perto"; a fuga dos insetos também escolhe apenas
+    stands sobre o chão. Vegetação recebe margem de 0,5 m além da
+    folhagem pintada. A prova é a varredura sobre a máscara de chão:
+    nenhum ponto alcançável pode cair dentro de região de não-chão
+    medida nas artes (regiões codificadas em `NonFloorRegions` do
+    layout, cada uma coberta por um obstáculo; teste
+    `DefaultLayout_FloorOnlySweep_NoWalkablePointInsideMeasuredNonFloor`,
+    que complementa a varredura anti-mato).
+    *Origem: anti-mato de 2026-12-20 (só folhagem) endurecido pela
+    ordem de Sérgio em 2026-12-21 — "ela tem que andar nessa fase
+    inteira só onde realmente tem chão" — após constatar que ela
+    admirava parada dentro do canteiro de lírios e cruzava por cima do
+    canteiro ao sul dos bancos e do fundo pintado da treliça. A revisão
+    mediu 1.221 células de 0,25 m alcançáveis sobre não-chão e as
+    bloqueou; os stands do arco norte saíram de dentro do canteiro de
+    lírios para o avental de pedra (±2,6, 58,15). Consequência: com a
+    arte atual, o bolso norte (4 flores + portão) só era alcançável
+    por esses dois trechos de não-chão. Sérgio decidiu a saída em
+    2026-12-21: estrutura que É chão (regra 23) — as passarelas sobre
+    a volta do canteiro resolveram o trecho do canteiro (o piloto
+    cruza o tabuleiro e sobe o slot). Resta aberto o segundo trecho:
+    do fim norte do slot ao vão do portão (~9,5 m ao longo do fundo
+    ilustrado da treliça) não há chão nem estrutura, e o canteiro do
+    portão fecha o lado leste do slot — o piloto para no fim do slot
+    (−11.7, 67.5, com 14/20 despertadas) e a fase segue sem completar
+    até Sérgio decidir esse elo (nova estrutura no mesmo desenho,
+    repintar o trecho como caminho de pedra, ou mover o portão).*
 17. **Destravamento automático:** sem deslocamento por 0,8 s com destino
     distante ⇒ repath; persistindo, sidestep — sempre seguindo a prioridade
     da regra 15.
@@ -102,6 +132,30 @@ Registrado em 2026-12-20, reunindo decisões de 2026-12-17 a 2026-12-20.
 21. **Insetinhos:** do meio da fase em diante, admirar uma flor com insetos
     por 2 s pode soltá-los numa perseguição cômica; a Yuna foge em pose
     assustada ("Ahhh!") e a Nanda acalma ("Calma, Yuna, é só um bichinho").
+23. **Travessia sobre não-chão se faz com estrutura que É chão — nunca
+    com exceção.** Quando um trecho de não-chão precisa ser cruzado, a
+    solução é uma estrutura de piso (passarela elevada com corrimão,
+    ponte, soleira): a faixa sob a estrutura vira chão no layout, o
+    não-chão ao redor segue bloqueado na extensão pintada, e os
+    corrimãos impedem a descida lateral no meio do trecho. Jamais
+    liberar a Yuna para pisar em canteiro/grama/cenário "só naquele
+    trecho", e jamais encolher região medida para abrir passagem.
+    *Aplicação (2026-12-21): duas passarelas simétricas sobre a volta
+    do canteiro de hortênsias ao sul dos bancos — tabuleiro de
+    2,4 × 4,6 m (eixo N-S) centrado em (±10.8, 55.9), degraus nas
+    pontas sobre os caminhos de pedra; o canteiro (e o bojo da sebe
+    h5) é partido na faixa do tabuleiro (X ±[9.6, 12.0]); corrimãos
+    de 0,10 m sobre as bordas longitudinais com vão interno de
+    2,34 m (1,62 m livres após a erosão do bake), cobrindo a volta
+    em Z [54.4, 57.3]; arte em resolução cheia (sem downscale),
+    sprite plano sobre o painel do jardim, leste espelhado. No
+    trecho norte do tabuleiro a folhagem do arco s7/s8 avança sobre
+    a faixa leste e o canal aperta para o lado oeste (0,75 m) — ela
+    cruza sobre o tabuleiro, nunca sobre o canteiro. Origem: decisão
+    de Sérgio em 2026-12-21 sobre a consequência da regra 16 —
+    "um desenho elegante de saída que continue sendo chão sem
+    destruir a arte (ponte/passarela sobre as flores)" — e aprovação
+    do mock das passarelas no mesmo dia.*
 
 ## E. Áudio
 

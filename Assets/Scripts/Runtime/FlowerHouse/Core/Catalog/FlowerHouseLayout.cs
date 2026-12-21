@@ -34,6 +34,15 @@ namespace YunaLegend.FlowerHouse.Core
         public IReadOnlyList<FlowerPoiSpec> FlowerPois { get; }
         public IReadOnlyList<FlowerHouseObstacleSpec> Obstacles { get; }
 
+        // Revisão chão-somente (2026-12-21): extensões PINTADAS de
+        // não-chão (solo/grama de canteiro, terra, cenário da treliça)
+        // medidas nas artes que a lista de obstáculos antiga NÃO
+        // cobria. Cada região está contida num obstáculo de
+        // `Obstacles` (a varredura de chão prova: ponto alcançável
+        // nunca cai dentro de uma região). Layouts sintéticos de
+        // teste podem omitir (null = sem regiões).
+        public IReadOnlyList<FlowerHouseObstacleSpec> NonFloorRegions { get; }
+
         public FlowerHouseLayout(
             float minX,
             float maxX,
@@ -48,7 +57,8 @@ namespace YunaLegend.FlowerHouse.Core
             float exitZ,
             float exitRadius,
             IReadOnlyList<FlowerPoiSpec> flowerPois,
-            IReadOnlyList<FlowerHouseObstacleSpec> obstacles)
+            IReadOnlyList<FlowerHouseObstacleSpec> obstacles,
+            IReadOnlyList<FlowerHouseObstacleSpec> nonFloorRegions = null)
         {
             MinX = minX;
             MaxX = maxX;
@@ -64,6 +74,7 @@ namespace YunaLegend.FlowerHouse.Core
             ExitRadius = exitRadius;
             FlowerPois = flowerPois;
             Obstacles = obstacles;
+            NonFloorRegions = nonFloorRegions;
         }
 
         public static FlowerHouseLayout CreateDefault()
@@ -238,14 +249,110 @@ namespace YunaLegend.FlowerHouse.Core
                 new FlowerHouseObstacleSpec("garden_hedge_e_h2", 12.44f, 45.05f, 3.64f, 1.25f, 0.7f, blocksFairyFlight: false, isVegetation: true),
                 new FlowerHouseObstacleSpec("garden_hedge_e_h3", 13.19f, 47.3f, 2.89f, 1.0f, 0.7f, blocksFairyFlight: false, isVegetation: true),
                 new FlowerHouseObstacleSpec("garden_hedge_e_h4", 13.94f, 51.15f, 2.14f, 2.85f, 0.7f, blocksFairyFlight: false, isVegetation: true),
-                new FlowerHouseObstacleSpec("garden_hedge_e_h5", 12.74f, 54.1f, 3.34f, 0.1f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                // Passarela elevada (2026-12-21): o bojo h5 é
+                // partido na faixa do tabuleiro (X ±[9.6, 12.0]) —
+                // a passarela cruza SOBRE o bojo; fora da faixa, a
+                // sebe segue bloqueando exatamente como antes
+                // (a união das duas peças = h5 antigo menos a faixa).
+                new FlowerHouseObstacleSpec("garden_hedge_e_h5_outer", 14.04f, 54.1f, 2.04f, 0.1f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_hedge_e_h5_inner",  9.5f, 54.1f, 0.1f, 0.1f, 0.7f, blocksFairyFlight: false, isVegetation: true),
                 new FlowerHouseObstacleSpec("garden_hedge_e_h6", 14.28f, 55.6f, 1.8f, 1.4f, 0.7f, blocksFairyFlight: false, isVegetation: true),
                 new FlowerHouseObstacleSpec("garden_hedge_w_h1", -11.99f, 42.4f, 4.09f, 1.4f, 0.7f, blocksFairyFlight: false, isVegetation: true),
                 new FlowerHouseObstacleSpec("garden_hedge_w_h2", -12.44f, 45.05f, 3.64f, 1.25f, 0.7f, blocksFairyFlight: false, isVegetation: true),
                 new FlowerHouseObstacleSpec("garden_hedge_w_h3", -13.19f, 47.3f, 2.89f, 1.0f, 0.7f, blocksFairyFlight: false, isVegetation: true),
                 new FlowerHouseObstacleSpec("garden_hedge_w_h4", -13.94f, 51.15f, 2.14f, 2.85f, 0.7f, blocksFairyFlight: false, isVegetation: true),
-                new FlowerHouseObstacleSpec("garden_hedge_w_h5", -12.74f, 54.1f, 3.34f, 0.1f, 0.7f, blocksFairyFlight: false, isVegetation: true),
-                new FlowerHouseObstacleSpec("garden_hedge_w_h6", -14.28f, 55.6f, 1.8f, 1.4f, 0.7f, blocksFairyFlight: false, isVegetation: true)
+                new FlowerHouseObstacleSpec("garden_hedge_w_h5_outer", -14.04f, 54.1f, 2.04f, 0.1f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_hedge_w_h5_inner",  -9.5f, 54.1f, 0.1f, 0.1f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_hedge_w_h6", -14.28f, 55.6f, 1.8f, 1.4f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+
+                // Revisão chão-somente (2026-12-21, ordem de Sérgio:
+                // "ela tem que andar nessa fase inteira só onde
+                // realmente tem chão"). Medição nas duas artes por
+                // máscara HSV em grade de 0,25 m (chão = madeira/
+                // pedra; não-chão = matiz verde 50–170, água
+                // 185–235, florações 235–345, solo escuro) +
+                // inspeção visual de recortes. O anti-mato anterior
+                // só cobria FOLHAGEM; a varredura de lacunas achou
+                // 1.221 células de 0,25 m alcançáveis sobre não-chão.
+                // Os bloqueadores abaixo cobrem essas regiões na
+                // extensão pintada (regiões em NonFloorRegions).
+                //
+                // Franja de cobertura do solo ao norte do vão sul:
+                // cunhas de plantas rasteiras que avançam sobre a
+                // pedra dos dois lados do vão (pintadas X ±[1.33,
+                // 4.44], Z [43.9, 47.4]). A ponta junto ao stand do
+                // arco sul é borda de pedra/solo do canteiro (sem
+                // massa de folhagem): obstáculo comum, fora da regra
+                // de 1,3 m dos stands para vegetação.
+                new FlowerHouseObstacleSpec("garden_fringe_south_e_low",  3.485f, 45.275f, 0.955f, 0.675f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_fringe_south_w_low", -3.485f, 45.275f, 0.955f, 0.675f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_fringe_south_e_high",  2.885f, 46.675f, 1.555f, 0.725f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_fringe_south_w_high", -2.885f, 46.675f, 1.555f, 0.725f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_fringe_tip_e",  3.97f, 44.25f, 0.47f, 0.35f, 0.7f, blocksFairyFlight: false),
+                new FlowerHouseObstacleSpec("garden_fringe_tip_w", -3.97f, 44.25f, 0.47f, 0.35f, 0.7f, blocksFairyFlight: false),
+
+                // Canteiros de lírios ao norte da fonte (pintados
+                // X ±[1.45, 4.45], Z [54.5, 56.7]): os stands do
+                // arco norte ficavam DENTRO deste canteiro — movidos
+                // para o avental de pedra ao norte (ver POIs).
+                new FlowerHouseObstacleSpec("garden_lily_bed_e",  2.95f, 55.6f, 1.5f, 1.1f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_lily_bed_w", -2.95f, 55.6f, 1.5f, 1.1f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+
+                // Bojo de plantas ao redor dos tocos de vela do
+                // caminho do portão (base pintada ~1,9 m de largura;
+                // o obstáculo antigo da vela tinha half 0,45 e a
+                // Yuna pisava nas plantas da base).
+                new FlowerHouseObstacleSpec("garden_candle_bulge_e",  2.9f, 61.8f, 1.0f, 1.0f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_candle_bulge_w", -2.9f, 61.8f, 1.0f, 1.0f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+
+                // Volta do canteiro de hortênsias ao sul dos bancos
+                // do mirante (pintada X ±[9.25, 12.35], Z [54.5,
+                // 57.3], encostando no muro): era a "entrada sul"
+                // dos slots dos bancos — é canteiro, não pedra.
+                //
+                // Passarelas elevadas (desenho aprovado por Sérgio
+                // em 2026-12-21, regra canônica 23): a travessia da
+                // volta se faz por uma estrutura que É chão — duas
+                // passarelas de madeira com corrimão, tabuleiro de
+                // 2,4 m × 4,6 m (eixo N-S) centrado em (±10.8, 55.9),
+                // degraus nas pontas sobre os caminhos de pedra. O
+                // canteiro é partido na faixa do tabuleiro (X ±[9.6,
+                // 12.0]): as duas peças de cada lado são o canteiro
+                // fora da faixa, com a mesma extensão pintada. Os
+                // corrimãos são obstáculos finos (0,10 m) sobre as
+                // bordas longitudinais do tabuleiro, deslocados
+                // 0,02 m para fora da faixa: faces internas a
+                // ±1,17 m do centro do tabuleiro (vão de 2,34 m;
+                // 1,62 m livres após a erosão do bake de 0,36) e
+                // extensão Z [54.4, 57.3] — cobrem toda a volta do
+                // canteiro (54.5–57.3) com margem ao sul; ao norte
+                // de 57.3 não há canteiro ao lado do tabuleiro (a
+                // oeste é o slot de pedra, chão; a leste, o banco e
+                // o arco s8 já bloqueiam). As pontas (degraus)
+                // ficam livres. No trecho norte do tabuleiro a
+                // folhagem do arco s7/s8 avança sobre a faixa leste
+                // (medido: faces expandidas em X ∓10.86/∓11.46) e o
+                // canal do centro da Yuna aperta para o lado oeste
+                // do tabuleiro (0,75 m em Z 55.9) até a emenda com o
+                // slot do banco — ela cruza SOBRE a passarela,
+                // encostada no corrimão oeste, sem pisar no canteiro.
+                new FlowerHouseObstacleSpec("garden_bed_wrap_e_outer",  12.175f, 55.9f, 0.175f, 1.4f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_bed_wrap_e_inner",   9.425f, 55.9f, 0.175f, 1.4f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_bed_wrap_w_outer", -12.175f, 55.9f, 0.175f, 1.4f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_bed_wrap_w_inner",  -9.425f, 55.9f, 0.175f, 1.4f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_walkway_rail_e_outer",  12.02f, 55.85f, 0.05f, 1.45f, 0.6f, blocksFairyFlight: false),
+                new FlowerHouseObstacleSpec("garden_walkway_rail_e_inner",   9.58f, 55.85f, 0.05f, 1.45f, 0.6f, blocksFairyFlight: false),
+                new FlowerHouseObstacleSpec("garden_walkway_rail_w_outer", -12.02f, 55.85f, 0.05f, 1.45f, 0.6f, blocksFairyFlight: false),
+                new FlowerHouseObstacleSpec("garden_walkway_rail_w_inner",  -9.58f, 55.85f, 0.05f, 1.45f, 0.6f, blocksFairyFlight: false),
+
+                // Fundo ilustrado da treliça ao norte dos canteiros
+                // do portão (X ±[2.15, 12.6], Z [68.6, 72.5]): é
+                // cenário vertical pintado (treliça e roseiras), sem
+                // chão — a travessia antiga do piloto cruzava por
+                // cima da ilustração. Só o vão central do portão
+                // (|X| < 2.15) é caminho de pedra.
+                new FlowerHouseObstacleSpec("garden_gate_backdrop_e",  7.375f, 70.55f, 5.225f, 1.95f, 3.0f, blocksFairyFlight: true),
+                new FlowerHouseObstacleSpec("garden_gate_backdrop_w", -7.375f, 70.55f, 5.225f, 1.95f, 3.0f, blocksFairyFlight: true)
             };
 
             // POIs de flores com stands 100% sobre pedra/madeira
@@ -289,15 +396,54 @@ namespace YunaLegend.FlowerHouse.Core
                 new FlowerPoiSpec("poi_garden_arc_south_w", -2.6f, 43.2f, FlowerRarity.Exotic, standRadius: 0.85f),
                 new FlowerPoiSpec("poi_garden_arc_south_e",  2.6f, 43.2f, FlowerRarity.Exotic, standRadius: 0.85f),
 
-                // Arco norte da fonte: stands na pedra ao norte da
-                // bacia, de frente para as orquídeas raras (insetinhos)
-                new FlowerPoiSpec("poi_garden_arc_north_w", -2.9f, 55.8f, FlowerRarity.Rare, standRadius: 0.85f, distractionRadius: 2.4f, hasInsects: true),
-                new FlowerPoiSpec("poi_garden_arc_north_e",  2.9f, 55.8f, FlowerRarity.Rare, standRadius: 0.85f, distractionRadius: 2.4f, hasInsects: true),
+                // Arco norte da fonte: stands no avental de pedra ao
+                // norte dos canteiros de lírios, de frente para as
+                // orquídeas raras (insetinhos). Revisão chão-somente
+                // (2026-12-21): os stands antigos (±2,9, 55,8) caíam
+                // DENTRO do canteiro de lírios pintado (X ±[1.45,
+                // 4.45], Z [54.5, 56.7]) — a Yuna admirava parada no
+                // meio do canteiro. Novos stands (±2,6, 58,15):
+                // 1,40 m ao norte da borda pintada do canteiro e
+                // 1,30 m da borda leste dos bancos do mirante
+                // (regra dos stands: centro >= 1,3 m de vegetação).
+                new FlowerPoiSpec("poi_garden_arc_north_w", -2.6f, 58.15f, FlowerRarity.Rare, standRadius: 0.85f, distractionRadius: 2.4f, hasInsects: true),
+                new FlowerPoiSpec("poi_garden_arc_north_e",  2.6f, 58.15f, FlowerRarity.Rare, standRadius: 0.85f, distractionRadius: 2.4f, hasInsects: true),
 
                 // Bancadas do mirante: stands na pedra central antes
                 // do portão, de frente para as orquídeas (insetinhos)
                 new FlowerPoiSpec("poi_garden_bench_w", -1.9f, 58.2f, FlowerRarity.Rare, standRadius: 1.05f, distractionRadius: 2.2f, hasInsects: true),
                 new FlowerPoiSpec("poi_garden_bench_e",  1.9f, 58.2f, FlowerRarity.Rare, standRadius: 1.05f, distractionRadius: 2.2f, hasInsects: true)
+            };
+
+            // Regiões pintadas de não-chão da revisão chão-somente
+            // (extensões medidas nas artes, sem margem): a prova de
+            // chão varre a grade e garante que nenhum ponto
+            // alcançável cai dentro delas. Cada região tem um
+            // obstáculo correspondente em `obstacles` cobrindo-a.
+            var nonFloorRegions = new List<FlowerHouseObstacleSpec>
+            {
+                new FlowerHouseObstacleSpec("nonfloor_fringe_south_e_low",  3.485f, 45.275f, 0.955f, 0.675f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("nonfloor_fringe_south_w_low", -3.485f, 45.275f, 0.955f, 0.675f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("nonfloor_fringe_south_e_high",  2.885f, 46.675f, 1.555f, 0.725f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("nonfloor_fringe_south_w_high", -2.885f, 46.675f, 1.555f, 0.725f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("nonfloor_fringe_tip_e",  3.97f, 44.25f, 0.47f, 0.35f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("nonfloor_fringe_tip_w", -3.97f, 44.25f, 0.47f, 0.35f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("nonfloor_lily_bed_e",  2.95f, 55.6f, 1.5f, 1.1f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("nonfloor_lily_bed_w", -2.95f, 55.6f, 1.5f, 1.1f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("nonfloor_candle_bulge_e",  2.9f, 61.8f, 1.0f, 1.0f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("nonfloor_candle_bulge_w", -2.9f, 61.8f, 1.0f, 1.0f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                // Volta do canteiro partida na faixa das
+                // passarelas (2026-12-21): a faixa do tabuleiro
+                // (X ±[9.6, 12.0]) NÃO é região de não-chão — é a
+                // estrutura-chão da regra canônica 23. Restam as
+                // duas peças do canteiro fora da faixa, idênticas
+                // aos obstáculos que as cobrem.
+                new FlowerHouseObstacleSpec("nonfloor_bed_wrap_e_outer",  12.175f, 55.9f, 0.175f, 1.4f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("nonfloor_bed_wrap_e_inner",   9.425f, 55.9f, 0.175f, 1.4f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("nonfloor_bed_wrap_w_outer", -12.175f, 55.9f, 0.175f, 1.4f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("nonfloor_bed_wrap_w_inner",  -9.425f, 55.9f, 0.175f, 1.4f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("nonfloor_gate_backdrop_e",  7.375f, 70.55f, 5.225f, 1.95f, 3.0f, blocksFairyFlight: true),
+                new FlowerHouseObstacleSpec("nonfloor_gate_backdrop_w", -7.375f, 70.55f, 5.225f, 1.95f, 3.0f, blocksFairyFlight: true)
             };
 
             return new FlowerHouseLayout(
@@ -316,7 +462,8 @@ namespace YunaLegend.FlowerHouse.Core
                 exitZ: 70.0f,
                 exitRadius: 1.65f,
                 flowerPois: pois,
-                obstacles: obstacles);
+                obstacles: obstacles,
+                nonFloorRegions: nonFloorRegions);
         }
     }
 }
