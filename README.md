@@ -1,3 +1,15 @@
+# Yuna Legend
+
+> **📖 Documentação completa do projeto: [`docs/manual/`](docs/manual/README.md)**
+> Visão geral e estado atual, guia de primeiros passos, metodologia de
+> trabalho, arquitetura, padrões e os guias para **desenvolvedores**,
+> **designers** e **orquestração de agentes de IA**. Quem chega começa
+> por lá; as regras canônicas vivem em
+> [`docs/ia/REGRAS-CANONICAS.md`](docs/ia/REGRAS-CANONICAS.md) e o
+> protocolo obrigatório em [`AGENTS.md`](AGENTS.md).
+
+---
+
 # Yuna Legend — trabalho atual
 
 A sala escura está migrando para **personagens 2D ilustrados em cenário com profundidade**, na Unity/C#. A identidade da Yuna e a direção conceitual foram aprovadas; Nanda deve ter aparência e luz azuis. A nova apresentação ainda não é uma fase final publicada.
