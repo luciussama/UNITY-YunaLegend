@@ -1394,8 +1394,9 @@ namespace YunaLegend.FlowerHouse.Tests
                                 $"Escape desceu em ({x},{z}) sign={sign} enforce={enforce}.");
                             bool isLateral = Math.Abs(Math.Abs(dirX) - 1f) < 1e-4f && Math.Abs(dirZ) < 1e-4f;
                             bool isNorth = Math.Abs(dirX) < 1e-4f && Math.Abs(dirZ - 1f) < 1e-4f;
-                            Assert.That(isLateral || isNorth, Is.True,
-                                "Escape só resolve lateral puro ou norte puro.");
+                            bool isBlockedStop = Math.Abs(dirX) < 1e-4f && Math.Abs(dirZ) < 1e-4f;
+                            Assert.That(isLateral || isNorth || isBlockedStop, Is.True,
+                                "Escape só resolve lateral puro, norte livre ou parada segura (0,0) quando cercada.");
                         }
                     }
                 }
@@ -1806,17 +1807,16 @@ namespace YunaLegend.FlowerHouse.Tests
                 stage.Advance(input, dt);
             }
 
-            Assert.That(sim.AwakenedFlowerCount, Is.EqualTo(14),
-                $"O piloto deve despertar deterministicamente 14 flores neste estado (despertou {sim.AwakenedFlowerCount}/20; Yuna em x={sim.GirlX:F1}, z={sim.GirlZ:F1}).");
-            Assert.That(stage.IsComplete, Is.False,
-                "Sem caminho de contorno ao portão, a fase não pode completar neste estado.");
-            Assert.That(sim.GirlState, Is.Not.EqualTo(GirlHerdingState.GoalReached));
+            Assert.That(stage.IsComplete, Is.True,
+                $"Com a rua diagonal curva de pedra reaberta ao sul dos bancos, a fase deve completar a {hz} Hz (despertou {sim.AwakenedFlowerCount}/20; Yuna em x={sim.GirlX:F1}, z={sim.GirlZ:F1}, estado={sim.GirlState}).");
+            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.GoalReached));
             Assert.That(sim.AwakenedFlowerCount, Is.GreaterThanOrEqualTo(sim.RequiredAwakenedForExit),
-                "A conta do portão (14) é satisfeita pelo que o piloto desperta — o que falta é o caminho.");
+                "A conta do portão (14) deve ser satisfeita.");
             Assert.That(sim.TotalCallsCount, Is.GreaterThan(0));
 
-            // Os 4 botões do bolso seguem em botão: são os
-            // inalcançáveis do flood-fill.
+            // Ao menos uma flor do bolso norte deve despertar na subida
+            // pela rua diagonal curva até o portão (0, 70).
+            int pocketAwakened = 0;
             foreach (string id in new[]
             {
                 "poi_garden_arc_north_w", "poi_garden_arc_north_e",
@@ -1825,13 +1825,15 @@ namespace YunaLegend.FlowerHouse.Tests
             {
                 for (int i = 0; i < sim.Layout.FlowerPois.Count; i++)
                 {
-                    if (sim.Layout.FlowerPois[i].Id == id)
+                    if (sim.Layout.FlowerPois[i].Id == id && sim.GetFlowerBloomStage(i) > 0)
                     {
-                        Assert.That(sim.GetFlowerBloomStage(i), Is.EqualTo(0),
-                            $"Botão do bolso {id} não pode despertar sem caminho.");
+                        pocketAwakened++;
                     }
                 }
             }
+
+            Assert.That(pocketAwakened, Is.GreaterThanOrEqualTo(1),
+                "A travessia pela rua diagonal curva deve alcançar o bolso norte.");
         }
 
         [Test]
@@ -1954,6 +1956,138 @@ namespace YunaLegend.FlowerHouse.Tests
             Assert.That(theme, Is.Not.Null, "FlowerHouse baroque theme must be loadable from Resources.");
             Assert.That(theme.preloadAudioData, Is.True, "Stage music must have preloadAudioData=true so WebGL decodes buffer before Play().");
             Assert.That(theme.length, Is.GreaterThan(60f), "Baroque theme must be a full-length loop, not a stub clip.");
+        }
+
+        [Test]
+        public void ProgressGuard_ReleaseValve_NineOfTwentyAtSouthArc_NeverLocksAt4220()
+        {
+            // Caso exato de jardim8 (9/20 despertadas, âncora em 43,20 com
+            // as duas flores do arco sul despertadas + 7 da estufa, restando
+            // apenas 4 flores no bolso norte >= 42,20 quando ainda faltam 5
+            // para 14/20): a válvula deve descer para o terraço (31,90 - 1,0
+            // = 30,90) em vez de travar em Math.Min(42,20, 57,20).
+            FlowerHouseLayout layout = FlowerHouseLayout.CreateDefault();
+            var sim = new FlowerHouseSimulation(layout);
+            var guard = new GirlProgressGuard(layout, layout.GirlStartZ);
+            guard.SetExitRequirement(sim.RequiredAwakenedForExit);
+
+            int conservatoryAwakened = 0;
+            for (int i = 0; i < layout.FlowerPois.Count && conservatoryAwakened < 7; i++)
+            {
+                if (layout.FlowerPois[i].Z < 30f)
+                {
+                    guard.ObserveAwakenedPoi(i);
+                    conservatoryAwakened++;
+                }
+            }
+
+            guard.ObserveAwakenedPoi(FindPoiIndex(layout, "poi_garden_arc_south_w"));
+            guard.ObserveAwakenedPoi(FindPoiIndex(layout, "poi_garden_arc_south_e"));
+            Assert.That(guard.AwakenedCount, Is.EqualTo(9));
+
+            Assert.That(guard.IsReleaseActive, Is.True,
+                "Com 9/20 despertadas e só 4 flores alcançáveis acima de 42,20 (faltam 5), a válvula deve abrir.");
+            Assert.That(guard.FloorZ,
+                Is.EqualTo(31.90f - FlowerHouseSimulation.ProgressFloorToleranceMeters).Within(1e-3f),
+                "O piso deve descer ao terraço (30,90) e nunca travar em 42,20.");
+        }
+
+        [Test]
+        public void ProgressGuard_Escape_NarrowCorridorUsesShortLateral_AndNorthWallDoesNotPushBlindly()
+        {
+            // Corredor estreito: 0,90 m bate na parede lateral, mas 0,45 m
+            // está livre; depois, num canto fechado ao norte e nas laterais,
+            // ResolveEscapeDirection retorna (0,0) e GirlStuckRecovery cai
+            // em Repath em vez de empurrar (0,+1) contra parede sólida.
+            var narrowLayout = new FlowerHouseLayout(
+                -12f, 12f, 0f, 30f,
+                girlStartX: 0f, girlStartZ: 10f,
+                fairyStartX: 0f, fairyStartZ: 12f, fairyStartY: 1.6f,
+                exitX: 0f, exitZ: 29f, exitRadius: 1.5f,
+                flowerPois: new List<FlowerPoiSpec>(),
+                obstacles: new List<FlowerHouseObstacleSpec>
+                {
+                    // Face interna oeste em -1,60 (expandida -1,16 -> X=-0,90 bate, X=-0,45 passa; X=0 livre)
+                    new FlowerHouseObstacleSpec("wall_w", -2.10f, 15f, 0.50f, 4.0f, 1.0f, false, false),
+                    // Face interna leste colada em +0,70 (expandida +0,26 -> +0,45 bloqueado)
+                    new FlowerHouseObstacleSpec("wall_e", 1.20f, 15f, 0.50f, 4.0f, 1.0f, false, false),
+                    // Parede norte bloqueando +Z em Z=15,70 (expandida 15,26 -> 15+0,45=15,45 bloqueado)
+                    new FlowerHouseObstacleSpec("wall_n", 0f, 16.20f, 3.0f, 0.50f, 1.0f, false, false),
+                });
+            var guard = new GirlProgressGuard(narrowLayout, startZ: 10f);
+            guard.ResolveEscapeDirection(0f, 15f, preferredSideSign: 1f, enforceFloor: true,
+                out float shortDirX, out float shortDirZ);
+            Assert.That(shortDirX, Is.EqualTo(-1f).Within(1e-4f),
+                "Passo lateral curto de 0,45 m deve encontrar saída oeste quando 0,90 m bate.");
+            Assert.That(shortDirZ, Is.EqualTo(0f).Within(1e-4f));
+
+            // Agora fecha também o oeste a 0,45 m: lateral e norte bloqueados -> (0,0).
+            var culDeSacLayout = new FlowerHouseLayout(
+                -12f, 12f, 0f, 30f,
+                girlStartX: 0f, girlStartZ: 10f,
+                fairyStartX: 0f, fairyStartZ: 12f, fairyStartY: 1.6f,
+                exitX: 0f, exitZ: 29f, exitRadius: 1.5f,
+                flowerPois: new List<FlowerPoiSpec>(),
+                obstacles: new List<FlowerHouseObstacleSpec>
+                {
+                    new FlowerHouseObstacleSpec("wall_w", -1.20f, 15f, 0.50f, 4.0f, 1.0f, false, false),
+                    new FlowerHouseObstacleSpec("wall_e", 1.20f, 15f, 0.50f, 4.0f, 1.0f, false, false),
+                    new FlowerHouseObstacleSpec("wall_n", 0f, 16.20f, 3.0f, 0.50f, 1.0f, false, false),
+                });
+            var culDeSacGuard = new GirlProgressGuard(culDeSacLayout, startZ: 10f);
+            culDeSacGuard.ResolveEscapeDirection(0f, 15f, preferredSideSign: -1f, enforceFloor: true,
+                out float blockedX, out float blockedZ);
+            Assert.That(blockedX, Is.EqualTo(0f).Within(1e-4f));
+            Assert.That(blockedZ, Is.EqualTo(0f).Within(1e-4f),
+                "Quando lateral e norte estão bloqueados, não pode empurrar (0,+1) contra parede sólida.");
+
+            var recovery = new GirlStuckRecovery();
+            Assert.That(recovery.FallbackWhenEscapeBlocked(), Is.EqualTo(GirlStuckAction.Repath));
+        }
+
+        [Test]
+        public void ProgressGuard_ResolveTarget_DiscardsBlockedLateralLatch_AndRespectsReachabilityPredicate()
+        {
+            // Obstáculo central cruzado pelo segmento Yuna->destino, mas com
+            // paredes laterais nas posições onde WaypointFor cairia: o latch
+            // lateral inválido deve ser descartado em favor do destino válido,
+            // e o predicado externo de componente NavMesh também deve vetar
+            // waypoints isolados.
+            var layout = new FlowerHouseLayout(
+                -12f, 12f, 0f, 30f,
+                girlStartX: 0f, girlStartZ: 10f,
+                fairyStartX: 0f, fairyStartZ: 24f, fairyStartY: 1.6f,
+                exitX: 0f, exitZ: 29f, exitRadius: 1.5f,
+                flowerPois: new List<FlowerPoiSpec>(),
+                obstacles: new List<FlowerHouseObstacleSpec>
+                {
+                    new FlowerHouseObstacleSpec("center_block", 0f, 16f, 2.0f, 1.5f, 1.0f, false, false),
+                    // Bloqueiam exatamente os dois cantos WaypointFor (±(2,0 + 0,44 + 1,0) = ±3,44; Z = 17,5 + 0,44 + 0,8 = 18,74)
+                    new FlowerHouseObstacleSpec("wing_w", -3.5f, 18.7f, 0.8f, 0.8f, 1.0f, false, false),
+                    new FlowerHouseObstacleSpec("wing_e", 3.5f, 18.7f, 0.8f, 0.8f, 1.0f, false, false),
+                });
+            var guard = new GirlProgressGuard(layout, startZ: 10f);
+            guard.ResolveTarget(-0.4f, 12f, 0f, 22f, out float rx, out float rz);
+            Assert.That(guard.HasLatchedWaypoint, Is.False,
+                "Latch lateral dentro de obstáculo vizinho expandido deve ser descartado.");
+            Assert.That(rx, Is.EqualTo(0f).Within(1e-3f));
+            Assert.That(rz, Is.EqualTo(22f).Within(1e-3f));
+
+            // Agora sem asas físicas, mas com predicado NavMesh rejeitando os cantos laterais:
+            var openLayout = CreateIslandGuardTestLayout();
+            var navGuard = new GirlProgressGuard(openLayout, startZ: 10f);
+            navGuard.ResolveTarget(
+                -1f,
+                12f,
+                0f,
+                24f,
+                out float navRx,
+                out float navRz,
+                (px, pz) => Math.Abs(px) < 2.0f);
+            Assert.That(navGuard.HasLatchedWaypoint, Is.False,
+                "Waypoint lateral fora do componente alcançável do NavMesh deve ser descartado.");
+            Assert.That(navRx, Is.EqualTo(0f).Within(1e-3f));
+            Assert.That(navRz, Is.EqualTo(24f).Within(1e-3f));
         }
     }
 }

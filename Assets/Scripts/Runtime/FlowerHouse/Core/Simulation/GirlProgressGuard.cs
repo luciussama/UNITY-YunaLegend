@@ -89,16 +89,24 @@ namespace YunaLegend.FlowerHouse.Core
 
         // Distância da sondagem de liberdade da direção de escape: o
         // passo lateral do destravamento dura 0,45 s a ~2,5 m/s
-        // (~1,1 m); sondar 0,9 m à frente decide se o corredor lateral
-        // comporta o passo sem encostar no AABB expandido.
+        // (~1,1 m); sondar 0,9 m primeiro e recuar para 0,45 m em
+        // corredores estreitos (~1,0–1,3 m úteis) permite sair de
+        // gargantas sem cair num empurrão cego contra parede ao norte.
         public const float EscapeProbeMeters = 0.9f;
+        public const float ShortEscapeProbeMeters = 0.45f;
 
         // Margem de borda do layout na sondagem de escape: a mesma do
         // grampo de posição da simulação (GirlRadius + 0,35).
         private const float LayoutEdgeMarginMeters = FlowerHouseSimulation.GirlRadius + 0.35f;
+        private const float ReachabilityCellMeters = 0.25f;
 
         private readonly FlowerHouseLayout _layout;
         private readonly bool[] _awakenedPoiFlags;
+        private readonly bool[] _reachablePoiFlags;
+        private readonly bool[] _reachableCells;
+        private readonly int _gridCols;
+        private readonly int _gridRows;
+        private readonly bool _hasReachableGrid;
         private float _maxZ;
         private float _anchorStandZ;
         private int _awakenedCount;
@@ -113,8 +121,10 @@ namespace YunaLegend.FlowerHouse.Core
         {
             _layout = layout ?? throw new ArgumentNullException(nameof(layout));
             _awakenedPoiFlags = new bool[layout.FlowerPois.Count];
+            _reachablePoiFlags = new bool[layout.FlowerPois.Count];
             _maxZ = startZ;
             _anchorStandZ = startZ;
+            BuildReachabilityMap(startZ, out _reachableCells, out _gridCols, out _gridRows, out _hasReachableGrid);
         }
 
         public float MaxZ => _maxZ;
@@ -231,10 +241,11 @@ namespace YunaLegend.FlowerHouse.Core
         /// <summary>
         /// Destino efetivo de steering: waypoint lateral travado se o
         /// segmento até o destino cruza um obstáculo largo com o
-        /// destino além da face norte; senão o destino — antes
-        /// projetado para fora de qualquer AABB expandido que o
-        /// contenha — com Z grampeado no piso de progresso
-        /// (âncora/liberação).
+        /// destino além da face norte (desde que o próprio waypoint
+        /// caia fora de obstáculos expandidos e no componente
+        /// alcançável da malha); senão o destino — antes projetado
+        /// para fora de qualquer AABB expandido que o contenha — com
+        /// Z grampeado no piso de progresso (âncora/liberação).
         /// </summary>
         public void ResolveTarget(
             float girlX,
@@ -242,9 +253,10 @@ namespace YunaLegend.FlowerHouse.Core
             float targetX,
             float targetZ,
             out float resolvedX,
-            out float resolvedZ)
+            out float resolvedZ,
+            Func<float, float, bool> isExternalPointReachable = null)
         {
-            if (TryResolveLatchedWaypoint(girlX, girlZ, targetX, targetZ, out resolvedX, out resolvedZ))
+            if (TryResolveLatchedWaypoint(girlX, girlZ, targetX, targetZ, isExternalPointReachable, out resolvedX, out resolvedZ))
             {
                 return;
             }
@@ -261,26 +273,46 @@ namespace YunaLegend.FlowerHouse.Core
             if (TryFindCrossedObstacle(girlX, girlZ, tx, tz, out int obstacleIndex))
             {
                 FlowerHouseObstacleSpec obs = _layout.Obstacles[obstacleIndex];
-                _latchedObstacleIndex = obstacleIndex;
-                _latchedSideSign = girlX >= obs.CenterX ? 1f : -1f;
-                WaypointFor(obs, _latchedSideSign, out resolvedX, out resolvedZ);
-                return;
+                float sideSign = girlX >= obs.CenterX ? 1f : -1f;
+                WaypointFor(obs, sideSign, out float wx, out float wz);
+                if (IsWaypointReachable(wx, wz, isExternalPointReachable))
+                {
+                    _latchedObstacleIndex = obstacleIndex;
+                    _latchedSideSign = sideSign;
+                    resolvedX = wx;
+                    resolvedZ = wz;
+                    return;
+                }
+
+                _latchedObstacleIndex = -1;
+                _latchedSideSign = 0f;
             }
 
             resolvedX = tx;
             resolvedZ = Math.Max(tz, FloorZ);
+            if (IsInsideAnyExpandedObstacle(resolvedX, resolvedZ))
+            {
+                ProjectOutOfExpandedObstacles(ref resolvedX, ref resolvedZ);
+                if (resolvedZ < FloorZ)
+                {
+                    SnapToNearestReachableCell(ref resolvedX, ref resolvedZ, FloorZ);
+                }
+            }
+        }
+
+        public bool IsInsideExpandedObstacle(float x, float z)
+        {
+            return IsInsideAnyExpandedObstacle(x, z);
         }
 
         /// <summary>
         /// Empurra um ponto para fora de qualquer AABB expandido que o
         /// contenha: face de menor penetração, com o ponto final a
         /// (GirlRadius + 0,1) além da face expandida — fora do alcance
-        /// do empurrão sólido, em chão alcançável. Determinístico:
-        /// varredura em ordem de índice, desempate pela ordem fixa de
-        /// faces (oeste, leste, sul, norte) via comparações estritas,
-        /// sem depender de POI nem de estado. A varredura repete até o
-        /// ponto estar fora de todos os AABBs (caixas sobrepostas),
-        /// com teto de passagens igual ao número de obstáculos.
+        /// do empurrão sólido, em chão alcançável. Se caixas
+        /// encostadas entrarem em ciclo após o teto de passagens, faz
+        /// fallback determinístico para a célula alcançável mais
+        /// próxima fora de todos os AABBs expandidos.
         /// </summary>
         private void ProjectOutOfExpandedObstacles(ref float x, ref float z)
         {
@@ -299,6 +331,11 @@ namespace YunaLegend.FlowerHouse.Core
                 {
                     return;
                 }
+            }
+
+            if (IsInsideAnyExpandedObstacle(x, z))
+            {
+                SnapToNearestReachableCell(ref x, ref z, float.NegativeInfinity);
             }
         }
 
@@ -417,15 +454,13 @@ namespace YunaLegend.FlowerHouse.Core
         /// <summary>
         /// Direção de escape para o passo lateral do destravamento
         /// (GirlStuckRecovery), na ordem de Sérgio: (a) lateral puro
-        /// no lado preferido (o sinal do destravamento vira preferência,
-        /// não destino); (b) lateral puro no outro lado; (c) norte
-        /// puro. Lateral "livre" = ponto sondado a
-        /// <see cref="EscapeProbeMeters"/> fora de qualquer AABB
-        /// expandido, dentro das bordas do layout e — com
-        /// <paramref name="enforceFloor"/> — sem cruzar o piso. O norte
-        /// é devolvido mesmo com a sondagem ocupada: melhor empurrar
-        /// para cima e deixar o empurrão de AABB deslizar do que
-        /// travar ou descer. NUNCA devolve componente −Z.
+        /// longo (0,90 m) no lado preferido e depois no oposto; (b)
+        /// lateral puro curto (0,45 m, para corredores estreitos de
+        /// ~1,0–1,3 m) no lado preferido e depois no oposto; (c) norte
+        /// puro validado com <see cref="IsEscapeLandingFree"/>; (d) se
+        /// lateral e norte estiverem ambos bloqueados por parede/AABB,
+        /// devolve (0, 0) para NÃO empurrar contra parede sólida.
+        /// NUNCA devolve componente −Z.
         /// </summary>
         public void ResolveEscapeDirection(
             float girlX,
@@ -450,8 +485,30 @@ namespace YunaLegend.FlowerHouse.Core
                 return;
             }
 
+            if (IsEscapeLandingFree(girlX + sign * ShortEscapeProbeMeters, girlZ, enforceFloor))
+            {
+                dirX = sign;
+                dirZ = 0f;
+                return;
+            }
+
+            if (IsEscapeLandingFree(girlX - sign * ShortEscapeProbeMeters, girlZ, enforceFloor))
+            {
+                dirX = -sign;
+                dirZ = 0f;
+                return;
+            }
+
+            if (IsEscapeLandingFree(girlX, girlZ + EscapeProbeMeters, enforceFloor)
+                || IsEscapeLandingFree(girlX, girlZ + ShortEscapeProbeMeters, enforceFloor))
+            {
+                dirX = 0f;
+                dirZ = 1f;
+                return;
+            }
+
             dirX = 0f;
-            dirZ = 1f;
+            dirZ = 0f;
         }
 
         private bool IsEscapeLandingFree(float x, float z, bool enforceFloor)
@@ -489,33 +546,65 @@ namespace YunaLegend.FlowerHouse.Core
             }
 
             float anchorFloor = AnchorFloorZ;
-            int reachable = 0;
-            float northernmostUnawakenedZ = 0f;
-            bool anyUnawakened = false;
+            int reachableAboveFloor = 0;
+            float northernmostAtOrBelowAnchorZ = 0f;
+            bool anyAtOrBelowAnchor = false;
+            float northernmostBelowFloorZ = 0f;
+            bool anyBelowFloor = false;
+
             for (int i = 0; i < _layout.FlowerPois.Count; i++)
             {
-                if (_awakenedPoiFlags[i])
+                if (_awakenedPoiFlags[i] || !_reachablePoiFlags[i])
                 {
                     continue;
                 }
 
                 float standZ = _layout.FlowerPois[i].Z;
-                if (!anyUnawakened || standZ > northernmostUnawakenedZ)
-                {
-                    northernmostUnawakenedZ = standZ;
-                }
-
-                anyUnawakened = true;
                 if (standZ >= anchorFloor)
                 {
-                    reachable++;
+                    reachableAboveFloor++;
+                }
+
+                // Flor alcançável não despertada mais ao norte em ou abaixo
+                // da âncora atual (standZ <= AnchorZ): enquanto houver gêmea
+                // na própria âncora (ex.: 43,20 ou 58,20), mantém o piso em
+                // AnchorFloorZ (sem abrir a válvula à toa); assim que o par da
+                // âncora desperta e ainda faltam flores além das disponíveis
+                // acima do piso (ex.: 9/20 com âncora 43,20 e só 4 flores no
+                // bolso norte para 5 necessárias), ignora o bolso (> AnchorZ)
+                // e desce degrau a degrau para 31,90 - 1,0 = 30,90 — nunca
+                // mais travando em Math.Min(42,20, 57,20).
+                if (standZ <= _anchorStandZ + 1e-4f)
+                {
+                    if (!anyAtOrBelowAnchor || standZ > northernmostAtOrBelowAnchorZ)
+                    {
+                        northernmostAtOrBelowAnchorZ = standZ;
+                        anyAtOrBelowAnchor = true;
+                    }
+                }
+
+                if (standZ < anchorFloor)
+                {
+                    if (!anyBelowFloor || standZ > northernmostBelowFloorZ)
+                    {
+                        northernmostBelowFloorZ = standZ;
+                        anyBelowFloor = true;
+                    }
                 }
             }
 
-            if (anyUnawakened && reachable < needed)
+            if (reachableAboveFloor < needed)
             {
-                _releaseFloorZ = northernmostUnawakenedZ
-                    - FlowerHouseSimulation.ProgressFloorToleranceMeters;
+                if (anyAtOrBelowAnchor)
+                {
+                    _releaseFloorZ = northernmostAtOrBelowAnchorZ
+                        - FlowerHouseSimulation.ProgressFloorToleranceMeters;
+                }
+                else if (anyBelowFloor)
+                {
+                    _releaseFloorZ = northernmostBelowFloorZ
+                        - FlowerHouseSimulation.ProgressFloorToleranceMeters;
+                }
             }
         }
 
@@ -524,6 +613,7 @@ namespace YunaLegend.FlowerHouse.Core
             float girlZ,
             float targetX,
             float targetZ,
+            Func<float, float, bool> isExternalPointReachable,
             out float resolvedX,
             out float resolvedZ)
         {
@@ -547,8 +637,273 @@ namespace YunaLegend.FlowerHouse.Core
                 return false;
             }
 
-            WaypointFor(obs, _latchedSideSign, out resolvedX, out resolvedZ);
+            WaypointFor(obs, _latchedSideSign, out float wx, out float wz);
+            if (!IsWaypointReachable(wx, wz, isExternalPointReachable))
+            {
+                _latchedObstacleIndex = -1;
+                _latchedSideSign = 0f;
+                return false;
+            }
+
+            resolvedX = wx;
+            resolvedZ = wz;
             return true;
+        }
+
+        private bool IsWaypointReachable(
+            float wx,
+            float wz,
+            Func<float, float, bool> isExternalPointReachable)
+        {
+            float margin = FlowerHouseSimulation.GirlRadius;
+            if (wx < _layout.MinX + margin || wx > _layout.MaxX - margin
+                || wz < _layout.MinZ + margin || wz > _layout.MaxZ - margin)
+            {
+                return false;
+            }
+
+            if (IsInsideAnyExpandedObstacle(wx, wz))
+            {
+                return false;
+            }
+
+            if (_hasReachableGrid && !IsCellReachableAt(wx, wz))
+            {
+                return false;
+            }
+
+            return isExternalPointReachable == null || isExternalPointReachable(wx, wz);
+        }
+
+        private void BuildReachabilityMap(
+            float startZ,
+            out bool[] reachableCells,
+            out int cols,
+            out int rows,
+            out bool hasGrid)
+        {
+            float width = _layout.MaxX - _layout.MinX;
+            float depth = _layout.MaxZ - _layout.MinZ;
+            cols = Math.Max(1, (int)Math.Ceiling(width / ReachabilityCellMeters));
+            rows = Math.Max(1, (int)Math.Ceiling(depth / ReachabilityCellMeters));
+            int total = cols * rows;
+            var free = new bool[total];
+            reachableCells = new bool[total];
+            float edgeMargin = FlowerHouseSimulation.GirlRadius;
+
+            for (int r = 0; r < rows; r++)
+            {
+                float cz = _layout.MinZ + (r + 0.5f) * ReachabilityCellMeters;
+                if (cz < _layout.MinZ + edgeMargin || cz > _layout.MaxZ - edgeMargin)
+                {
+                    continue;
+                }
+
+                for (int c = 0; c < cols; c++)
+                {
+                    float cx = _layout.MinX + (c + 0.5f) * ReachabilityCellMeters;
+                    if (cx < _layout.MinX + edgeMargin || cx > _layout.MaxX - edgeMargin)
+                    {
+                        continue;
+                    }
+
+                    free[r * cols + c] = !IsInsideAnyExpandedObstacle(cx, cz);
+                }
+            }
+
+            int seedIndex = FindNearestFreeCell(_layout.GirlStartX, startZ, free, cols, rows);
+            if (seedIndex < 0)
+            {
+                hasGrid = false;
+                for (int i = 0; i < _reachablePoiFlags.Length; i++)
+                {
+                    _reachablePoiFlags[i] = true;
+                }
+
+                return;
+            }
+
+            hasGrid = true;
+            var queue = new int[total];
+            int head = 0;
+            int tail = 0;
+            reachableCells[seedIndex] = true;
+            queue[tail++] = seedIndex;
+
+            while (head < tail)
+            {
+                int cur = queue[head++];
+                int cr = cur / cols;
+                int cc = cur - cr * cols;
+
+                if (cc > 0)
+                {
+                    int nb = cur - 1;
+                    if (free[nb] && !reachableCells[nb])
+                    {
+                        reachableCells[nb] = true;
+                        queue[tail++] = nb;
+                    }
+                }
+
+                if (cc + 1 < cols)
+                {
+                    int nb = cur + 1;
+                    if (free[nb] && !reachableCells[nb])
+                    {
+                        reachableCells[nb] = true;
+                        queue[tail++] = nb;
+                    }
+                }
+
+                if (cr > 0)
+                {
+                    int nb = cur - cols;
+                    if (free[nb] && !reachableCells[nb])
+                    {
+                        reachableCells[nb] = true;
+                        queue[tail++] = nb;
+                    }
+                }
+
+                if (cr + 1 < rows)
+                {
+                    int nb = cur + cols;
+                    if (free[nb] && !reachableCells[nb])
+                    {
+                        reachableCells[nb] = true;
+                        queue[tail++] = nb;
+                    }
+                }
+            }
+
+            for (int i = 0; i < _layout.FlowerPois.Count; i++)
+            {
+                FlowerPoiSpec poi = _layout.FlowerPois[i];
+                float reachRadius = poi.StandRadius + ReachabilityCellMeters;
+                float reachRadiusSq = reachRadius * reachRadius;
+                int c0 = Math.Max(0, (int)Math.Floor((poi.X - reachRadius - _layout.MinX) / ReachabilityCellMeters));
+                int c1 = Math.Min(cols - 1, (int)Math.Floor((poi.X + reachRadius - _layout.MinX) / ReachabilityCellMeters));
+                int r0 = Math.Max(0, (int)Math.Floor((poi.Z - reachRadius - _layout.MinZ) / ReachabilityCellMeters));
+                int r1 = Math.Min(rows - 1, (int)Math.Floor((poi.Z + reachRadius - _layout.MinZ) / ReachabilityCellMeters));
+
+                bool poiReachable = false;
+                for (int r = r0; r <= r1 && !poiReachable; r++)
+                {
+                    float cz = _layout.MinZ + (r + 0.5f) * ReachabilityCellMeters;
+                    float dz = cz - poi.Z;
+                    for (int c = c0; c <= c1; c++)
+                    {
+                        if (!reachableCells[r * cols + c])
+                        {
+                            continue;
+                        }
+
+                        float cx = _layout.MinX + (c + 0.5f) * ReachabilityCellMeters;
+                        float dx = cx - poi.X;
+                        if (dx * dx + dz * dz <= reachRadiusSq)
+                        {
+                            poiReachable = true;
+                            break;
+                        }
+                    }
+                }
+
+                _reachablePoiFlags[i] = poiReachable;
+            }
+        }
+
+        private int FindNearestFreeCell(float x, float z, bool[] mask, int cols, int rows)
+        {
+            int best = -1;
+            float bestDistSq = float.MaxValue;
+            for (int r = 0; r < rows; r++)
+            {
+                float cz = _layout.MinZ + (r + 0.5f) * ReachabilityCellMeters;
+                float dz = cz - z;
+                for (int c = 0; c < cols; c++)
+                {
+                    int idx = r * cols + c;
+                    if (!mask[idx])
+                    {
+                        continue;
+                    }
+
+                    float cx = _layout.MinX + (c + 0.5f) * ReachabilityCellMeters;
+                    float dx = cx - x;
+                    float dSq = dx * dx + dz * dz;
+                    if (dSq < bestDistSq)
+                    {
+                        bestDistSq = dSq;
+                        best = idx;
+                    }
+                }
+            }
+
+            return best;
+        }
+
+        private bool IsCellReachableAt(float x, float z)
+        {
+            int c = (int)Math.Floor((x - _layout.MinX) / ReachabilityCellMeters);
+            int r = (int)Math.Floor((z - _layout.MinZ) / ReachabilityCellMeters);
+            if (c < 0 || c >= _gridCols || r < 0 || r >= _gridRows)
+            {
+                return false;
+            }
+
+            return _reachableCells[r * _gridCols + c];
+        }
+
+        private void SnapToNearestReachableCell(ref float x, ref float z, float minZ)
+        {
+            if (!_hasReachableGrid)
+            {
+                return;
+            }
+
+            int best = -1;
+            float bestDistSq = float.MaxValue;
+            for (int r = 0; r < _gridRows; r++)
+            {
+                float cz = _layout.MinZ + (r + 0.5f) * ReachabilityCellMeters;
+                if (cz < minZ - 1e-4f)
+                {
+                    continue;
+                }
+
+                float dz = cz - z;
+                for (int c = 0; c < _gridCols; c++)
+                {
+                    if (!_reachableCells[r * _gridCols + c])
+                    {
+                        continue;
+                    }
+
+                    float cx = _layout.MinX + (c + 0.5f) * ReachabilityCellMeters;
+                    float dx = cx - x;
+                    float dSq = dx * dx + dz * dz;
+                    if (dSq < bestDistSq)
+                    {
+                        bestDistSq = dSq;
+                        best = r * _gridCols + c;
+                    }
+                }
+            }
+
+            if (best < 0 && !float.IsNegativeInfinity(minZ))
+            {
+                SnapToNearestReachableCell(ref x, ref z, float.NegativeInfinity);
+                return;
+            }
+
+            if (best >= 0)
+            {
+                int br = best / _gridCols;
+                int bc = best - br * _gridCols;
+                x = _layout.MinX + (bc + 0.5f) * ReachabilityCellMeters;
+                z = _layout.MinZ + (br + 0.5f) * ReachabilityCellMeters;
+            }
         }
 
         private bool TryFindCrossedObstacle(

@@ -229,11 +229,26 @@ namespace YunaLegend.FlowerHouse.Core
                 new FlowerHouseObstacleSpec("garden_candle_north_w", -2.9f, 61.8f, 0.45f, 0.45f, 1.3f, blocksFairyFlight: false),
                 new FlowerHouseObstacleSpec("garden_candle_north_e",  2.9f, 61.8f, 0.45f, 0.45f, 1.3f, blocksFairyFlight: false),
 
-                // Bancadas de orquídeas do mirante (móvel + plantas;
-                // a borda externa é a pintada, sem +0,5: é o slot de
-                // pedra ao lado do banco, ver nota do limite)
-                new FlowerHouseObstacleSpec("garden_bench_w", -7.45f, 60.3f, 3.55f, 3.1f, 1.10f, blocksFairyFlight: false, isVegetation: true),
-                new FlowerHouseObstacleSpec("garden_bench_e",  7.45f, 60.3f, 3.55f, 3.1f, 1.10f, blocksFairyFlight: false, isVegetation: true),
+                // Bancadas de orquídeas do mirante chanfradas em degraus
+                // curvos (decisão de Sérgio, 2026-12-21): o banco é
+                // pintado em diagonal (~30°) e a caixa única antiga
+                // engolia a rua curva diagonal de lajes de pedra ao sul
+                // dos bancos. Os degraus seguem a frente real do banco e
+                // o tufo sob o pé externo (borda externa ±11,0 mantém o
+                // selo do canal lateral intacto), liberando a curva de
+                // pedra nos dois lados espelhados sem expor o móvel.
+                new FlowerHouseObstacleSpec("garden_bench_w_s1", -9.575f, 56.525f, 1.425f, 0.625f, 0.90f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_bench_w_s2", -9.175f, 57.425f, 1.825f, 0.275f, 1.10f, blocksFairyFlight: false),
+                new FlowerHouseObstacleSpec("garden_bench_w_s3", -8.725f, 57.975f, 2.275f, 0.275f, 1.10f, blocksFairyFlight: false),
+                new FlowerHouseObstacleSpec("garden_bench_w_s4", -8.05f,  58.525f, 2.95f,  0.275f, 1.10f, blocksFairyFlight: false),
+                new FlowerHouseObstacleSpec("garden_bench_w_s5", -7.925f, 59.10f,  3.075f, 0.30f,  1.10f, blocksFairyFlight: false),
+                new FlowerHouseObstacleSpec("garden_bench_w",    -7.45f,  61.40f,  3.55f,  2.00f,  1.10f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_bench_e_s1",  9.575f, 56.525f, 1.425f, 0.625f, 0.90f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_bench_e_s2",  9.175f, 57.425f, 1.825f, 0.275f, 1.10f, blocksFairyFlight: false),
+                new FlowerHouseObstacleSpec("garden_bench_e_s3",  8.725f, 57.975f, 2.275f, 0.275f, 1.10f, blocksFairyFlight: false),
+                new FlowerHouseObstacleSpec("garden_bench_e_s4",  8.05f,  58.525f, 2.95f,  0.275f, 1.10f, blocksFairyFlight: false),
+                new FlowerHouseObstacleSpec("garden_bench_e_s5",  7.925f, 59.10f,  3.075f, 0.30f,  1.10f, blocksFairyFlight: false),
+                new FlowerHouseObstacleSpec("garden_bench_e",     7.45f,  61.40f,  3.55f,  2.00f,  1.10f, blocksFairyFlight: false, isVegetation: true),
 
                 // Canteiros semicirculares do portão (folhagem
                 // pintada X ±[3.03, 11.46], Z [60.05, 68.02] + 0,5;
@@ -293,17 +308,17 @@ namespace YunaLegend.FlowerHouse.Core
                 new FlowerHouseObstacleSpec("garden_arc_e_s4", 6.275f, 48.7f, 1.925f, 1.0f, 0.7f, blocksFairyFlight: false, isVegetation: true),
                 new FlowerHouseObstacleSpec("garden_arc_e_s5", 6.425f, 50.55f, 2.075f, 0.85f, 0.7f, blocksFairyFlight: false, isVegetation: true),
                 new FlowerHouseObstacleSpec("garden_arc_e_s6", 6.125f, 52.0f, 1.775f, 0.6f, 0.7f, blocksFairyFlight: false, isVegetation: true),
-                new FlowerHouseObstacleSpec("garden_arc_e_s7", 5.825f, 54.1f, 1.475f, 1.5f, 0.7f, blocksFairyFlight: false, isVegetation: true),
-                new FlowerHouseObstacleSpec("garden_arc_e_s8", 6.925f, 56.6f, 2.575f, 1.0f, 0.7f, blocksFairyFlight: false, isVegetation: true),
-                new FlowerHouseObstacleSpec("garden_arc_e_s9", 7.225f, 58.55f, 2.875f, 0.95f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_arc_e_s7", 5.825f, 53.55f, 1.475f, 0.95f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_arc_e_s8", 5.25f, 55.025f, 0.90f, 0.525f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_arc_e_s9", 4.75f, 56.125f, 0.40f, 0.575f, 0.7f, blocksFairyFlight: false, isVegetation: true),
                 new FlowerHouseObstacleSpec("garden_arc_w_s1", -4.975f, 44.485f, 0.625f, 1.715f, 0.7f, blocksFairyFlight: false, isVegetation: true),
                 new FlowerHouseObstacleSpec("garden_arc_w_s2", -5.525f, 46.95f, 1.175f, 0.75f, 0.7f, blocksFairyFlight: false, isVegetation: true),
                 new FlowerHouseObstacleSpec("garden_arc_w_s3", -6.275f, 48.7f, 1.925f, 1.0f, 0.7f, blocksFairyFlight: false, isVegetation: true),
                 new FlowerHouseObstacleSpec("garden_arc_w_s4", -6.425f, 50.55f, 2.075f, 0.85f, 0.7f, blocksFairyFlight: false, isVegetation: true),
                 new FlowerHouseObstacleSpec("garden_arc_w_s5", -6.125f, 52.0f, 1.775f, 0.6f, 0.7f, blocksFairyFlight: false, isVegetation: true),
-                new FlowerHouseObstacleSpec("garden_arc_w_s6", -5.825f, 54.1f, 1.475f, 1.5f, 0.7f, blocksFairyFlight: false, isVegetation: true),
-                new FlowerHouseObstacleSpec("garden_arc_w_s7", -6.925f, 56.6f, 2.575f, 1.0f, 0.7f, blocksFairyFlight: false, isVegetation: true),
-                new FlowerHouseObstacleSpec("garden_arc_w_s8", -7.225f, 58.55f, 2.875f, 0.95f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_arc_w_s6", -5.825f, 53.55f, 1.475f, 0.95f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_arc_w_s7", -5.25f, 55.025f, 0.90f, 0.525f, 0.7f, blocksFairyFlight: false, isVegetation: true),
+                new FlowerHouseObstacleSpec("garden_arc_w_s8", -4.75f, 56.125f, 0.40f, 0.575f, 0.7f, blocksFairyFlight: false, isVegetation: true),
 
                 // Sebes junto aos muros do jardim, em segmentos: borda
                 // interna = folhagem pintada da banda − 0,5 (o segmento

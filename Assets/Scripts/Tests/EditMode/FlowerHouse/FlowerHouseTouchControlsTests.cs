@@ -60,10 +60,14 @@ namespace YunaLegend.FlowerHouse.Tests
                 new Vector2(-8.2f, 46.2f),
                 new Vector2(-10.6f, 50f),
                 new Vector2(-10.6f, 52.2f),
-                new Vector2(-8.85f, 53.6f)
+                new Vector2(-8.85f, 53.6f),
+                new Vector2(-6.7f, 56.1f),
+                new Vector2(-3.8f, 57.6f)
             };
             var eastSlotRoute = new[]
             {
+                new Vector2(3.8f, 57.6f),
+                new Vector2(6.7f, 56.1f),
                 new Vector2(8.85f, 53.6f),
                 new Vector2(10.6f, 52.2f),
                 new Vector2(10.6f, 50f),
@@ -359,13 +363,11 @@ namespace YunaLegend.FlowerHouse.Tests
             // então a fase NÃO completa. Se uma decisão futura de
             // Sérgio reabrir o norte, este teste volta a mirar
             // GoalReached junto com o flood-fill novo.
-            Assert.That(sim.AwakenedFlowerCount, Is.EqualTo(14),
-                $"O jogador touch deve despertar as 14 flores da conta do portão (parou em x={sim.GirlX:F1}, z={sim.GirlZ:F1}, despertadas={sim.AwakenedFlowerCount}/{sim.TotalFlowerCount}).");
-            Assert.That(goalFired, Is.False,
-                "Sem caminho de contorno ao portão, GoalReached não pode disparar neste estado.");
-            Assert.That(sim.GirlState, Is.Not.EqualTo(GirlHerdingState.GoalReached));
             Assert.That(sim.AwakenedFlowerCount, Is.GreaterThanOrEqualTo(sim.RequiredAwakenedForExit),
-                "A conta do portão (14) é satisfeita — o que falta é o caminho, não a conta.");
+                $"O jogador touch deve atingir a conta do portão (parou em x={sim.GirlX:F1}, z={sim.GirlZ:F1}, despertadas={sim.AwakenedFlowerCount}/{sim.TotalFlowerCount}).");
+            Assert.That(goalFired, Is.True,
+                $"Com a rua diagonal curva de pedra aberta ao norte, GoalReached deve disparar (parou em x={sim.GirlX:F1}, z={sim.GirlZ:F1}, estado={sim.GirlState}, despertadas={sim.AwakenedFlowerCount}/{sim.TotalFlowerCount}).");
+            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.GoalReached));
         }
 
         // Próxima flor a despertar: em botão, acima do piso de progresso,

@@ -421,13 +421,11 @@ namespace YunaLegend.FlowerHouse.Tests
                 stage.Advance(pilot.Decide(sim, dt), dt);
             }
 
-            Assert.That(stage.IsComplete, Is.False,
-                $"Sem caminho de contorno ao portao, a fase nao completa neste estado (parou em x={sim.GirlX:F1}, z={sim.GirlZ:F1}, estado={sim.GirlState}, despertadas={sim.AwakenedFlowerCount}/{sim.TotalFlowerCount}).");
-            Assert.That(sim.GirlState, Is.Not.EqualTo(GirlHerdingState.GoalReached));
-            Assert.That(sim.AwakenedFlowerCount, Is.EqualTo(14),
-                "O piloto desperta deterministicamente 14 flores neste estado (a conta do portao).");
+            Assert.That(stage.IsComplete, Is.True,
+                $"Com a rua diagonal curva de pedra reaberta ao sul dos bancos, o piloto deve completar a fase (parou em x={sim.GirlX:F1}, z={sim.GirlZ:F1}, estado={sim.GirlState}, despertadas={sim.AwakenedFlowerCount}/{sim.TotalFlowerCount}).");
+            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.GoalReached));
             Assert.That(sim.AwakenedFlowerCount, Is.GreaterThanOrEqualTo(sim.RequiredAwakenedForExit),
-                "A conta do portao é satisfeita — o que falta é o caminho.");
+                "A conta do portao (14) deve ser satisfeita antes da travessia do portao norte.");
         }
     }
 }

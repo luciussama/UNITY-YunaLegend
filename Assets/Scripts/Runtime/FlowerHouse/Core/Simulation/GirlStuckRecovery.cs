@@ -61,6 +61,20 @@ namespace YunaLegend.FlowerHouse.Core
             _escalation = 0;
         }
 
+        /// <summary>
+        /// Chamado pelo controlador runtime quando um pedido de
+        /// <see cref="GirlStuckAction.Sidestep"/> encontra tanto as
+        /// laterais quanto o norte bloqueados por parede sólida: em vez
+        /// de empurrar (0, +1) contra a parede, converte a ação deste
+        /// ciclo em <see cref="GirlStuckAction.Repath"/> preservando a
+        /// paridade da escalada.
+        /// </summary>
+        public GirlStuckAction FallbackWhenEscapeBlocked()
+        {
+            _windowSeconds = 0f;
+            return GirlStuckAction.Repath;
+        }
+
         public GirlStuckAction Tick(
             bool hasMoveTarget,
             float targetDistance,
