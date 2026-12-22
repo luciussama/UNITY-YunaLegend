@@ -30,6 +30,7 @@ namespace YunaLegend.City.Runtime
         private CityInteriorOverlayView _interiorOverlayView;
         private Camera _mainCamera;
         private CityLightingPilotView _lightingPilot;
+        private CitySkyView _skyView;
         private readonly CityQaPerformanceView _qaPerformance = new CityQaPerformanceView();
 
         private CityPhase _lastLoggedPhase;
@@ -153,6 +154,11 @@ namespace YunaLegend.City.Runtime
                 _mainCamera.fieldOfView = pose.FieldOfView;
                 _mainCamera.transform.position = camPos;
                 _mainCamera.transform.LookAt(lookAt);
+            }
+
+            if (_skyView != null && _mainCamera != null)
+            {
+                _skyView.Sync(_mainCamera.transform.position);
             }
 
             _mazeView.Sync(_run, pose, dt, aspect);
@@ -460,6 +466,10 @@ namespace YunaLegend.City.Runtime
             directional.shadowNormalBias = 0.30f;
 
             EnsurePostProcessing();
+
+            // Céu de verdade (expansão estética, 2026-12-22): gradiente,
+            // estrelas e lua atrás da cidade, seguindo a câmera.
+            _skyView = new CitySkyView(transform);
         }
 
         // Piloto estético (Sérgio, 2026-12-22): a fase não tinha NENHUM

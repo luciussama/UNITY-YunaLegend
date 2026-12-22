@@ -445,17 +445,19 @@ namespace YunaLegend.City.Runtime
                 pt.shadows = LightShadows.None;
                 _routeLightView.Register(pt, glass);
 
-                // Piloto estético (Sérgio, 2026-12-22): na praça, as lâmpadas
-                // ganham um SPOT para baixo COM sombra — 1 passe por luz, em
-                // vez dos 6 do Point. É o que faltava para a luz recortar
-                // poça e sombra de pessoas/postes no chão ("as luzes não
-                // estão refletindo sombra"). Só no miolo da praça (8 postes),
-                // para o custo ficar contido no Android/WebGL.
-                bool plazaSpot = wp.District == CityDistrict.TownHallPlaza
-                    && Mathf.Abs(wp.X) <= 11f && wp.Z >= 36f && wp.Z <= 52f;
-                if (plazaSpot)
+                // Piloto estético (Sérgio, 2026-12-22): as lâmpadas ganham
+                // um SPOT para baixo COM sombra — 1 passe por luz, em vez
+                // dos 6 do Point. É o que faltava para a luz recortar poça
+                // e sombra de pessoas/postes no chão ("as luzes não estão
+                // refletindo sombra"). O piloto cobria só o miolo da praça
+                // (8 postes); na expansão do mesmo dia o spot vai para
+                // todos os postes fora da orla externa (17 de 32) — a orla
+                // (|X|>=16, Z<=-2 ou Z>=56) é cenário distante e fica só
+                // com o Point, para o custo seguir contido.
+                bool shadowSpot = !(Mathf.Abs(wp.X) >= 16f || wp.Z <= -2f || wp.Z >= 56f);
+                if (shadowSpot)
                 {
-                    var spotGo = new GameObject("PlazaShadowSpot");
+                    var spotGo = new GameObject("LanternShadowSpot");
                     spotGo.transform.SetParent(lantern, false);
                     spotGo.transform.localPosition = new Vector3(0f, 3.55f, 0f);
                     spotGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
