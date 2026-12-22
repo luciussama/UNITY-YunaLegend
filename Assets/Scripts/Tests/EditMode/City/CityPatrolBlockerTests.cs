@@ -91,7 +91,10 @@ namespace YunaLegend.City.Tests
 
             Assert.That(Find(catalog, "blk_decoy_15_plaza_w"), Is.Null);
             Assert.That(decoyCrates.Kind, Is.EqualTo(CityBlockerKind.StreetCrates));
-            Assert.That(decoyEast.Kind, Is.EqualTo(CityBlockerKind.StreetCrates));
+            // A barricada leste da praça virou a banca da florista por
+            // decisão do Sérgio (2026-12-22) — os barris fora de rota que
+            // ficam são os dos outros decoys.
+            Assert.That(decoyEast.Kind, Is.EqualTo(CityBlockerKind.FloristStall));
         }
 
         [Test]

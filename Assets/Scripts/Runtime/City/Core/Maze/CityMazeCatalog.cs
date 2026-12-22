@@ -617,7 +617,7 @@ namespace YunaLegend.City.Core
                 // da entrada da praça virou um carro atravessando em
                 // patrulha — quem entra pela beirada oeste espera ele ir.
                 new CityStreetBlocker("blk_plaza_entry_west_car",CityBlockerKind.VintageCar,-14.2f, 31.15f,1.90f, 0.76f,  90f, false,  0.0f,  0.0f, CityDistrict.ResidentialQuarter, patrolAmplitudeX: 3.0f, patrolPeriodSeconds: 12f),
-                new CityStreetBlocker("blk_decoy_16_plaza_e",CityBlockerKind.StreetCrates, 14.2f, 31.15f,0.54f, 0.95f,   0f, false,  0.0f,  0.0f, CityDistrict.ResidentialQuarter)
+                new CityStreetBlocker("blk_decoy_16_plaza_e",CityBlockerKind.FloristStall, 14.3f, 31.6f, 1.05f, 0.85f,   0f, false,  0.0f,  0.0f, CityDistrict.ResidentialQuarter)
             };
 
             CityStreetGateCatalog.AddStreetPortals(streetBlockers);

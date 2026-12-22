@@ -121,6 +121,10 @@ namespace YunaLegend.City.Runtime
                         BuildCrowdCluster(bRoot, span, sharedAdultTemplate, out crowdMembers);
                         break;
 
+                    case CityBlockerKind.FloristStall:
+                        BuildFloristStall(bRoot, spec, span, depth, woodMat, ironMat, catalog);
+                        break;
+
                     case CityBlockerKind.StreetCrates:
                     default:
                         BuildStreetCrates(bRoot, span, depth, woodMat, ironMat);
@@ -569,6 +573,105 @@ namespace YunaLegend.City.Runtime
                         CityMeshAssets.CreateMeshPart("CrateTop_" + i, parent, CityMeshAssets.Cube, woodMat, new Vector3(px, 1.16f, pz * 0.5f), new Vector3(0.68f, 0.58f, 0.68f), Quaternion.Euler(0f, -yaw * 1.4f, 0f));
                     }
                 }
+            }
+        }
+
+        // Banca da florista (Sérgio, 2026-12-22): plataforma + estoque +
+        // dossel fixos onde antes havia a barricada solta, e a vaga do
+        // carrinho vizinho marcada por vigas calculadas da área varrida
+        // dele (CityFloristStallLayout) — carrinho e banca nunca se
+        // invadem, em nenhum estado do carrinho.
+        private static void BuildFloristStall(
+            Transform parent,
+            CityStreetBlocker spec,
+            float span,
+            float depth,
+            Material woodMat,
+            Material ironMat,
+            CityMazeCatalog catalog)
+        {
+            Material foliageMat = CityMeshAssets.LoadCityPbrMaterial(
+                "foliage",
+                new Color(0.86f, 0.92f, 0.86f, 1f),
+                new Vector2(2.0f, 2.0f),
+                smoothness: 0.16f,
+                bumpScale: 1.35f);
+            Material creamMat = CityMeshAssets.CreateLitMaterial(new Color(0.92f, 0.85f, 0.70f, 1f), smoothness: 0.35f);
+            Material terraMat = CityMeshAssets.CreateLitMaterial(new Color(0.72f, 0.32f, 0.22f, 1f), smoothness: 0.35f);
+
+            // Plataforma de madeira da banca
+            CityMeshAssets.CreateMeshPart("StallDeck", parent, CityMeshAssets.Cube, woodMat,
+                new Vector3(0f, 0.06f, 0f), new Vector3(span, 0.12f, depth));
+
+            // Estoque dela: caixas empilhadas e barris na metade dos fundos
+            CityMeshAssets.CreateMeshPart("StockCrateA", parent, CityMeshAssets.Cube, woodMat,
+                new Vector3(-0.62f, 0.43f, -0.40f), new Vector3(0.62f, 0.62f, 0.62f));
+            CityMeshAssets.CreateMeshPart("StockCrateB", parent, CityMeshAssets.Cube, woodMat,
+                new Vector3(-0.62f, 0.99f, -0.40f), new Vector3(0.50f, 0.50f, 0.50f), Quaternion.Euler(0f, 12f, 0f));
+            CityMeshAssets.CreateMeshPart("StockCrateC", parent, CityMeshAssets.Cube, woodMat,
+                new Vector3(0.02f, 0.43f, -0.44f), new Vector3(0.62f, 0.62f, 0.62f), Quaternion.Euler(0f, -8f, 0f));
+            CityMeshAssets.CreateMeshPart("StockBarrelA", parent, CityMeshAssets.Cylinder, woodMat,
+                new Vector3(0.66f, 0.52f, -0.38f), new Vector3(0.58f, 0.40f, 0.58f));
+            CityMeshAssets.CreateMeshPart("StockBarrelHoopA", parent, CityMeshAssets.Cylinder, ironMat,
+                new Vector3(0.66f, 0.34f, -0.38f), new Vector3(0.60f, 0.05f, 0.60f));
+            CityMeshAssets.CreateMeshPart("StockBarrelB", parent, CityMeshAssets.Cylinder, woodMat,
+                new Vector3(0.66f, 0.52f, 0.30f), new Vector3(0.58f, 0.40f, 0.58f));
+            CityMeshAssets.CreateMeshPart("StockBarrelHoopB", parent, CityMeshAssets.Cylinder, ironMat,
+                new Vector3(0.66f, 0.74f, 0.30f), new Vector3(0.60f, 0.05f, 0.60f));
+
+            // Planta sobre o estoque e arbusto em cacho no canto da plataforma
+            CityMeshAssets.CreateBushCluster(parent, "StockPlant",
+                new Vector3(0.02f, 0.86f, -0.44f), new Vector3(0.34f, 0.26f, 0.34f), foliageMat, 77);
+            CityMeshAssets.CreateBushCluster(parent, "StallBush",
+                new Vector3(-0.78f, 0.32f, 0.52f), new Vector3(0.50f, 0.40f, 0.50f), foliageMat, 78);
+
+            // Dossel: 4 postes + ripas bicolores (o "listrado" do toldo, sem textura nova)
+            float[] postX = { -0.95f, 0.95f };
+            float[] postZ = { -0.72f, 0.72f };
+            foreach (float px in postX)
+            {
+                foreach (float pz in postZ)
+                {
+                    CityMeshAssets.CreateMeshPart("CanopyPost", parent, CityMeshAssets.Cylinder, woodMat,
+                        new Vector3(px, 1.27f, pz), new Vector3(0.07f, 1.15f, 0.07f));
+                }
+            }
+
+            CityMeshAssets.CreateMeshPart("CanopyBeamF", parent, CityMeshAssets.Cube, woodMat,
+                new Vector3(0f, 2.40f, 0.86f), new Vector3(span + 0.36f, 0.09f, 0.09f));
+            CityMeshAssets.CreateMeshPart("CanopyBeamB", parent, CityMeshAssets.Cube, woodMat,
+                new Vector3(0f, 2.40f, -0.86f), new Vector3(span + 0.36f, 0.09f, 0.09f));
+            for (int i = 0; i < 6; i++)
+            {
+                CityMeshAssets.CreateMeshPart("CanopySlat" + i, parent, CityMeshAssets.Cube,
+                    i % 2 == 0 ? creamMat : terraMat,
+                    new Vector3(0f, 2.48f, -0.85f + 0.17f + i * 0.34f),
+                    new Vector3(span + 0.36f, 0.05f, 0.335f));
+            }
+
+            // Vigas da vaga do carrinho (mundo -> local desta raiz, que
+            // para esta banca tem yaw 0: HalfWidth > HalfDepth).
+            CityStreetBlocker cart = null;
+            foreach (CityStreetBlocker b in catalog.StreetBlockers)
+            {
+                if (b.Id == CityFloristStallLayout.BerthCartId)
+                {
+                    cart = b;
+                    break;
+                }
+            }
+
+            if (cart != null)
+            {
+                CityFloristStallLayout.GetBerthBeams(cart,
+                    out float westX, out float eastX, out float beamZ, out float beamLen);
+                float localZ = beamZ - spec.CenterZ;
+                CityMeshAssets.CreateMeshPart("BerthBeamW", parent, CityMeshAssets.Cube, woodMat,
+                    new Vector3(westX - spec.CenterX, 0.045f, localZ),
+                    new Vector3(CityFloristStallLayout.BeamHalfWidth * 2f, 0.09f, beamLen));
+                CityMeshAssets.CreateMeshPart("BerthBeamE", parent, CityMeshAssets.Cube, woodMat,
+                    new Vector3(eastX - spec.CenterX, 0.045f, localZ),
+                    new Vector3(CityFloristStallLayout.BeamHalfWidth * 2f, 0.09f, beamLen));
             }
         }
     }
