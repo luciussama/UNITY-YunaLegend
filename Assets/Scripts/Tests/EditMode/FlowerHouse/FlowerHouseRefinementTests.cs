@@ -353,9 +353,24 @@ namespace YunaLegend.FlowerHouse.Tests
 
             Assert.That(sim.AwakenedFlowerCount, Is.EqualTo(1));
 
-            // Fase 1: pastoreio direto a saida pelo corredor central.
-            // No caminho ela desperta D (selecao pos-expiracao), mas chega
-            // a porta com 2 < 4: o portao bloqueia e avisa.
+            // Fase 1a: pastoreio ate a flor D, no corredor central, e
+            // tempo sozinha para admira-la — ela desperta D a caminho
+            // da saida. (No contrato antigo o despertar de D vinha da
+            // expiracao do foco no meio do pastoreio; desde 2026-12-21
+            // o seguimento nao expira com a fada no raio, entao a rota
+            // passa por D explicitamente.)
+            HerdToward(sim, 0f, 16f, 2000,
+                s => Math.Abs(s.GirlX) < 2.5f && Math.Abs(s.GirlZ - 16f) < 2.5f);
+            for (int i = 0; i < 600 && sim.AwakenedFlowerCount < 2; i++)
+            {
+                sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: false), Dt);
+            }
+
+            Assert.That(sim.AwakenedFlowerCount, Is.GreaterThanOrEqualTo(2),
+                "Ela desperta a flor D a caminho da saida.");
+
+            // Fase 1b: pastoreio direto a saida; ela chega a porta com
+            // menos de 4 despertadas: o portao bloqueia e avisa.
             HerdToward(sim, 0f, 22f, 2000, s => blockedEvents.Count > 0);
             Assert.That(blockedEvents.Count, Is.GreaterThanOrEqualTo(1),
                 $"A porta deve bloquear com flores insuficientes (despertadas={sim.AwakenedFlowerCount}, z={sim.GirlZ:F1}).");

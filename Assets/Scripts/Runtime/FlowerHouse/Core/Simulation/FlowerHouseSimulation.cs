@@ -91,6 +91,9 @@ namespace YunaLegend.FlowerHouse.Core
         public const float FarFairyDistance = 6.20f;
         public const float FarFocusDecayMultiplier = 2.15f;
         public const float FreshCallImmunitySeconds = 0.85f;
+        public const float FairyArrivalRadius = 1.15f;
+        public const float FollowStuckGiveUpSeconds = 2.0f;
+        public const float FollowStuckMoveEpsilonMeters = 0.10f;
 
         public const float PoiVisionRadius = 12.50f;
         public const float AdmireDurationSeconds = 3.20f;
@@ -109,6 +112,9 @@ namespace YunaLegend.FlowerHouse.Core
         private int _fleeFromPoiIndex;
         private int _fleeToPoiIndex;
         private float _freshCallTimer;
+        private float _followAnchorX;
+        private float _followAnchorZ;
+        private float _followStillSeconds;
         private int _activePoiIndex = -1;
         private int _lastVisitedPoiIndex = -1;
         private float _maxGirlZ;
@@ -490,6 +496,9 @@ namespace YunaLegend.FlowerHouse.Core
 
                 _isFleeing = false;
                 FocusRemaining = FocusDuration;
+                _followAnchorX = GirlX;
+                _followAnchorZ = GirlZ;
+                _followStillSeconds = 0f;
                 _freshCallTimer = FreshCallImmunitySeconds;
                 GirlTargetX = FairyX;
                 GirlTargetZ = FairyZ;
@@ -513,39 +522,78 @@ namespace YunaLegend.FlowerHouse.Core
                 GirlTargetX = FairyX;
                 GirlTargetZ = FairyZ;
 
-                // Invisible ADHD focus timer decays faster if the fairy flies too far ahead
                 float distToFairy = DistanceBetweenFairyAndGirl();
-                float decayRate = distToFairy > FarFairyDistance ? FarFocusDecayMultiplier : 1.0f;
-                FocusRemaining = Math.Max(0f, FocusRemaining - dt * decayRate);
 
-                // Passar perto de uma flor pode puxar a atenção da Yuna:
-                // no Normal, QUALQUER flor distrai (ela se perde na próxima
-                // flor do caminho); no Easy, só as raras, como antes.
-                FlowerRarity minDistractionRarity = EasyMode ? FlowerRarity.Rare : FlowerRarity.Common;
-                if (_freshCallTimer <= 0f && TryFindNearbyDistraction(out int distractionPoiIndex, minDistractionRarity))
+                // Chegou na fada: a perseguição cumpriu o papel — ela
+                // passa a admirar a flor próxima do destino, pela seleção
+                // que respeita o piso de progresso.
+                if (distToFairy <= FairyArrivalRadius)
                 {
                     FocusRemaining = 0f;
-                    _activePoiIndex = distractionPoiIndex;
-                    FlowerPoiSpec distraction = _layout.FlowerPois[distractionPoiIndex];
-                    GirlTargetX = distraction.X;
-                    GirlTargetZ = distraction.Z;
                     TransitionGirlState(GirlHerdingState.Distracted);
+                    SelectNextFlowerPoi();
                     return;
+                }
+
+                // Seguimento até chegar (decisão de Sérgio, 2026-12-21,
+                // playtest do jardim9): enquanto a fada estiver dentro do
+                // raio do chamado, o foco NÃO queima. A janela antiga de
+                // 4,6 s — com queima de 2,15x quando a fada estava longe,
+                // ou seja, ~2,1 s reais justamente quando ela precisava
+                // atravessar — não dava tempo de sair do lugar e criava o
+                // vai-e-volta. O foco só queima, acelerado, se a fada sair
+                // do raio e abandoná-la. E flor nenhuma distrai no meio da
+                // perseguição: distração é comportamento do Distracted.
+                if (distToFairy > EffectiveCallRadius)
+                {
+                    FocusRemaining = Math.Max(0f, FocusRemaining - dt * FarFocusDecayMultiplier);
+                }
+
+                // Destrave por imobilidade (2026-12-21): se o corpo dela
+                // parar de se deslocar por FollowStuckGiveUpSeconds —
+                // encostada num canteiro/obstáculo com a fada parada logo
+                // além do alcance — ela desiste deste chamado. Sem isto,
+                // "seguir até chegar" vira "empurrar para sempre" quando
+                // o ponto da fada é inalcançável por pouco (os pilotos
+                // paravam em (-2.9, 33.1)). Fada em movimento NÃO dispara
+                // o destrave: quem anda não está travado, mesmo sem
+                // fechar distância. A resolução segue a prioridade de
+                // movimento do Sérgio: 1) lateral, se houver flor da
+                // mesma faixa (é o que destrava o encosto); 2) para cima,
+                // pela seleção do piso; nunca para baixo.
+                float anchorDx = GirlX - _followAnchorX;
+                float anchorDz = GirlZ - _followAnchorZ;
+                if (anchorDx * anchorDx + anchorDz * anchorDz
+                    >= FollowStuckMoveEpsilonMeters * FollowStuckMoveEpsilonMeters)
+                {
+                    _followAnchorX = GirlX;
+                    _followAnchorZ = GirlZ;
+                    _followStillSeconds = 0f;
+                }
+                else
+                {
+                    _followStillSeconds += dt;
+                    if (_followStillSeconds >= FollowStuckGiveUpSeconds)
+                    {
+                        FocusRemaining = 0f;
+                        TransitionGirlState(GirlHerdingState.Distracted);
+                        if (!HopToLateralFlower())
+                        {
+                            SelectNextFlowerPoi();
+                        }
+
+                        return;
+                    }
                 }
 
                 if (FocusRemaining <= 0f)
                 {
+                    // Desistiu (a fada a abandonou fora do raio): resolve
+                    // PARA CIMA, pela seleção que respeita o piso de
+                    // progresso — nunca o pulo lateral da mesma faixa
+                    // (regra de Sérgio: se tiver que voltar, é para cima).
                     TransitionGirlState(GirlHerdingState.Distracted);
-                    if (EasyMode)
-                    {
-                        SelectNextFlowerPoi();
-                    }
-                    else
-                    {
-                        // Normal: o foco acabou e ela se perde pulando
-                        // para a flor vizinha da mesma faixa, sem retroceder.
-                        HopToLateralFlower();
-                    }
+                    SelectNextFlowerPoi();
                 }
 
                 return;

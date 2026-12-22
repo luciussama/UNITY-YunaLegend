@@ -69,37 +69,66 @@ namespace YunaLegend.FlowerHouse.Tests
             easy.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: true), 0.05f);
             Assert.That(easy.GirlState, Is.EqualTo(GirlHerdingState.FollowingFairy),
                 "A 12,0 m o chamado Easy (raio 13,0) alcanca a Yuna.");
-            // 8,0 s menos o decaimento do primeiro tick (fada a 12 m > FarFairyDistance).
+            // Foco cheio: a 12 m a fada esta dentro do raio Easy (13,0),
+            // entao o foco nao queima (contrato de 2026-12-21).
             Assert.That(easy.FocusRemaining, Is.GreaterThan(7.8f));
         }
 
-        [Test]
-        public void FocusExpiry_NormalReturnsToDistractedBeforeFiveSeconds_EasyKeepsFollowing()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Follow_PersistsWhileFairyWithinRadius_AndGivesUpOnlyWhenFairyLeavesRadius(bool easyMode)
         {
-            var normal = new FlowerHouseSimulation(FlowerHouseLayout.CreateDefault());
-            normal.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: true), 0.05f);
-            Assert.That(normal.GirlState, Is.EqualTo(GirlHerdingState.FollowingFairy));
+            // Contrato novo (decisao de Sergio, 2026-12-21, playtest do
+            // jardim9): a janela de foco NAO interrompe a perseguicao
+            // enquanto a fada estiver dentro do raio do chamado — a
+            // janela antiga (4,6 s queimando 2,15x com a fada longe)
+            // criava o vai-e-volta na praca da fonte. Ela so desiste
+            // quando a fada sai do raio e a abandona.
+            // Layout aberto e deterministico: menina em (0,2), fada em
+            // (0,6) — 4 m, dentro dos dois raios — e uma unica flor
+            // longe ao norte so para a selecao pos-desistencia ter alvo.
+            var layout = new FlowerHouseLayout(
+                -12f, 12f, 0f, 40f,
+                girlStartX: 0f, girlStartZ: 2f,
+                fairyStartX: 0f, fairyStartZ: 6f, fairyStartY: 1.6f,
+                exitX: 0f, exitZ: 38f, exitRadius: 1.5f,
+                flowerPois: new List<FlowerPoiSpec>
+                {
+                    new FlowerPoiSpec("longe", 0f, 30f, FlowerRarity.Common, standRadius: 0.9f)
+                },
+                obstacles: new List<FlowerHouseObstacleSpec>());
 
+            var sim = new FlowerHouseSimulation(layout, easyMode: easyMode);
+            sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: true), 0.05f);
+            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.FollowingFairy));
+            float focusAtStart = sim.FocusRemaining;
+
+            // Fada voando para o norte a meia entrada (2,7 m/s contra
+            // 2,25 m/s dela): ela acompanha sem alcancar e sem perder
+            // a fada do raio por 5 s inteiros.
             for (int i = 0; i < 100; i++)
             {
-                normal.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: false), 0.05f);
+                sim.Advance(new FlowerHouseInputFrame(0f, 0.5f, 0f, callPressed: false), 0.05f);
             }
 
-            Assert.That(normal.GirlState, Is.EqualTo(GirlHerdingState.Distracted),
-                "Foco Normal de 4,6 s expira antes de 5 s sem novo chamado (sem fail state).");
+            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.FollowingFairy),
+                $"Com a fada dentro do raio, ela continua seguindo apos 5 s (easyMode={easyMode}).");
+            Assert.That(sim.FocusRemaining, Is.EqualTo(focusAtStart).Within(0.001f),
+                "O foco nao queima enquanto a fada esta dentro do raio do chamado.");
 
-            var easy = new FlowerHouseSimulation(FlowerHouseLayout.CreateDefault(), easyMode: true);
-            easy.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: true), 0.05f);
-            Assert.That(easy.GirlState, Is.EqualTo(GirlHerdingState.FollowingFairy));
-
-            for (int i = 0; i < 100; i++)
+            // Fada foge a toda velocidade (5,4 m/s) para o canto
+            // noroeste — longe da saida, para no Easy ela nao completar
+            // a fase sem querer no meio da fuga —, sai do raio e a
+            // abandona: ai sim ela desiste e volta ao Distracted.
+            bool gaveUp = false;
+            for (int i = 0; i < 240 && !gaveUp; i++)
             {
-                easy.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: false), 0.05f);
+                sim.Advance(new FlowerHouseInputFrame(-1f, 1f, 0f, callPressed: false), 0.05f);
+                gaveUp = sim.GirlState == GirlHerdingState.Distracted;
             }
 
-            Assert.That(easy.GirlState, Is.EqualTo(GirlHerdingState.FollowingFairy),
-                "Foco Easy de 8,0 s mantem a Yuna seguindo apos 5 s.");
-            Assert.That(easy.FocusRemaining, Is.GreaterThan(0f));
+            Assert.That(gaveUp, Is.True,
+                $"Ela so desiste quando a fada sai do raio e a abandona (easyMode={easyMode}).");
         }
 
         [Test]
@@ -224,62 +253,66 @@ namespace YunaLegend.FlowerHouse.Tests
             Assert.That(normal.CallCooldownRemaining, Is.EqualTo(0.55f).Within(0.001f));
         }
 
-        [Test]
-        public void CommonFlower_DistractsOnNormal_ButNotOnEasy()
+        private static FlowerHouseLayout CreatePassByLayout(FlowerRarity rarity)
         {
-            var normal = new FlowerHouseSimulation(CreateCloseCallLayout(FlowerRarity.Common));
-            normal.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: true), 0.05f);
-            Assert.That(normal.GirlState, Is.EqualTo(GirlHerdingState.FollowingFairy));
-
-            bool distracted = false;
-            for (int i = 0; i < 80; i++)
-            {
-                normal.Advance(new FlowerHouseInputFrame(0f, 0.35f, 0f, callPressed: false), 0.05f);
-                if (normal.GirlState == GirlHerdingState.Distracted && normal.ActivePoiIndex == 0)
+            // Menina em (0,2), fada em (0,8) e a flor a 0,8 m da rota
+            // reta dela (0, 5): ela passa colada na flor seguindo a fada.
+            return new FlowerHouseLayout(
+                -10f, 10f, 0f, 24f,
+                girlStartX: 0f, girlStartZ: 2f,
+                fairyStartX: 0f, fairyStartZ: 8f, fairyStartY: 1.6f,
+                exitX: 0f, exitZ: 22f, exitRadius: 1.5f,
+                flowerPois: new List<FlowerPoiSpec>
                 {
-                    distracted = true;
-                    break;
-                }
-            }
-
-            Assert.That(distracted, Is.True,
-                "No Normal, passar perto de uma flor comum distrai a Yuna apos a imunidade inicial.");
-
-            var easy = new FlowerHouseSimulation(CreateCloseCallLayout(FlowerRarity.Common), easyMode: true);
-            easy.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: true), 0.05f);
-            Assert.That(easy.GirlState, Is.EqualTo(GirlHerdingState.FollowingFairy));
-
-            for (int i = 0; i < 60; i++)
-            {
-                easy.Advance(new FlowerHouseInputFrame(0f, 0.35f, 0f, callPressed: false), 0.05f);
-            }
-
-            Assert.That(easy.GirlState, Is.EqualTo(GirlHerdingState.FollowingFairy),
-                "No Easy, flor comum nao distrai: ela continua seguindo apos 3 s.");
-            Assert.That(easy.FocusRemaining, Is.GreaterThan(0f));
+                    new FlowerPoiSpec("flor-do-caminho", 0.8f, 5f, rarity, standRadius: 0.9f)
+                },
+                obstacles: new List<FlowerHouseObstacleSpec>());
         }
 
         [TestCase(false)]
         [TestCase(true)]
-        public void RareFlower_DistractsInBothModes(bool easyMode)
+        public void CommonFlower_DoesNotDistractWhileFollowing_InEitherMode(bool easyMode)
         {
-            var sim = new FlowerHouseSimulation(CreateCloseCallLayout(FlowerRarity.Rare), easyMode: easyMode);
+            // Contrato novo (2026-12-21): flor nenhuma distrai no meio
+            // da perseguicao — a distracao no caminho era metade do
+            // vai-e-volta do jardim9. A fada foge a meia entrada
+            // (2,7 m/s > 2,25 m/s dela): ela nunca alcanca, nunca sai
+            // do raio, e passa colada na flor comum sem desviar.
+            var sim = new FlowerHouseSimulation(CreatePassByLayout(FlowerRarity.Common), easyMode: easyMode);
             sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: true), 0.05f);
             Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.FollowingFairy));
 
-            bool distracted = false;
-            for (int i = 0; i < 80; i++)
+            for (int i = 0; i < 60; i++)
             {
-                sim.Advance(new FlowerHouseInputFrame(0f, 0.35f, 0f, callPressed: false), 0.05f);
-                if (sim.GirlState == GirlHerdingState.Distracted && sim.ActivePoiIndex == 0)
-                {
-                    distracted = true;
-                    break;
-                }
+                sim.Advance(new FlowerHouseInputFrame(0f, 0.5f, 0f, callPressed: false), 0.05f);
             }
 
-            Assert.That(distracted, Is.True,
-                $"Flor rara distrai nos dois modos (easyMode={easyMode}).");
+            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.FollowingFairy),
+                $"Flor comum no caminho nao distrai durante a perseguicao (easyMode={easyMode}).");
+            Assert.That(sim.GirlZ, Is.GreaterThan(5f),
+                "Ela atravessou a altura da flor seguindo a fada, sem parar nela.");
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void RareFlower_DoesNotDistractWhileFollowing_InEitherMode(bool easyMode)
+        {
+            // Nem a flor rara quebra a perseguicao (2026-12-21): o
+            // magnetismo das raras vive na selecao do estado Distracted,
+            // nao no meio do seguimento.
+            var sim = new FlowerHouseSimulation(CreatePassByLayout(FlowerRarity.Rare), easyMode: easyMode);
+            sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: true), 0.05f);
+            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.FollowingFairy));
+
+            for (int i = 0; i < 60; i++)
+            {
+                sim.Advance(new FlowerHouseInputFrame(0f, 0.5f, 0f, callPressed: false), 0.05f);
+            }
+
+            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.FollowingFairy),
+                $"Flor rara no caminho nao distrai durante a perseguicao (easyMode={easyMode}).");
+            Assert.That(sim.GirlZ, Is.GreaterThan(5f),
+                "Ela atravessou a altura da flor seguindo a fada, sem parar nela.");
         }
 
         private static FlowerHouseLayout CreateAdmireLayout()
@@ -352,13 +385,14 @@ namespace YunaLegend.FlowerHouse.Tests
         }
 
         [Test]
-        public void FocusExpiry_NormalHopsLaterallyAboveProgressFloor()
+        public void FollowGiveUp_WhenFairyFliesOutOfRadius_NeverGoesBackToTheSouthernFlower()
         {
             // Yuna comeca em Z 0,2 (piso inicial -0,8): o POI inicial e a
-            // flor do sul (0,0.5). Ela segue a fada para o norte; quando o
-            // foco expira, o pulo lateral escolhe a flor do meio (3,10) —
-            // menor |dZ| entre as flores acima do piso — nunca a do sul,
-            // que ficou atras do piso de progresso.
+            // flor do sul (0,0.5). Ela segue a fada, que foge a toda
+            // velocidade, sai do raio e a abandona. Ao desistir, a
+            // selecao resolve PARA CIMA — nunca a flor do sul, que ficou
+            // para tras, e nunca pelo pulo lateral da mesma faixa (regra
+            // de Sergio, 2026-12-21: se tiver que voltar, e para cima).
             var layout = new FlowerHouseLayout(
                 -12f, 12f, 0f, 22f,
                 girlStartX: 0f, girlStartZ: 0.2f,
@@ -378,22 +412,22 @@ namespace YunaLegend.FlowerHouse.Tests
             sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: true), 0.05f);
             Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.FollowingFairy));
 
-            bool expired = false;
+            bool gaveUp = false;
             for (int i = 0; i < 200; i++)
             {
                 sim.Advance(new FlowerHouseInputFrame(0f, 1f, 0f, callPressed: false), 0.05f);
                 if (sim.GirlState == GirlHerdingState.Distracted)
                 {
-                    expired = true;
+                    gaveUp = true;
                     break;
                 }
             }
 
-            Assert.That(expired, Is.True, "O foco deve expirar com a fada voando para longe.");
-            Assert.That(sim.ActivePoiIndex, Is.EqualTo(1),
-                "Ao expirar o foco, ela pula para a flor do meio (menor |dZ| acima do piso).");
-            Assert.That(layout.FlowerPois[sim.ActivePoiIndex].Z, Is.GreaterThanOrEqualTo(sim.ProgressFloorZ),
-                "A flor escolhida nunca fica atras do piso de progresso.");
+            Assert.That(gaveUp, Is.True, "Ela desiste quando a fada foge para fora do raio e a abandona.");
+            Assert.That(sim.ActivePoiIndex, Is.Not.EqualTo(0),
+                "Ao desistir, ela nunca volta para a flor do sul, que ficou para tras.");
+            Assert.That(sim.ActivePoiIndex, Is.EqualTo(2),
+                "A perseguicao longa ate o fundo do jardim eleva o piso (maior Z dela - 1) acima de todas as flores; a selecao escolhe a mais ao norte disponivel (longe), nunca a do sul.");
         }
 
         [Test]
