@@ -178,13 +178,13 @@ namespace YunaLegend.City.Runtime
             for (int side = -1; side <= 1; side += 2)
             {
                 float sx = side * 1.15f;
-                CityMeshAssets.CreateMeshPart("GardenShrub_" + side, parent, CityMeshAssets.Sphere, _lushGrassMat, new Vector3(sx, 0.28f, frontZ + 0.65f), new Vector3(0.68f, 0.42f, 0.58f));
+                CityMeshAssets.CreateBushCluster(parent, "GardenShrub_" + side, new Vector3(sx, 0.28f, frontZ + 0.65f), new Vector3(0.68f, 0.42f, 0.58f), _lushGrassMat, seed * 7 + side);
                 CityMeshAssets.CreateMeshPart("FlowerA_" + side, parent, CityMeshAssets.Sphere, (seed % 2 == 0) ? _purpleBloomMat : _goldBloomMat, new Vector3(sx - 0.12f, 0.46f, frontZ + 0.68f), Vector3.one * 0.14f, castShadows: false);
                 CityMeshAssets.CreateMeshPart("FlowerB_" + side, parent, CityMeshAssets.Sphere, (seed % 2 == 0) ? _goldBloomMat : _purpleBloomMat, new Vector3(sx + 0.14f, 0.43f, frontZ + 0.55f), Vector3.one * 0.12f, castShadows: false);
 
                 // Terracotta flower pot right beside the doorway
                 CityMeshAssets.CreateMeshPart("DoorPot_" + side, parent, CityMeshAssets.Cylinder, _terracottaMat, new Vector3(side * 0.66f, 0.20f, frontZ + 0.22f), new Vector3(0.26f, 0.18f, 0.26f));
-                CityMeshAssets.CreateMeshPart("PotPlant_" + side, parent, CityMeshAssets.Sphere, _lushGrassMat, new Vector3(side * 0.66f, 0.36f, frontZ + 0.22f), new Vector3(0.28f, 0.22f, 0.28f));
+                CityMeshAssets.CreateBushCluster(parent, "PotPlant_" + side, new Vector3(side * 0.66f, 0.36f, frontZ + 0.22f), new Vector3(0.28f, 0.22f, 0.28f), _lushGrassMat, seed * 11 + side + 5);
             }
         }
 
@@ -204,7 +204,7 @@ namespace YunaLegend.City.Runtime
             {
                 float px = side * 0.92f;
                 CityMeshAssets.CreateMeshPart("EntryBox_" + side, parent, CityMeshAssets.Cube, _curbMat, new Vector3(px, 0.24f, frontZ + 0.34f), new Vector3(0.46f, 0.36f, 0.46f));
-                CityMeshAssets.CreateMeshPart("EntryHedge_" + side, parent, CityMeshAssets.Sphere, _lushGrassMat, new Vector3(px, 0.54f, frontZ + 0.34f), new Vector3(0.46f, 0.42f, 0.46f));
+                CityMeshAssets.CreateBushCluster(parent, "EntryHedge_" + side, new Vector3(px, 0.54f, frontZ + 0.34f), new Vector3(0.46f, 0.42f, 0.46f), _lushGrassMat, Mathf.RoundToInt(parent.position.x * 7f + parent.position.z * 13f) + side + 9);
                 CityMeshAssets.CreateMeshPart("EntryBloom_" + side, parent, CityMeshAssets.Sphere, _purpleBloomMat, new Vector3(px, 0.72f, frontZ + 0.36f), Vector3.one * 0.13f, castShadows: false);
             }
         }
@@ -238,7 +238,7 @@ namespace YunaLegend.City.Runtime
                 float ux = side * 2.55f;
                 CityMeshAssets.CreateMeshPart("HallUrnBase_" + side, parent, CityMeshAssets.Cube, _curbMat, new Vector3(ux, 0.28f, frontZ + 0.40f), new Vector3(0.76f, 0.56f, 0.76f));
                 CityMeshAssets.CreateMeshPart("HallUrnRim_" + side, parent, CityMeshAssets.Cube, _curbMat, new Vector3(ux, 0.60f, frontZ + 0.40f), new Vector3(0.88f, 0.12f, 0.88f));
-                CityMeshAssets.CreateMeshPart("HallFoliage_" + side, parent, CityMeshAssets.Sphere, _lushGrassMat, new Vector3(ux, 0.82f, frontZ + 0.40f), new Vector3(0.68f, 0.46f, 0.68f));
+                CityMeshAssets.CreateBushCluster(parent, "HallFoliage_" + side, new Vector3(ux, 0.82f, frontZ + 0.40f), new Vector3(0.68f, 0.46f, 0.68f), _lushGrassMat, Mathf.RoundToInt(parent.position.x * 7f + parent.position.z * 13f) + side + 21);
                 CityMeshAssets.CreateMeshPart("HallBloomBlue_" + side, parent, CityMeshAssets.Sphere, _blueBloomMat, new Vector3(ux - 0.14f, 1.02f, frontZ + 0.44f), Vector3.one * 0.16f, castShadows: false);
                 CityMeshAssets.CreateMeshPart("HallBloomGold_" + side, parent, CityMeshAssets.Sphere, _goldBloomMat, new Vector3(ux + 0.16f, 0.98f, frontZ + 0.34f), Vector3.one * 0.14f, castShadows: false);
             }

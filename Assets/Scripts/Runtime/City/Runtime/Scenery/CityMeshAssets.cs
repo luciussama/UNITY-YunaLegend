@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using YunaLegend.City.Core;
 
 namespace YunaLegend.City.Runtime
 {
@@ -20,6 +22,113 @@ namespace YunaLegend.City.Runtime
         public static Mesh Cylinder => _cylinderMesh != null ? _cylinderMesh : (_cylinderMesh = Resources.GetBuiltinResource<Mesh>("Cylinder.fbx"));
         public static Mesh Capsule => _capsuleMesh != null ? _capsuleMesh : (_capsuleMesh = Resources.GetBuiltinResource<Mesh>("Capsule.fbx"));
         public static Mesh Quad => _quadMesh != null ? _quadMesh : (_quadMesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx"));
+
+        // --- Arbustos em cachos (Sérgio, 2026-12-22) ---
+        // A esfera builtin perfeita lia como "bola de desenho animado".
+        // Cada arbusto vira um cacho de lobos da esfera com a superfície
+        // deslocada pelo ruído determinístico de CityBushShape (6 variantes
+        // de malha cacheadas) sobre um miolo com a variante escura do
+        // material — profundidade em vez de bola lisa.
+        private static readonly Mesh[] BushLobeMeshes = new Mesh[6];
+        private static readonly Dictionary<Material, Material> DarkVariants =
+            new Dictionary<Material, Material>();
+
+        public static Mesh GetBushLobeMesh(int variant)
+        {
+            int v = ((variant % BushLobeMeshes.Length) + BushLobeMeshes.Length) % BushLobeMeshes.Length;
+            if (BushLobeMeshes[v] != null)
+            {
+                return BushLobeMeshes[v];
+            }
+
+            Mesh src = Sphere;
+            Vector3[] verts = src.vertices;
+            var displaced = new Vector3[verts.Length];
+            for (int i = 0; i < verts.Length; i++)
+            {
+                Vector3 p = verts[i];
+                float s = CityBushShape.RadiusScale(v * 17 + 3, p.x, p.y, p.z);
+                displaced[i] = p * s;
+            }
+
+            var mesh = new Mesh { name = "BushLobe" + v };
+            mesh.vertices = displaced;
+            mesh.triangles = src.triangles;
+            mesh.uv = src.uv;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            BushLobeMeshes[v] = mesh;
+            return mesh;
+        }
+
+        public static Material GetDarkVariant(Material src, float factor = 0.55f)
+        {
+            if (src == null)
+            {
+                return null;
+            }
+
+            if (DarkVariants.TryGetValue(src, out Material cached))
+            {
+                return cached;
+            }
+
+            var mat = new Material(src);
+            if (mat.HasProperty("_BaseColor"))
+            {
+                mat.SetColor("_BaseColor", mat.GetColor("_BaseColor") * factor);
+            }
+
+            if (mat.HasProperty("_Color"))
+            {
+                mat.SetColor("_Color", mat.GetColor("_Color") * factor);
+            }
+
+            DarkVariants[src] = mat;
+            return mat;
+        }
+
+        /// <summary>
+        /// Monta o arbusto em `center` ocupando aproximadamente as
+        /// extensões `size` da antiga esfera única: miolo escuro + os
+        /// lobos de CityBushShape com a malha ondulada.
+        /// </summary>
+        public static GameObject CreateBushCluster(
+            Transform parent,
+            string name,
+            Vector3 center,
+            Vector3 size,
+            Material material,
+            int seed)
+        {
+            var root = new GameObject(name);
+            root.transform.SetParent(parent, false);
+            root.transform.localPosition = center;
+            root.transform.localRotation = Quaternion.Euler(0f, (seed % 12) * 30f, 0f);
+
+            CreateMeshPart(
+                "Core",
+                root.transform,
+                GetBushLobeMesh(seed + 3),
+                GetDarkVariant(material),
+                new Vector3(0f, size.y * 0.05f, 0f),
+                size * 0.80f);
+
+            for (int lobe = 0; lobe < CityBushShape.LobeCount; lobe++)
+            {
+                CityBushShape.GetLobe(seed, lobe,
+                    out float ox, out float oy, out float oz, out float ls);
+                CreateMeshPart(
+                    "Lobe" + lobe,
+                    root.transform,
+                    GetBushLobeMesh(seed + lobe),
+                    material,
+                    new Vector3(ox * size.x * 0.5f, oy * size.y * 0.5f, oz * size.z * 0.5f),
+                    size * ls);
+            }
+
+            return root;
+        }
 
         public static GameObject CreateMeshPart(
             string name,
