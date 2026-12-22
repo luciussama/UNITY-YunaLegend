@@ -444,6 +444,33 @@ namespace YunaLegend.City.Runtime
                 pt.range = 8.0f;
                 pt.shadows = LightShadows.None;
                 _routeLightView.Register(pt, glass);
+
+                // Piloto estético (Sérgio, 2026-12-22): na praça, as lâmpadas
+                // ganham um SPOT para baixo COM sombra — 1 passe por luz, em
+                // vez dos 6 do Point. É o que faltava para a luz recortar
+                // poça e sombra de pessoas/postes no chão ("as luzes não
+                // estão refletindo sombra"). Só no miolo da praça (8 postes),
+                // para o custo ficar contido no Android/WebGL.
+                bool plazaSpot = wp.District == CityDistrict.TownHallPlaza
+                    && Mathf.Abs(wp.X) <= 11f && wp.Z >= 36f && wp.Z <= 52f;
+                if (plazaSpot)
+                {
+                    var spotGo = new GameObject("PlazaShadowSpot");
+                    spotGo.transform.SetParent(lantern, false);
+                    spotGo.transform.localPosition = new Vector3(0f, 3.55f, 0f);
+                    spotGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                    Light spot = spotGo.AddComponent<Light>();
+                    spot.type = LightType.Spot;
+                    spot.color = pt.color;
+                    spot.intensity = 30f;
+                    spot.range = 11f;
+                    spot.spotAngle = 58f;
+                    spot.innerSpotAngle = 34f;
+                    spot.shadows = LightShadows.Soft;
+                    spot.shadowNearPlane = 0.4f;
+                    spot.shadowBias = 0.04f;
+                    spot.shadowNormalBias = 0.25f;
+                }
             }
         }
 

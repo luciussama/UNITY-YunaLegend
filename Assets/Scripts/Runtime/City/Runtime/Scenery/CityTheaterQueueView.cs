@@ -271,7 +271,10 @@ namespace YunaLegend.City.Runtime
             filter.sharedMesh = _idlePoses[variation];
             var renderer = person.GetComponent<MeshRenderer>();
             renderer.sharedMaterial = assets.Materials[spec.Variation % assets.Materials.Length];
-            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            // Piloto estético (Sérgio, 2026-12-22): a multidão da praça passa
+            // a projetar sombra — sem isso os spots dos postes e a lua não
+            // desenham ninguém no chão. CrowdQueue só existe na praça.
+            renderer.shadowCastingMode = ShadowCastingMode.On;
             renderer.receiveShadows = true;
             _visitors.Add(new Visitor
             {

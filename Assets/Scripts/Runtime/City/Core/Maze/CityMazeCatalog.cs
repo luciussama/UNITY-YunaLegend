@@ -103,6 +103,9 @@ namespace YunaLegend.City.Core
             PlazaEnclosure = CityPlazaEnclosure.Create(this);
             PlazaCordons = CityPlazaEnclosure.GetCordons(this);
             StreetBlockers = CityCrowdStaging.StageQueues(this);
+            // Piloto estético (Sérgio, 2026-12-22): sem cordão do enclosure
+            // duplicando a corda das filas na praça (ver CityCordonLayout).
+            PlazaCordons = CityCordonLayout.RemoveQueueOverlaps(PlazaCordons, StreetBlockers);
         }
 
         public static string GetResourceSlug(CityBuildingKind kind)

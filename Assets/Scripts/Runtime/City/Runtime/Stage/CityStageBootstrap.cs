@@ -1,5 +1,7 @@
 using System;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
@@ -448,11 +450,53 @@ namespace YunaLegend.City.Runtime
             }
 
             directional.color = new Color(0.55f, 0.68f, 0.96f);
-            directional.intensity = 0.35f;
+            directional.intensity = 0.50f;
             directional.shadows = LightShadows.Soft;
-            directional.shadowStrength = 0.72f;
+            directional.shadowStrength = 0.85f;
             directional.shadowBias = 0.05f;
             directional.shadowNormalBias = 0.30f;
+
+            EnsurePostProcessing();
+        }
+
+        // Piloto estético (Sérgio, 2026-12-22): a fase não tinha NENHUM
+        // pós-processamento em produção — sem Bloom o vidro das lâmpadas e a
+        // Nanda não florescem, e sem tonemapping/grading a noite fica lavada.
+        // Volume global criado em runtime (a cena é montada pelo bootstrap),
+        // mesmo receituário do DarkRoomPostProcessingSetup, com grading
+        // pensado para a noite azul + lâmpadas quentes.
+        private void EnsurePostProcessing()
+        {
+            _mainCamera.allowHDR = true;
+            UniversalAdditionalCameraData cameraData = _mainCamera.GetUniversalAdditionalCameraData();
+            cameraData.renderPostProcessing = true;
+
+            var volumeGo = new GameObject("CityGlobalVolume");
+            volumeGo.transform.SetParent(transform, false);
+            Volume volume = volumeGo.AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.priority = 0f;
+            VolumeProfile profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            volume.sharedProfile = profile;
+
+            Tonemapping tonemapping = profile.Add<Tonemapping>(true);
+            tonemapping.mode.Override(TonemappingMode.ACES);
+
+            Bloom bloom = profile.Add<Bloom>(true);
+            bloom.threshold.Override(0.82f);
+            bloom.intensity.Override(0.38f);
+            bloom.scatter.Override(0.62f);
+            bloom.clamp.Override(6f);
+
+            ColorAdjustments color = profile.Add<ColorAdjustments>(true);
+            color.postExposure.Override(0.06f);
+            color.contrast.Override(9f);
+            color.saturation.Override(7f);
+
+            Vignette vignette = profile.Add<Vignette>(true);
+            vignette.intensity.Override(0.24f);
+            vignette.smoothness.Override(0.55f);
+            vignette.color.Override(new Color(0.02f, 0.02f, 0.05f));
         }
 
         private static void EnsureEventSystem()
