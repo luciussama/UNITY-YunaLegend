@@ -92,6 +92,8 @@ namespace YunaLegend.FlowerHouse.Core
         public const float FarFocusDecayMultiplier = 2.15f;
         public const float FreshCallImmunitySeconds = 0.85f;
         public const float FairyArrivalRadius = 1.15f;
+        public const float ExitGateFairyRadius = 4.0f;
+        public const float ExitGateGirlRadius = 6.0f;
         public const float FollowStuckGiveUpSeconds = 2.0f;
         public const float FollowStuckMoveEpsilonMeters = 0.10f;
 
@@ -518,16 +520,65 @@ namespace YunaLegend.FlowerHouse.Core
         {
             if (GirlState == GirlHerdingState.FollowingFairy)
             {
-                // Follow ground projection of Nanda's position
-                GirlTargetX = FairyX;
-                GirlTargetZ = FairyZ;
+                // Corrida de saída (correção pós-playtest do jardim10,
+                // Sérgio, 2026-12-22): com a Nanda posicionada na zona
+                // do portão, o destino do seguimento é a SAÍDA, não a
+                // fada — e a chegada na fada não encerra o seguimento.
+                // Sem isto, se a fada para um pouco antes do portão
+                // (a posição natural de quem guia), a Yuna "chega" nela
+                // antes de entrar no raio da saída, vira Distracted e a
+                // seleção de flores a manda de volta para o sul: ela
+                // nunca sai da sala. Quem decide no portão é o
+                // CheckGoalReached (abre com a conta de flores/Easy;
+                // sem a conta, ExitBlocked avisa e ela fica no portão).
+                // A corrida de saída só vale no trecho final de
+                // verdade: fada na zona do portão, ao alcance do
+                // chamado, e a Yuna já perto da saída. Fora do trecho
+                // final, fada parada no portão com a Yuna longe é
+                // abandono — o foco queima normalmente (o teste de
+                // desistência por abandono depende dessa queima).
+                bool exitRun = FairyIsAtExitGate()
+                    && DistanceBetweenFairyAndGirl() <= EffectiveCallRadius
+                    && GirlDistanceToExit() <= ExitGateGirlRadius;
+                if (exitRun)
+                {
+                    GirlTargetX = _layout.ExitX;
+                    GirlTargetZ = _layout.ExitZ;
+                }
+                else
+                {
+                    // Follow ground projection of Nanda's position
+                    GirlTargetX = FairyX;
+                    GirlTargetZ = FairyZ;
+                }
 
                 float distToFairy = DistanceBetweenFairyAndGirl();
 
                 // Chegou na fada: a perseguição cumpriu o papel — ela
                 // passa a admirar a flor próxima do destino, pela seleção
-                // que respeita o piso de progresso.
-                if (distToFairy <= FairyArrivalRadius)
+                // que respeita o piso de progresso. Na corrida de saída
+                // a chegada na fada NÃO vale quando o portão pode abrir
+                // (o destino é o portão e o CheckGoalReached decide);
+                // com o portão bloqueado por flores, a chegada vale —
+                // ela fica na área do portão admirando as flores dali
+                // até juntar a conta, como no fluxo pós-bloqueio já
+                // testado.
+                bool gateBlocked = AwakenedFlowerCount < RequiredAwakenedForExit;
+                if (exitRun && gateBlocked && GirlDistanceToExit() <= FairyArrivalRadius)
+                {
+                    // Chegou ao portão bloqueado: a corrida de saída
+                    // cumpriu o papel e o portão não abre — ela passa
+                    // a admirar/resolver a partir dali (seleção pelo
+                    // piso), em vez de ficar plantada no portão com o
+                    // foco congelado (a fada pode estar além do raio
+                    // de chegada dela, encostada na treliça).
+                    FocusRemaining = 0f;
+                    TransitionGirlState(GirlHerdingState.Distracted);
+                    SelectNextFlowerPoi();
+                    return;
+                }
+
+                if (distToFairy <= FairyArrivalRadius && (!exitRun || gateBlocked))
                 {
                     FocusRemaining = 0f;
                     TransitionGirlState(GirlHerdingState.Distracted);
@@ -544,7 +595,7 @@ namespace YunaLegend.FlowerHouse.Core
                 // vai-e-volta. O foco só queima, acelerado, se a fada sair
                 // do raio e abandoná-la. E flor nenhuma distrai no meio da
                 // perseguição: distração é comportamento do Distracted.
-                if (distToFairy > EffectiveCallRadius)
+                if (!exitRun && distToFairy > EffectiveCallRadius)
                 {
                     FocusRemaining = Math.Max(0f, FocusRemaining - dt * FarFocusDecayMultiplier);
                 }
@@ -575,14 +626,29 @@ namespace YunaLegend.FlowerHouse.Core
                     _followStillSeconds += dt;
                     if (_followStillSeconds >= FollowStuckGiveUpSeconds)
                     {
-                        FocusRemaining = 0f;
-                        TransitionGirlState(GirlHerdingState.Distracted);
-                        if (!HopToLateralFlower())
+                        if (exitRun)
                         {
-                            SelectNextFlowerPoi();
+                            // Na corrida de saída o destrave por
+                            // imobilidade não desiste: desistir aqui a
+                            // mandaria de volta às flores a um passo do
+                            // portão. Zera a âncora e segue tentando —
+                            // no runtime quem destrava é o
+                            // GirlStuckRecovery (repath/passo lateral).
+                            _followAnchorX = GirlX;
+                            _followAnchorZ = GirlZ;
+                            _followStillSeconds = 0f;
                         }
+                        else
+                        {
+                            FocusRemaining = 0f;
+                            TransitionGirlState(GirlHerdingState.Distracted);
+                            if (!HopToLateralFlower())
+                            {
+                                SelectNextFlowerPoi();
+                            }
 
-                        return;
+                            return;
+                        }
                     }
                 }
 
@@ -765,6 +831,26 @@ namespace YunaLegend.FlowerHouse.Core
             GirlSkipCycle += actualDist * 2.35f;
             float normSpeed = Clamp01(GirlSpeed / Math.Max(0.01f, baseSpeed));
             CurrentSkipPose = GirlSkipLocomotion.Evaluate(GirlSkipCycle, normSpeed, GirlState, false, ElapsedSeconds);
+        }
+
+        // A fada está "no portão" quando posicionada dentro da zona
+        // final da saída (ExitGateFairyRadius do ponto de saída). É a
+        // posição que o jogador naturalmente usa para guiar a Yuna para
+        // fora — inclusive um pouco antes do portão, fora do raio de
+        // travessia (ExitRadius). Ver a corrida de saída em
+        // UpdateGirlFsm.
+        private bool FairyIsAtExitGate()
+        {
+            float dx = FairyX - _layout.ExitX;
+            float dz = FairyZ - _layout.ExitZ;
+            return dx * dx + dz * dz <= ExitGateFairyRadius * ExitGateFairyRadius;
+        }
+
+        private float GirlDistanceToExit()
+        {
+            float dx = GirlX - _layout.ExitX;
+            float dz = GirlZ - _layout.ExitZ;
+            return (float)Math.Sqrt(dx * dx + dz * dz);
         }
 
         private void CheckGoalReached()

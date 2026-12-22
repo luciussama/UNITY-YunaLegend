@@ -413,6 +413,49 @@ namespace YunaLegend.FlowerHouse.Tests
         }
 
         [Test]
+        public void ExitGate_FairyParkedShortOfGate_EasyExitsInsteadOfTurningBack()
+        {
+            // Regressão do playtest do jardim10 (Sérgio, 2026-12-22):
+            // a fada para um pouco ANTES do portão (0,19 contra a
+            // saída em (0,22) — posição natural de quem guia) e a Yuna
+            // "chegava" nela (raio de chegada 1,15) antes de entrar no
+            // raio da saída (1,5): virava Distracted, a seleção de
+            // flores apontava para o sul e ela voltava, presa na sala.
+            // Com a corrida de saída, fada na zona do portão => o
+            // destino é a saída e ela sai.
+            var sim = new FlowerHouseSimulation(CreateGateLayout(), easyMode: true);
+
+            HerdToward(sim, 0f, 19f, 3000, s => s.IsComplete);
+
+            Assert.That(sim.IsComplete, Is.True,
+                $"Com a fada parada antes do portão ela deve sair, não voltar (parou em x={sim.GirlX:F1}, z={sim.GirlZ:F1}, estado={sim.GirlState}).");
+            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.GoalReached));
+        }
+
+        [Test]
+        public void ExitGate_FairyParkedShortOfGate_NormalBlocksAtGateWithoutTurningBack()
+        {
+            // Mesmo cenário no Normal sem a conta de flores (1 < 4):
+            // o portão bloqueia e avisa (ExitBlocked), mas ela fica NO
+            // portão — o alvo continua sendo a saída enquanto a fada
+            // estiver na zona — em vez de ser mandada de volta a uma
+            // flor do sul pela chegada na fada.
+            var sim = new FlowerHouseSimulation(CreateGateLayout());
+            var blockedEvents = new List<(int Awakened, int Required)>();
+            sim.ExitBlocked += (awakened, required) => blockedEvents.Add((awakened, required));
+
+            HerdToward(sim, 0f, 19f, 3000, s => blockedEvents.Count > 0);
+
+            Assert.That(blockedEvents.Count, Is.GreaterThanOrEqualTo(1),
+                $"O portão deve bloquear e avisar com flores insuficientes (despertadas={sim.AwakenedFlowerCount}, z={sim.GirlZ:F1}).");
+            Assert.That(sim.IsComplete, Is.False);
+            Assert.That(sim.GirlZ, Is.GreaterThan(19f),
+                $"Bloqueada, ela permanece junto ao portão (z={sim.GirlZ:F1}), não volta para o sul.");
+            Assert.That(sim.GirlTargetZ, Is.EqualTo(22f).Within(0.01f),
+                "Enquanto a fada está na zona do portão, o alvo do seguimento é a saída.");
+        }
+
+        [Test]
         public void BloomStages_RiseZeroToTwo_AndAwakenedCountTracksStageOne()
         {
             var sim = new FlowerHouseSimulation(CreateHopLayout());
