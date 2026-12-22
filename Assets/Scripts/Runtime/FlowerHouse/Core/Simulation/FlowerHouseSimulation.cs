@@ -88,8 +88,13 @@ namespace YunaLegend.FlowerHouse.Core
         public const float FarFocusDecayMultiplier = 2.15f;
         public const float FreshCallImmunitySeconds = 0.85f;
         public const float FairyArrivalRadius = 1.15f;
-        public const float ExitGateFairyRadius = 4.0f;
-        public const float ExitGateGirlRadius = 6.0f;
+        public const float ExitGateFairyRadius = 5.5f;
+        // Deslocamento mínimo (m) desde o início do seguimento para a
+        // "chegada na fada" valer: chamado com a fada já em cima dela
+        // (<= raio de chegada) não é chegada — é deslocamento zero, e
+        // matar o seguimento no mesmo tick com cooldown longo era o
+        // que a sonda do playtest do jardim13 provou (2026-12-22).
+        public const float MinFollowTravelForArrivalMeters = 1.0f;
         public const float FollowStuckGiveUpSeconds = 2.0f;
         public const float FollowStuckMoveEpsilonMeters = 0.10f;
 
@@ -113,6 +118,9 @@ namespace YunaLegend.FlowerHouse.Core
         private float _followAnchorX;
         private float _followAnchorZ;
         private float _followStillSeconds;
+        private float _followTravelMeters;
+        private float _followLastX;
+        private float _followLastZ;
         private int _activePoiIndex = -1;
         private int _lastVisitedPoiIndex = -1;
         private float _maxGirlZ;
@@ -497,6 +505,9 @@ namespace YunaLegend.FlowerHouse.Core
                 _followAnchorX = GirlX;
                 _followAnchorZ = GirlZ;
                 _followStillSeconds = 0f;
+                _followTravelMeters = 0f;
+                _followLastX = GirlX;
+                _followLastZ = GirlZ;
                 _freshCallTimer = FreshCallImmunitySeconds;
                 GirlTargetX = FairyX;
                 GirlTargetZ = FairyZ;
@@ -516,6 +527,14 @@ namespace YunaLegend.FlowerHouse.Core
         {
             if (GirlState == GirlHerdingState.FollowingFairy)
             {
+                // Deslocamento real acumulado neste seguimento (base da
+                // guarda de chegada: sem viagem, não há chegada).
+                float travelDx = GirlX - _followLastX;
+                float travelDz = GirlZ - _followLastZ;
+                _followTravelMeters += (float)Math.Sqrt(travelDx * travelDx + travelDz * travelDz);
+                _followLastX = GirlX;
+                _followLastZ = GirlZ;
+
                 // Corrida de saída (correção pós-playtest do jardim10,
                 // Sérgio, 2026-12-22): com a Nanda posicionada na zona
                 // do portão, o destino do seguimento é a SAÍDA, não a
@@ -528,15 +547,21 @@ namespace YunaLegend.FlowerHouse.Core
                 // CheckGoalReached: pisou na entrada, sai (qualquer
                 // estado, sem exigência de flores — decisão de Sérgio
                 // de 2026-12-22).
-                // A corrida de saída só vale no trecho final de
-                // verdade: fada na zona do portão, ao alcance do
-                // chamado, e a Yuna já perto da saída. Fora do trecho
-                // final, fada parada no portão com a Yuna longe é
-                // abandono — o foco queima normalmente (o teste de
-                // desistência por abandono depende dessa queima).
+                // A corrida de saída vale sempre que a fada está na
+                // zona do portão e ao alcance do chamado — sem anel de
+                // distância da Yuna até a saída. O anel antigo (ela a
+                // <= 6,0 m da porta) deixava o trecho final fora da
+                // corrida: o destino voltava a ser a fada, a chegada
+                // nela encerrava o seguimento e ela voltava às flores
+                // a poucos metros da porta, em loop — o "trava na
+                // saída" do playtest do jardim13 (Sérgio, 2026-12-22).
+                // Pela regra nº 1 dele, a porta é absoluta: com a fada
+                // no portão, o destino é a PORTA e ela sai. Abandono
+                // segue existindo onde ele mora: fada FORA do alcance
+                // do chamado (aí o foco queima normalmente — o teste
+                // FollowGiveUp cobre a fada que foge do raio).
                 bool exitRun = FairyIsAtExitGate()
-                    && DistanceBetweenFairyAndGirl() <= EffectiveCallRadius
-                    && GirlDistanceToExit() <= ExitGateGirlRadius;
+                    && DistanceBetweenFairyAndGirl() <= EffectiveCallRadius;
                 if (exitRun)
                 {
                     GirlTargetX = _layout.ExitX;
@@ -556,7 +581,8 @@ namespace YunaLegend.FlowerHouse.Core
                 // que respeita o piso de progresso. Na corrida de saída
                 // a chegada na fada NÃO vale (o destino é a porta e o
                 // CheckGoalReached decide quando ela pisar na entrada).
-                if (distToFairy <= FairyArrivalRadius && !exitRun)
+                if (distToFairy <= FairyArrivalRadius && !exitRun
+                    && _followTravelMeters >= MinFollowTravelForArrivalMeters)
                 {
                     FocusRemaining = 0f;
                     TransitionGirlState(GirlHerdingState.Distracted);
@@ -592,7 +618,17 @@ namespace YunaLegend.FlowerHouse.Core
                 // pela seleção do piso; nunca para baixo.
                 float anchorDx = GirlX - _followAnchorX;
                 float anchorDz = GirlZ - _followAnchorZ;
-                if (anchorDx * anchorDx + anchorDz * anchorDz
+                if (distToFairy <= FairyArrivalRadius)
+                {
+                    // Ela já está onde a fada está (chamado com a fada
+                    // em cima dela): imobilidade aqui é presença, não
+                    // travamento — o destrave é para a fada logo ALÉM
+                    // do alcance, nunca para a fada ao alcance.
+                    _followAnchorX = GirlX;
+                    _followAnchorZ = GirlZ;
+                    _followStillSeconds = 0f;
+                }
+                else if (anchorDx * anchorDx + anchorDz * anchorDz
                     >= FollowStuckMoveEpsilonMeters * FollowStuckMoveEpsilonMeters)
                 {
                     _followAnchorX = GirlX;

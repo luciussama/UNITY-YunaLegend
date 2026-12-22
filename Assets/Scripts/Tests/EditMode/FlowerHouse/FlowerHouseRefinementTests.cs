@@ -424,6 +424,105 @@ namespace YunaLegend.FlowerHouse.Tests
         }
 
         [Test]
+        public void ExitRun_FairyAtGate_GirlBeyondOldRing_ExitsInsteadOfTurningBack()
+        {
+            // Regressão do playtest do jardim13 (Sérgio, 2026-12-22):
+            // "ela trava na saída da porta". No padrão natural de jogo
+            // a fada chega à zona do portão e espera ENQUANTO a Yuna
+            // ainda está a mais de 6 m da saída: pela regra antiga a
+            // corrida de saída não engatava fora daquele anel, o
+            // destino do seguimento era a fada, ela "chegava" nela e
+            // virava Distracted a poucos metros da porta — loop na
+            // saída, sem nunca pisar na zona. Pela regra nº 1 do
+            // Sérgio (encostou na porta, sai), fada na zona do portão
+            // + dentro do raio de chamado => o destino é a PORTA,
+            // de qualquer distância do seguimento.
+            var sim = new FlowerHouseSimulation(CreateGateLayout());
+
+            // Fase 1: pastoreia até o meio do jardim (Z ~10).
+            HerdToward(sim, 0f, 10f, 1500, s => s.GirlZ >= 9.5f);
+            Assert.That(sim.GirlZ, Is.GreaterThanOrEqualTo(9.5f), "Setup: ela deve estar no meio do jardim.");
+
+            // Fase 2: a fada voa sozinha até a zona do portão e para
+            // em (0, 17.6) — a 4,4 m da saída (0,22): dentro da zona
+            // nova (5,5), fora da antiga (4,0).
+            for (int i = 0; i < 300 && sim.FairyZ < 17.6f; i++)
+            {
+                sim.Advance(new FlowerHouseInputFrame(0f, 1f, 0f, callPressed: false), Dt);
+            }
+            Assert.That(sim.FairyZ, Is.GreaterThanOrEqualTo(17.6f), "Setup: a fada deve alcançar a zona do portão.");
+
+            // Fase 3: chama (com reencontro se ela tiver vagado para
+            // fora do raio) e espera a saída com a fada parada.
+            for (int i = 0; i < 3000 && !sim.IsComplete; i++)
+            {
+                float dx = sim.FairyX - sim.GirlX;
+                float dz = sim.FairyZ - sim.GirlZ;
+                float dist = (float)Math.Sqrt(dx * dx + dz * dz);
+                bool call = sim.GirlState != GirlHerdingState.FollowingFairy
+                    && sim.CallCooldownRemaining <= 0f
+                    && dist <= sim.EffectiveCallRadius;
+                float moveX = 0f, moveZ = 0f;
+                if (sim.GirlState != GirlHerdingState.FollowingFairy && dist > sim.EffectiveCallRadius)
+                {
+                    moveX = dx / dist;
+                    moveZ = dz / dist;
+                }
+                else if (sim.GirlState == GirlHerdingState.FollowingFairy && sim.FairyZ < 17.6f)
+                {
+                    moveZ = 1f; // devolve a fada à zona do portão após o reencontro
+                }
+
+                sim.Advance(new FlowerHouseInputFrame(moveX, moveZ, 0f, call), Dt);
+            }
+
+            Assert.That(sim.IsComplete, Is.True,
+                $"Com a fada parada na zona do portão ela deve sair, não voltar (parou em x={sim.GirlX:F1}, z={sim.GirlZ:F1}, estado={sim.GirlState}).");
+            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.GoalReached));
+        }
+
+        [Test]
+        public void Call_FairyAlreadyOnTopOfHer_FollowDoesNotDieOnTheSameTick()
+        {
+            // Sonda do playtest do jardim13 (2026-12-22): chamado com
+            // a fada a 0,06 m dela — o seguimento nascia e morria no
+            // mesmo tick ("chegada" com deslocamento zero) e ainda
+            // consumia o cooldown longo de 9 s. Chegada exige viagem
+            // de verdade (>= 1,0 m desde o início do seguimento).
+            var layout = new FlowerHouseLayout(
+                -10f, 10f, 0f, 24f,
+                girlStartX: 0f, girlStartZ: 2f,
+                fairyStartX: 0f, fairyStartZ: 2.6f, fairyStartY: 1.6f,
+                exitX: 0f, exitZ: 22f, exitRadius: 1.5f,
+                flowerPois: new List<FlowerPoiSpec>
+                {
+                    new FlowerPoiSpec("flor-a", 0f, 3.2f, FlowerRarity.Common, standRadius: 0.9f),
+                    new FlowerPoiSpec("flor-b", 3f, 10f, FlowerRarity.Common, standRadius: 0.9f)
+                },
+                obstacles: new List<FlowerHouseObstacleSpec>());
+            var sim = new FlowerHouseSimulation(layout);
+
+            sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: true), Dt);
+            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.FollowingFairy),
+                "O chamado a 0,6 m deve iniciar o seguimento.");
+
+            for (int i = 0; i < 40; i++)
+            {
+                sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: false), Dt);
+            }
+            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.FollowingFairy),
+                "Com a fada parada em cima dela e deslocamento zero, o seguimento não pode morrer por 'chegada'.");
+
+            float zBefore = sim.GirlZ;
+            for (int i = 0; i < 120; i++)
+            {
+                sim.Advance(new FlowerHouseInputFrame(0f, 1f, 0f, callPressed: false), Dt);
+            }
+            Assert.That(sim.GirlZ, Is.GreaterThan(zBefore + 2f),
+                "Quando a fada voa, ela segue de verdade (o seguimento está vivo).");
+        }
+
+        [Test]
         public void ExitDoor_SteppingInWhileDistracted_ExitsWithoutAnyCall()
         {
             // O coração da regra do Sérgio (2026-12-22): "se a menina
