@@ -224,7 +224,7 @@ namespace YunaLegend.City.Runtime
                 // Cubic ease-out arrival for dynamic cars, carts & pedestrian huddles
                 float inv = 1f - Mathf.Clamp01(arrivalRaw);
                 float arrivalEase = 1f - inv * inv * inv;
-                CityBlockerGeometry.GetClosedCenter(e.Spec, arrivalRaw, out float closedX, out float closedZ);
+                CityBlockerGeometry.GetClosedCenter(e.Spec, arrivalRaw, elapsed, out float closedX, out float closedZ);
                 Vector3 currentClosed = new Vector3(closedX, e.ClosedPos.y, closedZ);
                 bool isArriving = e.Spec.IsDynamic && arrivalRaw < 0.99f;
 
@@ -242,7 +242,7 @@ namespace YunaLegend.City.Runtime
                     continue;
                 }
 
-                CityBlockerGeometry.GetSingleBodyCenter(e.Spec, arrivalRaw, openT, out float bodyX, out float bodyZ);
+                CityBlockerGeometry.GetSingleBodyCenter(e.Spec, arrivalRaw, openT, elapsed, out float bodyX, out float bodyZ);
                 Vector3 targetPos = new Vector3(bodyX, e.ClosedPos.y, bodyZ);
 
                 // Subtle cobblestone wheel bounce for arriving carts
@@ -272,6 +272,25 @@ namespace YunaLegend.City.Runtime
                     else
                     {
                         e.Root.localRotation = e.BaseRot;
+                    }
+
+                    // Carro em patrulha (piloto A): a frente acompanha a
+                    // direção da viagem no eixo dominante da patrulha.
+                    if (e.Spec.HasPatrol)
+                    {
+                        CityBlockerGeometry.GetPatrolOffset(e.Spec, elapsed, out float patrolNowX, out float patrolNowZ);
+                        CityBlockerGeometry.GetPatrolOffset(e.Spec, elapsed + 0.15f, out float patrolNextX, out float patrolNextZ);
+                        float delta = Mathf.Abs(e.Spec.PatrolAmplitudeX) >= Mathf.Abs(e.Spec.PatrolAmplitudeZ)
+                            ? patrolNextX - patrolNowX
+                            : patrolNextZ - patrolNowZ;
+                        if (delta < -0.0001f)
+                        {
+                            e.Root.localRotation = e.BaseRot * Quaternion.Euler(0f, 180f, 0f);
+                        }
+                        else if (delta > 0.0001f)
+                        {
+                            e.Root.localRotation = e.BaseRot;
+                        }
                     }
                 }
             }

@@ -828,7 +828,7 @@ namespace YunaLegend.City.Core
                 for (int body = 0; body < CityBlockerGeometry.GetBodyCount(spec); body++)
                 {
                     CityBlockerGeometry.GetBody(spec, _blockerArrivalFactors[i], GetBlockerOpenFactor(i), body,
-                        out float bx, out float bz, out float hw, out float hd);
+                        ElapsedSeconds, out float bx, out float bz, out float hw, out float hd);
                     float previousX = x;
                     float previousZ = z;
                     ResolveAabbPush(ref x, ref z, bx, bz, hw, hd, radius);
@@ -1088,7 +1088,7 @@ namespace YunaLegend.City.Core
                 for (int body = 0; body < CityBlockerGeometry.GetBodyCount(spec); body++)
                 {
                     CityBlockerGeometry.GetBody(spec, _blockerArrivalFactors[i], GetBlockerOpenFactor(i), body,
-                        out float bx, out float bz, out float hw, out float hd);
+                        ElapsedSeconds, out float bx, out float bz, out float hw, out float hd);
                     if (IsCircleOverlappingAabb(x, z, testR, bx, bz, hw, hd))
                     {
                         return true;
