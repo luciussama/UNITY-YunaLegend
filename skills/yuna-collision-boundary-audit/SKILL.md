@@ -1,11 +1,11 @@
 ---
 name: yuna-collision-boundary-audit
-description: Auditoria obrigatoria pos-entrega, em nivel de pixel/subpixel, dos limites de fases desenhadas a mao de Yuna Legend: classifica o desenho base (chao, vegetacao, objeto, agua, fundo), confronta cada colisao com a silhueta pintada e prova no runtime que a personagem nao invade o que nao e chao. Ativa apos cada entrega; duvida nunca se resolve por suposicao — escala para Sergio via Muse coordenador (regra canonica 26).
+description: Auditoria em nivel de pixel/subpixel, dos limites de fases desenhadas a mao de Yuna Legend: classifica o desenho base (chao, vegetacao, objeto, agua, fundo), confronta cada colisao com a silhueta pintada e prova no runtime que a personagem nao invade o que nao e chao. ATIVA SOMENTE QUANDO SERGIO PEDE (decisao dele de 2026-12-21: a verificacao primaria e o playtest dele; esta skill e ferramenta sob demanda). Duvida nunca se resolve por suposicao — escala para Sergio via Muse coordenador (regra canonica 26).
 ---
 
 # Yuna — auditoria de limites e colisão em fases desenhadas à mão
 
-Skill **obrigatória** (criada a pedido de Sérgio em 2026-12-21). Use junto de
+Skill **sob demanda** (criada a pedido de Sérgio em 2026-12-21; gatilho alterado por ele no mesmo dia). Use junto de
 `yuna-project` e `yuna-visual-validation`. Vale principalmente — mas não só —
 para fases cuja arte é pintura plana (painéis desenhados à mão, como a
 FlowerHouse). A referência de verdade é **o desenho base aprovado**, nunca o
@@ -13,11 +13,14 @@ modelo de caixas.
 
 ## Ativação
 
-- **Após cada entrega** de uma fase desenhada à mão (build, APK, WebGL ou
-  captura entregue para playtest) e **antes** de declarar a fase pronta.
-- Sem esta auditoria executada e registrada, a entrega está **incompleta**,
-  mesmo que os testes do modelo estejam verdes.
-- Reative também quando a arte, o layout ou a colisão da fase mudarem.
+- **Somente quando Sérgio pedir.** Decisão dele (2026-12-21 20:09): a
+  verificação primária de coerência visual é o **playtest dele** (ele avalia
+  em minutos, melhor que a auditoria); esta skill NÃO é mais portão de
+  entrega nem roda automaticamente após entregas, builds ou mudanças de
+  arte/layout/colisão.
+- Quando ele pedir, execute o procedimento completo abaixo e registre.
+- Entregas seguem o fluxo rápido: vídeo curto de evidência + APK para o
+  playtest dele (regra canônica 29).
 
 ## Procedimento
 
