@@ -416,12 +416,15 @@ namespace YunaLegend.City.Runtime
             _mainCamera.nearClipPlane = 0.2f;
             _mainCamera.farClipPlane = 140f;
 
-            // Deep nocturnal trilight ambient (dark ground occlusion + dim indigo sky) so shadows from
-            // street lanterns, car headlights, and fairy Nanda carve rich volumetric ambient-occlusion depth.
+            // Nocturnal trilight ambient so shadows from street lanterns, car
+            // headlights, and fairy Nanda carve depth. Jardim16 (Sérgio,
+            // 2026-12-22): the pilot build read TOO dark — he asked for more
+            // indirect diffuse fill, so the trilight rises ~40% while the
+            // direct sources keep carving the shadows.
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.14f, 0.19f, 0.34f, 1f);
-            RenderSettings.ambientEquatorColor = new Color(0.09f, 0.11f, 0.19f, 1f);
-            RenderSettings.ambientGroundColor = new Color(0.04f, 0.05f, 0.09f, 1f);
+            RenderSettings.ambientSkyColor = new Color(0.20f, 0.27f, 0.47f, 1f);
+            RenderSettings.ambientEquatorColor = new Color(0.13f, 0.16f, 0.27f, 1f);
+            RenderSettings.ambientGroundColor = new Color(0.06f, 0.07f, 0.13f, 1f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = new Color(0.05f, 0.08f, 0.16f, 1f);
@@ -489,8 +492,8 @@ namespace YunaLegend.City.Runtime
             bloom.clamp.Override(6f);
 
             ColorAdjustments color = profile.Add<ColorAdjustments>(true);
-            color.postExposure.Override(0.06f);
-            color.contrast.Override(9f);
+            color.postExposure.Override(0.14f);
+            color.contrast.Override(6f);
             color.saturation.Override(7f);
 
             Vignette vignette = profile.Add<Vignette>(true);

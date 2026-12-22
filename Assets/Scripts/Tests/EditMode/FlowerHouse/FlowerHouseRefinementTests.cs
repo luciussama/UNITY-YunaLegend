@@ -522,6 +522,125 @@ namespace YunaLegend.FlowerHouse.Tests
                 "Quando a fada voa, ela segue de verdade (o seguimento está vivo).");
         }
 
+        private static FlowerHouseLayout CreateFollowBreakLayout()
+        {
+            return new FlowerHouseLayout(
+                -12f, 12f, 0f, 80f,
+                girlStartX: 0f, girlStartZ: 2f,
+                fairyStartX: 0f, fairyStartZ: 6f, fairyStartY: 1.6f,
+                exitX: 0f, exitZ: 78f, exitRadius: 1.5f,
+                flowerPois: new List<FlowerPoiSpec>
+                {
+                    new FlowerPoiSpec("perto", 0.8f, 22f, FlowerRarity.Common, standRadius: 0.9f),
+                    new FlowerPoiSpec("longe", -6f, 40f, FlowerRarity.Common, standRadius: 0.9f)
+                },
+                obstacles: new List<FlowerHouseObstacleSpec>());
+        }
+
+        // Fada mantida 4 m à frente dela a cada tick: dentro do raio do
+        // chamado, fora do raio de chegada — o seguimento só pode acabar
+        // pela quebra por distração (regra 36).
+        private static int AdvancePinnedUntilDistracted(FlowerHouseSimulation sim, int maxTicks)
+        {
+            for (int i = 0; i < maxTicks; i++)
+            {
+                sim.ApplyExternalFairyPosition(sim.GirlX, sim.GirlZ + 4f);
+                sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: false), Dt);
+                if (sim.GirlState == GirlHerdingState.Distracted)
+                {
+                    return i + 1;
+                }
+            }
+
+            return -1;
+        }
+
+        [Test]
+        public void FollowBreak_Normal_DistractionInterruptsFollow_ToNearestFlower()
+        {
+            // Regra 36 (Sérgio, playtest do jardim15, 2026-12-22):
+            // seguir a fada o tempo todo matou a impressão de TDAH.
+            // Chamado nº 1: atraso determinístico = 3,2 + 0,618×3,4
+            // ≈ 5,3 s de seguimento antes de a distração vencer.
+            var sim = new FlowerHouseSimulation(CreateFollowBreakLayout());
+            sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: true), Dt);
+            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.FollowingFairy));
+
+            for (int i = 0; i < 80; i++) // 4,0 s: cedo demais para quebrar
+            {
+                sim.ApplyExternalFairyPosition(sim.GirlX, sim.GirlZ + 4f);
+                sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: false), Dt);
+            }
+            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.FollowingFairy),
+                "Ela segue por algum tempo de verdade antes de se distrair.");
+
+            int ticks = AdvancePinnedUntilDistracted(sim, 80); // até +4,0 s
+            Assert.That(ticks, Is.GreaterThan(0), "A distração deve interromper o seguimento.");
+            float breakSeconds = 4.0f + ticks * Dt;
+            Assert.That(breakSeconds, Is.InRange(4.8f, 6.0f),
+                $"A quebra do chamado nº 1 no Normal deve cair perto de 5,3 s (foi {breakSeconds:F2} s).");
+            Assert.That(sim.GirlTargetX, Is.EqualTo(0.8f).Within(0.01f),
+                "Ao quebrar, ela vai admirar a flor MAIS PRÓXIMA.");
+            Assert.That(sim.GirlTargetZ, Is.EqualTo(22f).Within(0.01f));
+        }
+
+        [Test]
+        public void FollowBreak_Easy_FollowsMuchLongerBeforeDistraction()
+        {
+            // No Easy a quebra é bem mais rara (palavras dele: o problema
+            // é "ainda mais quando não está no easy"). Chamado nº 1:
+            // 6,5 + 0,618×5,0 ≈ 9,6 s de seguimento.
+            var sim = new FlowerHouseSimulation(CreateFollowBreakLayout(), easyMode: true);
+            sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: true), Dt);
+            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.FollowingFairy));
+
+            for (int i = 0; i < 160; i++) // 8,0 s seguindo no Easy: nada de quebrar ainda
+            {
+                sim.ApplyExternalFairyPosition(sim.GirlX, sim.GirlZ + 4f);
+                sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: false), Dt);
+            }
+            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.FollowingFairy),
+                "No Easy ela segue por bem mais tempo antes de se distrair.");
+
+            int ticks = AdvancePinnedUntilDistracted(sim, 80);
+            Assert.That(ticks, Is.GreaterThan(0), "Mesmo no Easy, a distração chega — só demora mais.");
+        }
+
+        [Test]
+        public void FollowBreak_NeverInterruptsTheExitRun()
+        {
+            // Na corrida de saída manda a regra 33 (a porta é absoluta):
+            // a quebra por distração NÃO se aplica com a fada no portão.
+            var layout = new FlowerHouseLayout(
+                -10f, 10f, 0f, 24f,
+                girlStartX: 0f, girlStartZ: 14f,
+                fairyStartX: 0f, fairyStartZ: 19f, fairyStartY: 1.6f,
+                exitX: 0f, exitZ: 22f, exitRadius: 1.5f,
+                flowerPois: new List<FlowerPoiSpec>
+                {
+                    new FlowerPoiSpec("flor", -5f, 6f, FlowerRarity.Common, standRadius: 0.9f)
+                },
+                obstacles: new List<FlowerHouseObstacleSpec>());
+            var sim = new FlowerHouseSimulation(layout);
+
+            sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: true), Dt);
+            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.FollowingFairy),
+                "Setup: fada na zona do portão + chamado = corrida de saída.");
+
+            bool sawDistracted = false;
+            for (int i = 0; i < 240 && !sim.IsComplete; i++) // até 12 s: além de qualquer atraso de quebra
+            {
+                sim.ApplyExternalFairyPosition(0f, 19f);
+                sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: false), Dt);
+                sawDistracted |= sim.GirlState == GirlHerdingState.Distracted;
+            }
+
+            Assert.That(sawDistracted, Is.False,
+                "Na corrida de saída ela não pode se distrair no meio do caminho.");
+            Assert.That(sim.IsComplete, Is.True, "Ela deve sair pela porta.");
+            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.GoalReached));
+        }
+
         [Test]
         public void ExitDoor_SteppingInWhileDistracted_ExitsWithoutAnyCall()
         {

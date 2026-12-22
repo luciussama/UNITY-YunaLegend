@@ -95,6 +95,17 @@ namespace YunaLegend.FlowerHouse.Core
         // matar o seguimento no mesmo tick com cooldown longo era o
         // que a sonda do playtest do jardim13 provou (2026-12-22).
         public const float MinFollowTravelForArrivalMeters = 1.0f;
+        // Quebra do seguimento por distração (regra 36, decisão de Sérgio
+        // no playtest do jardim15, 2026-12-22): seguir a fada não é
+        // absoluto — passado um tempo seguindo, a distração vence e ela
+        // vai admirar a flor mais próxima. O atraso varia por chamado
+        // (razão áurea sobre TotalCallsCount: determinístico, sem RNG)
+        // entre base e base+spread; no Easy a janela é bem mais longa
+        // ("ainda mais quando não está no easy" — palavras dele).
+        public const float FollowDistractionBaseSeconds = 3.2f;
+        public const float FollowDistractionSpreadSeconds = 3.4f;
+        public const float EasyFollowDistractionBaseSeconds = 6.5f;
+        public const float EasyFollowDistractionSpreadSeconds = 5.0f;
         public const float FollowStuckGiveUpSeconds = 2.0f;
         public const float FollowStuckMoveEpsilonMeters = 0.10f;
 
@@ -119,6 +130,7 @@ namespace YunaLegend.FlowerHouse.Core
         private float _followAnchorZ;
         private float _followStillSeconds;
         private float _followTravelMeters;
+        private float _followElapsedSeconds;
         private float _followLastX;
         private float _followLastZ;
         private int _activePoiIndex = -1;
@@ -506,6 +518,7 @@ namespace YunaLegend.FlowerHouse.Core
                 _followAnchorZ = GirlZ;
                 _followStillSeconds = 0f;
                 _followTravelMeters = 0f;
+                _followElapsedSeconds = 0f;
                 _followLastX = GirlX;
                 _followLastZ = GirlZ;
                 _freshCallTimer = FreshCallImmunitySeconds;
@@ -597,11 +610,32 @@ namespace YunaLegend.FlowerHouse.Core
                 // ou seja, ~2,1 s reais justamente quando ela precisava
                 // atravessar — não dava tempo de sair do lugar e criava o
                 // vai-e-volta. O foco só queima, acelerado, se a fada sair
-                // do raio e abandoná-la. E flor nenhuma distrai no meio da
-                // perseguição: distração é comportamento do Distracted.
+                // do raio e abandoná-la.
                 if (!exitRun && distToFairy > EffectiveCallRadius)
                 {
                     FocusRemaining = Math.Max(0f, FocusRemaining - dt * FarFocusDecayMultiplier);
+                }
+
+                // MAS seguir para sempre também estava errado (regra 36,
+                // decisão de Sérgio no playtest do jardim15, 2026-12-22,
+                // que revisita a frase final da decisão de 2026-12-21):
+                // com o seguimento confiável, ela passou a seguir a fada
+                // o tempo todo e a impressão de TDAH sumiu — "tem que
+                // seguir por algum tempo, mas em alguns momentos ela deve
+                // parar de seguir e admirar a flor mais próxima; é o
+                // equilíbrio finíssimo entre seguir e admirar". A quebra
+                // NÃO vale na corrida de saída: na porta manda a regra 33
+                // (a fada no portão a tira da fase, sem distração).
+                if (!exitRun)
+                {
+                    _followElapsedSeconds += dt;
+                    if (_followElapsedSeconds >= FollowDistractionDelaySeconds())
+                    {
+                        FocusRemaining = 0f;
+                        TransitionGirlState(GirlHerdingState.Distracted);
+                        SelectNearestFlowerPoi();
+                        return;
+                    }
                 }
 
                 // Destrave por imobilidade (2026-12-21): se o corpo dela
@@ -1257,6 +1291,19 @@ namespace YunaLegend.FlowerHouse.Core
 
             _insectState = InsectState.Returning;
             InsectChaseEnded?.Invoke(_insectHomePoiIndex);
+        }
+
+        // Atraso da quebra por distração DESTE seguimento (regra 36):
+        // varia por chamado via razão áurea sobre TotalCallsCount —
+        // intervalos irregulares com cara orgânica, mas 100%
+        // determinísticos (a simulação não usa RNG e os testes dependem
+        // disso). Normal: 3,2–6,6 s seguindo; Easy: 6,5–11,5 s.
+        private float FollowDistractionDelaySeconds()
+        {
+            double frac = (TotalCallsCount * 0.61803398875) % 1.0;
+            return EasyMode
+                ? EasyFollowDistractionBaseSeconds + (float)frac * EasyFollowDistractionSpreadSeconds
+                : FollowDistractionBaseSeconds + (float)frac * FollowDistractionSpreadSeconds;
         }
 
         // Flor mais próxima da posição atual da Yuna (desempate pelo menor
