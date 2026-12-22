@@ -370,6 +370,17 @@ namespace YunaLegend.City.Runtime
                 m.Root.rotation = Quaternion.Euler(0f, m.CurrentWorldYaw, 0f);
 
                 float rawStride = Mathf.Clamp01(planarSpeed / 1.8f);
+                if (e.Spec.HasPatrol && planarSpeed > 0.18f)
+                {
+                    // Patrulha (piloto A): quem está andando anda de
+                    // verdade — amplitude de caminhada como a dos
+                    // pedestres ambientes da fase, senão a pessoa desliza
+                    // com as pernas quase paradas (feedback do Sérgio no
+                    // jardim20). A cadência (WalkPhase) continua casada
+                    // com a velocidade real no chão: sem pé patinando.
+                    rawStride = Mathf.Max(rawStride, 0.85f);
+                }
+
                 m.SmoothedStride = Mathf.MoveTowards(
                     m.SmoothedStride,
                     rawStride,
