@@ -729,11 +729,25 @@ namespace YunaLegend.City.Core
             Speed = actualDist / dt;
             WalkCycle += actualDist * 2.4f;
 
-            float dirLen = (float)Math.Sqrt(nx * nx + nz * nz);
-            if (dirLen > 0.01f)
+            // Face the direction she actually travelled, not the requested input.
+            // Collision resolution slides her along walls, curbs and blockers;
+            // facing the input while sliding made her walk sideways (the recurring
+            // "torcicolo"). Only when a push is almost fully blocked does she keep
+            // facing the requested direction (pressing against the obstacle).
+            float intendedDist = stepSpeed * dt;
+            if (actualDist > 0.0001f && actualDist >= intendedDist * 0.35f)
             {
-                FacingX = nx / dirLen;
-                FacingZ = nz / dirLen;
+                FacingX = actualDx / actualDist;
+                FacingZ = actualDz / actualDist;
+            }
+            else
+            {
+                float dirLen = (float)Math.Sqrt(nx * nx + nz * nz);
+                if (dirLen > 0.01f)
+                {
+                    FacingX = nx / dirLen;
+                    FacingZ = nz / dirLen;
+                }
             }
         }
 

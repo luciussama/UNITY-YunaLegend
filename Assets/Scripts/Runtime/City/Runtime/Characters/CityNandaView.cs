@@ -66,8 +66,11 @@ namespace YunaLegend.City.Runtime
             _auraLight = lightGo.AddComponent<Light>();
             _auraLight.type = LightType.Point;
             _auraLight.color = new Color(0.36f, 0.86f, 1.0f);
-            _auraLight.intensity = 1.65f;
-            _auraLight.range = 4.2f;
+            // Restored on 2026-12-22 to the pre-Phase-08 values: commit b3aa3fb had
+            // cut the fairy light to 1.65 / 4.2 m, which read in playtest as "the
+            // fairy's light stopped working" — Yuna stood in the dark at night.
+            _auraLight.intensity = 6.5f;
+            _auraLight.range = 9.0f;
             _auraLight.shadows = LightShadows.None;
         }
 
@@ -133,7 +136,7 @@ namespace YunaLegend.City.Runtime
             AnimateToyRoomFairy(speedNormalized, yunaFocus, run.IsEarmuffActive, dt);
 
             // Subtle, intimate fairy glow
-            float targetIntensity = run.IsEarmuffActive ? 2.0f : 1.35f;
+            float targetIntensity = run.IsEarmuffActive ? 8.0f : 5.2f;
             _auraLight.intensity = Mathf.Lerp(_auraLight.intensity, targetIntensity, Mathf.Clamp01(dt * 4f));
         }
 
