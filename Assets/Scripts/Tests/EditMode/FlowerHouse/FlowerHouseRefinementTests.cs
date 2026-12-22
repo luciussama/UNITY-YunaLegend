@@ -335,15 +335,18 @@ namespace YunaLegend.FlowerHouse.Tests
         }
 
         [Test]
-        public void ExitGate_BlocksBelowRequired_ThenOpensAfterAwakening()
+        public void ExitGate_BelowOldRequirement_ExitsAnyway()
         {
+            // Porta sempre sai (decisão de Sérgio, 2026-12-22, playtest
+            // do jardim11): não existe número X ou Y de flores para a
+            // porta abrir. RequiredAwakenedForExit (4 neste layout)
+            // sobrevive só como referência interna da válvula
+            // anti-soft-lock — a porta em si não tranca nunca.
             var sim = new FlowerHouseSimulation(CreateGateLayout());
-            var blockedEvents = new List<(int Awakened, int Required)>();
-            sim.ExitBlocked += (awakened, required) => blockedEvents.Add((awakened, required));
 
             Assert.That(sim.TotalFlowerCount, Is.EqualTo(6));
             Assert.That(sim.RequiredAwakenedForExit, Is.EqualTo(4),
-                "Portao Normal: ceil(2/3 * 6) = 4 flores despertadas.");
+                "Referência interna: ceil(2/3 * 6) = 4 (não é mais exigência da porta).");
 
             // Fase 0: ela desperta a flor A sozinha.
             for (int i = 0; i < 200 && sim.AwakenedFlowerCount < 1; i++)
@@ -353,47 +356,16 @@ namespace YunaLegend.FlowerHouse.Tests
 
             Assert.That(sim.AwakenedFlowerCount, Is.EqualTo(1));
 
-            // Fase 1a: pastoreio ate a flor D, no corredor central, e
-            // tempo sozinha para admira-la — ela desperta D a caminho
-            // da saida. (No contrato antigo o despertar de D vinha da
-            // expiracao do foco no meio do pastoreio; desde 2026-12-21
-            // o seguimento nao expira com a fada no raio, entao a rota
-            // passa por D explicitamente.)
-            HerdToward(sim, 0f, 16f, 2000,
-                s => Math.Abs(s.GirlX) < 2.5f && Math.Abs(s.GirlZ - 16f) < 2.5f);
-            for (int i = 0; i < 600 && sim.AwakenedFlowerCount < 2; i++)
-            {
-                sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: false), Dt);
-            }
+            // Fase 1: pastoreio direto à saída com apenas 1/6
+            // despertada — pela regra antiga a porta trancaria; pela
+            // regra do Sérgio, pisou na entrada, saiu.
+            HerdToward(sim, 0f, 22f, 2000, s => s.IsComplete);
 
-            Assert.That(sim.AwakenedFlowerCount, Is.GreaterThanOrEqualTo(2),
-                "Ela desperta a flor D a caminho da saida.");
-
-            // Fase 1b: pastoreio direto a saida; ela chega a porta com
-            // menos de 4 despertadas: o portao bloqueia e avisa.
-            HerdToward(sim, 0f, 22f, 2000, s => blockedEvents.Count > 0);
-            Assert.That(blockedEvents.Count, Is.GreaterThanOrEqualTo(1),
-                $"A porta deve bloquear com flores insuficientes (despertadas={sim.AwakenedFlowerCount}, z={sim.GirlZ:F1}).");
-            Assert.That(sim.IsComplete, Is.False, "Com o portao fechado a fase nao completa.");
-            Assert.That(sim.GirlState, Is.Not.EqualTo(GirlHerdingState.GoalReached));
-            Assert.That(blockedEvents[0].Required, Is.EqualTo(4));
-            Assert.That(blockedEvents[0].Awakened, Is.LessThan(4));
-            Assert.That(sim.AwakenedFlowerCount, Is.LessThan(4));
-
-            // Fase 2: sem chamados, ela pula entre E e F junto a saida e
-            // desperta o restante; com o portao aberto, o pastoreio conclui.
-            for (int i = 0; i < 1200 && sim.AwakenedFlowerCount < sim.RequiredAwakenedForExit; i++)
-            {
-                sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: false), Dt);
-            }
-
-            Assert.That(sim.AwakenedFlowerCount, Is.GreaterThanOrEqualTo(4),
-                $"Ela deve despertar E e F sozinha apos o bloqueio (despertadas={sim.AwakenedFlowerCount}).");
-
-            HerdToward(sim, 0f, 22f, 600, s => s.IsComplete);
             Assert.That(sim.IsComplete, Is.True,
-                "Com flores suficientes o portao abre e a fase completa.");
+                $"A porta abre sem exigência de flores (despertadas={sim.AwakenedFlowerCount}, z={sim.GirlZ:F1}).");
             Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.GoalReached));
+            Assert.That(sim.AwakenedFlowerCount, Is.LessThan(4),
+                "A conclusão não esperou a conta antiga de flores.");
         }
 
         [Test]
@@ -433,26 +405,61 @@ namespace YunaLegend.FlowerHouse.Tests
         }
 
         [Test]
-        public void ExitGate_FairyParkedShortOfGate_NormalBlocksAtGateWithoutTurningBack()
+        public void ExitGate_FairyParkedShortOfGate_NormalExitsEvenBelowOldRequirement()
         {
-            // Mesmo cenário no Normal sem a conta de flores (1 < 4):
-            // o portão bloqueia e avisa (ExitBlocked), mas ela fica NO
-            // portão — o alvo continua sendo a saída enquanto a fada
-            // estiver na zona — em vez de ser mandada de volta a uma
-            // flor do sul pela chegada na fada.
+            // Mesmo cenário no Normal, sem a conta antiga de flores:
+            // pela regra do Sérgio (2026-12-22) a porta não tranca —
+            // com a fada parada antes do portão, a corrida de saída a
+            // leva até a entrada e ela sai, em vez de bloquear no
+            // portão ou voltar para o sul.
             var sim = new FlowerHouseSimulation(CreateGateLayout());
-            var blockedEvents = new List<(int Awakened, int Required)>();
-            sim.ExitBlocked += (awakened, required) => blockedEvents.Add((awakened, required));
 
-            HerdToward(sim, 0f, 19f, 3000, s => blockedEvents.Count > 0);
+            HerdToward(sim, 0f, 19f, 3000, s => s.IsComplete);
 
-            Assert.That(blockedEvents.Count, Is.GreaterThanOrEqualTo(1),
-                $"O portão deve bloquear e avisar com flores insuficientes (despertadas={sim.AwakenedFlowerCount}, z={sim.GirlZ:F1}).");
-            Assert.That(sim.IsComplete, Is.False);
-            Assert.That(sim.GirlZ, Is.GreaterThan(19f),
-                $"Bloqueada, ela permanece junto ao portão (z={sim.GirlZ:F1}), não volta para o sul.");
-            Assert.That(sim.GirlTargetZ, Is.EqualTo(22f).Within(0.01f),
-                "Enquanto a fada está na zona do portão, o alvo do seguimento é a saída.");
+            Assert.That(sim.IsComplete, Is.True,
+                $"Com a fada parada antes do portão ela deve sair também no Normal (parou em x={sim.GirlX:F1}, z={sim.GirlZ:F1}, estado={sim.GirlState}, despertadas={sim.AwakenedFlowerCount}).");
+            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.GoalReached));
+            Assert.That(sim.AwakenedFlowerCount, Is.LessThan(4),
+                "A saída não esperou a conta antiga de flores.");
+        }
+
+        [Test]
+        public void ExitDoor_SteppingInWhileDistracted_ExitsWithoutAnyCall()
+        {
+            // O coração da regra do Sérgio (2026-12-22): "se a menina
+            // pisou na entrada da porta, já faz a transição". Sem
+            // chamado nenhum (ela nunca entra em FollowingFairy), a
+            // curiosidade dela a leva de flor em flor até a flor que
+            // fica NA porta — ao pisar na zona da saída a caminho do
+            // stand dela, distraída mesmo, a fase completa (antes de
+            // admirar a flor da porta: a pisada basta).
+            var layout = new FlowerHouseLayout(
+                -10f, 10f, 0f, 24f,
+                girlStartX: 0f, girlStartZ: 2f,
+                fairyStartX: 0f, fairyStartZ: 4f, fairyStartY: 1.6f,
+                exitX: 0f, exitZ: 22f, exitRadius: 1.5f,
+                flowerPois: new List<FlowerPoiSpec>
+                {
+                    new FlowerPoiSpec("flor-a", 0f, 3.2f, FlowerRarity.Common, standRadius: 0.9f),
+                    new FlowerPoiSpec("flor-porta", 0f, 22f, FlowerRarity.Common, standRadius: 0.9f)
+                },
+                obstacles: new List<FlowerHouseObstacleSpec>());
+            var sim = new FlowerHouseSimulation(layout);
+
+            bool wasFollowing = false;
+            for (int i = 0; i < 4000 && !sim.IsComplete; i++)
+            {
+                sim.Advance(new FlowerHouseInputFrame(0f, 0f, 0f, callPressed: false), Dt);
+                wasFollowing |= sim.GirlState == GirlHerdingState.FollowingFairy;
+            }
+
+            Assert.That(wasFollowing, Is.False,
+                "Sem chamados, ela nunca segue a fada — a saída é pela pisada na porta.");
+            Assert.That(sim.IsComplete, Is.True,
+                $"Distraída, ao pisar na entrada da porta ela sai (parou em x={sim.GirlX:F1}, z={sim.GirlZ:F1}, estado={sim.GirlState}).");
+            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.GoalReached));
+            Assert.That(sim.AwakenedFlowerCount, Is.EqualTo(1),
+                "Ela sai ao pisar na entrada, antes mesmo de admirar a flor da porta (só a flor A despertou).");
         }
 
         [Test]

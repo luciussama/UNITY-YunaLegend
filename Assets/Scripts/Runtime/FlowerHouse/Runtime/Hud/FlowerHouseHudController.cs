@@ -18,8 +18,6 @@ namespace YunaLegend.FlowerHouse.Runtime
         public const string FairyCallLine =
             "Tudo bem, Yuna, as flores são lindas, mas vamos, senão você não chega ao teatro a tempo.";
 
-        public const string ExitBlockedLine = "Ainda há flores dormindo…";
-
         private const float BubbleDurationSeconds = 2.6f;
         private const float GirlBubbleDurationSeconds = 2.8f;
 

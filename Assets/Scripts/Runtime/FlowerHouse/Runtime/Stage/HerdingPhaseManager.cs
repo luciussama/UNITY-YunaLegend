@@ -206,11 +206,6 @@ namespace YunaLegend.FlowerHouse.Runtime
 
                 WebQaRuntime.LogEvent("flowerhouse_flower_awakened", $"n={awakenedCount}");
             };
-            _simulation.ExitBlocked += (awakenedCount, required) =>
-            {
-                _hudController.ShowFairyBubble(FlowerHouseHudController.ExitBlockedLine, 2.5f);
-                WebQaRuntime.LogEvent("flowerhouse_exit_blocked", $"n={awakenedCount}/{required}");
-            };
             _simulation.InsectsReleased += poiIndex =>
             {
                 _insectPresenter.PlayReleasePop();

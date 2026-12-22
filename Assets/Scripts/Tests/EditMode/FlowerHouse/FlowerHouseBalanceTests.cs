@@ -393,11 +393,16 @@ namespace YunaLegend.FlowerHouse.Tests
             // selecao resolve PARA CIMA — nunca a flor do sul, que ficou
             // para tras, e nunca pelo pulo lateral da mesma faixa (regra
             // de Sergio, 2026-12-21: se tiver que voltar, e para cima).
+            // A saida fica no canto oposto (10,21), longe do ponto de
+            // abandono: desde a porta que sempre sai (2026-12-22), a
+            // fada estacionada junto a porta faria a Yuna SAIR em vez
+            // de desistir — este teste mede a desistencia, nao a porta
+            // (a porta tem os testes ExitGate_*/ExitDoor_*).
             var layout = new FlowerHouseLayout(
                 -12f, 12f, 0f, 22f,
                 girlStartX: 0f, girlStartZ: 0.2f,
                 fairyStartX: 0f, fairyStartZ: 2.2f, fairyStartY: 1.6f,
-                exitX: 0f, exitZ: 21f, exitRadius: 1.5f,
+                exitX: 10f, exitZ: 21f, exitRadius: 1.5f,
                 flowerPois: new List<FlowerPoiSpec>
                 {
                     new FlowerPoiSpec("sul", 0f, 0.5f, FlowerRarity.Common, standRadius: 0.9f),

@@ -66,10 +66,6 @@ namespace YunaLegend.FlowerHouse.Core
         // para frente, sem desfazer o caminho percorrido.
         public const float ProgressFloorToleranceMeters = 1.0f;
 
-        // Portão de saída (Rodada A): intervalo mínimo entre avisos de
-        // saída bloqueada por flores insuficientes despertadas.
-        public const float ExitBlockedEventIntervalSeconds = 2.0f;
-
         // Insetinhos cômicos (Rodada B, desenho aprovado por Sérgio em
         // 2026-12-20): admirar uma flor com moradores por 2,0 s contínuos
         // faz os insetos saírem zumbindo atrás da Yuna a 3,4 m/s (acima
@@ -124,7 +120,6 @@ namespace YunaLegend.FlowerHouse.Core
         private bool _cooldownWasLongHit;
         private bool _commentPendingOnArrive;
         private int _awakenedCount;
-        private float _lastExitBlockedAt;
 
         public FlowerHouseLayout Layout => _layout;
 
@@ -146,8 +141,14 @@ namespace YunaLegend.FlowerHouse.Core
         public int TotalFlowerCount => _layout.FlowerPois.Count;
         public int AwakenedFlowerCount => _awakenedCount;
 
-        // Flores despertadas mínimas para a saída abrir: 2/3 do total no
-        // Normal (14 de 20 com o jardim da Rodada B), zero no Easy.
+        // Referência interna de progresso (2/3 do total no Normal, zero
+        // no Easy), usada apenas pela válvula anti-soft-lock do
+        // GirlProgressGuard. NÃO é mais exigência da porta: desde a
+        // decisão de Sérgio de 2026-12-22 (playtest do jardim11), a
+        // porta sempre sai — pisou na entrada, faz a transição, sem
+        // número X ou Y de flores. É um cabo de guerra: a curiosidade
+        // dela tenta visitar o máximo de flores, e o objetivo da fada
+        // é o pastoreio — levá-la para fora a todo custo.
         public int RequiredAwakenedForExit => EasyMode ? 0 : (TotalFlowerCount * 2 + 2) / 3;
 
         public int GetFlowerBloomStage(int poiIndex)
@@ -215,10 +216,6 @@ namespace YunaLegend.FlowerHouse.Core
         // Uma flor saiu do estágio 0 (botão) para 1 (aberta/despertada).
         public event Action<int, int> FlowerAwakened;
 
-        // Yuna alcançou a saída seguindo a fada, mas ainda faltam flores
-        // despertadas para a porta abrir (no máximo 1× a cada 2 s).
-        public event Action<int, int> ExitBlocked;
-
         // Os insetinhos da flor saíram zumbindo atrás da Yuna.
         public event Action<int> InsectsReleased;
 
@@ -279,7 +276,6 @@ namespace YunaLegend.FlowerHouse.Core
             _commentPendingOnArrive = false;
             Array.Clear(_bloomStages, 0, _bloomStages.Length);
             _awakenedCount = 0;
-            _lastExitBlockedAt = -ExitBlockedEventIntervalSeconds;
 
             GirlState = GirlHerdingState.Distracted;
             SelectNextFlowerPoi();
@@ -528,9 +524,10 @@ namespace YunaLegend.FlowerHouse.Core
                 // (a posição natural de quem guia), a Yuna "chega" nela
                 // antes de entrar no raio da saída, vira Distracted e a
                 // seleção de flores a manda de volta para o sul: ela
-                // nunca sai da sala. Quem decide no portão é o
-                // CheckGoalReached (abre com a conta de flores/Easy;
-                // sem a conta, ExitBlocked avisa e ela fica no portão).
+                // nunca sai da sala. Quem decide na porta é o
+                // CheckGoalReached: pisou na entrada, sai (qualquer
+                // estado, sem exigência de flores — decisão de Sérgio
+                // de 2026-12-22).
                 // A corrida de saída só vale no trecho final de
                 // verdade: fada na zona do portão, ao alcance do
                 // chamado, e a Yuna já perto da saída. Fora do trecho
@@ -557,28 +554,9 @@ namespace YunaLegend.FlowerHouse.Core
                 // Chegou na fada: a perseguição cumpriu o papel — ela
                 // passa a admirar a flor próxima do destino, pela seleção
                 // que respeita o piso de progresso. Na corrida de saída
-                // a chegada na fada NÃO vale quando o portão pode abrir
-                // (o destino é o portão e o CheckGoalReached decide);
-                // com o portão bloqueado por flores, a chegada vale —
-                // ela fica na área do portão admirando as flores dali
-                // até juntar a conta, como no fluxo pós-bloqueio já
-                // testado.
-                bool gateBlocked = AwakenedFlowerCount < RequiredAwakenedForExit;
-                if (exitRun && gateBlocked && GirlDistanceToExit() <= FairyArrivalRadius)
-                {
-                    // Chegou ao portão bloqueado: a corrida de saída
-                    // cumpriu o papel e o portão não abre — ela passa
-                    // a admirar/resolver a partir dali (seleção pelo
-                    // piso), em vez de ficar plantada no portão com o
-                    // foco congelado (a fada pode estar além do raio
-                    // de chegada dela, encostada na treliça).
-                    FocusRemaining = 0f;
-                    TransitionGirlState(GirlHerdingState.Distracted);
-                    SelectNextFlowerPoi();
-                    return;
-                }
-
-                if (distToFairy <= FairyArrivalRadius && (!exitRun || gateBlocked))
+                // a chegada na fada NÃO vale (o destino é a porta e o
+                // CheckGoalReached decide quando ela pisar na entrada).
+                if (distToFairy <= FairyArrivalRadius && !exitRun)
                 {
                     FocusRemaining = 0f;
                     TransitionGirlState(GirlHerdingState.Distracted);
@@ -855,8 +833,19 @@ namespace YunaLegend.FlowerHouse.Core
 
         private void CheckGoalReached()
         {
-            // While distracted on flowers, Yuna ignores the exit door; she must be guided across it.
-            if (GirlState != GirlHerdingState.FollowingFairy)
+            // Porta sempre sai (decisão de Sérgio, 2026-12-22, playtest
+            // do jardim11): pisou na entrada da porta, faz a transição
+            // para fora da casa — em QUALQUER estado (seguindo a fada,
+            // distraída com flores, até atravessando em fuga de inseto)
+            // e sem exigência de flores. Antes a porta só existia no
+            // estado FollowingFairy e, no Normal, trancava abaixo de
+            // 2/3 das flores: ela chegava à porta e voltava, num
+            // vai-e-volta sem fim — a curiosidade dela vencia o
+            // pastoreio porque a saída dependia de condições que o
+            // jogador não enxerga. Não existe número X ou Y de flores
+            // para visitar: a IA dela tenta visitar o máximo possível
+            // e o objetivo da fada é levá-la para fora a todo custo.
+            if (GirlState == GirlHerdingState.GoalReached)
             {
                 return;
             }
@@ -865,19 +854,6 @@ namespace YunaLegend.FlowerHouse.Core
             float dz = GirlZ - _layout.ExitZ;
             if (dx * dx + dz * dz <= _layout.ExitRadius * _layout.ExitRadius)
             {
-                if (AwakenedFlowerCount < RequiredAwakenedForExit)
-                {
-                    // Portão de saída (Normal): a porta só abre com flores
-                    // despertadas suficientes. Avisa no máximo 1×/2 s.
-                    if (ElapsedSeconds - _lastExitBlockedAt >= ExitBlockedEventIntervalSeconds)
-                    {
-                        _lastExitBlockedAt = ElapsedSeconds;
-                        ExitBlocked?.Invoke(AwakenedFlowerCount, RequiredAwakenedForExit);
-                    }
-
-                    return;
-                }
-
                 IsAdmiringFlower = false;
                 GirlSpeed = 0f;
                 TransitionGirlState(GirlHerdingState.GoalReached);

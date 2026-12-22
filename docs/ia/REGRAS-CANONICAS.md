@@ -68,6 +68,9 @@ Registrado em 2026-12-20, reunindo decisões de 2026-12-17 a 2026-12-20.
     *Válvula anti-soft-lock: se as flores alcançáveis acima do piso não
     bastarem para abrir o portão (14/20), o piso desce até a flor restante
     mais ao norte — volta dirigida, nunca vagueio livre para trás.*
+    *Adendo (2026-12-22, regra 32): a porta não exige mais flores — os
+    14/20 desta válvula são só o gatilho interno de relaxamento do piso,
+    não uma condição de saída.*
     *Exceções únicas: fuga dos insetinhos e coreografia de saída.*
     *Origem: playtests de 2026-12-20 — regressão ao sul da ilha central e
     travamento na flor gêmea do arco sul com o piso bruto; e a trava do
@@ -360,3 +363,9 @@ Registrado em 2026-12-20, reunindo decisões de 2026-12-17 a 2026-12-20.
 **Decisão de Sérgio (2026-12-21 20:13):** o trabalho de desenvolvimento do projeto deve ser dividido em **multi-agentes com o Gemini no Antigravity IDE** (no Mac dele), que executam as frentes pesadas. O Muse **coordena, distribui as tarefas, confere o que foi produzido e fala com o Sérgio** — em vez de executar tudo com os próprios agentes. Motivo dele: preservar a cota do Muse para o que ele considera mais importante, em especial a **verificação da busca de emprego**; desenvolvimento é delegável, a coordenação e o juízo não. Salvaguardas que continuam valendo para o Gemini: verificar tudo que ele tocar (lição do episódio Turbo), branch própria, diário, e nenhum commit/merge sem o rito de aprovação.
 
 **Adendo (Sérgio, 2026-12-21 20:17) — a divisão de papéis:** o Gemini é o **executor** (trabalho braçal: implementar, rodar, gerar); o **Muse é a inteligência** — arquiteta tudo, distribui as frentes, decide e tem a **palavra final** sobre qualquer entrega. Nada que o executor produzir vale como pronto sem a revisão e o aceite do Muse.
+
+## Regra 32 — A porta sempre sai: pisou na entrada, faz a transição (Sérgio, 2026-12-22)
+
+**Decisão de Sérgio (2026-12-22, playtest do jardim11):** "se a menina pisou na entrada da porta, já faz a transição pra fora da casa. Se não ela continua indo e voltando e não sai da casa." E o desenho por trás, nas palavras dele: "é um cabo de guerra entre a curiosidade da criança e a necessidade de sair da casa. A inteligência artificial deve tentar visitar o máximo de flores possível e o objetivo da fada é de pastoreio, ou seja, levar a menina pra fora da casa a todo custo. Não existe necessidade nenhuma da menina visitar número X ou Y de flores."
+
+**A regra:** a saída da FlowerHouse dispara pela POSIÇÃO da Yuna na zona da porta (o raio da saída em torno do ponto da porta), em QUALQUER estado — seguindo a fada, distraída com flores, em fuga de inseto — e SEM exigência de flores despertadas. Substitui o desenho da Rodada B (porta condicionada ao estado FollowingFairy + 14/20 no Normal): o evento `ExitBlocked` e a bolha "Ainda há flores dormindo…" foram removidos, e `RequiredAwakenedForExit` sobrevive apenas como referência interna da válvula anti-soft-lock da regra 14. A corrida de saída do jardim11 (fada na zona do portão → o destino do seguimento é a porta) continua valendo como ajuda de pastoreio no trecho final. A curiosidade dela segue governada pelas regras de movimento e pelo piso de progresso (regras 14–16): ela visita o máximo de flores que o pastoreio permitir — quem decide a hora de sair é a fada, levando-a até a porta.
