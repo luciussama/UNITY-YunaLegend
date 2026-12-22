@@ -35,15 +35,11 @@ namespace YunaLegend.FlowerHouse.Runtime
         private readonly RectTransform _girlBubbleRect;
         private readonly CanvasGroup _girlBubbleGroup;
         private readonly Text _girlBubbleText;
-        private readonly RectTransform _counterRect;
-        private readonly Text _counterText;
         private readonly Image _fadeOverlay;
         private readonly GameObject _touchControlsRoot;
         private float _bubbleTimer;
         private float _bubbleDuration = BubbleDurationSeconds;
         private float _girlBubbleTimer;
-        private float _counterPopTimer;
-        private int _awakenedShown = -1;
         private bool _advanceClicked;
         private Vector2 _touchMove;
         private bool _touchCallQueued;
@@ -204,30 +200,9 @@ namespace YunaLegend.FlowerHouse.Runtime
             _girlBubbleGroup.interactable = false;
             girlBubbleGo.SetActive(false);
 
-            // --- 2c. Awakened-flowers counter (discreet, top center) ---
-            var counterGo = new GameObject("AwakenedFlowersCounter", typeof(RectTransform), typeof(Image));
-            counterGo.transform.SetParent(canvasGo.transform, false);
-            _counterRect = counterGo.GetComponent<RectTransform>();
-            _counterRect.anchorMin = new Vector2(0.5f, 1f);
-            _counterRect.anchorMax = new Vector2(0.5f, 1f);
-            _counterRect.pivot = new Vector2(0.5f, 1f);
-            _counterRect.anchoredPosition = new Vector2(0f, -18f);
-            _counterRect.sizeDelta = new Vector2(312f, 44f);
-
-            var counterImg = counterGo.GetComponent<Image>();
-            counterImg.color = new Color(0.08f, 0.06f, 0.05f, 0.72f);
-            counterImg.raycastTarget = false;
-            var counterOutline = counterGo.AddComponent<Outline>();
-            counterOutline.effectColor = new Color(0.86f, 0.74f, 0.48f, 0.45f);
-            counterOutline.effectDistance = new Vector2(1.2f, -1.2f);
-
-            _counterText = CreateText("AwakenedFlowersLabel", counterGo.transform, font, 16, FontStyle.Bold,
-                new Color(0.96f, 0.93f, 0.87f), TextAnchor.MiddleCenter);
-            var counterTextRect = _counterText.GetComponent<RectTransform>();
-            counterTextRect.anchorMin = Vector2.zero;
-            counterTextRect.anchorMax = Vector2.one;
-            counterTextRect.offsetMin = new Vector2(8f, 4f);
-            counterTextRect.offsetMax = new Vector2(-8f, -4f);
+            // (O contador de "flores despertadas" foi removido por decisão
+            // do Sérgio em 2026-12-22: acompanhar a contagem na tela não
+            // fazia sentido — a fase é o cabo de guerra, não uma coleta.)
 
             // --- 3. Fullscreen night-blue fade curtain for smooth exit door transition ---
             var fadeGo = new GameObject("ExitFadeCurtain", typeof(RectTransform), typeof(Image));
@@ -385,25 +360,6 @@ namespace YunaLegend.FlowerHouse.Runtime
                     ? new Color(0.85f, 0.98f, 1.0f, 1.0f)
                     : new Color(0.55f, 0.90f, 1.0f, 0.95f);
             }
-        }
-
-        /// <summary>
-        /// Contador discreto de flores despertadas ("Flores despertadas N/12").
-        /// Um pequeno pulso de escala marca cada flor nova.
-        /// </summary>
-        public void SetAwakenedFlowers(int awakened, int total)
-        {
-            if (_counterText != null)
-            {
-                _counterText.text = $"Flores despertadas {awakened}/{total}";
-            }
-
-            if (_awakenedShown >= 0 && awakened > _awakenedShown)
-            {
-                _counterPopTimer = 0.35f;
-            }
-
-            _awakenedShown = awakened;
         }
 
         public void SetTouchControlsVisible(bool visible)
@@ -585,7 +541,6 @@ namespace YunaLegend.FlowerHouse.Runtime
 
             _callBeatWindowActive = callBeatWindowActive;
             RefreshCallButton();
-            TickCounterPop(dt);
 
             if (_bubbleTimer <= 0f)
             {
@@ -614,26 +569,6 @@ namespace YunaLegend.FlowerHouse.Runtime
                     localPt.y = Mathf.Clamp(localPt.y + 115f, -halfH, halfH);
                     _bubbleRect.anchoredPosition = localPt;
                 }
-            }
-        }
-
-        private void TickCounterPop(float dt)
-        {
-            if (_counterRect == null)
-            {
-                return;
-            }
-
-            if (_counterPopTimer > 0f)
-            {
-                _counterPopTimer = Mathf.Max(0f, _counterPopTimer - dt);
-                float t = 1f - _counterPopTimer / 0.35f;
-                float scale = 1f + Mathf.Sin(t * Mathf.PI) * 0.12f;
-                _counterRect.localScale = new Vector3(scale, scale, 1f);
-            }
-            else if (_counterRect.localScale.x != 1f)
-            {
-                _counterRect.localScale = Vector3.one;
             }
         }
 

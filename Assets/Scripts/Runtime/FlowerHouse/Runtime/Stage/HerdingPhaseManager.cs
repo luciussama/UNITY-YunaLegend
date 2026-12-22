@@ -197,7 +197,6 @@ namespace YunaLegend.FlowerHouse.Runtime
             };
             _simulation.FlowerAwakened += (_, awakenedCount) =>
             {
-                _hudController.SetAwakenedFlowers(awakenedCount, _simulation.TotalFlowerCount);
                 if (_admireSfxSource != null && _admireFlowerClip != null)
                 {
                     _admireSfxSource.pitch = 1.18f;
@@ -241,7 +240,6 @@ namespace YunaLegend.FlowerHouse.Runtime
             _simulation.InsectChaseEnded += poiIndex =>
                 WebQaRuntime.LogEvent("flowerhouse_insect_chase_ended", $"poi={poiIndex}");
             _simulation.GoalReached += HandleGoalReached;
-            _hudController.SetAwakenedFlowers(_simulation.AwakenedFlowerCount, _simulation.TotalFlowerCount);
 
             SnapCameraToYuna();
         }
