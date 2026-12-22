@@ -4,18 +4,20 @@ Este projeto é desenvolvido por **vários agentes de IA em paralelo**,
 coordenados por regras escritas — não por conversa. Este guia é para quem
 vai operar, supervisionar ou ser um desses agentes.
 
-## Papéis (regra 31 e decisão do dono)
+## Papéis (decisão do dono; revisão de 2026-12-22)
 
 | Papel | Quem | Responsabilidade |
 | --- | --- | --- |
 | **Dono e aprovador** | Sérgio (humano) | Direção criativa, regras, aprovações de arte/código/merge; o playtest dele é a verificação primária |
-| **Arquiteto/coordenador** | Muse | Arquitetar, distribuir frentes, verificar entregas e ter a **palavra final técnica**; sua cota é priorizada para as tarefas do dono fora do código braçal |
-| **Executor** | Gemini no Antigravity IDE (Mac do dono) | Trabalho braçal de desenvolvimento sob brief do coordenador |
+| **Coordenador da frente** | Muse (nas frentes que o dono delega) | Arquitetar, executar ou distribuir frentes e verificar entregas antes de irem ao dono |
+| **Executor** | Qualquer agente acionado para a frente (ex.: Gemini no Antigravity IDE, no Mac do dono) | Trabalho de desenvolvimento sob brief do coordenador |
 | **Especialistas de papel** | Qualquer agente, via [`ROLES.md`](../../ROLES.md) | Personas de estúdio (direção, arte, QA…) que orientam revisão — não substituem aprovação humana nem claims |
 
-Regra de ouro da divisão: **o arranjo serve à velocidade.** Se a
-delegação ficar mais lenta que fazer direto, o coordenador faz direto —
-e registra o porquê no diário.
+Não há divisão fixa de papéis entre agentes: a antiga regra 31
+(Gemini executor / Muse inteligência) foi **aposentada pelo dono em
+2026-12-22**. Quem coordena uma frente decide, com o dono, se executa
+direto ou delega — o arranjo serve à velocidade e à qualidade, e a
+escolha fica registrada no diário.
 
 ## As três instituições que mantêm os agentes alinhados
 
@@ -46,7 +48,9 @@ Procedimento completo em
 
 ### 3. As regras canônicas (`docs/ia/REGRAS-CANONICAS.md`)
 
-A "constituição" do projeto: 36 regras numeradas com origem e data.
+A "constituição" do projeto: 31 regras vigentes (28 válidas + 3
+alteradas) e 5 aposentadas na revisão do dono de 2026-12-22, com a
+numeração original preservada.
 Toda regra nova nasce **gravada lá no mesmo trabalho** (regra 7) —
 conversa, chat e memória de sessão **não** são registro. Em conflito
 entre o que um agente "lembra" e o arquivo, **vale o arquivo**.
@@ -58,8 +62,8 @@ entre o que um agente "lembra" e o arquivo, **vale o arquivo**.
    não vê a conversa do coordenador — escreva como quem entrega um
    dossiê.
 2. **Verificação é do coordenador:** entrega de executor volta com
-   evidência (testes, capturas, diffs) e é **conferida** antes de ir ao
-   dono. Palavra final técnica é do coordenador (regra 31).
+   evidência (testes, capturas, diffs) e é **conferida** pelo coordenador
+   da frente antes de ir ao dono.
 3. **Vigia de trabalho longo:** quem delega acompanha — status ao dono
    no máximo a cada 5 minutos enquanto a frente estiver aberta, e
    nenhum processo longo é lançado sem mecanismo de retorno (ver
@@ -78,8 +82,8 @@ entre o que um agente "lembra" e o arquivo, **vale o arquivo**.
   fluxo §13 (guia `07`).
 - **Regra aprovada está congelada** (regra 35): não "melhore" o que o
   dono aprovou sem ele pedir.
-- **Na dúvida, inclua o humano** (regra 27) e **declare "não sei"**
-  (regra 26) antes de entregar sem certeza.
+- **Na dúvida, inclua o humano** e **declare "não sei"** (regras 26 e
+  30) antes de entregar sem certeza.
 - **Validação oficial é no Mac do dono** (regra 10) — agente nenhum
   declara build/teste "oficial" a partir de outro ambiente.
 

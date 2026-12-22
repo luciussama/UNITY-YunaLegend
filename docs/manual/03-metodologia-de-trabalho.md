@@ -35,9 +35,8 @@ nunca na conversa**.
   tamanho exato) na conversa onde ele espera.
 - Antes do APK, quando a decisão é visual, vale **print/captura de
   julgamento** — ele decide o desenho olhando.
-- **Vídeo de evidência só quando ele pedir explicitamente** (emenda da
-  regra 27). Auditoria pesada (bisseção, sondas, suíte estendida) entra
-  quando a evidência rápida não decide — não como portão de toda entrega.
+- **Vídeo de evidência só quando ele pedir explicitamente** (regra 30).
+  Auditoria pesada (bisseção, sondas, suíte estendida) entra quando a evidência rápida não decide — não como portão de toda entrega.
 - **"Se está difícil demais, é porque está errado"** (regra 28):
   empilhou exceção sobre exceção → pare e discuta a saída com ele.
 

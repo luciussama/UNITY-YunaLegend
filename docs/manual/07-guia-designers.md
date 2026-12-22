@@ -11,7 +11,9 @@
   jardim sensorial diurno/crepuscular das flores.
 - **Quem aprova é o Sérgio**, olhando: desenho sobre imagem, print de
   julgamento e playtest são as superfícies de decisão. Nada de arte nova
-  entra sem passar por ele (regra 5).
+  entra sem passar por ele (regra 5) — na exceção delegada da regra 5,
+  assets gratuitos (CC0) podem ser aplicados antes, e a aprovação dele
+  recai sobre o resultado, no playtest.
 
 ## Regras de fase estão congeladas (regra 35)
 
@@ -29,7 +31,9 @@ FlowerHouse; decisões da Cidade registradas no diário e neste manual).
    pesquisa explicitamente (aconteceu em 2026-12-22, férias: a pesquisa
    foi delegada, **o julgamento continuou dele**: ele aprovou as
    candidatas e trocou uma antes da aplicação).
-3. **Gerar/montar → mostrar → aprovar → integrar.** Nessa ordem, sempre.
+3. **Gerar/montar → mostrar → aprovar → integrar.** Nessa ordem — salvo a
+   exceção delegada da regra 5 (assets gratuitos aplicados por delegação
+   expressa, aprovados no resultado/playtest).
 4. **Assets são por fase** (regra 1): referência, textura e pipeline de
    uma fase não migram para outra.
 

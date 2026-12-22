@@ -67,8 +67,9 @@ avança por fases com cenas próprias (`Assets/Scenes/`):
 
 - **Sérgio Rodrigues** — dono do projeto, diretor criativo e aprovador
   final de tudo (arte, regras, merges).
-- **Muse** — agente coordenador/arquiteto: planeja, distribui, verifica
-  e tem a palavra final técnica (regra 31).
-- **Gemini (Antigravity IDE)** — agente executor de trabalho braçal sob
-  coordenação (regra 31).
+- **Muse** — agente que coordena as frentes que o Sérgio delega:
+  planeja, executa ou distribui, e verifica as entregas.
+- **Outros agentes** (ex.: Gemini no Antigravity IDE) — acionados por
+  frente, quando fizer sentido ou o Sérgio pedir. A antiga divisão fixa
+  de papéis (regra 31) foi aposentada por ele em 2026-12-22.
 - Detalhes de papéis em [`ROLES.md`](../../ROLES.md) e no guia `08`.

@@ -30,7 +30,7 @@ próprios, que vencem em caso de divergência:
 | Documento | O que é |
 | --- | --- |
 | [`AGENTS.md`](../../AGENTS.md) (raiz) | Protocolo obrigatório de qualquer agente/humano ao abrir o repositório |
-| [`docs/ia/REGRAS-CANONICAS.md`](../ia/REGRAS-CANONICAS.md) | As regras numeradas do projeto (36 e crescendo) — decisões do dono que não se revisitam sem ele pedir |
+| [`docs/ia/REGRAS-CANONICAS.md`](../ia/REGRAS-CANONICAS.md) | As regras numeradas do projeto — 31 vigentes (28 válidas + 3 alteradas) e 5 aposentadas na revisão de 2026-12-22; decisões do dono que não se revisitam sem ele pedir |
 | [`docs/ia/PADRAO-ARQUITETURA-E-PASTAS.md`](../ia/PADRAO-ARQUITETURA-E-PASTAS.md) | O padrão obrigatório de pastas e de código por fase |
 | [`docs/ia/REGISTRO-AGENTES.md`](../ia/REGISTRO-AGENTES.md) | Como funciona o registro de atuação por assunto (`agent_registry.py`) |
 | [`docs/ia/README.md`](../ia/README.md) | Como funciona o diário compartilhado (`ai_diary.py`) |
