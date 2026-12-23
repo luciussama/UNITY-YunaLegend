@@ -4,10 +4,12 @@
     "references": [
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
+        "UnityEngine.UI",
         "YunaLegend.Theatre.Core",
         "YunaLegend.Theatre.Runtime",
         "YunaLegend.Picnic.Core",
-        "YunaLegend.Picnic.Runtime"
+        "YunaLegend.Picnic.Runtime",
+        "YunaLegend.Presentation"
     ],
     "includePlatforms": [
         "Editor"
