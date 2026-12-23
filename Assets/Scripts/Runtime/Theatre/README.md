@@ -1,9 +1,9 @@
 # Theatre — "A Grande Peça" (fundação do Ato I)
 
-Módulo da nova fase do Teatro, criado na branch `feat-teatro`. Por enquanto
-é só a **fundação em código**: Core puro + adaptador Runtime + testes. A
-cena da fase ainda não existe — a ligação abaixo é feita e validada no Mac
-do Sérgio (import da Unity, EditMode e playtest são lá).
+Módulo da nova fase do Teatro, criado na branch `feat-teatro`. Fundação em
+código: Core puro + adaptador Runtime + testes. A cena da fase é gerada
+pelo `TheatreSceneBuilder` (Editor) e validada no Mac do Sérgio (import da
+Unity, EditMode e playtest são lá).
 
 ## Estrutura
 
@@ -34,7 +34,10 @@ do Sérgio (import da Unity, EditMode e playtest são lá).
 1. Importar o projeto e deixar a Unity gerar os `.meta` (inclusive o da
    música). Rodar os EditMode de `YunaLegend.Theatre.Tests`.
 2. Criar a cena do Teatro (2D, câmera lateral) e um GameObject
-   `TheatreActOne` com `AudioSource` + `TheatreActOneController`.
+   `TheatreActOne` com `AudioSource` + `TheatreActOneController` — o
+   `TheatreSceneBuilder.BuildAllAndRefreshTitle` (menu
+   `YunaLegend/Fase 9 - Teatro/Reconstruir Cena`) faz isso e já reconstrói
+   a TitleScreen com o cadastro da seção 8.
 3. No Inspector, conferir a grade (período 0,5108; 4 batidas/compasso) e o
    caminho Resources `TheatreAudio/a-grande-peca-tema-loop` (o controller
    carrega o clipe e liga o loop sozinho se o AudioSource estiver sem
@@ -44,8 +47,11 @@ do Sérgio (import da Unity, EditMode e playtest são lá).
    entrada e `CompleteAct()` ao fim da travessia (compasso 32 da grade).
    Consultas de ritmo: `CurrentBeat`, `CurrentBar`, `CurrentPhaseInBeat` e
    `IsWithinHitWindow(beat, difficulty)`.
-5. Cadastro da cena no menu/Editor e nas Build Settings segue a seção 8 do
-   `AGENTS.md` — fazer junto da criação da cena, não nesta fundação.
+5. Cadastro da cena no menu/Editor e nas Build Settings (seção 8 do
+   `AGENTS.md`): `Theatre_Gameplay` é a última fase de
+   `TitleScreenBuilder` (pré-selecionada no Editor; WebGL segue forçando a
+   primeira fase), está nas exceções do `PlayableStageEditorStartup` e o
+   `RegisterBuildScenes` a inclui nas Build Settings quando ela existe.
 
 ## Pendências conhecidas
 

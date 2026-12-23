@@ -25,8 +25,8 @@ namespace YunaLegend.EditorScripts
 
         // Fases disponiveis no dropdown da bandeirinha. Novas fases entram aqui.
         // Sub-opcoes comecam com "↳ " para aparecerem indentadas sob a fase pai.
-        private static readonly string[] PhaseLabels = { "O Quarto Escuro", "Quarto dos Brinquedos", "Arena Imaginária", "Perseguição ao Urso", "Um Dia no Jardim", "Jardim dos Sonhos", "Brinquedão Maluco", "Cidade Noturna", "↳ A Casa de Flores" };
-        private static readonly string[] PhaseScenes = { "Fase-Jogavel-Completa", "ToyRoom_Gameplay", "Arena_Gameplay", "BearChase_Gameplay", "Picnic_Gameplay", "DreamWorld_Gameplay", "Brinquedao_Gameplay", "City_Gameplay", "FlowerHouse_Gameplay" };
+        private static readonly string[] PhaseLabels = { "O Quarto Escuro", "Quarto dos Brinquedos", "Arena Imaginária", "Perseguição ao Urso", "Um Dia no Jardim", "Jardim dos Sonhos", "Brinquedão Maluco", "Cidade Noturna", "↳ A Casa de Flores", "A Grande Peça" };
+        private static readonly string[] PhaseScenes = { "Fase-Jogavel-Completa", "ToyRoom_Gameplay", "Arena_Gameplay", "BearChase_Gameplay", "Picnic_Gameplay", "DreamWorld_Gameplay", "Brinquedao_Gameplay", "City_Gameplay", "FlowerHouse_Gameplay", "Theatre_Gameplay" };
 
         private static readonly Color Cream = new Color(0.95f, 0.90f, 0.78f);
         private static readonly Color Gold = new Color(1f, 0.84f, 0.55f);
@@ -667,7 +667,8 @@ namespace YunaLegend.EditorScripts
                 "Assets/Scenes/DreamWorld_Gameplay.unity",
                 "Assets/Scenes/Brinquedao_Gameplay.unity",
                 "Assets/Scenes/City_Gameplay.unity",
-                "Assets/Scenes/FlowerHouse_Gameplay.unity"
+                "Assets/Scenes/FlowerHouse_Gameplay.unity",
+                "Assets/Scenes/Theatre_Gameplay.unity"
             };
 
             scenes.RemoveAll(s => s.path == ScenePath || System.Array.Exists(stagePaths, p => p == s.path));
