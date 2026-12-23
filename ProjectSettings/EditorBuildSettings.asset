@@ -35,5 +35,8 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/FlowerHouse_Gameplay.unity
     guid: 0de992f5a3a3f41b999b4399e8798260
+  - enabled: 1
+    path: Assets/Scenes/Theatre_Gameplay.unity
+    guid: df5f462c06ac34dd080c73690ca60987
   m_configObjects: {}
   m_UseUCBPForAssetBundles: 0

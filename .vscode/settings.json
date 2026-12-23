@@ -60,14 +60,14 @@
         "*.asset": "yaml",
         "*.meta": "yaml",
         "*.prefab": "yaml",
-        "*.unity": "yaml",
+        "*.unity": "yaml"
     },
     "explorer.fileNesting.enabled": true,
     "explorer.fileNesting.patterns": {
         "*.sln": "*.csproj",
         "*.slnx": "*.csproj"
     },
-    "dotnet.defaultSolution": "UNITY-YunaLegend.slnx",
+    "dotnet.defaultSolution": "UNITY-YunaLegend-teatro.slnx",
     "dotnet.enableWorkspaceBasedDevelopment": false,
     "dotrush.roslyn.projectOrSolutionFiles": [
         "/Users/sergio/repos/UNITY-YunaLegend/Build/NightmareReview/UNITY-YunaLegend.slnx"
