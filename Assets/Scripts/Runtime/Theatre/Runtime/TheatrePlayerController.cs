@@ -1,19 +1,31 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using YunaLegend.Picnic.Core;
+using YunaLegend.Picnic.Runtime;
 
 namespace YunaLegend.Theatre.Runtime
 {
     [RequireComponent(typeof(Rigidbody2D), typeof(CapsuleCollider2D))]
     public sealed class TheatrePlayerController : MonoBehaviour
     {
+        public const string DarkRoomRigResourceRoot = "DarkRoom/YunaRig2D/";
+
+        private const int DefaultRigSortingOrder = 10;
         private const float JumpBufferDuration = 0.12f;
         private const float FallRespawnY = -4f;
+        private const float HorizontalWorldToPx = 40.3846f;
+        private const float VerticalWorldToPx = 42f;
+        private const float StrideWorldUnitsPerCycle = 1.85f;
+        private const float RunVelocityThreshold = 0.12f;
+        private const float RunHeadLookPitchDeg = 2f;
 
         [SerializeField] private float moveSpeed = 5f;
         [SerializeField] private float jumpVelocity = 11f;
         [SerializeField] private float groundCheckRadius = 0.12f;
         [SerializeField] private float groundOffsetY = -0.85f;
         [SerializeField] private Vector3 respawnPoint = new Vector3(-10.6f, 1.0f, 0f);
+        [SerializeField] private PicnicYunaRigView rigView;
 
         private Rigidbody2D body;
         private CapsuleCollider2D capsule;
@@ -21,8 +33,20 @@ namespace YunaLegend.Theatre.Runtime
         private float externalMoveInput;
         private float keyboardMoveInput;
         private float jumpBufferTimer;
+        private int facing = 1;
+        private float animClock;
+        private bool hasLastX;
+        private float lastX;
+        private float accumulatedStrideWorld;
 
         public bool IsGrounded { get; private set; }
+
+        public PicnicYunaRigView RigView
+        {
+            get { return rigView; }
+        }
+
+        public PicnicYunaMotionKind CurrentRigMotion { get; private set; } = PicnicYunaMotionKind.Idle;
 
         private void Awake()
         {
@@ -35,6 +59,10 @@ namespace YunaLegend.Theatre.Runtime
 
             float absX = Mathf.Abs(transform.localScale.x);
             baseScaleX = absX > 0.0001f ? absX : 1f;
+
+            IsGrounded = CheckGrounded();
+            EnsureRigReady();
+            UpdateRigPose(0f);
         }
 
         public void SetMoveInput(float axis)
@@ -45,6 +73,56 @@ namespace YunaLegend.Theatre.Runtime
         public void PressJump()
         {
             jumpBufferTimer = JumpBufferDuration;
+        }
+
+        public bool EnsureRigReady()
+        {
+            if (rigView == null)
+            {
+                rigView = GetComponentInChildren<PicnicYunaRigView>();
+            }
+
+            if (rigView == null)
+            {
+                return false;
+            }
+
+            Animator animator = rigView.GetComponent<Animator>();
+            if (animator != null)
+            {
+                animator.enabled = false;
+            }
+
+            if (!rigView.IsBuilt)
+            {
+                for (int i = rigView.transform.childCount - 1; i >= 0; i--)
+                {
+                    GameObject staleChild = rigView.transform.GetChild(i).gameObject;
+                    staleChild.SetActive(false);
+                    if (Application.isPlaying)
+                    {
+                        Destroy(staleChild);
+                    }
+                }
+
+                if (!rigView.TryBuild(DefaultRigSortingOrder, DarkRoomRigResourceRoot, singlePonytail: true))
+                {
+                    return false;
+                }
+
+                Renderer[] renderers = rigView.GetComponentsInChildren<Renderer>(true);
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    Renderer r = renderers[i];
+                    if (r != null && r.shadowCastingMode == ShadowCastingMode.ShadowsOnly)
+                    {
+                        r.enabled = false;
+                        r.gameObject.SetActive(false);
+                    }
+                }
+            }
+
+            return rigView.IsBuilt;
         }
 
         private void Update()
@@ -59,9 +137,14 @@ namespace YunaLegend.Theatre.Runtime
             float axis = GetEffectiveMoveAxis();
             if (Mathf.Abs(axis) > 0.01f)
             {
-                Vector3 scale = transform.localScale;
-                scale.x = baseScaleX * Mathf.Sign(axis);
-                transform.localScale = scale;
+                facing = axis < 0f ? -1 : 1;
+
+                if (rigView == null)
+                {
+                    Vector3 scale = transform.localScale;
+                    scale.x = baseScaleX * facing;
+                    transform.localScale = scale;
+                }
             }
         }
 
@@ -73,6 +156,8 @@ namespace YunaLegend.Theatre.Runtime
                 body.linearVelocity = Vector2.zero;
                 jumpBufferTimer = 0f;
                 IsGrounded = false;
+                accumulatedStrideWorld = 0f;
+                hasLastX = false;
                 return;
             }
 
@@ -89,6 +174,141 @@ namespace YunaLegend.Theatre.Runtime
             }
 
             body.linearVelocity = new Vector2(axis * moveSpeed, vy);
+        }
+
+        private void LateUpdate()
+        {
+            float dt = Time.deltaTime;
+            animClock += dt;
+            UpdateRigPose(dt);
+        }
+
+        public void UpdateRigPose(float deltaTime)
+        {
+            if (!EnsureRigReady())
+            {
+                return;
+            }
+
+            float currentX = transform.position.x;
+            if (!hasLastX)
+            {
+                lastX = currentX;
+                hasLastX = true;
+            }
+            else
+            {
+                float stepDx = Mathf.Abs(currentX - lastX);
+                lastX = currentX;
+                if (stepDx > 1.5f)
+                {
+                    accumulatedStrideWorld = 0f;
+                }
+                else if (IsGrounded && stepDx > 0.0005f)
+                {
+                    accumulatedStrideWorld += stepDx;
+                }
+            }
+
+            Vector2 velocity = body != null ? body.linearVelocity : Vector2.zero;
+            float axis = GetEffectiveMoveAxis();
+            if (Mathf.Abs(axis) > 0.01f)
+            {
+                facing = axis < 0f ? -1 : 1;
+            }
+            else if (Mathf.Abs(velocity.x) > RunVelocityThreshold)
+            {
+                facing = velocity.x < 0f ? -1 : 1;
+            }
+
+            bool onGround = IsGrounded;
+            float absVx = Mathf.Abs(velocity.x);
+            PicnicYunaRigPose pose;
+
+            if (!onGround)
+            {
+                float airSpeedPx = absVx * HorizontalWorldToPx;
+                float vyScreenDownPx = -velocity.y * VerticalWorldToPx;
+                pose = PicnicYunaRigState.Evaluate(
+                    onGround: false,
+                    vx: airSpeedPx,
+                    vy: vyScreenDownPx,
+                    terrain: PicnicTerrain.Wood,
+                    discomfort: 0f,
+                    time: animClock,
+                    hasBalancePose: false,
+                    isPanic: false,
+                    hurtRemaining: 0f);
+            }
+            else if (absVx > RunVelocityThreshold)
+            {
+                float runSpeedPx = Mathf.Max(140f, absVx * HorizontalWorldToPx);
+                float stridePhase = Mathf.Repeat(accumulatedStrideWorld / StrideWorldUnitsPerCycle, 1f);
+                float stridePx = stridePhase * PicnicYunaRigState.StridePixelsPerCycle;
+                PicnicYunaRigPose rawRun = PicnicYunaRigState.Evaluate(
+                    onGround: true,
+                    vx: runSpeedPx,
+                    vy: 0f,
+                    terrain: PicnicTerrain.Wood,
+                    discomfort: 0f,
+                    time: animClock,
+                    hasBalancePose: false,
+                    isPanic: false,
+                    hurtRemaining: 0f,
+                    strideDistancePx: stridePx);
+                pose = ApplyRunLookAheadHeadTilt(rawRun, RunHeadLookPitchDeg);
+            }
+            else
+            {
+                pose = PicnicYunaRigState.Evaluate(
+                    onGround: true,
+                    vx: 0f,
+                    vy: 0f,
+                    terrain: PicnicTerrain.Wood,
+                    discomfort: 0f,
+                    time: animClock,
+                    hasBalancePose: false,
+                    isPanic: false,
+                    hurtRemaining: 0f);
+            }
+
+            CurrentRigMotion = pose.Motion;
+            rigView.ApplyPose(
+                pose,
+                facing: facing,
+                alpha: 1f,
+                deltaTime: deltaTime,
+                onGround: onGround);
+        }
+
+        private static PicnicYunaRigPose ApplyRunLookAheadHeadTilt(PicnicYunaRigPose basePose, float lookPitchDeg)
+        {
+            float compensatedHeadTilt = -basePose.TorsoLeanDeg - (basePose.ChestBendDeg * 0.72f) + lookPitchDeg;
+            return new PicnicYunaRigPose(
+                basePose.Motion,
+                basePose.HipsBobY,
+                basePose.TorsoLeanDeg,
+                basePose.ChestBendDeg,
+                basePose.SkirtSwayDeg,
+                basePose.SkirtFlare,
+                compensatedHeadTilt,
+                basePose.FrontPigtailDeg,
+                basePose.FrontPigtailTipDeg,
+                basePose.BackPigtailDeg,
+                basePose.BackPigtailTipDeg,
+                basePose.FrontLegDeg,
+                basePose.FrontKneeDeg,
+                basePose.FrontAnkleDeg,
+                basePose.BackLegDeg,
+                basePose.BackKneeDeg,
+                basePose.BackAnkleDeg,
+                basePose.FrontArmDeg,
+                basePose.FrontElbowDeg,
+                basePose.BackArmDeg,
+                basePose.BackElbowDeg,
+                basePose.ScaleX,
+                basePose.ScaleY,
+                basePose.Expression);
         }
 
         private float GetEffectiveMoveAxis()

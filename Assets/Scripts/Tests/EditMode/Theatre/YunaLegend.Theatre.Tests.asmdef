@@ -5,7 +5,9 @@
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
         "YunaLegend.Theatre.Core",
-        "YunaLegend.Theatre.Runtime"
+        "YunaLegend.Theatre.Runtime",
+        "YunaLegend.Picnic.Core",
+        "YunaLegend.Picnic.Runtime"
     ],
     "includePlatforms": [
         "Editor"

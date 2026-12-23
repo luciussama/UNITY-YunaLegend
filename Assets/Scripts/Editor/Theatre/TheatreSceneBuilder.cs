@@ -6,19 +6,22 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
+using YunaLegend.Picnic.Runtime;
 using YunaLegend.Theatre.Runtime;
 
 namespace YunaLegend.EditorScripts
 {
     /// <summary>
-    /// Constroi a cena jogavel do Ato I da fase do Teatro ("A Grande Peça")
-    /// com estetica de teatro de papel (recortes planos gerados por codigo em
-    /// Assets/Art/Theatre/Sprites/), palco lateral de 24 unidades, Yuna 2D,
-    /// musica automatica na grade oficial e controles teclado + touch.
+    /// Constroi a cena jogavel do Ato I da fase do Teatro ("A Grande Peça"):
+    /// palco lateral de 24 unidades referenciando o banco de sprites de cenario
+    /// em Assets/Art/Theatre/Sprites/, Yuna com o rig 2D esqueletal real do jogo
+    /// (Assets/Art/Illustrated25D/Yuna/Rig2D/DarkRoom_YunaRig2D.prefab), musica
+    /// automatica na grade oficial e controles teclado + touch.
     /// </summary>
     public static class TheatreSceneBuilder
     {
         public const string ScenePath = "Assets/Scenes/Theatre_Gameplay.unity";
+        public const string YunaRigPrefabPath = "Assets/Art/Illustrated25D/Yuna/Rig2D/DarkRoom_YunaRig2D.prefab";
         private const string SpritesFolder = "Assets/Art/Theatre/Sprites";
 
         private static Font cachedFont;
@@ -41,9 +44,8 @@ namespace YunaLegend.EditorScripts
             Sprite stepSprite = SaveSprite("step.png", 64, 64, DrawStepPixel);
             Sprite spotSprite = SaveSprite("spot.png", 128, 256, DrawSpotPixel);
             Sprite doorGlowSprite = SaveSprite("door_glow.png", 64, 128, DrawDoorGlowPixel);
-            Sprite nandaSprite = SaveSprite("nanda.png", 32, 32, DrawNandaPixel);
             Sprite footlightSprite = SaveSprite("footlight.png", 16, 16, DrawFootlightPixel);
-            Sprite yunaSprite = SaveSprite("yuna.png", 64, 96, DrawYunaPixel);
+            Sprite nandaSprite = LoadExistingSprite("nanda.png");
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
@@ -55,7 +57,7 @@ namespace YunaLegend.EditorScripts
             Transform audienceRoot = BuildAudience(pixelSprite, audienceHeadSprite);
             Transform footlightsRoot = BuildFootlights(footlightSprite);
 
-            TheatrePlayerController player = BuildYuna(yunaSprite);
+            TheatrePlayerController player = BuildYuna();
             BuildNanda(nandaSprite);
 
             TheatreActOneController actOneController = BuildActOneController();
@@ -112,29 +114,29 @@ namespace YunaLegend.EditorScripts
             var sceneryRoot = new GameObject("StageScenery").transform;
 
             var backdrop = CreateSpriteGo("Backdrop", sceneryRoot, backdropSprite, -10, new Vector3(0f, 4.4f, 0f));
-            backdrop.transform.localScale = new Vector3(24f / 2.56f, 10f / 2.56f, 1f);
+            FitSpriteWorldSize(backdrop, backdropSprite, 24f, 10f);
 
             var entranceDoor = CreateSpriteGo("EntranceDoorGlow", sceneryRoot, doorGlowSprite, -5, new Vector3(-11.0f, 1.3f, 0f));
-            entranceDoor.transform.localScale = new Vector3(1.4f / 0.64f, 2.6f / 1.28f, 1f);
+            FitSpriteWorldSize(entranceDoor, doorGlowSprite, 1.4f, 2.6f);
 
             var exitDoor = CreateSpriteGo("ExitDoorGlow", sceneryRoot, doorGlowSprite, -5, new Vector3(11.2f, 1.3f, 0f));
-            exitDoor.transform.localScale = new Vector3(1.4f / 0.64f, 2.6f / 1.28f, 1f);
+            FitSpriteWorldSize(exitDoor, doorGlowSprite, 1.4f, 2.6f);
 
             var leftCurtain = CreateSpriteGo("Curtain_Left", sceneryRoot, curtainSprite, -2, new Vector3(-11.6f, 3.4f, 0f));
-            leftCurtain.transform.localScale = new Vector3(1.25f, 7f / 2.56f, 1f);
+            FitSpriteWorldSize(leftCurtain, curtainSprite, 1.6f, 7.0f);
 
             var rightCurtain = CreateSpriteGo("Curtain_Right", sceneryRoot, curtainSprite, -2, new Vector3(11.6f, 3.4f, 0f));
-            rightCurtain.transform.localScale = new Vector3(-1.25f, 7f / 2.56f, 1f);
+            FitSpriteWorldSize(rightCurtain, curtainSprite, 1.6f, 7.0f, flipX: true);
 
             var valance = CreateSpriteGo("Valance", sceneryRoot, valanceSprite, -2, new Vector3(0f, 6.9f, 0f));
-            valance.transform.localScale = new Vector3(24f / 2.56f, 1.8f, 1f);
+            FitSpriteWorldSize(valance, valanceSprite, 24f, 1.15f);
 
             var spotLeft = CreateSpriteGo("Spotlight_Left", sceneryRoot, spotSprite, 5, new Vector3(-6f, 6.4f, 0f));
-            spotLeft.transform.localScale = new Vector3(2.2f, 2.8f, 1f);
+            FitSpriteWorldSize(spotLeft, spotSprite, 2.8f, 7.2f);
             spotLeft.transform.localRotation = Quaternion.Euler(0f, 0f, 18f);
 
             var spotRight = CreateSpriteGo("Spotlight_Right", sceneryRoot, spotSprite, 5, new Vector3(6f, 6.4f, 0f));
-            spotRight.transform.localScale = new Vector3(2.2f, 2.8f, 1f);
+            FitSpriteWorldSize(spotRight, spotSprite, 2.8f, 7.2f);
             spotRight.transform.localRotation = Quaternion.Euler(0f, 0f, -18f);
         }
 
@@ -208,9 +210,9 @@ namespace YunaLegend.EditorScripts
             for (int i = 0; i < count; i++)
             {
                 float x = Mathf.Lerp(-10.5f, 10.5f, i / (float)(count - 1));
-                float scale = Mathf.Lerp(1.4f, 1.9f, (float)rng.NextDouble());
+                float worldSize = Mathf.Lerp(0.90f, 1.22f, (float)rng.NextDouble());
                 var head = CreateSpriteGo("Audience_" + i, audienceRoot, audienceHeadSprite, 20, new Vector3(x, -1.05f, 0f));
-                head.transform.localScale = new Vector3(scale, scale, 1f);
+                FitSpriteWorldSize(head, audienceHeadSprite, worldSize, worldSize);
             }
 
             return audienceRoot;
@@ -224,19 +226,23 @@ namespace YunaLegend.EditorScripts
             {
                 float x = Mathf.Lerp(-10f, 10f, i / (float)(count - 1));
                 var lightGo = CreateSpriteGo("Footlight_" + i, footlightsRoot, footlightSprite, 21, new Vector3(x, 0.12f, 0f));
-                lightGo.transform.localScale = new Vector3(1.8f, 1.8f, 1f);
+                FitSpriteWorldSize(lightGo, footlightSprite, 0.29f, 0.29f);
             }
 
             return footlightsRoot;
         }
 
-        private static TheatrePlayerController BuildYuna(Sprite yunaSprite)
+        private static TheatrePlayerController BuildYuna()
         {
+            GameObject rigPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(YunaRigPrefabPath);
+            if (rigPrefab == null)
+            {
+                throw new InvalidOperationException("Rig 2D da Yuna nao encontrado em " + YunaRigPrefabPath);
+            }
+
             Vector3 startPos = new Vector3(-10.6f, 1.0f, 0f);
-            var yunaGo = CreateSpriteGo("Yuna", null, yunaSprite, 10, startPos);
-            var sr = yunaGo.GetComponent<SpriteRenderer>();
-            sr.drawMode = SpriteDrawMode.Sliced;
-            sr.size = new Vector2(1.0f, 1.5f);
+            var yunaGo = new GameObject("Yuna");
+            yunaGo.transform.position = startPos;
 
             var rb = yunaGo.AddComponent<Rigidbody2D>();
             rb.gravityScale = 3f;
@@ -247,9 +253,18 @@ namespace YunaLegend.EditorScripts
             capsule.size = new Vector2(0.62f, 1.5f);
             capsule.offset = new Vector2(0f, 0.05f);
 
+            var rigInstance = (GameObject)PrefabUtility.InstantiatePrefab(rigPrefab, yunaGo.transform);
+            // A sola do PicnicYunaRigView fica em Y=0 local; a base da CapsuleCollider2D (offset 0.05, altura 1.5) fica em Y=-0.70.
+            rigInstance.transform.localPosition = new Vector3(0f, -0.70f, 0f);
+            rigInstance.transform.localRotation = Quaternion.identity;
+            rigInstance.transform.localScale = Vector3.one * 1.28f;
+
+            var rigView = rigInstance.GetComponent<PicnicYunaRigView>();
+
             var controller = yunaGo.AddComponent<TheatrePlayerController>();
             var so = new SerializedObject(controller);
             so.FindProperty("respawnPoint").vector3Value = startPos;
+            so.FindProperty("rigView").objectReferenceValue = rigView;
             so.ApplyModifiedPropertiesWithoutUndo();
 
             return controller;
@@ -258,7 +273,7 @@ namespace YunaLegend.EditorScripts
         private static void BuildNanda(Sprite nandaSprite)
         {
             var nandaGo = CreateSpriteGo("Nanda", null, nandaSprite, 11, new Vector3(-9.9f, 2.2f, 0f));
-            nandaGo.transform.localScale = new Vector3(1.5f, 1.5f, 1f);
+            FitSpriteWorldSize(nandaGo, nandaSprite, 0.48f, 0.48f);
         }
 
         private static TheatreActOneController BuildActOneController()
@@ -496,6 +511,24 @@ namespace YunaLegend.EditorScripts
             return go;
         }
 
+        private static void FitSpriteWorldSize(GameObject go, Sprite sprite, float targetWidth, float targetHeight, bool flipX = false)
+        {
+            if (go == null || sprite == null)
+            {
+                return;
+            }
+
+            Vector3 bounds = sprite.bounds.size;
+            float sx = bounds.x > 0.0001f ? targetWidth / bounds.x : 1f;
+            float sy = bounds.y > 0.0001f ? targetHeight / bounds.y : 1f;
+            if (flipX)
+            {
+                sx = -sx;
+            }
+
+            go.transform.localScale = new Vector3(sx, sy, 1f);
+        }
+
         private static Font GetUiFont()
         {
             if (cachedFont != null)
@@ -510,6 +543,18 @@ namespace YunaLegend.EditorScripts
             }
 
             return cachedFont;
+        }
+
+        private static Sprite LoadExistingSprite(string fileName, TextureWrapMode wrapMode = TextureWrapMode.Clamp)
+        {
+            string assetPath = SpritesFolder + "/" + fileName;
+            if (!File.Exists(assetPath))
+            {
+                return null;
+            }
+
+            ConfigureSpriteImporter(assetPath, wrapMode);
+            return AssetDatabase.LoadAssetAtPath<Sprite>(assetPath);
         }
 
         private static Sprite SaveSprite(
@@ -813,38 +858,6 @@ namespace YunaLegend.EditorScripts
             return new Color(warm.r, warm.g, warm.b, alpha);
         }
 
-        private static Color DrawNandaPixel(int x, int y)
-        {
-            float cx = x - 15.5f;
-            float cy = y - 14.5f;
-            float dist = Mathf.Sqrt(cx * cx + cy * cy);
-
-            float leftWing = (((x - 8.5f) * (x - 8.5f)) / 25f) + (((y - 19f) * (y - 19f)) / 10f);
-            float rightWing = (((x - 22.5f) * (x - 22.5f)) / 25f) + (((y - 19f) * (y - 19f)) / 10f);
-
-            float alpha = 0f;
-            Color rgb = new Color(1f, 0.96f, 0.75f);
-
-            if (leftWing <= 1f || rightWing <= 1f)
-            {
-                alpha = Mathf.Max(alpha, 0.55f);
-                rgb = new Color(0.86f, 0.95f, 1f);
-            }
-
-            if (dist <= 13f)
-            {
-                float halo = Mathf.Pow(1f - (dist / 13f), 1.7f);
-                alpha = Mathf.Max(alpha, halo);
-                if (dist <= 4.5f)
-                {
-                    rgb = new Color(1f, 0.99f, 0.88f);
-                    alpha = 1f;
-                }
-            }
-
-            return alpha > 0.01f ? new Color(rgb.r, rgb.g, rgb.b, alpha) : Color.clear;
-        }
-
         private static Color DrawFootlightPixel(int x, int y)
         {
             float dx = x - 7.5f;
@@ -858,83 +871,6 @@ namespace YunaLegend.EditorScripts
             Color c = Hex("#FFE9A8");
             float alpha = dist <= 3.5f ? 1f : Mathf.Pow(1f - ((dist - 3.5f) / 4f), 1.4f);
             return new Color(c.r, c.g, c.b, alpha);
-        }
-
-        private static Color DrawYunaPixel(int x, int y)
-        {
-            Color hair = Hex("#3A2318");
-            Color skin = Hex("#F2C9A0");
-            Color dress = Hex("#1F6F7A");
-            Color shoes = Hex("#B03A2E");
-
-            Color result = Color.clear;
-
-            // 1. Cabelo atras da cabeca (topo ate 60% da altura => y em 38..93, largura 70% centrada => x em 10..54).
-            if (InRoundedRect(x, y, 10f, 38f, 54f, 93f, 10f))
-            {
-                result = hair;
-            }
-
-            // 2. Pernas + sapatilhas vermelhas.
-            bool leftLeg = x >= 22 && x <= 27 && y >= 5 && y <= 24;
-            bool rightLeg = x >= 36 && x <= 41 && y >= 5 && y <= 24;
-            if (leftLeg || rightLeg)
-            {
-                result = skin;
-            }
-
-            bool leftShoe = x >= 20 && x <= 28 && y >= 1 && y <= 6;
-            bool rightShoe = x >= 35 && x <= 43 && y >= 1 && y <= 6;
-            if (leftShoe || rightShoe)
-            {
-                result = shoes;
-            }
-
-            // 3. Vestido azul-petroleo (trapezio do pescoco y=62 ate 78% da altura => y=21).
-            if (y >= 21 && y <= 62)
-            {
-                float t = (62f - y) / (62f - 21f);
-                float halfW = Mathf.Lerp(8f, 20f, t);
-                if (Mathf.Abs(x - 32f) <= halfW)
-                {
-                    result = dress;
-                }
-            }
-
-            // 4. Bracos finos nas laterais do vestido.
-            if (y >= 35 && y <= 59)
-            {
-                float t = (59f - y) / 24f;
-                float armOffset = Mathf.Lerp(10f, 18f, t);
-                if (Mathf.Abs(Mathf.Abs(x - 32f) - armOffset) <= 2.4f)
-                {
-                    result = skin;
-                }
-            }
-
-            // 5. Rosto circular no terco superior (por cima do cabelo na frente).
-            float fdx = x - 32f;
-            float fdy = y - 74f;
-            if (fdx * fdx + fdy * fdy <= 12f * 12f)
-            {
-                result = skin;
-            }
-
-            return result;
-        }
-
-        private static bool InRoundedRect(float x, float y, float xMin, float yMin, float xMax, float yMax, float radius)
-        {
-            if (x < xMin || x > xMax || y < yMin || y > yMax)
-            {
-                return false;
-            }
-
-            float cx = Mathf.Clamp(x, xMin + radius, xMax - radius);
-            float cy = Mathf.Clamp(y, yMin + radius, yMax - radius);
-            float dx = x - cx;
-            float dy = y - cy;
-            return (dx * dx + dy * dy) <= (radius * radius);
         }
 
         private static Color Hex(string html)

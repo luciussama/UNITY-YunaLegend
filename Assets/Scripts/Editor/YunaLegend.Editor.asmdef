@@ -4,6 +4,7 @@
     "references": [
         "YunaLegend.Runtime",
         "YunaLegend.FlowerHouse.Runtime",
+        "YunaLegend.Picnic.Runtime",
         "YunaLegend.Theatre.Runtime",
         "UnityEngine.UI",
         "Unity.InputSystem",

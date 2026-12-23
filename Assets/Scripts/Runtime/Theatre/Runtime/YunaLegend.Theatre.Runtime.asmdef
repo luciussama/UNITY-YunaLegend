@@ -3,6 +3,8 @@
     "rootNamespace": "YunaLegend.Theatre.Runtime",
     "references": [
         "YunaLegend.Theatre.Core",
+        "YunaLegend.Picnic.Core",
+        "YunaLegend.Picnic.Runtime",
         "UnityEngine.UI",
         "Unity.InputSystem"
     ],
