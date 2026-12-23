@@ -6,6 +6,10 @@ namespace YunaLegend.Theatre.Runtime
     public sealed class TheatreStageDirector : MonoBehaviour
     {
         private const float TitleCardDurationSeconds = 3.5f;
+        private const float IdleAudienceSwayAmplitude = 0.05f;
+        private const float IdleAudienceSwaySpeed = 1.6f;
+        private const float CompletionAudienceRise = 0.15f;
+        private const float CompletionRiseReturnDuration = 0.9f;
 
         [SerializeField] private TheatreActOneController actOne;
         [SerializeField] private Transform audienceRoot;
@@ -15,11 +19,19 @@ namespace YunaLegend.Theatre.Runtime
         [SerializeField] private float pulseScale = 0.35f;
 
         private Vector3[] footlightBaseScales;
-        private float[] audienceBaseY;
+        private float audienceRootBaseY;
+        private bool hasAudienceBaseY;
+        private bool completionTriggered;
+        private float completionStartTime;
 
         public TheatreActOneController ActOne
         {
             get { return actOne; }
+        }
+
+        public Transform AudienceRoot
+        {
+            get { return audienceRoot; }
         }
 
         private void Awake()
@@ -56,6 +68,12 @@ namespace YunaLegend.Theatre.Runtime
                 actOne.CompleteAct();
             }
 
+            if (!completionTriggered)
+            {
+                completionTriggered = true;
+                completionStartTime = Time.time;
+            }
+
             if (completionPanel != null)
             {
                 completionPanel.SetActive(true);
@@ -81,13 +99,10 @@ namespace YunaLegend.Theatre.Runtime
                 }
             }
 
-            if (audienceRoot != null && (audienceBaseY == null || audienceBaseY.Length != audienceRoot.childCount))
+            if (audienceRoot != null && !hasAudienceBaseY)
             {
-                audienceBaseY = new float[audienceRoot.childCount];
-                for (int i = 0; i < audienceBaseY.Length; i++)
-                {
-                    audienceBaseY[i] = audienceRoot.GetChild(i).localPosition.y;
-                }
+                audienceRootBaseY = audienceRoot.localPosition.y;
+                hasAudienceBaseY = true;
             }
         }
 
@@ -122,16 +137,35 @@ namespace YunaLegend.Theatre.Runtime
             CacheBaseTransforms();
 
             bool complete = actOne != null && actOne.State == TheatreActOneState.ActComplete;
-            float amplitude = complete ? 0.18f : 0.05f;
-            float speed = complete ? 6f : 2f;
-
-            for (int i = 0; i < audienceRoot.childCount; i++)
+            if (complete && !completionTriggered)
             {
-                Transform child = audienceRoot.GetChild(i);
-                Vector3 pos = child.localPosition;
-                pos.y = audienceBaseY[i] + Mathf.Sin(Time.time * speed + i) * amplitude;
-                child.localPosition = pos;
+                completionTriggered = true;
+                completionStartTime = Time.time;
             }
+
+            float offsetY;
+            if (completionTriggered)
+            {
+                float elapsed = Mathf.Max(0f, Time.time - completionStartTime);
+                if (elapsed < CompletionRiseReturnDuration)
+                {
+                    float t = elapsed / CompletionRiseReturnDuration;
+                    offsetY = Mathf.Sin(t * Mathf.PI) * CompletionAudienceRise;
+                }
+                else
+                {
+                    float postElapsed = elapsed - CompletionRiseReturnDuration;
+                    offsetY = Mathf.Sin(postElapsed * IdleAudienceSwaySpeed) * IdleAudienceSwayAmplitude;
+                }
+            }
+            else
+            {
+                offsetY = Mathf.Sin(Time.time * IdleAudienceSwaySpeed) * IdleAudienceSwayAmplitude;
+            }
+
+            Vector3 pos = audienceRoot.localPosition;
+            pos.y = audienceRootBaseY + offsetY;
+            audienceRoot.localPosition = pos;
         }
     }
 }

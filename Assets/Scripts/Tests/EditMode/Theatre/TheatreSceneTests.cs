@@ -16,7 +16,7 @@ namespace YunaLegend.Theatre.Tests
         private const string CanonicalYunaRigPrefabPath = "Assets/Art/Illustrated25D/Yuna/Rig2D/DarkRoom_YunaRig2D.prefab";
 
         [Test]
-        public void TheatreScene_HasPlayableActOneStageWithCanonicalYunaRigAndBuildRegistration()
+        public void TheatreScene_HasPlayableActOneStageWithPaintedArtBankAndCanonicalYunaRig()
         {
             EditorSceneManager.OpenScene(ScenePath);
             try
@@ -42,6 +42,21 @@ namespace YunaLegend.Theatre.Tests
                     AssetDatabase.GetAssetPath(prefabSource),
                     "O visual da Yuna deve vir de DarkRoom_YunaRig2D.prefab");
 
+                var director = UnityEngine.Object.FindFirstObjectByType<TheatreStageDirector>();
+                Assert.IsNotNull(director, "TheatreStageDirector ausente na cena Theatre_Gameplay");
+                Assert.IsNotNull(director.ActOne, "TheatreStageDirector deve ter actOne ligado");
+                Assert.AreSame(actOne, director.ActOne, "TheatreStageDirector deve apontar para o TheatreActOneController da cena");
+
+                Assert.IsNotNull(director.AudienceRoot, "TheatreStageDirector deve apontar para a faixa da plateia");
+                Assert.AreEqual(0, director.AudienceRoot.childCount, "A plateia deve ser uma faixa unica sem cabecas filhas individuais");
+                var audienceRenderer = director.AudienceRoot.GetComponent<SpriteRenderer>();
+                Assert.IsNotNull(audienceRenderer, "A faixa da plateia deve ter SpriteRenderer");
+                Assert.AreEqual(6, audienceRenderer.sortingOrder, "A faixa da plateia deve ter sortingOrder 6");
+                Assert.IsNotNull(audienceRenderer.sprite, "Sprite da faixa da plateia nao carregou");
+                StringAssert.EndsWith("/audience.png", AssetDatabase.GetAssetPath(audienceRenderer.sprite));
+                Assert.AreEqual(-3.0f, director.AudienceRoot.position.y, 0.01f, "Centro vertical da faixa da plateia deve ser y=-3.0");
+                Assert.AreEqual(24.0f, audienceRenderer.bounds.size.x, 0.05f, "Largura de mundo da faixa da plateia deve ser 24");
+
                 SpriteRenderer[] allSprites = UnityEngine.Object.FindObjectsByType<SpriteRenderer>(
                     FindObjectsInactive.Include,
                     FindObjectsSortMode.None);
@@ -51,17 +66,10 @@ namespace YunaLegend.Theatre.Tests
                     if (s != null)
                     {
                         string spritePath = AssetDatabase.GetAssetPath(s);
-                        StringAssert.DoesNotEndWith(
-                            "/yuna.png",
-                            spritePath,
-                            "Nenhum SpriteRenderer da cena pode referenciar yuna.png");
+                        StringAssert.DoesNotEndWith("/yuna.png", spritePath, "Nenhum SpriteRenderer pode usar yuna.png");
+                        StringAssert.DoesNotEndWith("/audience_head.png", spritePath, "Nenhum SpriteRenderer pode usar audience_head.png");
                     }
                 }
-
-                var director = UnityEngine.Object.FindFirstObjectByType<TheatreStageDirector>();
-                Assert.IsNotNull(director, "TheatreStageDirector ausente na cena Theatre_Gameplay");
-                Assert.IsNotNull(director.ActOne, "TheatreStageDirector deve ter actOne ligado");
-                Assert.AreSame(actOne, director.ActOne, "TheatreStageDirector deve apontar para o TheatreActOneController da cena");
 
                 var exitZone = UnityEngine.Object.FindFirstObjectByType<TheatreExitZone>();
                 Assert.IsNotNull(exitZone, "TheatreExitZone ausente na cena Theatre_Gameplay");
