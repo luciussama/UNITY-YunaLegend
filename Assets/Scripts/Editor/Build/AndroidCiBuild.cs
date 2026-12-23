@@ -11,8 +11,7 @@ namespace YunaLegend.EditorScripts
     /// Build Android (APK) para teste em aparelho: IL2CPP + ARM64, assinatura
     /// debug padrao (instalavel via sideload, sem keystore customizado),
     /// minSdk 25, target SDK automatico e cenas do EditorBuildSettings com a
-    /// tela de entrada primeiro. Segue o padrao do WebCiBuild: saida por
-    /// variavel de ambiente e settings temporarios restaurados ao final.
+    /// tela de entrada primeiro. Saida por variavel de ambiente e settings temporarios restaurados ao final.
     /// </summary>
     public static class AndroidCiBuild
     {
