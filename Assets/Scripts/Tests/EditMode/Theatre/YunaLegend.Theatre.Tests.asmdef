@@ -1,1 +1,25 @@
-{"allowUnsafeCode":false,"autoReferenced":false,"defineConstraints":["UNITY_INCLUDE_TESTS"],"excludePlatforms":[],"includePlatforms":["Editor"],"name":"YunaLegend.Theatre.Tests","noEngineReferences":false,"overrideReferences":true,"precompiledReferences":["nunit.framework.dll"],"references":["UnityEngine.TestRunner","UnityEditor.TestRunner","YunaLegend.Theatre.Core"],"rootNamespace":"YunaLegend.Theatre.Tests","versionDefines":[]}
+{
+    "name": "YunaLegend.Theatre.Tests",
+    "rootNamespace": "YunaLegend.Theatre.Tests",
+    "references": [
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "YunaLegend.Theatre.Core",
+        "YunaLegend.Theatre.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
