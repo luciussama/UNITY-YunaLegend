@@ -78,10 +78,10 @@ namespace YunaLegend.Tests
                 Assert.Greater(scroll.content.rect.height, scroll.viewport.rect.height);
                 var buttons = scroll.content.GetComponentsInChildren<Button>();
                 Assert.AreEqual(selector.ItemCount, buttons.Length);
-                var cityButton = buttons[buttons.Length - 2];
+                var cityButton = buttons[buttons.Length - 3];
                 StringAssert.Contains("Cidade", cityButton.GetComponentInChildren<Text>().text);
                 var last = buttons[buttons.Length - 1];
-                StringAssert.Contains("Casa de Flores", last.GetComponentInChildren<Text>().text);
+                StringAssert.Contains("Grande Peça", last.GetComponentInChildren<Text>().text);
                 EventSystem.current.SetSelectedGameObject(last.gameObject);
                 typeof(TitlePhaseSelector).GetMethod("LateUpdate",
                     System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(selector, null);
