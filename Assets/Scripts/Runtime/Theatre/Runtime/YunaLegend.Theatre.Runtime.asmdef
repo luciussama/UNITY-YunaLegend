@@ -5,6 +5,7 @@
         "YunaLegend.Theatre.Core",
         "YunaLegend.Picnic.Core",
         "YunaLegend.Picnic.Runtime",
+        "YunaLegend.Presentation",
         "UnityEngine.UI",
         "Unity.InputSystem"
     ],
