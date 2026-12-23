@@ -11,16 +11,40 @@ namespace YunaLegend.Theatre.Runtime
         private const float CompletionAudienceRise = 0.15f;
         private const float CompletionRiseReturnDuration = 0.9f;
 
+        private const float ActressSwayDegrees = 1.2f;
+        private const float ActressSwaySpeed = 1.7f;
+
+        private const float MaestrinaBeatDipUnits = 0.06f;
+        private const float MaestrinaSingleBeatDuration = 0.18f;
+        private const int MaestrinaBeatCount = 2;
+
+        private const float HerSpotRingPulseMin = 1.0f;
+        private const float HerSpotRingPulseMax = 1.06f;
+        private const float HerSpotRingPulseSpeed = 2.2f;
+
         [SerializeField] private TheatreActOneController actOne;
         [SerializeField] private Transform audienceRoot;
         [SerializeField] private Transform footlightsRoot;
         [SerializeField] private GameObject completionPanel;
         [SerializeField] private GameObject titleCard;
         [SerializeField] private float pulseScale = 0.35f;
+        [SerializeField] private Transform actressBlue;
+        [SerializeField] private Transform actressGreen;
+        [SerializeField] private Transform maestrina;
+        [SerializeField] private SpriteRenderer herSpotCone;
+        [SerializeField] private SpriteRenderer herSpotRing;
 
         private Vector3[] footlightBaseScales;
         private float audienceRootBaseY;
         private bool hasAudienceBaseY;
+        private float maestrinaBaseY;
+        private bool hasMaestrinaBaseY;
+        private Vector3 herSpotRingBaseScale = Vector3.one;
+        private bool hasHerSpotRingBaseScale;
+
+        private bool subscribedToMachine;
+        private bool maestrinaCueActive;
+        private float maestrinaCueStartTime;
         private bool completionTriggered;
         private float completionStartTime;
 
@@ -34,6 +58,31 @@ namespace YunaLegend.Theatre.Runtime
             get { return audienceRoot; }
         }
 
+        public Transform ActressBlue
+        {
+            get { return actressBlue; }
+        }
+
+        public Transform ActressGreen
+        {
+            get { return actressGreen; }
+        }
+
+        public Transform Maestrina
+        {
+            get { return maestrina; }
+        }
+
+        public SpriteRenderer HerSpotCone
+        {
+            get { return herSpotCone; }
+        }
+
+        public SpriteRenderer HerSpotRing
+        {
+            get { return herSpotRing; }
+        }
+
         private void Awake()
         {
             CacheBaseTransforms();
@@ -42,6 +91,7 @@ namespace YunaLegend.Theatre.Runtime
         private void Start()
         {
             CacheBaseTransforms();
+            SubscribeMachineIfAvailable();
 
             if (actOne != null)
             {
@@ -55,10 +105,22 @@ namespace YunaLegend.Theatre.Runtime
             }
         }
 
+        private void OnDestroy()
+        {
+            if (subscribedToMachine && actOne != null && actOne.Machine != null)
+            {
+                actOne.Machine.StateChanged -= HandleActStateChanged;
+                subscribedToMachine = false;
+            }
+        }
+
         private void Update()
         {
             UpdateFootlights();
             UpdateAudience();
+            UpdateActresses();
+            UpdateMaestrina();
+            UpdateHerSpot();
         }
 
         public void OnPlayerReachedExit()
@@ -74,9 +136,39 @@ namespace YunaLegend.Theatre.Runtime
                 completionStartTime = Time.time;
             }
 
+            LightUpHerSpotStrong();
+
             if (completionPanel != null)
             {
                 completionPanel.SetActive(true);
+            }
+        }
+
+        private void SubscribeMachineIfAvailable()
+        {
+            if (!subscribedToMachine && actOne != null && actOne.Machine != null)
+            {
+                actOne.Machine.StateChanged += HandleActStateChanged;
+                subscribedToMachine = true;
+            }
+        }
+
+        private void HandleActStateChanged(TheatreActOneState previous, TheatreActOneState current)
+        {
+            if (current == TheatreActOneState.MusicStarts)
+            {
+                maestrinaCueActive = true;
+                maestrinaCueStartTime = Time.time;
+            }
+            else if (current == TheatreActOneState.ActComplete)
+            {
+                if (!completionTriggered)
+                {
+                    completionTriggered = true;
+                    completionStartTime = Time.time;
+                }
+
+                LightUpHerSpotStrong();
             }
         }
 
@@ -103,6 +195,18 @@ namespace YunaLegend.Theatre.Runtime
             {
                 audienceRootBaseY = audienceRoot.localPosition.y;
                 hasAudienceBaseY = true;
+            }
+
+            if (maestrina != null && !hasMaestrinaBaseY)
+            {
+                maestrinaBaseY = maestrina.localPosition.y;
+                hasMaestrinaBaseY = true;
+            }
+
+            if (herSpotRing != null && !hasHerSpotRingBaseScale)
+            {
+                herSpotRingBaseScale = herSpotRing.transform.localScale;
+                hasHerSpotRingBaseScale = true;
             }
         }
 
@@ -166,6 +270,86 @@ namespace YunaLegend.Theatre.Runtime
             Vector3 pos = audienceRoot.localPosition;
             pos.y = audienceRootBaseY + offsetY;
             audienceRoot.localPosition = pos;
+        }
+
+        private void UpdateActresses()
+        {
+            float angle = Mathf.Sin(Time.time * ActressSwaySpeed) * ActressSwayDegrees;
+            if (actressBlue != null)
+            {
+                actressBlue.localRotation = Quaternion.Euler(0f, 0f, angle);
+            }
+
+            if (actressGreen != null)
+            {
+                actressGreen.localRotation = Quaternion.Euler(0f, 0f, -angle);
+            }
+        }
+
+        private void UpdateMaestrina()
+        {
+            if (maestrina == null)
+            {
+                return;
+            }
+
+            CacheBaseTransforms();
+
+            float dipOffset = 0f;
+            if (maestrinaCueActive)
+            {
+                float totalDuration = MaestrinaSingleBeatDuration * MaestrinaBeatCount;
+                float elapsed = Mathf.Max(0f, Time.time - maestrinaCueStartTime);
+                if (elapsed < totalDuration)
+                {
+                    float cyclePhase = (elapsed % MaestrinaSingleBeatDuration) / MaestrinaSingleBeatDuration;
+                    dipOffset = -MaestrinaBeatDipUnits * Mathf.Sin(cyclePhase * Mathf.PI);
+                }
+                else
+                {
+                    maestrinaCueActive = false;
+                }
+            }
+
+            Vector3 pos = maestrina.localPosition;
+            pos.y = maestrinaBaseY + dipOffset;
+            maestrina.localPosition = pos;
+        }
+
+        private void UpdateHerSpot()
+        {
+            if (herSpotRing == null)
+            {
+                return;
+            }
+
+            CacheBaseTransforms();
+
+            if (completionTriggered || (actOne != null && actOne.State == TheatreActOneState.ActComplete))
+            {
+                LightUpHerSpotStrong();
+                return;
+            }
+
+            float t = 0.5f + 0.5f * Mathf.Sin(Time.time * HerSpotRingPulseSpeed);
+            float scaleFactor = Mathf.Lerp(HerSpotRingPulseMin, HerSpotRingPulseMax, t);
+            herSpotRing.transform.localScale = herSpotRingBaseScale * scaleFactor;
+        }
+
+        private void LightUpHerSpotStrong()
+        {
+            CacheBaseTransforms();
+
+            if (herSpotCone != null)
+            {
+                herSpotCone.color = new Color(1f, 0.98f, 0.85f, 0.96f);
+            }
+
+            if (herSpotRing != null)
+            {
+                herSpotRing.color = new Color(1f, 0.99f, 0.88f, 1f);
+                herSpotRing.transform.localScale = herSpotRingBaseScale * 1.10f;
+            }
         }
     }
 }

@@ -12,24 +12,25 @@ using YunaLegend.Theatre.Runtime;
 namespace YunaLegend.EditorScripts
 {
     /// <summary>
-    /// Constroi a cena jogavel do Ato I da fase do Teatro ("A Grande Peça"):
-    /// carrega o banco de imagens pintadas em Assets/Art/Theatre/Sprites/
-    /// (backdrop, curtain, valance, floor, audience, table, book, step), gera
-    /// apenas os efeitos de luz (pixel, spot, door_glow, footlight), instancia
-    /// o rig 2D real da Yuna (DarkRoom_YunaRig2D.prefab) e mantem colisores,
-    /// musica automatica e controles teclado + touch.
+    /// Builder v3 da cena jogavel do Ato I do Teatro ("A Grande Peça"):
+    /// - Rig da Yuna com roupa da rua em Resources "Theatre/YunaRig2D/" (DarkRoom/Picnic intocados);
+    /// - Recomposicao narrativa: porta entreaberta + cunha de luz quente, casinha, 2 atrizes,
+    ///   mobilia dos fundos com tint frio, o lugar iluminado dela na saida (cone + anel) e maestrina;
+    /// - Controles mobile compartilhados pelo §15 do AGENTS.md (MobileDirectionalPad + MobileControlVisuals).
     /// </summary>
     public static class TheatreSceneBuilder
     {
         public const string ScenePath = "Assets/Scenes/Theatre_Gameplay.unity";
         public const string YunaRigPrefabPath = "Assets/Art/Illustrated25D/Yuna/Rig2D/DarkRoom_YunaRig2D.prefab";
+        public const string TheatreRigPartsFolder = "Assets/Art/Theatre/Resources/Theatre/YunaRig2D";
         private const string SpritesFolder = "Assets/Art/Theatre/Sprites";
+        private const string MaterialsFolder = "Assets/Art/Theatre/Materials";
 
-        // Fracao vertical (0=base, 1=topo) onde fica o plano do tampo de table.png (acima disso fica o vaso de flores).
         private const float TableSurfaceNormalizedY = 0.65f;
-        // Fracao vertical onde fica a capa superior e a base do livro inferior em book.png (abaixo de 0.15 fica a fita).
         private const float BookTopNormalizedY = 0.96f;
         private const float BookBottomNormalizedY = 0.15f;
+
+        private static readonly Color UpstageFurnitureTint = new Color(0.82f, 0.88f, 1.0f, 1.0f);
 
         private static Font cachedFont;
 
@@ -37,8 +38,10 @@ namespace YunaLegend.EditorScripts
         public static void Build()
         {
             Directory.CreateDirectory(SpritesFolder);
+            Directory.CreateDirectory(MaterialsFolder);
+            ConfigureTheatreRigPartImporters();
 
-            // 8 sprites pintados do banco de arte (carregados como estao, sem geracao procedural).
+            // Sprites pintados do banco de arte (carregados como estao, sem geracao procedural).
             Sprite backdropSprite = LoadRequiredPaintedSprite("backdrop.png");
             Sprite curtainSprite = LoadRequiredPaintedSprite("curtain.png");
             Sprite valanceSprite = LoadRequiredPaintedSprite("valance.png");
@@ -47,18 +50,42 @@ namespace YunaLegend.EditorScripts
             Sprite tableSprite = LoadRequiredPaintedSprite("table.png");
             Sprite bookSprite = LoadRequiredPaintedSprite("book.png");
             Sprite stepSprite = LoadRequiredPaintedSprite("step.png");
+            Sprite cottageSprite = LoadRequiredPaintedSprite("cottage.png");
+            Sprite actressBlueSprite = LoadRequiredPaintedSprite("actress_blue.png");
+            Sprite actressGreenSprite = LoadRequiredPaintedSprite("actress_green.png");
+            Sprite maestrinaSprite = LoadRequiredPaintedSprite("maestrina.png");
 
-            // Efeitos de luz / utilitarios leves gerados apenas se ausentes.
+            // Efeitos de luz / utilitarios leves procedurais.
             Sprite pixelSprite = EnsureLightSprite("pixel.png", 4, 4, (x, y) => Color.white);
             Sprite spotSprite = EnsureLightSprite("spot.png", 128, 256, DrawSpotPixel);
-            Sprite doorGlowSprite = EnsureLightSprite("door_glow.png", 64, 128, DrawDoorGlowPixel);
             Sprite footlightSprite = EnsureLightSprite("footlight.png", 16, 16, DrawFootlightPixel);
+            Sprite doorWedgeSprite = EnsureLightSprite("door_wedge.png", 128, 128, DrawDoorWedgePixel);
+            Sprite herSpotConeSprite = EnsureLightSprite("her_spot_cone.png", 128, 256, DrawHerSpotConePixel);
+            Sprite herSpotRingSprite = EnsureLightSprite("her_spot_ring.png", 128, 64, DrawHerSpotRingPixel);
             Sprite nandaSprite = LoadOptionalSprite("nanda.png");
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             BuildCamera();
-            BuildBackdropAndCurtains(backdropSprite, curtainSprite, valanceSprite, spotSprite, doorGlowSprite);
+            BuildSceneryAndStoryLayer(
+                backdropSprite,
+                curtainSprite,
+                valanceSprite,
+                spotSprite,
+                pixelSprite,
+                doorWedgeSprite,
+                cottageSprite,
+                actressBlueSprite,
+                actressGreenSprite,
+                maestrinaSprite,
+                herSpotConeSprite,
+                herSpotRingSprite,
+                out Transform actressBluePivot,
+                out Transform actressGreenPivot,
+                out Transform maestrinaTransform,
+                out SpriteRenderer herSpotConeRenderer,
+                out SpriteRenderer herSpotRingRenderer);
+
             BuildFloor(floorSprite);
             BuildPlatforms(tableSprite, bookSprite, stepSprite);
 
@@ -81,7 +108,12 @@ namespace YunaLegend.EditorScripts
                 audienceBand,
                 footlightsRoot,
                 completionPanel,
-                titleCard);
+                titleCard,
+                actressBluePivot,
+                actressGreenPivot,
+                maestrinaTransform,
+                herSpotConeRenderer,
+                herSpotRingRenderer);
 
             BuildExitZone(director);
 
@@ -95,6 +127,162 @@ namespace YunaLegend.EditorScripts
         {
             Build();
             TitleScreenBuilder.Build();
+        }
+
+        public static void CaptureStageScreenshot()
+        {
+            string outPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                "teatro-captura.png");
+
+            EditorSceneManager.OpenScene(ScenePath);
+            try
+            {
+                var cam = Camera.main ?? UnityEngine.Object.FindFirstObjectByType<Camera>();
+                if (cam == null)
+                {
+                    throw new InvalidOperationException("Main Camera ausente em Theatre_Gameplay");
+                }
+
+                var player = UnityEngine.Object.FindFirstObjectByType<TheatrePlayerController>();
+                if (player != null)
+                {
+                    Vector3 groundedPos = player.transform.position;
+                    groundedPos.y = 0.70f;
+                    player.transform.position = groundedPos;
+                    player.EnsureRigReady();
+                    player.UpdateRigPose(0f);
+                }
+
+                var hud = UnityEngine.Object.FindFirstObjectByType<TheatreHudController>();
+                if (hud != null)
+                {
+                    hud.RebuildControls();
+                    if (hud.DirectionalPad != null)
+                    {
+                        TheatreHudController.ApplyFallbackReferencePlacement(
+                            hud.DirectionalPad.GetComponent<RectTransform>(),
+                            rightSide: false);
+                    }
+
+                    if (hud.JumpButton != null)
+                    {
+                        TheatreHudController.ApplyFallbackReferencePlacement(
+                            hud.JumpButton.GetComponent<RectTransform>(),
+                            rightSide: true);
+                    }
+                }
+
+                var canvas = UnityEngine.Object.FindFirstObjectByType<Canvas>();
+                if (canvas != null)
+                {
+                    canvas.renderMode = RenderMode.ScreenSpaceCamera;
+                    canvas.worldCamera = cam;
+                    canvas.planeDistance = 1f;
+                    canvas.sortingOrder = 100;
+                    Canvas.ForceUpdateCanvases();
+                }
+
+                const int width = 1920;
+                const int height = 1080;
+                var rt = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32);
+                RenderTexture prevActive = RenderTexture.active;
+                RenderTexture prevTarget = cam.targetTexture;
+                try
+                {
+                    cam.targetTexture = rt;
+                    cam.Render();
+
+                    RenderTexture.active = rt;
+                    var tex = new Texture2D(width, height, TextureFormat.RGB24, false);
+                    tex.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+                    tex.Apply();
+                    File.WriteAllBytes(outPath, tex.EncodeToPNG());
+                    UnityEngine.Object.DestroyImmediate(tex);
+                }
+                finally
+                {
+                    cam.targetTexture = prevTarget;
+                    RenderTexture.active = prevActive;
+                    rt.Release();
+                    UnityEngine.Object.DestroyImmediate(rt);
+                }
+
+                Debug.Log("THEATRE_CAPTURE_OK " + outPath);
+            }
+            finally
+            {
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            }
+        }
+
+        private static void ConfigureTheatreRigPartImporters()
+        {
+            if (!Directory.Exists(TheatreRigPartsFolder))
+            {
+                throw new DirectoryNotFoundException("Pasta de pecas do rig do Teatro ausente: " + TheatreRigPartsFolder);
+            }
+
+            string[] pngFiles = Directory.GetFiles(TheatreRigPartsFolder, "*.png");
+            for (int i = 0; i < pngFiles.Length; i++)
+            {
+                string assetPath = pngFiles[i].Replace("\\", "/");
+                AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceSynchronousImport);
+                var importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+                if (importer == null)
+                {
+                    continue;
+                }
+
+                bool dirty = false;
+                if (importer.textureType != TextureImporterType.Sprite)
+                {
+                    importer.textureType = TextureImporterType.Sprite;
+                    importer.spriteImportMode = SpriteImportMode.Single;
+                    dirty = true;
+                }
+
+                if (Mathf.Abs(importer.spritePixelsPerUnit - 100f) > 0.01f)
+                {
+                    importer.spritePixelsPerUnit = 100f;
+                    dirty = true;
+                }
+
+                if (!importer.alphaIsTransparency)
+                {
+                    importer.alphaIsTransparency = true;
+                    dirty = true;
+                }
+
+                if (importer.mipmapEnabled)
+                {
+                    importer.mipmapEnabled = false;
+                    dirty = true;
+                }
+
+                if (importer.filterMode != FilterMode.Bilinear)
+                {
+                    importer.filterMode = FilterMode.Bilinear;
+                    dirty = true;
+                }
+
+                if (importer.npotScale != TextureImporterNPOTScale.None)
+                {
+                    importer.npotScale = TextureImporterNPOTScale.None;
+                    dirty = true;
+                }
+
+                if (importer.textureCompression != TextureImporterCompression.Uncompressed)
+                {
+                    importer.textureCompression = TextureImporterCompression.Uncompressed;
+                    dirty = true;
+                }
+
+                if (dirty)
+                {
+                    importer.SaveAndReimport();
+                }
+            }
         }
 
         private static void BuildCamera()
@@ -112,12 +300,24 @@ namespace YunaLegend.EditorScripts
             cameraGo.AddComponent<AudioListener>();
         }
 
-        private static void BuildBackdropAndCurtains(
+        private static void BuildSceneryAndStoryLayer(
             Sprite backdropSprite,
             Sprite curtainSprite,
             Sprite valanceSprite,
             Sprite spotSprite,
-            Sprite doorGlowSprite)
+            Sprite pixelSprite,
+            Sprite doorWedgeSprite,
+            Sprite cottageSprite,
+            Sprite actressBlueSprite,
+            Sprite actressGreenSprite,
+            Sprite maestrinaSprite,
+            Sprite herSpotConeSprite,
+            Sprite herSpotRingSprite,
+            out Transform actressBluePivot,
+            out Transform actressGreenPivot,
+            out Transform maestrinaTransform,
+            out SpriteRenderer herSpotConeRenderer,
+            out SpriteRenderer herSpotRingRenderer)
         {
             var sceneryRoot = new GameObject("StageScenery").transform;
 
@@ -125,44 +325,128 @@ namespace YunaLegend.EditorScripts
             var backdrop = CreateSpriteGo("Backdrop", sceneryRoot, backdropSprite, -10, new Vector3(0f, 2.3f, 0f));
             FitSpriteWorldSize(backdrop, backdropSprite, 24f, 12.8f);
 
-            var entranceDoor = CreateSpriteGo("EntranceDoorGlow", sceneryRoot, doorGlowSprite, -5, new Vector3(-11.0f, 1.3f, 0f));
-            FitSpriteWorldSize(entranceDoor, doorGlowSprite, 1.4f, 2.6f);
+            // Casinha da vila da peca: centro x = -5,6, base no chao (y = 0), altura 5,6 u, atras da mobilia e a frente do backdrop.
+            const float cottageHeight = 5.6f;
+            float cottageWidth = FitAspectWidth(cottageSprite, cottageHeight);
+            var cottage = CreateSpriteGo("Cottage", sceneryRoot, cottageSprite, -6, new Vector3(-5.6f, cottageHeight * 0.5f, 0f));
+            FitSpriteWorldSize(cottage, cottageSprite, cottageWidth, cottageHeight);
 
-            var exitDoor = CreateSpriteGo("ExitDoorGlow", sceneryRoot, doorGlowSprite, -5, new Vector3(11.2f, 1.3f, 0f));
-            FitSpriteWorldSize(exitDoor, doorGlowSprite, 1.4f, 2.6f);
+            // Porta de entrada entreaberta (x = -11,4): batente escuro + folha entreaberta + cunha de luz quente vazando para o palco.
+            BuildAjarEntranceDoor(sceneryRoot, pixelSprite, doorWedgeSprite);
 
-            // Cortinas laterais: 2,6 x 12,8 em x = +-11 (mesmo centro vertical 2,3 do fundo).
+            // Cortinas laterais (2,6 x 12,8 em x = +-11) e sanefa (24 x 2,4 em y = 7,4).
             var leftCurtain = CreateSpriteGo("Curtain_Left", sceneryRoot, curtainSprite, -2, new Vector3(-11f, 2.3f, 0f));
             FitSpriteWorldSize(leftCurtain, curtainSprite, 2.6f, 12.8f);
 
             var rightCurtain = CreateSpriteGo("Curtain_Right", sceneryRoot, curtainSprite, -2, new Vector3(11f, 2.3f, 0f));
             FitSpriteWorldSize(rightCurtain, curtainSprite, 2.6f, 12.8f, flipX: true);
 
-            // Sanefa: 24 x 2,4 centrada em y = 7,4.
             var valance = CreateSpriteGo("Valance", sceneryRoot, valanceSprite, -1, new Vector3(0f, 7.4f, 0f));
             FitSpriteWorldSize(valance, valanceSprite, 24f, 2.4f);
 
-            var spotLeft = CreateSpriteGo("Spotlight_Left", sceneryRoot, spotSprite, 5, new Vector3(-6f, 6.4f, 0f));
-            FitSpriteWorldSize(spotLeft, spotSprite, 2.8f, 7.2f);
-            spotLeft.transform.localRotation = Quaternion.Euler(0f, 0f, 18f);
+            // Duas atrizes em cena: actress_blue em x = -2,1 e actress_green em x = +0,7, de pe no chao, altura 1,55 u.
+            actressBluePivot = CreateFootPivotedActor("Actress_Blue", sceneryRoot, actressBlueSprite, x: -2.1f, height: 1.55f, sortingOrder: 4);
+            actressGreenPivot = CreateFootPivotedActor("Actress_Green", sceneryRoot, actressGreenSprite, x: 0.7f, height: 1.55f, sortingOrder: 4);
 
-            var spotRight = CreateSpriteGo("Spotlight_Right", sceneryRoot, spotSprite, 5, new Vector3(6f, 6.4f, 0f));
+            // Holofotes gerais do palco.
+            var spotLeft = CreateSpriteGo("Spotlight_Left", sceneryRoot, spotSprite, 5, new Vector3(-5.0f, 6.4f, 0f));
+            FitSpriteWorldSize(spotLeft, spotSprite, 2.8f, 7.2f);
+            spotLeft.transform.localRotation = Quaternion.Euler(0f, 0f, 16f);
+
+            var spotRight = CreateSpriteGo("Spotlight_Right", sceneryRoot, spotSprite, 5, new Vector3(2.8f, 6.4f, 0f));
             FitSpriteWorldSize(spotRight, spotSprite, 2.8f, 7.2f);
-            spotRight.transform.localRotation = Quaternion.Euler(0f, 0f, -18f);
+            spotRight.transform.localRotation = Quaternion.Euler(0f, 0f, -14f);
+
+            // O lugar dela na zona de saida (x ≈ 10,85, junto a ExitZone): cone de luz quente + anel eliptico no chao.
+            var herSpotRoot = new GameObject("HerSpot").transform;
+            herSpotRoot.SetParent(sceneryRoot, false);
+            herSpotRoot.position = new Vector3(10.85f, 0f, 0f);
+
+            var coneGo = CreateSpriteGo("HerSpot_Cone", herSpotRoot, herSpotConeSprite, 5, new Vector3(10.85f, 3.10f, 0f));
+            FitSpriteWorldSize(coneGo, herSpotConeSprite, 2.4f, 6.2f);
+            herSpotConeRenderer = coneGo.GetComponent<SpriteRenderer>();
+            herSpotConeRenderer.color = new Color(1f, 0.95f, 0.76f, 0.78f);
+
+            var ringGo = CreateSpriteGo("HerSpot_Ring", herSpotRoot, herSpotRingSprite, 5, new Vector3(10.85f, 0.05f, 0f));
+            FitSpriteWorldSize(ringGo, herSpotRingSprite, 1.95f, 0.50f);
+            herSpotRingRenderer = ringGo.GetComponent<SpriteRenderer>();
+            herSpotRingRenderer.color = new Color(1f, 0.96f, 0.78f, 0.92f);
+
+            // Maestrina na beira frontal do palco: x ≈ +10,5, base 0,55 u abaixo do chao, altura 2,6 u, sorting a frente do cenario.
+            const float maestrinaHeight = 2.6f;
+            const float maestrinaBaseY = -0.55f;
+            float maestrinaWidth = FitAspectWidth(maestrinaSprite, maestrinaHeight);
+            var maestrinaGo = CreateSpriteGo(
+                "Maestrina",
+                sceneryRoot,
+                maestrinaSprite,
+                15,
+                new Vector3(10.5f, maestrinaBaseY + (maestrinaHeight * 0.5f), 0f));
+            FitSpriteWorldSize(maestrinaGo, maestrinaSprite, maestrinaWidth, maestrinaHeight);
+            maestrinaTransform = maestrinaGo.transform;
+        }
+
+        private static void BuildAjarEntranceDoor(Transform parent, Sprite pixelSprite, Sprite doorWedgeSprite)
+        {
+            var doorRoot = new GameObject("EntranceDoor").transform;
+            doorRoot.SetParent(parent, false);
+            doorRoot.position = new Vector3(-11.35f, 0f, 0f);
+
+            var frameGo = CreateSpriteGo("EntranceDoor_Frame", doorRoot, pixelSprite, -1, new Vector3(-11.32f, 1.38f, 0f));
+            frameGo.GetComponent<SpriteRenderer>().color = new Color(0.08f, 0.05f, 0.10f, 1f);
+            FitSpriteWorldSize(frameGo, pixelSprite, 0.96f, 2.76f);
+
+            var slitGlowGo = CreateSpriteGo("EntranceDoor_Slit", doorRoot, pixelSprite, 0, new Vector3(-10.96f, 1.33f, 0f));
+            slitGlowGo.GetComponent<SpriteRenderer>().color = new Color(1f, 0.90f, 0.62f, 0.96f);
+            FitSpriteWorldSize(slitGlowGo, pixelSprite, 0.22f, 2.58f);
+
+            var leafGo = CreateSpriteGo("EntranceDoor_Leaf", doorRoot, pixelSprite, 0, new Vector3(-11.42f, 1.35f, 0f));
+            leafGo.GetComponent<SpriteRenderer>().color = new Color(0.18f, 0.11f, 0.14f, 1f);
+            FitSpriteWorldSize(leafGo, pixelSprite, 0.68f, 2.66f);
+
+            var wedgeGo = CreateSpriteGo("EntranceDoor_LightWedge", doorRoot, doorWedgeSprite, 1, new Vector3(-9.75f, 1.30f, 0f));
+            FitSpriteWorldSize(wedgeGo, doorWedgeSprite, 2.30f, 2.60f);
+        }
+
+        private static Transform CreateFootPivotedActor(
+            string name,
+            Transform parent,
+            Sprite sprite,
+            float x,
+            float height,
+            int sortingOrder)
+        {
+            var pivotGo = new GameObject(name);
+            pivotGo.transform.SetParent(parent, false);
+            pivotGo.transform.position = new Vector3(x, 0f, 0f);
+
+            float width = FitAspectWidth(sprite, height);
+            var visualGo = CreateSpriteGo(name + "_Visual", pivotGo.transform, sprite, sortingOrder, new Vector3(x, height * 0.5f, 0f));
+            FitSpriteWorldSize(visualGo, sprite, width, height);
+
+            return pivotGo.transform;
+        }
+
+        private static float FitAspectWidth(Sprite sprite, float targetHeight)
+        {
+            if (sprite == null || sprite.bounds.size.y <= 0.0001f)
+            {
+                return targetHeight;
+            }
+
+            return targetHeight * (sprite.bounds.size.x / sprite.bounds.size.y);
         }
 
         private static void BuildFloor(Sprite floorSprite)
         {
-            // Colisor do piso inalterado: centro (0, -0.6), tamanho (24, 1.2) => topo exato em y = 0.
             var floorGo = new GameObject("StageFloor");
             floorGo.transform.position = new Vector3(0f, -0.6f, 0f);
 
             var collider = floorGo.AddComponent<BoxCollider2D>();
             collider.size = new Vector2(24f, 1.2f);
 
-            // Visual do piso pintado com largura 24 e topo exato em y = 0 (altura 1.6 => centro em y = -0.8).
             const float floorVisualHeight = 1.6f;
-            var visualGo = CreateSpriteGo("Floor_Visual", floorGo.transform, floorSprite, 1, new Vector3(0f, -floorVisualHeight * 0.5f, 0f));
+            var visualGo = CreateSpriteGo("Floor_Visual", floorGo.transform, floorSprite, 0, new Vector3(0f, -floorVisualHeight * 0.5f, 0f));
             FitSpriteWorldSize(visualGo, floorSprite, 24f, floorVisualHeight);
         }
 
@@ -175,18 +459,18 @@ namespace YunaLegend.EditorScripts
 
             CreateTable("Table_Left", root, tableSprite, -7.5f, 1.1f);
 
-            CreateBookStackStage("Book_1", root, bookSprite, new Vector2(-2.5f, 0.225f), new Vector2(1.4f, 0.45f), sortingOrder: 2);
-            CreateBookStackStage("Book_2", root, bookSprite, new Vector2(-2.5f, 0.675f), new Vector2(1.4f, 0.45f), sortingOrder: 3);
-            CreateBookStackStage("Book_3", root, bookSprite, new Vector2(-2.5f, 1.125f), new Vector2(1.4f, 0.45f), sortingOrder: 4);
+            CreateBookStackStage("Book_1", root, bookSprite, new Vector2(-2.5f, 0.225f), new Vector2(1.4f, 0.45f), sortingOrder: 1);
+            CreateBookStackStage("Book_2", root, bookSprite, new Vector2(-2.5f, 0.675f), new Vector2(1.4f, 0.45f), sortingOrder: 2);
+            CreateBookStackStage("Book_3", root, bookSprite, new Vector2(-2.5f, 1.125f), new Vector2(1.4f, 0.45f), sortingOrder: 3);
 
             CreateStepCollider("Step_1", root, new Vector2(2.3f, 0.3f), new Vector2(1.2f, 0.6f));
             CreateStepCollider("Step_2", root, new Vector2(3.5f, 0.6f), new Vector2(1.2f, 1.2f));
             CreateStepCollider("Step_3", root, new Vector2(4.7f, 0.9f), new Vector2(1.2f, 1.8f));
 
-            // Escadinha como peca unica visual cobrindo os 3 colisores de degrau (x = 1.7..5.3 => largura 3.6, y = 0..1.88).
             const float stepsWidth = 3.6f;
             const float stepsHeight = 1.88f;
-            var stepsVisual = CreateSpriteGo("Steps_Visual", root, stepSprite, 2, new Vector3(3.5f, stepsHeight * 0.5f, 0f));
+            var stepsVisual = CreateSpriteGo("Steps_Visual", root, stepSprite, 1, new Vector3(3.5f, stepsHeight * 0.5f, 0f));
+            stepsVisual.GetComponent<SpriteRenderer>().color = UpstageFurnitureTint;
             FitSpriteWorldSize(stepsVisual, stepSprite, stepsWidth, stepsHeight);
 
             CreateTable("Table_Right", root, tableSprite, 8.0f, 1.1f);
@@ -194,7 +478,6 @@ namespace YunaLegend.EditorScripts
 
         private static void CreateTable(string name, Transform parent, Sprite sprite, float centerX, float topY)
         {
-            // Colisor original preservado: centro do GO em (centerX, topY * 0.5), BoxCollider2D size (2.6, 0.25), offset (0, topY*0.5 - 0.125) => topo = topY.
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.transform.position = new Vector3(centerX, topY * 0.5f, 0f);
@@ -203,9 +486,9 @@ namespace YunaLegend.EditorScripts
             box.size = new Vector2(2.6f, 0.25f);
             box.offset = new Vector2(0f, (topY * 0.5f) - 0.125f);
 
-            // Visual com pes em y = 0 e superficie do tampo (TableSurfaceNormalizedY) alinhada a y = topY; o vaso fica acima de topY.
             float visualHeight = topY / TableSurfaceNormalizedY;
-            var visualGo = CreateSpriteGo(name + "_Visual", go.transform, sprite, 2, new Vector3(centerX, visualHeight * 0.5f, 0f));
+            var visualGo = CreateSpriteGo(name + "_Visual", go.transform, sprite, 1, new Vector3(centerX, visualHeight * 0.5f, 0f));
+            visualGo.GetComponent<SpriteRenderer>().color = UpstageFurnitureTint;
             FitSpriteWorldSize(visualGo, sprite, 2.6f, visualHeight);
         }
 
@@ -217,7 +500,6 @@ namespace YunaLegend.EditorScripts
             Vector2 colliderSize,
             int sortingOrder)
         {
-            // Colisor original preservado.
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.transform.position = new Vector3(colliderCenter.x, colliderCenter.y, 0f);
@@ -225,13 +507,13 @@ namespace YunaLegend.EditorScripts
             var box = go.AddComponent<BoxCollider2D>();
             box.size = colliderSize;
 
-            // Alinha o topo util da pilha pintada (BookTopNormalizedY) ao topo do colisor e a base dos livros a base do colisor.
             float colliderTop = colliderCenter.y + (colliderSize.y * 0.5f);
             float bodySpanNorm = BookTopNormalizedY - BookBottomNormalizedY;
             float visualHeight = colliderSize.y / bodySpanNorm;
             float visualCenterY = colliderTop - ((BookTopNormalizedY - 0.5f) * visualHeight);
 
             var visualGo = CreateSpriteGo(name + "_Visual", go.transform, bookSprite, sortingOrder, new Vector3(colliderCenter.x, visualCenterY, 0f));
+            visualGo.GetComponent<SpriteRenderer>().color = UpstageFurnitureTint;
             FitSpriteWorldSize(visualGo, bookSprite, colliderSize.x, visualHeight);
         }
 
@@ -247,7 +529,6 @@ namespace YunaLegend.EditorScripts
 
         private static Transform BuildAudience(Sprite audienceSprite)
         {
-            // Faixa unica com audience.png cobrindo a frente do palco: largura 24, centro y = -3,0, sortingOrder 6.
             const float audienceWidth = 24f;
             const float audienceHeight = 3.4f;
             var audienceGo = CreateSpriteGo("Audience", null, audienceSprite, 6, new Vector3(0f, -3.0f, 0f));
@@ -301,6 +582,7 @@ namespace YunaLegend.EditorScripts
             var so = new SerializedObject(controller);
             so.FindProperty("respawnPoint").vector3Value = startPos;
             so.FindProperty("rigView").objectReferenceValue = rigView;
+            so.FindProperty("rigResourceRoot").stringValue = TheatrePlayerController.TheatreRigResourceRoot;
             so.ApplyModifiedPropertiesWithoutUndo();
 
             return controller;
@@ -335,7 +617,12 @@ namespace YunaLegend.EditorScripts
             Transform audienceRoot,
             Transform footlightsRoot,
             GameObject completionPanel,
-            GameObject titleCard)
+            GameObject titleCard,
+            Transform actressBlue,
+            Transform actressGreen,
+            Transform maestrina,
+            SpriteRenderer herSpotCone,
+            SpriteRenderer herSpotRing)
         {
             var go = new GameObject("StageDirector");
             var director = go.AddComponent<TheatreStageDirector>();
@@ -346,6 +633,11 @@ namespace YunaLegend.EditorScripts
             so.FindProperty("footlightsRoot").objectReferenceValue = footlightsRoot;
             so.FindProperty("completionPanel").objectReferenceValue = completionPanel;
             so.FindProperty("titleCard").objectReferenceValue = titleCard;
+            so.FindProperty("actressBlue").objectReferenceValue = actressBlue;
+            so.FindProperty("actressGreen").objectReferenceValue = actressGreen;
+            so.FindProperty("maestrina").objectReferenceValue = maestrina;
+            so.FindProperty("herSpotCone").objectReferenceValue = herSpotCone;
+            so.FindProperty("herSpotRing").objectReferenceValue = herSpotRing;
             so.ApplyModifiedPropertiesWithoutUndo();
 
             return director;
@@ -372,7 +664,7 @@ namespace YunaLegend.EditorScripts
             out GameObject titleCardGo,
             out GameObject completionPanelGo)
         {
-            var canvasGo = new GameObject("TheatreUI", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            var canvasGo = new GameObject("TheatreUI", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster), typeof(TheatreHudController));
             var canvas = canvasGo.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
 
@@ -412,38 +704,11 @@ namespace YunaLegend.EditorScripts
             CreateUiLabel("CompletionText", completionPanelGo.transform, "Fim do Ato I — ela chegou!", 40, Color.white);
             completionPanelGo.SetActive(false);
 
-            CreateTouchButton(
-                "BtnLeft",
-                root,
-                pixelSprite,
-                "◀",
-                new Vector2(0f, 0f),
-                new Vector2(0f, 0f),
-                new Vector2(40f, 40f),
-                player,
-                TheatreTouchButton.Kind.MoveLeft);
-
-            CreateTouchButton(
-                "BtnRight",
-                root,
-                pixelSprite,
-                "▶",
-                new Vector2(0f, 0f),
-                new Vector2(0f, 0f),
-                new Vector2(180f, 40f),
-                player,
-                TheatreTouchButton.Kind.MoveRight);
-
-            CreateTouchButton(
-                "BtnJump",
-                root,
-                pixelSprite,
-                "▲",
-                new Vector2(1f, 0f),
-                new Vector2(1f, 0f),
-                new Vector2(-40f, 40f),
-                player,
-                TheatreTouchButton.Kind.Jump);
+            var hud = canvasGo.GetComponent<TheatreHudController>();
+            var hudSo = new SerializedObject(hud);
+            hudSo.FindProperty("player").objectReferenceValue = player;
+            hudSo.ApplyModifiedPropertiesWithoutUndo();
+            hud.RebuildControls();
         }
 
         private static GameObject CreateUiPanel(
@@ -497,41 +762,6 @@ namespace YunaLegend.EditorScripts
             return text;
         }
 
-        private static void CreateTouchButton(
-            string name,
-            Transform parent,
-            Sprite sprite,
-            string glyph,
-            Vector2 anchor,
-            Vector2 pivot,
-            Vector2 anchoredPosition,
-            TheatrePlayerController player,
-            TheatreTouchButton.Kind kind)
-        {
-            var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(TheatreTouchButton));
-            go.transform.SetParent(parent, false);
-
-            var rect = go.GetComponent<RectTransform>();
-            rect.anchorMin = anchor;
-            rect.anchorMax = anchor;
-            rect.pivot = pivot;
-            rect.anchoredPosition = anchoredPosition;
-            rect.sizeDelta = new Vector2(120f, 120f);
-
-            var image = go.GetComponent<Image>();
-            image.sprite = sprite;
-            image.color = new Color(1f, 0.94f, 0.85f, 0.24f);
-            image.raycastTarget = true;
-
-            CreateUiLabel("Label", go.transform, glyph, 44, Color.white);
-
-            var touch = go.GetComponent<TheatreTouchButton>();
-            var so = new SerializedObject(touch);
-            so.FindProperty("player").objectReferenceValue = player;
-            so.FindProperty("kind").enumValueIndex = (int)kind;
-            so.ApplyModifiedPropertiesWithoutUndo();
-        }
-
         private static GameObject CreateSpriteGo(string name, Transform parent, Sprite sprite, int sortingOrder, Vector3 position)
         {
             var go = new GameObject(name);
@@ -544,7 +774,66 @@ namespace YunaLegend.EditorScripts
             var sr = go.AddComponent<SpriteRenderer>();
             sr.sprite = sprite;
             sr.sortingOrder = sortingOrder;
+            Material dedicatedMat = GetOrCreateSpriteMaterial(sprite);
+            if (dedicatedMat != null)
+            {
+                sr.sharedMaterial = dedicatedMat;
+            }
+
             return go;
+        }
+
+        private static Material GetOrCreateSpriteMaterial(Sprite sprite)
+        {
+            if (sprite == null || sprite.texture == null)
+            {
+                return null;
+            }
+
+            string spritePath = AssetDatabase.GetAssetPath(sprite);
+            string baseName = string.IsNullOrEmpty(spritePath)
+                ? sprite.name
+                : Path.GetFileNameWithoutExtension(spritePath);
+            string matPath = MaterialsFolder + "/Theatre_" + baseName + ".mat";
+
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+            Shader shader = Shader.Find("Sprites/Default");
+            if (shader == null)
+            {
+                return null;
+            }
+
+            if (mat == null)
+            {
+                mat = new Material(shader)
+                {
+                    name = "Theatre_" + baseName,
+                    mainTexture = sprite.texture
+                };
+                AssetDatabase.CreateAsset(mat, matPath);
+            }
+            else
+            {
+                bool dirty = false;
+                if (mat.shader != shader)
+                {
+                    mat.shader = shader;
+                    dirty = true;
+                }
+
+                if (mat.mainTexture != sprite.texture)
+                {
+                    mat.mainTexture = sprite.texture;
+                    dirty = true;
+                }
+
+                if (dirty)
+                {
+                    EditorUtility.SetDirty(mat);
+                }
+            }
+
+            return mat;
         }
 
         private static void FitSpriteWorldSize(GameObject go, Sprite sprite, float targetWidth, float targetHeight, bool flipX = false)
@@ -723,13 +1012,57 @@ namespace YunaLegend.EditorScripts
             return new Color(beam.r, beam.g, beam.b, alpha);
         }
 
-        private static Color DrawDoorGlowPixel(int x, int y)
+        private static Color DrawDoorWedgePixel(int x, int y)
         {
-            float nx = Mathf.Abs((x - 31.5f) / 31.5f);
-            float ny = Mathf.Abs((y - 63.5f) / 63.5f);
-            float edge = Mathf.Max(nx, ny);
-            float alpha = (220f / 255f) * (1f - Mathf.SmoothStep(0.15f, 1f, edge));
-            Color warm = Hex("#FFD98A");
+            // Cunha de luz quente que nasce na fresta esquerda (x=0, y em 0..1) e se abre pelo chao para a direita (x=1, y em 0..0.55).
+            float u = x / 127f;
+            float v = y / 127f;
+            float topEdge = Mathf.Lerp(0.98f, 0.42f, u);
+            if (v > topEdge)
+            {
+                return Color.clear;
+            }
+
+            float verticalSoft = 1f - Mathf.SmoothStep(topEdge * 0.65f, topEdge, v);
+            float horizontalFade = Mathf.Pow(1f - u, 1.35f);
+            float alpha = 0.72f * horizontalFade * verticalSoft;
+            Color warm = Hex("#FFE29A");
+            return new Color(warm.r, warm.g, warm.b, alpha);
+        }
+
+        private static Color DrawHerSpotConePixel(int x, int y)
+        {
+            // Cone quente de cima ate o anel no chao (largo na base y=0, estreito no topo y=255).
+            float v = y / 255f;
+            float halfWidth = Mathf.Lerp(54f, 18f, v);
+            float dist = Mathf.Abs(x - 63.5f);
+            if (dist >= halfWidth)
+            {
+                return Color.clear;
+            }
+
+            float lateral = 1f - Mathf.SmoothStep(0.15f, 1f, dist / halfWidth);
+            float vertical = Mathf.Lerp(0.95f, 0.50f, v);
+            float alpha = 0.76f * lateral * vertical;
+            Color warm = Hex("#FFF2BE");
+            return new Color(warm.r, warm.g, warm.b, alpha);
+        }
+
+        private static Color DrawHerSpotRingPixel(int x, int y)
+        {
+            // Anel eliptico quente no chao com halo interno suave.
+            float nx = (x - 63.5f) / 60f;
+            float ny = (y - 31.5f) / 28f;
+            float r = Mathf.Sqrt(nx * nx + ny * ny);
+            if (r > 1f)
+            {
+                return Color.clear;
+            }
+
+            float ring = Mathf.Exp(-Mathf.Pow((r - 0.78f) / 0.13f, 2f));
+            float innerPool = 0.38f * (1f - Mathf.SmoothStep(0f, 0.85f, r));
+            float alpha = Mathf.Clamp01(ring * 0.92f + innerPool);
+            Color warm = Color.Lerp(Hex("#FFD97D"), Hex("#FFFBE0"), ring);
             return new Color(warm.r, warm.g, warm.b, alpha);
         }
 
