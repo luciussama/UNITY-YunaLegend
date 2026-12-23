@@ -15,4 +15,3 @@
 /Assets/Scripts/Runtime/DarkRoom/Yuna25DPlayerController.cs text eol=crlf
 /Assets/Scripts/Runtime/Camera/SideScroll25DCamera.cs text eol=crlf
 /Assets/Scripts/Tests/PlayMode/DarkRoomCameraFramingTests.cs text eol=crlf
-*.unityweb filter=lfs diff=lfs merge=lfs -text

@@ -3,7 +3,8 @@
 [Tt]emp/
 [Oo]bj/
 [Bb]uild/
-!/WebGL/Build/
+# WebGL desligado em 2026-12-23 (espaco no GitHub/LFS): a saida WebGL nao entra mais no repo.
+/WebGL/
 [Bb]uilds/
 [Ll]ogs/
 [Uu]ser[Ss]ettings/
