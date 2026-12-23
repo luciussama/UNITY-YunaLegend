@@ -9,7 +9,7 @@ namespace YunaLegend.Theatre.Runtime
     [RequireComponent(typeof(Rigidbody2D), typeof(CapsuleCollider2D))]
     public sealed class TheatrePlayerController : MonoBehaviour
     {
-        public const string DarkRoomRigResourceRoot = "DarkRoom/YunaRig2D/";
+        public const string TheatreRigResourceRoot = "Theatre/YunaRig2D/";
 
         private const int DefaultRigSortingOrder = 10;
         private const float JumpBufferDuration = 0.12f;
@@ -26,6 +26,7 @@ namespace YunaLegend.Theatre.Runtime
         [SerializeField] private float groundOffsetY = -0.85f;
         [SerializeField] private Vector3 respawnPoint = new Vector3(-10.6f, 1.0f, 0f);
         [SerializeField] private PicnicYunaRigView rigView;
+        [SerializeField] private string rigResourceRoot = TheatreRigResourceRoot;
 
         private Rigidbody2D body;
         private CapsuleCollider2D capsule;
@@ -41,9 +42,24 @@ namespace YunaLegend.Theatre.Runtime
 
         public bool IsGrounded { get; private set; }
 
+        public float ExternalMoveInput
+        {
+            get { return externalMoveInput; }
+        }
+
+        public bool HasPendingJump
+        {
+            get { return jumpBufferTimer > 0f; }
+        }
+
         public PicnicYunaRigView RigView
         {
             get { return rigView; }
+        }
+
+        public string RigResourceRoot
+        {
+            get { return rigResourceRoot; }
         }
 
         public PicnicYunaMotionKind CurrentRigMotion { get; private set; } = PicnicYunaMotionKind.Idle;
@@ -73,6 +89,12 @@ namespace YunaLegend.Theatre.Runtime
         public void PressJump()
         {
             jumpBufferTimer = JumpBufferDuration;
+        }
+
+        public static string NormalizeResourceRoot(string root)
+        {
+            string value = string.IsNullOrWhiteSpace(root) ? TheatreRigResourceRoot : root.Trim();
+            return value.EndsWith("/") ? value : value + "/";
         }
 
         public bool EnsureRigReady()
@@ -105,7 +127,8 @@ namespace YunaLegend.Theatre.Runtime
                     }
                 }
 
-                if (!rigView.TryBuild(DefaultRigSortingOrder, DarkRoomRigResourceRoot, singlePonytail: true))
+                string normalizedRoot = NormalizeResourceRoot(rigResourceRoot);
+                if (!rigView.TryBuild(DefaultRigSortingOrder, normalizedRoot, singlePonytail: true))
                 {
                     return false;
                 }
@@ -114,10 +137,31 @@ namespace YunaLegend.Theatre.Runtime
                 for (int i = 0; i < renderers.Length; i++)
                 {
                     Renderer r = renderers[i];
-                    if (r != null && r.shadowCastingMode == ShadowCastingMode.ShadowsOnly)
+                    if (r == null)
+                    {
+                        continue;
+                    }
+
+                    if (r.shadowCastingMode == ShadowCastingMode.ShadowsOnly)
                     {
                         r.enabled = false;
                         r.gameObject.SetActive(false);
+                        continue;
+                    }
+
+                    var sr = r as SpriteRenderer;
+                    if (sr != null && sr.sprite != null && sr.sprite.texture != null)
+                    {
+                        Shader spriteShader = Shader.Find("Sprites/Default");
+                        if (spriteShader != null)
+                        {
+                            var headMat = new Material(spriteShader)
+                            {
+                                name = "TheatreRigHead_Mat",
+                                mainTexture = sr.sprite.texture
+                            };
+                            sr.sharedMaterial = headMat;
+                        }
                     }
                 }
             }
@@ -279,6 +323,26 @@ namespace YunaLegend.Theatre.Runtime
                 alpha: 1f,
                 deltaTime: deltaTime,
                 onGround: onGround);
+
+            SyncRigHeadMaterialTexture();
+        }
+
+        private void SyncRigHeadMaterialTexture()
+        {
+            if (rigView == null)
+            {
+                return;
+            }
+
+            SpriteRenderer headSr = rigView.GetComponentInChildren<SpriteRenderer>();
+            if (headSr != null
+                && headSr.sprite != null
+                && headSr.sharedMaterial != null
+                && headSr.sharedMaterial.name == "TheatreRigHead_Mat"
+                && headSr.sharedMaterial.mainTexture != headSr.sprite.texture)
+            {
+                headSr.sharedMaterial.mainTexture = headSr.sprite.texture;
+            }
         }
 
         private static PicnicYunaRigPose ApplyRunLookAheadHeadTilt(PicnicYunaRigPose basePose, float lookPitchDeg)
@@ -334,7 +398,9 @@ namespace YunaLegend.Theatre.Runtime
                     kb += 1f;
                 }
 
-                if (keyboard.spaceKey.wasPressedThisFrame)
+                if (keyboard.spaceKey.wasPressedThisFrame
+                    || keyboard.wKey.wasPressedThisFrame
+                    || keyboard.upArrowKey.wasPressedThisFrame)
                 {
                     jumpPressed = true;
                 }
@@ -351,7 +417,9 @@ namespace YunaLegend.Theatre.Runtime
                     kb += 1f;
                 }
 
-                if (Input.GetKeyDown(KeyCode.Space))
+                if (Input.GetKeyDown(KeyCode.Space)
+                    || Input.GetKeyDown(KeyCode.W)
+                    || Input.GetKeyDown(KeyCode.UpArrow))
                 {
                     jumpPressed = true;
                 }
