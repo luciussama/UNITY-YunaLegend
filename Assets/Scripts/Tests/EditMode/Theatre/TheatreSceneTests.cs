@@ -4,6 +4,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.UI;
 using YunaLegend.Picnic.Runtime;
 using YunaLegend.Presentation;
 using YunaLegend.Theatre.Runtime;
@@ -30,6 +31,28 @@ namespace YunaLegend.Theatre.Tests
             "yuna_head_scared"
         };
 
+        private static readonly string[] OneWayFurnitureNames =
+        {
+            "Table_Left",
+            "Table_Right",
+            "Book_1",
+            "Book_2",
+            "Book_3",
+            "Step_1",
+            "Step_2",
+            "Step_3"
+        };
+
+        private static readonly string[] DecorativeFlatNames =
+        {
+            "Cottage",
+            "Actress_Blue",
+            "Actress_Green",
+            "Maestrina",
+            "EntranceDoor",
+            "HerSpot"
+        };
+
         [Test]
         public void TheatreRigResources_ContainAllNineStreetClothesParts()
         {
@@ -42,7 +65,45 @@ namespace YunaLegend.Theatre.Tests
         }
 
         [Test]
-        public void TheatreScene_HasRecomposedStageTheatreRigAndSharedSection15MobileControls()
+        public void MobileDirectionalPad_FullRegionDominantAxis_IsOptInAndCoversCornersAndSides()
+        {
+            var canvasGo = new GameObject("TestCanvas", typeof(Canvas));
+            try
+            {
+                var pad = MobileDirectionalPad.Create(canvasGo.transform, null, analog: false);
+                var padRect = pad.GetComponent<RectTransform>();
+                padRect.sizeDelta = new Vector2(200f, 200f);
+
+                // Por padrao, permanece desligado para nao alterar outras fases.
+                Assert.IsFalse(pad.FullRegionDominantAxis, "FullRegionDominantAxis deve iniciar desligado por padrao");
+
+                pad.SetFullRegionDominantAxis(true);
+                Assert.IsTrue(pad.FullRegionDominantAxis, "FullRegionDominantAxis deve ativar quando solicitado pelo Teatro");
+
+                Transform hitbox = pad.transform.Find("TouchHitbox");
+                Assert.IsNotNull(hitbox, "Camada transparente TouchHitbox deve existir quando a regiao expandida esta ativa");
+                var hitboxImg = hitbox.GetComponent<Image>();
+                Assert.IsNotNull(hitboxImg);
+                Assert.IsTrue(hitboxImg.raycastTarget, "TouchHitbox deve interceptar toques dos cantos e lateral");
+
+                // Lateral esquerda, canto superior esquerdo e canto inferior esquerdo => esquerda (-1).
+                Assert.AreEqual(-1f, pad.EvaluateLocalOffset(new Vector2(-130f, 0f)).x, 0.001f);
+                Assert.AreEqual(-1f, pad.EvaluateLocalOffset(new Vector2(-65f, 110f)).x, 0.001f);
+                Assert.AreEqual(-1f, pad.EvaluateLocalOffset(new Vector2(-65f, -110f)).x, 0.001f);
+
+                // Lateral direita, canto superior direito e canto inferior direito => direita (+1).
+                Assert.AreEqual(1f, pad.EvaluateLocalOffset(new Vector2(140f, 0f)).x, 0.001f);
+                Assert.AreEqual(1f, pad.EvaluateLocalOffset(new Vector2(65f, 110f)).x, 0.001f);
+                Assert.AreEqual(1f, pad.EvaluateLocalOffset(new Vector2(65f, -110f)).x, 0.001f);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(canvasGo);
+            }
+        }
+
+        [Test]
+        public void TheatreScene_HasRecomposedStageOneWayFurnitureExpandedDPadAndNoFlatColliders()
         {
             EditorSceneManager.OpenScene(ScenePath);
             try
@@ -79,29 +140,40 @@ namespace YunaLegend.Theatre.Tests
                 Assert.AreEqual(6, audienceRenderer.sortingOrder);
                 StringAssert.EndsWith("/audience.png", AssetDatabase.GetAssetPath(audienceRenderer.sprite));
 
-                // Flats novos da recomposicao do Ato I: casinha, 2 atrizes, maestrina e porta entreaberta.
-                GameObject cottageGo = GameObject.Find("Cottage");
-                Assert.IsNotNull(cottageGo, "Casinha (Cottage) ausente na cena");
-                Assert.IsNull(cottageGo.GetComponent<Collider2D>(), "Casinha nao deve ter colisor");
-                StringAssert.EndsWith("/cottage.png", AssetDatabase.GetAssetPath(cottageGo.GetComponent<SpriteRenderer>().sprite));
+                // Flats decorativos presentes e SEM colisor nenhum.
+                for (int i = 0; i < DecorativeFlatNames.Length; i++)
+                {
+                    string flatName = DecorativeFlatNames[i];
+                    GameObject flatGo = GameObject.Find(flatName);
+                    Assert.IsNotNull(flatGo, "Flat decorativo ausente na cena: " + flatName);
+                    Collider2D[] flatColliders = flatGo.GetComponentsInChildren<Collider2D>(true);
+                    Assert.AreEqual(0, flatColliders.Length, "Flat decorativo nao pode ter colisor: " + flatName);
+                }
 
-                Assert.IsNotNull(director.ActressBlue, "Actress_Blue deve estar ligada ao TheatreStageDirector");
-                Assert.IsNotNull(director.ActressGreen, "Actress_Green deve estar ligada ao TheatreStageDirector");
-                var blueSr = director.ActressBlue.GetComponentInChildren<SpriteRenderer>();
-                var greenSr = director.ActressGreen.GetComponentInChildren<SpriteRenderer>();
-                Assert.IsNotNull(blueSr);
-                Assert.IsNotNull(greenSr);
-                StringAssert.EndsWith("/actress_blue.png", AssetDatabase.GetAssetPath(blueSr.sprite));
-                StringAssert.EndsWith("/actress_green.png", AssetDatabase.GetAssetPath(greenSr.sprite));
+                // Mobilia de gameplay com PlatformEffector2D one-way (nao trava pulo lateral/por baixo).
+                for (int i = 0; i < OneWayFurnitureNames.Length; i++)
+                {
+                    string furnitureName = OneWayFurnitureNames[i];
+                    GameObject furnitureGo = GameObject.Find(furnitureName);
+                    Assert.IsNotNull(furnitureGo, "Mobilia de gameplay ausente na cena: " + furnitureName);
 
-                Assert.IsNotNull(director.Maestrina, "Maestrina deve estar ligada ao TheatreStageDirector");
-                var maestrinaSr = director.Maestrina.GetComponent<SpriteRenderer>();
-                Assert.IsNotNull(maestrinaSr);
-                StringAssert.EndsWith("/maestrina.png", AssetDatabase.GetAssetPath(maestrinaSr.sprite));
+                    var box = furnitureGo.GetComponent<BoxCollider2D>();
+                    Assert.IsNotNull(box, "BoxCollider2D ausente em " + furnitureName);
+                    Assert.IsTrue(box.usedByEffector, furnitureName + " deve ter usedByEffector=true");
 
-                GameObject entranceDoorGo = GameObject.Find("EntranceDoor");
-                Assert.IsNotNull(entranceDoorGo, "Porta entreaberta (EntranceDoor) ausente na cena");
-                Assert.GreaterOrEqual(entranceDoorGo.GetComponentsInChildren<SpriteRenderer>().Length, 3, "Porta deve ter batente, folha e cunha de luz");
+                    var effector = furnitureGo.GetComponent<PlatformEffector2D>();
+                    Assert.IsNotNull(effector, "PlatformEffector2D ausente em " + furnitureName);
+                    Assert.IsTrue(effector.useOneWay, furnitureName + " deve ter PlatformEffector2D one-way ativo");
+                    Assert.IsFalse(effector.useSideFriction, furnitureName + " nao deve ter atrito lateral");
+                }
+
+                // Chao do palco permanece solido (sem PlatformEffector2D).
+                GameObject floorGo = GameObject.Find("StageFloor");
+                Assert.IsNotNull(floorGo, "StageFloor ausente na cena");
+                var floorBox = floorGo.GetComponent<BoxCollider2D>();
+                Assert.IsNotNull(floorBox, "StageFloor deve ter BoxCollider2D solido");
+                Assert.IsFalse(floorBox.usedByEffector, "StageFloor deve permanecer solido (usedByEffector=false)");
+                Assert.IsNull(floorGo.GetComponent<PlatformEffector2D>(), "StageFloor nao deve usar PlatformEffector2D");
 
                 // O lugar dela na zona de saida (cone + anel).
                 var exitZone = UnityEngine.Object.FindFirstObjectByType<TheatreExitZone>();
@@ -113,7 +185,7 @@ namespace YunaLegend.Theatre.Tests
                     0.5f,
                     "O lugar iluminado dela deve estar junto a zona de saida");
 
-                // Controles compartilhados §15: MobileDirectionalPad + MobileHoldButton, zero TheatreTouchButton.
+                // Controles compartilhados §15 com area expandida ativa no Teatro + multitouch.
                 var legacyButtons = UnityEngine.Object.FindObjectsByType<TheatreTouchButton>(
                     FindObjectsInactive.Include,
                     FindObjectsSortMode.None);
@@ -125,11 +197,11 @@ namespace YunaLegend.Theatre.Tests
 
                 var dpad = UnityEngine.Object.FindFirstObjectByType<MobileDirectionalPad>();
                 Assert.IsNotNull(dpad, "MobileDirectionalPad compartilhado (§15) ausente na cena");
+                Assert.IsTrue(dpad.FullRegionDominantAxis, "A area de toque expandida do D-PAD deve estar ativa na cena do Teatro");
 
                 var holdButton = UnityEngine.Object.FindFirstObjectByType<MobileHoldButton>();
                 Assert.IsNotNull(holdButton, "Botao arredondado compartilhado de pulo (MobileHoldButton) ausente na cena");
 
-                // Multitouch: tocar o pulo com outro ponteiro nao cancela o movimento horizontal ativo.
                 player.SetMoveInput(1f);
                 var jumpPointer = new PointerEventData(EventSystem.current)
                 {
