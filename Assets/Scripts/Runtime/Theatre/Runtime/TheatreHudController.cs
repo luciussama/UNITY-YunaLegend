@@ -7,9 +7,10 @@ namespace YunaLegend.Theatre.Runtime
     /// <summary>
     /// HUD de controles mobile do Teatro em conformidade com o §15 do AGENTS.md:
     /// D-PAD compartilhado (<see cref="MobileDirectionalPad"/>) na zona inferior
-    /// esquerda (40% da largura util, escala 0.8) e botao arredondado de pulo
-    /// (<see cref="MobileHoldButton"/> + <see cref="MobileControlVisuals"/>) na
-    /// zona inferior direita (40%), com multitouch independente entre ponteiros.
+    /// esquerda (40% da largura util, escala 0.8) com regiao inteira tocavel
+    /// (incluindo cantos e lateral) ativa apenas no Teatro, e botao arredondado
+    /// de pulo (<see cref="MobileHoldButton"/> + <see cref="MobileControlVisuals"/>)
+    /// na zona inferior direita (40%), com multitouch independente entre ponteiros.
     /// </summary>
     public sealed class TheatreHudController : MonoBehaviour
     {
@@ -38,7 +39,12 @@ namespace YunaLegend.Theatre.Runtime
 
         private void Update()
         {
-            if (directionalPad != null && directionalPad.ConsumeJumpPressed() && player != null)
+            // So dispara pulo pelo D-PAD se o toque for estritamente na haste superior (sem componente horizontal),
+            // evitando pulo acidental ao tocar nos cantos superiores para caminhar.
+            if (directionalPad != null
+                && Mathf.Abs(directionalPad.Direction.x) < 0.01f
+                && directionalPad.ConsumeJumpPressed()
+                && player != null)
             {
                 player.PressJump();
             }
@@ -69,6 +75,7 @@ namespace YunaLegend.Theatre.Runtime
             controlsRoot.offsetMax = Vector2.zero;
 
             directionalPad = MobileDirectionalPad.Create(controlsRoot, OnDirectionChanged, analog: false);
+            directionalPad.SetFullRegionDominantAxis(true);
             ApplyFallbackReferencePlacement(directionalPad.GetComponent<RectTransform>(), rightSide: false);
 
             var jumpGo = new GameObject("Touch_Jump", typeof(RectTransform), typeof(Image), typeof(MobileHoldButton));
@@ -127,8 +134,6 @@ namespace YunaLegend.Theatre.Runtime
                 return;
             }
 
-            // Metricas de referencia 1920x1080 equivalentes ao §15 (diameter 188*0.8=150.4, margin 12*0.8=9.6, bottom 16*0.8=12.8)
-            // usadas enquanto Screen.width nao estiver disponivel em batchmode/captura headless.
             const float diameter = 188f * MobileControlLayout.RelativeControlScale * 2.4f;
             const float sideMargin = 12f * MobileControlLayout.RelativeControlScale * 2.4f;
             const float bottomMargin = 16f * MobileControlLayout.RelativeControlScale * 2.4f;
