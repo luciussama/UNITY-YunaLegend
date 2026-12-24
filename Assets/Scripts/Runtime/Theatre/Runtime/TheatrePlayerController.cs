@@ -30,10 +30,14 @@ namespace YunaLegend.Theatre.Runtime
         [SerializeField] private PicnicYunaRigView rigView;
         [SerializeField] private string rigResourceRoot = TheatreRigResourceRoot;
         [SerializeField] private TheatreActOneController actOne;
+        [SerializeField] private Collider2D[] routeSupports = new Collider2D[0];
+        private bool routeSupportsIgnored;
 
         private Rigidbody2D body;
         private CapsuleCollider2D capsule;
         private float baseScaleX = 1f;
+        private Vector3 rigRestLocalPosition;
+        private bool hasRigRestLocalPosition;
         private float externalMoveInput;
         private float keyboardMoveInput;
         private float qaMoveInput;
@@ -96,6 +100,11 @@ namespace YunaLegend.Theatre.Runtime
 
             IsGrounded = CheckGrounded();
             EnsureRigReady();
+            if (rigView != null)
+            {
+                rigRestLocalPosition = rigView.transform.localPosition;
+                hasRigRestLocalPosition = true;
+            }
             UpdateRigPose(0f);
         }
 
@@ -120,6 +129,7 @@ namespace YunaLegend.Theatre.Runtime
 
         public void TeleportToCheckpoint(Vector3 targetPosition)
         {
+            SetRouteSupportsIgnored(false);
             transform.position = targetPosition;
             if (body != null)
             {
@@ -252,6 +262,7 @@ namespace YunaLegend.Theatre.Runtime
                 return;
             }
 
+            SetRouteSupportsIgnored(actOne != null && !actOne.Machine.RouteSupportsEnabled);
             IsGrounded = CheckGrounded();
             if (IsGrounded && !wasGrounded)
             {
@@ -265,7 +276,7 @@ namespace YunaLegend.Theatre.Runtime
                 suppressCheckpointLanding = false;
             }
             wasGrounded = IsGrounded;
-            if (actOne != null && actOne.State != TheatreActOneState.Traversal && actOne.State != TheatreActOneState.Falling)
+            if (actOne != null && (actOne.Machine.IsWaiting || (actOne.State != TheatreActOneState.Traversal && actOne.State != TheatreActOneState.Falling)))
             {
                 body.gravityScale = 0f;
                 body.linearVelocity = Vector2.zero;
@@ -304,6 +315,11 @@ namespace YunaLegend.Theatre.Runtime
                 return;
             }
 
+            if (!hasRigRestLocalPosition)
+            {
+                rigRestLocalPosition = rigView.transform.localPosition;
+                hasRigRestLocalPosition = true;
+            }
             float currentX = transform.position.x;
             if (!hasLastX)
             {
@@ -394,6 +410,9 @@ namespace YunaLegend.Theatre.Runtime
                 deltaTime: deltaTime,
                 onGround: onGround);
 
+            bool waiting = actOne != null && actOne.Machine != null && actOne.Machine.IsWaiting;
+            float waitingPulse = waiting ? TheatreRhythmRules.Pulse(actOne.Clock, actOne.MusicTimeSeconds, true) : 0f;
+            rigView.transform.localPosition = rigRestLocalPosition + Vector3.up * (0.025f * waitingPulse);
             SyncRigHeadMaterialTexture();
         }
 
@@ -449,7 +468,7 @@ namespace YunaLegend.Theatre.Runtime
         {
             if (actOne != null && actOne.State == TheatreActOneState.Traversal)
             {
-                return 1f;
+                return actOne.Machine.AutoWalk ? 1f : 0f;
             }
             if (actOne != null && actOne.State == TheatreActOneState.Falling)
             {
@@ -561,6 +580,22 @@ namespace YunaLegend.Theatre.Runtime
                 }
             }
             return string.Empty;
+        }
+
+        private void SetRouteSupportsIgnored(bool ignored)
+        {
+            if (capsule == null || routeSupportsIgnored == ignored)
+            {
+                return;
+            }
+            foreach (Collider2D support in routeSupports)
+            {
+                if (support != null)
+                {
+                    Physics2D.IgnoreCollision(capsule, support, ignored);
+                }
+            }
+            routeSupportsIgnored = ignored;
         }
 
         private bool CheckGrounded()

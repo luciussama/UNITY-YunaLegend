@@ -54,6 +54,7 @@ namespace YunaLegend.Theatre.Core
             {
                 return false;
             }
+            ResetWaiting();
             return TryTransition(TheatreActOneState.Traversal);
         }
 
@@ -69,6 +70,7 @@ namespace YunaLegend.Theatre.Core
                 return false;
             }
 
+            ResetWaiting();
             return Apply(TheatreActOneState.Entering);
         }
 
@@ -77,7 +79,19 @@ namespace YunaLegend.Theatre.Core
 
         public int RequiredBeatIndex { get; private set; } = 1;
         public int JumpCount { get; private set; }
-        public bool AutoWalk => State == TheatreActOneState.Traversal;
+        public bool TraversalStarted { get; private set; }
+        public int FirstInputBeatIndex { get; private set; } = -1;
+        public bool IsWaiting => State == TheatreActOneState.Traversal && !TraversalStarted;
+        public bool AutoWalk => State == TheatreActOneState.Traversal && TraversalStarted;
+        public bool RouteSupportsEnabled => State != TheatreActOneState.Falling;
+
+        private void ResetWaiting()
+        {
+            TraversalStarted = false;
+            FirstInputBeatIndex = -1;
+            RequiredBeatIndex = 1;
+            JumpCount = 0;
+        }
         public bool DialogueSeen { get; private set; }
         public int DialogueIndex { get; private set; }
         public float PhaseAge { get; private set; }
@@ -113,6 +127,19 @@ namespace YunaLegend.Theatre.Core
             if (JumpCount >= TheatreRhythmRoute.Count - 1) return TheatreLandingResult.Ignored;
             var clock = new BeatClock(BeatGrid.Official);
             var result = TheatreRhythmRules.ClassifyInput(clock, time);
+            if (IsWaiting)
+            {
+                if (result != TheatreLandingResult.OnBeat)
+                {
+                    return TheatreLandingResult.Ignored;
+                }
+                int firstBeat = (int)Math.Round(clock.BeatPositionAt(time));
+                FirstInputBeatIndex = firstBeat;
+                TraversalStarted = true;
+                JumpCount = 1;
+                RequiredBeatIndex = firstBeat + 1;
+                return TheatreLandingResult.OnBeat;
+            }
             if (result == TheatreLandingResult.OffBeat)
             {
                 Apply(TheatreActOneState.Falling);
@@ -127,7 +154,7 @@ namespace YunaLegend.Theatre.Core
 
         public bool AdvanceTraversal(double time)
         {
-            if (State != TheatreActOneState.Traversal || JumpCount >= TheatreRhythmRoute.Count - 1) return false;
+            if (State != TheatreActOneState.Traversal || !TraversalStarted || JumpCount >= TheatreRhythmRoute.Count - 1) return false;
             var clock = new BeatClock(BeatGrid.Official);
             if (time <= clock.TimeOfBeat(RequiredBeatIndex) + 0.150 + 1e-9) return false;
             return Apply(TheatreActOneState.Falling);
@@ -135,6 +162,10 @@ namespace YunaLegend.Theatre.Core
 
         public bool ReportStageFloor()
         {
+            if (IsWaiting)
+            {
+                return false;
+            }
             if (State == TheatreActOneState.Traversal) Apply(TheatreActOneState.Falling);
             if (State != TheatreActOneState.Falling) return false;
             disturbanceAge = 0f;
@@ -158,8 +189,7 @@ namespace YunaLegend.Theatre.Core
             {
                 return false;
             }
-            RequiredBeatIndex = 1;
-            JumpCount = 0;
+            ResetWaiting();
             MusicRestartRevision++;
             return Apply(TheatreActOneState.Traversal);
         }

@@ -5,6 +5,31 @@ namespace YunaLegend.Theatre.Core
     /// <summary>Constrains the shared framing after smoothing, including the table's full landing surface.</summary>
     public static class TheatreMobileCameraFraming
     {
+        public const float MaximumTraversalAhead = 6.5f;
+        public const float TraversalLookAhead = 1.1f;
+        public const float ApproachSeconds = 1.1f;
+
+        public static float TraversalWorldWidth(float aspect)
+        {
+            return aspect < 1f ? 6.4f : Math.Min(10.4f, Math.Max(9.8f, 4.8f * aspect));
+        }
+
+        public static float TraversalOrthoSize(float aspect)
+        {
+            return TraversalWorldWidth(aspect) / (2f * Math.Max(0.3f, aspect));
+        }
+
+        public static float TraversalAhead(float aspect)
+        {
+            return TraversalWorldWidth(aspect) * 0.5f + TraversalLookAhead;
+        }
+
+        public static float ApproachProgress(float seconds)
+        {
+            float t = Math.Max(0f, Math.Min(1f, seconds / ApproachSeconds));
+            return t * t * (3f - 2f * t);
+        }
+
         public static float WorldWidth(float aspect, float sharedWidth)
         {
             return aspect < 1f ? Math.Max(7.8f, sharedWidth) : sharedWidth;

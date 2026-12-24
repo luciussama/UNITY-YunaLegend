@@ -113,6 +113,8 @@ namespace YunaLegend.Theatre.Tests
 
                 var player = UnityEngine.Object.FindFirstObjectByType<TheatrePlayerController>();
                 Assert.IsNotNull(player, "TheatrePlayerController ausente na cena Theatre_Gameplay");
+                Assert.AreEqual(TheatreRhythmRoute.FirstJumpX, player.transform.position.x, 0.001f, "Saved checkpoint must align the first one-beat flight");
+                Assert.AreEqual(TheatreRhythmRoute.Count, new SerializedObject(player).FindProperty("routeSupports").arraySize);
                 Assert.AreEqual("Yuna", player.gameObject.name, "O GO raiz do player deve se chamar 'Yuna'");
                 Assert.IsNull(player.GetComponent<SpriteRenderer>(), "O GO raiz 'Yuna' nao deve usar SpriteRenderer");
                 StringAssert.StartsWith("Theatre/YunaRig2D", player.RigResourceRoot);
@@ -142,6 +144,9 @@ namespace YunaLegend.Theatre.Tests
                 Assert.IsNotNull(GameObject.Find("vaia"));
                 Assert.AreEqual(TheatreLandingResult.Ignored, actOne.ReportLanding(false));
                 Assert.AreEqual(TheatreActOneState.Traversal, actOne.State);
+                Assert.IsTrue(actOne.Machine.IsWaiting);
+                Assert.IsFalse(actOne.Machine.AutoWalk);
+                actOne.Machine.ReportJumpInput(actOne.Clock.TimeOfBeat(0));
                 actOne.Machine.AdvanceTraversal(actOne.Clock.TimeOfBeat(1) + 0.151);
                 Assert.AreEqual(TheatreActOneState.Falling, actOne.State);
                 actOne.Machine.ReportStageFloor();

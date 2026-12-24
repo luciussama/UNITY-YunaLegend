@@ -42,3 +42,20 @@ Para emular o enquadramento mobile no navegador desktop, acrescentar
 `PicnicMobileCameraFraming`, com âncora vertical no apoio e suavização
 exponencial. Sem mobile ou override QA explícito, a câmera desktop é preservada.
 A seleção normal WebGL continua iniciando pela primeira fase.
+
+## Ato I v4.1
+
+A travessia entra e retorna do checkpoint em espera segura. O primeiro aperto
+OnBeat inicia o auto-walk e ancora a proxima batida obrigatoria; apertos OffBeat
+e omissao antes disso nao causam falha. O piloto aguarda duas batidas antes
+de iniciar, inclusive no retry; seus erros intencionais ocorrem apos o inicio.
+
+`TheatreMobileCameraFraming` define o enquadramento fechado (limite6,5un adiante)
+para desktop e mobile. A aproximacao termina exatamente nesse enquadramento.
+O ponto de espera fica no ponto de lancamento do primeiro salto, sobre o mesmo
+palanque inicial, preservando a rota e o voo de uma batida sem o antigo trecho
+de caminhada anterior ao primeiro pulo. Grade e janela continuam intactas.
+
+Na queda, apenas as colisoes com os suportes suspensos sao ignoradas;
+o chao continua ativo. As colisoes da rota sao restauradas na interrupcao
+e antes do respawn, evitando que uma falha fique presa entre os apoios.

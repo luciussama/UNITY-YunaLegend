@@ -28,7 +28,7 @@ namespace YunaLegend.EditorScripts
         private const float BookBottomNormalizedY = 0.15f;
 
         private static readonly Color UpstageFurnitureTint = new Color(0.82f, 0.88f, 1.0f, 1.0f);
-        private static readonly Vector3 CanonicalSpawnPosition = new Vector3(-10.6f, 7.90f, 0f);
+        private static readonly Vector3 CanonicalSpawnPosition = new Vector3(TheatreRhythmRoute.FirstJumpX, 7.90f, 0f);
 
         private static Font cachedFont;
 
@@ -631,6 +631,13 @@ namespace YunaLegend.EditorScripts
             var controller = yunaGo.AddComponent<TheatrePlayerController>();
             var so = new SerializedObject(controller);
             so.FindProperty("respawnPoint").vector3Value = CanonicalSpawnPosition;
+            Collider2D[] supports = GameObject.Find("Platforms").GetComponentsInChildren<Collider2D>();
+            var supportArray = so.FindProperty("routeSupports");
+            supportArray.arraySize = supports.Length;
+            for (int i = 0; i < supports.Length; i++)
+            {
+                supportArray.GetArrayElementAtIndex(i).objectReferenceValue = supports[i];
+            }
             so.FindProperty("rigView").objectReferenceValue = rigView;
             so.FindProperty("rigResourceRoot").stringValue = TheatrePlayerController.TheatreRigResourceRoot;
             so.FindProperty("actOne").objectReferenceValue = actOneController;

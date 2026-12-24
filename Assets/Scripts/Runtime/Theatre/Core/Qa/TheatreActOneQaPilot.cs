@@ -52,9 +52,11 @@ namespace YunaLegend.Theatre.Core
     /// <summary>Deterministic rhythm pilot; negative scenarios are injected by the opt-in adapter.</summary>
     public sealed class TheatreActOneQaPilot
     {
+        public const int WaitingBeats = 2;
         private readonly BeatClock clock;
         private readonly string scenario;
         private int lastCommandBeat;
+        private int firstBeat;
         private bool auditAttempted;
 
         public TheatreActOneQaPilot(BeatClock clock = null, string scenario = null)
@@ -66,7 +68,8 @@ namespace YunaLegend.Theatre.Core
 
         public void Reset()
         {
-            lastCommandBeat = 0;
+            lastCommandBeat = -1;
+            firstBeat = -1;
         }
 
         public TheatreActOneQaCommand Decide(TheatreActOneQaObservation obs, float dt)
@@ -77,27 +80,36 @@ namespace YunaLegend.Theatre.Core
             }
             int beat = clock.BeatIndexAt(obs.MusicTimeSeconds);
             double phase = clock.PhaseInBeatAt(obs.MusicTimeSeconds);
+            if (firstBeat < 0)
+            {
+                bool first = beat >= WaitingBeats && phase < 0.14;
+                if (first)
+                {
+                    firstBeat = beat;
+                    lastCommandBeat = beat;
+                }
+                return new TheatreActOneQaCommand(0f, first);
+            }
             if (!auditAttempted && (scenario == "omission" || scenario == "floor"))
             {
-                if (obs.MusicTimeSeconds > clock.TimeOfBeat(1) + TheatreRhythmRules.LandingWindowSeconds)
+                if (obs.MusicTimeSeconds >= clock.TimeOfBeat(firstBeat + 1) - 0.14)
                 {
                     auditAttempted = true;
-                    lastCommandBeat = 1;
+                    lastCommandBeat = firstBeat + 1;
                 }
                 return new TheatreActOneQaCommand(1f, false);
             }
             if (!auditAttempted && scenario == "offbeat")
             {
-                // Before the first required window, ensuring this is an input error rather than omission.
-                bool wrongPress = obs.MusicTimeSeconds >= clock.TimeOfBeat(1) - 0.24
-                    && obs.MusicTimeSeconds <= clock.TimeOfBeat(1) - 0.19;
-                if (wrongPress)
+                bool wrong = obs.MusicTimeSeconds >= clock.TimeOfBeat(firstBeat + 1) - 0.24
+                    && obs.MusicTimeSeconds <= clock.TimeOfBeat(firstBeat + 1) - 0.19;
+                if (wrong)
                 {
                     auditAttempted = true;
                 }
-                return new TheatreActOneQaCommand(1f, wrongPress);
+                return new TheatreActOneQaCommand(1f, wrong);
             }
-            bool jump = beat >= 1 && beat > lastCommandBeat && phase < 0.14;
+            bool jump = beat > lastCommandBeat && phase < 0.14;
             if (jump)
             {
                 lastCommandBeat = beat;

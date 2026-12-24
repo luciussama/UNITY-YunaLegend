@@ -7,6 +7,10 @@ namespace YunaLegend.Theatre.Core
         public const int Count = 8;
         public const float Width = 1.4f;
 
+        // The v4 auto-walk used to cover this distance before its first jump.
+        // Waiting now takes place at that same launch point on the initial scaffold.
+        public static float FirstJumpX => X(1) - TheatreRhythmRules.MoveSpeed * (float)TheatreRhythmRules.FlightSeconds;
+
         public static float X(int index)
         {
             return -10.6f + (index == 0 ? 0 : index + 1) * TheatreRhythmRules.MoveSpeed * (float)TheatreRhythmRules.FlightSeconds;

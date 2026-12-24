@@ -27,6 +27,7 @@ namespace YunaLegend.Theatre.Runtime
         [SerializeField] private AudioSource plof;
         [SerializeField] private AudioSource vaia;
         private bool complete;
+        private bool reportedWaiting;
         private TheatreOpeningDialogueView dialogueView;
         private int presentedDialogueIndex = -1;
         private float qaDialogueAge;
@@ -51,6 +52,15 @@ namespace YunaLegend.Theatre.Runtime
             player.Landed += OnLanding;
             player.JumpInput += OnJumpInput;
             player.TeleportToCheckpoint(musicCheckpointPosition);
+            Camera sceneCamera = Camera.main;
+            if (sceneCamera != null)
+            {
+                var cameraPresenter = sceneCamera.GetComponent<TheatreMobileCamera>();
+                if (cameraPresenter != null)
+                {
+                    cameraPresenter.BindState(() => actOne.State, () => actOne.Machine.PhaseAge);
+                }
+            }
             if (frontSweepCone != null)
             {
                 frontSweepCone.gameObject.SetActive(false);
@@ -63,7 +73,7 @@ namespace YunaLegend.Theatre.Runtime
             {
                 Invoke(nameof(HideTitle), 3.5f);
             }
-            WebQaRuntime.LogEvent("theatre_act1_started", "version=4;input_window_ms=150");
+            WebQaRuntime.LogEvent("theatre_act1_started", "version=4.1;input_window_ms=150");
         }
 
         private void OnDestroy()
@@ -77,6 +87,10 @@ namespace YunaLegend.Theatre.Runtime
 
         private void Update()
         {
+            if (actOne.State != TheatreActOneState.Traversal)
+            {
+                reportedWaiting = false;
+            }
             switch (actOne.State)
             {
                 case TheatreActOneState.Entering:
@@ -91,6 +105,11 @@ namespace YunaLegend.Theatre.Runtime
                     actOne.StartMusicPlayback();
                     break;
                 case TheatreActOneState.Traversal:
+                    if (actOne.Machine.IsWaiting && !reportedWaiting)
+                    {
+                        reportedWaiting = true;
+                        WebQaRuntime.LogEvent("theatre_act1_waiting", "autowalk=false;x=" + player.transform.position.x.ToString("F3", System.Globalization.CultureInfo.InvariantCulture));
+                    }
                     actOne.AdvanceTraversalClock();
                     break;
                 case TheatreActOneState.Disturbance:
@@ -162,6 +181,7 @@ namespace YunaLegend.Theatre.Runtime
             {
                 return;
             }
+            bool wasWaiting = actOne.Machine.IsWaiting;
             double pressTime = actOne.MusicTimeSeconds;
             TheatreLandingResult result = actOne.ReportJumpInput();
             double offsetMs = actOne.Clock != null
@@ -174,6 +194,11 @@ namespace YunaLegend.Theatre.Runtime
             if (result == TheatreLandingResult.OnBeat)
             {
                 player.ExecuteRhythmJump();
+                if (wasWaiting)
+                {
+                    WebQaRuntime.LogEvent("theatre_act1_traversal_started", "first_beat=" + actOne.Machine.FirstInputBeatIndex
+                        + ";waited_seconds=" + pressTime.ToString("F3", System.Globalization.CultureInfo.InvariantCulture));
+                }
             }
         }
 
@@ -307,7 +332,7 @@ namespace YunaLegend.Theatre.Runtime
             {
                 completionPanel.SetActive(true);
             }
-            WebQaRuntime.LogEvent("theatre_act1_complete", "version=4");
+            WebQaRuntime.LogEvent("theatre_act1_complete", "version=4.1");
         }
 
         private void HideTitle()

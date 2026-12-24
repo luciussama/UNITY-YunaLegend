@@ -54,6 +54,7 @@ namespace YunaLegend.Theatre.Tests
             var machine = new TheatreActOneMachine();
             machine.TryStartMusic();
             machine.TryBeginTraversal();
+            machine.ReportJumpInput(0);
             machine.ReportLanding(0, true);
             Assert.AreEqual(TheatreActOneState.Disturbance, machine.State);
             Assert.IsFalse(machine.TryBeginTraversal());
@@ -72,53 +73,52 @@ namespace YunaLegend.Theatre.Tests
         }
 
         [Test]
-        public void OffbeatAuditPressesEarlyOnlyOnceAcrossCheckpointReset()
+        public void OffbeatAuditPressesAfterStartingOnlyOnceAcrossCheckpointReset()
         {
             var pilot = new TheatreActOneQaPilot(scenario: "offbeat");
             var clock = new BeatClock(BeatGrid.Official);
             Assert.IsFalse(pilot.Decide(Observation(0), 1f / 60f).JumpPressed);
-            double early = clock.TimeOfBeat(1) - 0.215;
+            Assert.IsTrue(pilot.Decide(Observation(clock.TimeOfBeat(2) + 0.03), 1f / 60f).JumpPressed);
+            double early = clock.TimeOfBeat(3) - 0.215;
             Assert.IsTrue(pilot.Decide(Observation(early), 1f / 60f).JumpPressed);
             Assert.AreEqual(TheatreLandingResult.OffBeat, TheatreRhythmRules.ClassifyInput(clock, early));
             pilot.Reset();
-            // The audit fires only once: after the reset the early moment no
-            // longer produces a press, and the on-beat press works normally.
-            Assert.IsFalse(pilot.Decide(Observation(clock.TimeOfBeat(2) - 0.215), 1f / 60f).JumpPressed);
-            Assert.IsTrue(pilot.Decide(Observation(clock.TimeOfBeat(1) + 0.03), 1f / 60f).JumpPressed);
+            Assert.IsFalse(pilot.Decide(Observation(clock.TimeOfBeat(1)), 1f / 60f).JumpPressed);
+            Assert.IsTrue(pilot.Decide(Observation(clock.TimeOfBeat(2) + 0.03), 1f / 60f).JumpPressed);
+            Assert.IsFalse(pilot.Decide(Observation(early), 1f / 60f).JumpPressed);
+            Assert.IsTrue(pilot.Decide(Observation(clock.TimeOfBeat(3) + 0.03), 1f / 60f).JumpPressed);
         }
 
         [Test]
-        public void QaPressesInsideTheInputWindowWithoutChangingFlightOrWindow()
+        public void QaWaitsTwoBeatsThenPressesWithoutChangingFlightOrWindow()
         {
             var pilot = new TheatreActOneQaPilot();
             var clock = new BeatClock(BeatGrid.Official);
-            double period = TheatreRhythmRules.FlightSeconds;
             Assert.IsFalse(pilot.Decide(Observation(0), 1f / 60f).JumpPressed);
-            // v4: the pilot no longer plans ahead of the beat; it presses
-            // inside the input window, just after the beat.
-            Assert.IsFalse(pilot.Decide(Observation(clock.TimeOfBeat(1) - 0.05), 1f / 60f).JumpPressed);
-            Assert.IsTrue(pilot.Decide(Observation(clock.TimeOfBeat(1) + 0.05), 1f / 60f).JumpPressed);
-            Assert.AreEqual(BeatGrid.OfficialBeatPeriodSeconds, period);
+            Assert.IsFalse(pilot.Decide(Observation(clock.TimeOfBeat(1)), 1f / 60f).JumpPressed);
+            Assert.IsFalse(pilot.Decide(Observation(clock.TimeOfBeat(2) - 0.05), 1f / 60f).JumpPressed);
+            Assert.IsTrue(pilot.Decide(Observation(clock.TimeOfBeat(2) + 0.05), 1f / 60f).JumpPressed);
+            Assert.AreEqual(BeatGrid.OfficialBeatPeriodSeconds, TheatreRhythmRules.FlightSeconds);
             Assert.AreEqual(0.150, TheatreRhythmRules.LandingWindowSeconds);
         }
 
         [Test]
-        public void OmissionAuditNeverPressesThenRetriesNormally()
+        public void OmissionAuditStartsThenOmitsAndRetriesNormally()
         {
-            var pilot = new TheatreActOneQaPilot(scenario: "floor");
+            var pilot = new TheatreActOneQaPilot(scenario: "omission");
             var clock = new BeatClock(BeatGrid.Official);
-            TheatreActOneQaCommand command = pilot.Decide(Observation(0), 1f / 60f);
-            Assert.AreEqual(1f, command.MoveAxis);
-            Assert.IsFalse(command.JumpPressed);
-            Assert.IsFalse(pilot.Decide(Observation(clock.TimeOfBeat(1) + 0.151), 1f / 60f).JumpPressed);
-            // The machine turns the omission into a fall once the window closes.
+            Assert.IsFalse(pilot.Decide(Observation(0), 1f / 60f).JumpPressed);
+            Assert.IsTrue(pilot.Decide(Observation(clock.TimeOfBeat(2) + 0.03), 1f / 60f).JumpPressed);
+            Assert.IsFalse(pilot.Decide(Observation(clock.TimeOfBeat(3) - 0.10), 1f / 60f).JumpPressed);
             var machine = new TheatreActOneMachine();
             machine.TryStartMusic();
             machine.TryBeginTraversal();
-            Assert.IsTrue(machine.AdvanceTraversal(clock.TimeOfBeat(1) + 0.151));
-            Assert.AreEqual(TheatreActOneState.Falling, machine.State);
+            machine.ReportJumpInput(clock.TimeOfBeat(2));
+            Assert.IsTrue(machine.AdvanceTraversal(clock.TimeOfBeat(3) + 0.151));
             pilot.Reset();
-            Assert.IsTrue(pilot.Decide(Observation(clock.TimeOfBeat(1) + 0.03), 1f / 60f).JumpPressed);
+            Assert.IsFalse(pilot.Decide(Observation(clock.TimeOfBeat(1)), 1f / 60f).JumpPressed);
+            Assert.IsTrue(pilot.Decide(Observation(clock.TimeOfBeat(2) + 0.03), 1f / 60f).JumpPressed);
+            Assert.IsTrue(pilot.Decide(Observation(clock.TimeOfBeat(3) + 0.03), 1f / 60f).JumpPressed);
         }
 
         private static TheatreActOneQaObservation Observation(double time)
