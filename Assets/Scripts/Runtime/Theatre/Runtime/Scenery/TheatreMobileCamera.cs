@@ -76,7 +76,8 @@ namespace YunaLegend.Theatre.Runtime
                 float required = TheatreRhythmRoute.X(next) + TheatreRhythmRoute.SupportWidth(next) * 0.5f - player.position.x;
                 WebQaRuntime.LogEvent("theatre_act1_camera", "ahead=" + ahead.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)
                     + ";required=" + required.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)
-                    + ";width=" + (view.orthographicSize * 2f * view.aspect).ToString("F3", System.Globalization.CultureInfo.InvariantCulture));
+                    + ";width=" + (view.orthographicSize * 2f * view.aspect).ToString("F3", System.Globalization.CultureInfo.InvariantCulture)
+                    + ";player_x=" + player.position.x.ToString("F3", System.Globalization.CultureInfo.InvariantCulture));
             }
         }
     }

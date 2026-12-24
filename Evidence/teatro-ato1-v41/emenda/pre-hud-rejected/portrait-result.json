@@ -1,0 +1,124 @@
+{
+  "name": "portrait",
+  "url": "http://127.0.0.1:8080/?qa=1&qa_autoplay=1&qa_scene=Theatre_Gameplay&qa_theatre_mobile=1",
+  "viewport": {
+    "width": 390,
+    "height": 844
+  },
+  "done": true,
+  "failures": 0,
+  "waiting": 7,
+  "starts": 1,
+  "presses": 7,
+  "dialogue": 7,
+  "onbeat_offsets_ms": [
+    11.4,
+    6.8,
+    2.2,
+    13.6,
+    9,
+    3.4,
+    15.8
+  ],
+  "waited_seconds": [
+    1.033
+  ],
+  "camera": [
+    {
+      "ahead": 4.3,
+      "required": 3.554,
+      "width": 6.4,
+      "player_x": -8.046
+    },
+    {
+      "ahead": 4.3,
+      "required": 3.554,
+      "width": 6.4,
+      "player_x": -8.046
+    },
+    {
+      "ahead": 4.3,
+      "required": 3.554,
+      "width": 6.4,
+      "player_x": -8.046
+    },
+    {
+      "ahead": 3.969,
+      "required": 1.154,
+      "width": 6.4,
+      "player_x": -5.646
+    },
+    {
+      "ahead": 4.299,
+      "required": 3.554,
+      "width": 6.4,
+      "player_x": -5.492
+    },
+    {
+      "ahead": 3.969,
+      "required": 1.254,
+      "width": 6.4,
+      "player_x": -3.192
+    },
+    {
+      "ahead": 4.298,
+      "required": 3.554,
+      "width": 6.4,
+      "player_x": -2.938
+    },
+    {
+      "ahead": 3.969,
+      "required": 1.354,
+      "width": 6.4,
+      "player_x": -0.738
+    },
+    {
+      "ahead": 4.298,
+      "required": 3.554,
+      "width": 6.4,
+      "player_x": -0.384
+    },
+    {
+      "ahead": 3.947,
+      "required": 1.454,
+      "width": 6.4,
+      "player_x": 1.716
+    },
+    {
+      "ahead": 4.297,
+      "required": 3.554,
+      "width": 6.4,
+      "player_x": 2.17
+    },
+    {
+      "ahead": 3.947,
+      "required": 1.454,
+      "width": 6.4,
+      "player_x": 4.27
+    },
+    {
+      "ahead": 4.297,
+      "required": 3.554,
+      "width": 6.4,
+      "player_x": 4.724
+    },
+    {
+      "ahead": 3.949,
+      "required": 1.554,
+      "width": 6.4,
+      "player_x": 6.724
+    },
+    {
+      "ahead": 4.297,
+      "required": 3.554,
+      "width": 6.4,
+      "player_x": 7.278
+    },
+    {
+      "ahead": 3.95,
+      "required": 1.754,
+      "width": 6.4,
+      "player_x": 9.078
+    }
+  ]
+}

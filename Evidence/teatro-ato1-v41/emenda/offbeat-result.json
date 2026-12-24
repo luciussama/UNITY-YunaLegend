@@ -1,0 +1,156 @@
+{
+  "name": "offbeat",
+  "url": "http://127.0.0.1:8080/?qa=1&qa_autoplay=1&qa_scene=Theatre_Gameplay&qa_theatre=offbeat",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "done": true,
+  "failures": 1,
+  "waiting": 9,
+  "starts": 2,
+  "presses": 9,
+  "dialogue": 7,
+  "onbeat_offsets_ms": [
+    12.4,
+    9.4,
+    5.8,
+    1.2,
+    12.6,
+    6,
+    3.4,
+    14.8
+  ],
+  "waited_seconds": [
+    1.034,
+    1.031
+  ],
+  "camera": [
+    {
+      "ahead": 6,
+      "required": 3.554,
+      "width": 9.8,
+      "player_x": -8.046
+    },
+    {
+      "ahead": 6,
+      "required": 3.554,
+      "width": 9.8,
+      "player_x": -8.046
+    },
+    {
+      "ahead": 6,
+      "required": 3.554,
+      "width": 9.8,
+      "player_x": -8.046
+    },
+    {
+      "ahead": 5.63,
+      "required": 1.154,
+      "width": 9.8,
+      "player_x": -5.646
+    },
+    {
+      "ahead": 5.999,
+      "required": 3.554,
+      "width": 9.8,
+      "player_x": -5.492
+    },
+    {
+      "ahead": 6,
+      "required": 3.554,
+      "width": 9.8,
+      "player_x": -8.046
+    },
+    {
+      "ahead": 6,
+      "required": 3.554,
+      "width": 9.8,
+      "player_x": -8.046
+    },
+    {
+      "ahead": 6,
+      "required": 3.554,
+      "width": 9.8,
+      "player_x": -8.046
+    },
+    {
+      "ahead": 5.621,
+      "required": 1.054,
+      "width": 9.8,
+      "player_x": -5.546
+    },
+    {
+      "ahead": 5.999,
+      "required": 3.554,
+      "width": 9.8,
+      "player_x": -5.492
+    },
+    {
+      "ahead": 5.628,
+      "required": 3.552,
+      "width": 9.8,
+      "player_x": -2.936
+    },
+    {
+      "ahead": 5.999,
+      "required": 3.554,
+      "width": 9.8,
+      "player_x": -2.938
+    },
+    {
+      "ahead": 5.598,
+      "required": 1.054,
+      "width": 9.8,
+      "player_x": -0.438
+    },
+    {
+      "ahead": 5.999,
+      "required": 3.554,
+      "width": 9.8,
+      "player_x": -0.384
+    },
+    {
+      "ahead": 5.638,
+      "required": 1.054,
+      "width": 9.8,
+      "player_x": 2.116
+    },
+    {
+      "ahead": 5.999,
+      "required": 3.554,
+      "width": 9.8,
+      "player_x": 2.17
+    },
+    {
+      "ahead": 5.624,
+      "required": 1.054,
+      "width": 9.8,
+      "player_x": 4.67
+    },
+    {
+      "ahead": 5.999,
+      "required": 3.554,
+      "width": 9.8,
+      "player_x": 4.724
+    },
+    {
+      "ahead": 5.636,
+      "required": 1.154,
+      "width": 9.8,
+      "player_x": 7.124
+    },
+    {
+      "ahead": 5.999,
+      "required": 3.554,
+      "width": 9.8,
+      "player_x": 7.278
+    },
+    {
+      "ahead": 5.613,
+      "required": 1.254,
+      "width": 9.8,
+      "player_x": 9.578
+    }
+  ]
+}

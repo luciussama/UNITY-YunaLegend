@@ -1,0 +1,20 @@
+{
+  "path": "/Users/sergio/repos/UNITY-YunaLegend-teatro/Builds/Mac/YunaLegend.app",
+  "bytes": 1072466890,
+  "files": 238,
+  "architecture": "arm64",
+  "build_seconds": 11.597,
+  "scenes": [
+    "Assets/Scenes/TitleScreen.unity",
+    "Assets/Art/Illustrated25D/Environment/Stage2Runtime/Fase-Jogavel-Completa.unity",
+    "Assets/Scenes/ToyRoom_Gameplay.unity",
+    "Assets/Scenes/Arena_Gameplay.unity",
+    "Assets/Scenes/BearChase_Gameplay.unity",
+    "Assets/Scenes/Picnic_Gameplay.unity",
+    "Assets/Scenes/DreamWorld_Gameplay.unity",
+    "Assets/Scenes/Brinquedao_Gameplay.unity",
+    "Assets/Scenes/City_Gameplay.unity",
+    "Assets/Scenes/FlowerHouse_Gameplay.unity",
+    "Assets/Scenes/Theatre_Gameplay.unity"
+  ]
+}

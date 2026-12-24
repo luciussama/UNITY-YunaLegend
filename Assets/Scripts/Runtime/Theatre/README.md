@@ -59,3 +59,6 @@ de caminhada anterior ao primeiro pulo. Grade e janela continuam intactas.
 Na queda, apenas as colisoes com os suportes suspensos sao ignoradas;
 o chao continua ativo. As colisoes da rota sao restauradas na interrupcao
 e antes do respawn, evitando que uma falha fique presa entre os apoios.
+
+## Emenda v4.1 — 24/12/2026
+Travessia sem auto-walk: o direcional é decorativo. Yuna repousa com pulso em cada apoio; somente um aperto OnBeat inicia o salto até o próximo centro. Silêncio não causa falha, mesmo após iniciar. OffBeat provoca queda/interrupção e checkpoint parado. QA `omission` agora prova espera longa (24 batidas) sem falhas e depois completa; `offbeat` mantém queda e recuperação. Grade e janela de 150 ms preservadas.

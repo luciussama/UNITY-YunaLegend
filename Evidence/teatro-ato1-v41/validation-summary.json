@@ -1,0 +1,190 @@
+{
+  "version": "4.1-emenda",
+  "scenarios": [
+    {
+      "name": "desktop",
+      "url": "http://127.0.0.1:8080/?qa=1&qa_autoplay=1&qa_scene=Theatre_Gameplay",
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "done": true,
+      "failures": 0,
+      "waiting": 7,
+      "starts": 1,
+      "presses": 7,
+      "dialogue": 7,
+      "onbeat_offsets_ms": [
+        11.4,
+        6.8,
+        0.2,
+        13.6,
+        8,
+        3.4,
+        13.8
+      ],
+      "waited_seconds": [
+        1.033
+      ]
+    },
+    {
+      "name": "portrait",
+      "url": "http://127.0.0.1:8080/?qa=1&qa_autoplay=1&qa_scene=Theatre_Gameplay&qa_theatre_mobile=1",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "done": true,
+      "failures": 0,
+      "waiting": 7,
+      "starts": 1,
+      "presses": 7,
+      "dialogue": 7,
+      "onbeat_offsets_ms": [
+        11.4,
+        5.8,
+        1.2,
+        12.6,
+        8,
+        3.4,
+        14.8
+      ],
+      "waited_seconds": [
+        1.033
+      ]
+    },
+    {
+      "name": "landscape",
+      "url": "http://127.0.0.1:8080/?qa=1&qa_autoplay=1&qa_scene=Theatre_Gameplay&qa_theatre_mobile=1",
+      "viewport": {
+        "width": 844,
+        "height": 390
+      },
+      "done": true,
+      "failures": 0,
+      "waiting": 7,
+      "starts": 1,
+      "presses": 7,
+      "dialogue": 7,
+      "onbeat_offsets_ms": [
+        11.4,
+        6.8,
+        2.2,
+        13.6,
+        9,
+        2.4,
+        15.8
+      ],
+      "waited_seconds": [
+        1.033
+      ]
+    },
+    {
+      "name": "omission",
+      "url": "http://127.0.0.1:8080/?qa=1&qa_autoplay=1&qa_scene=Theatre_Gameplay&qa_theatre=omission",
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "done": true,
+      "failures": 0,
+      "waiting": 7,
+      "starts": 1,
+      "presses": 7,
+      "dialogue": 7,
+      "onbeat_offsets_ms": [
+        6.8,
+        14.6,
+        9,
+        3.4,
+        15.8,
+        11.2,
+        6.6
+      ],
+      "waited_seconds": [
+        12.266
+      ]
+    },
+    {
+      "name": "offbeat",
+      "url": "http://127.0.0.1:8080/?qa=1&qa_autoplay=1&qa_scene=Theatre_Gameplay&qa_theatre=offbeat",
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "done": true,
+      "failures": 1,
+      "waiting": 9,
+      "starts": 2,
+      "presses": 9,
+      "dialogue": 7,
+      "onbeat_offsets_ms": [
+        12.4,
+        9.4,
+        5.8,
+        1.2,
+        12.6,
+        6,
+        3.4,
+        14.8
+      ],
+      "waited_seconds": [
+        1.034,
+        1.031
+      ]
+    }
+  ],
+  "long_rest": {
+    "initial_seconds": 12.266,
+    "between_first_two_inputs_seconds": 12.267000000000001,
+    "stationary_samples": 22,
+    "x_drift": 0.0
+  },
+  "editmode": {
+    "passed": 1064,
+    "failed": 0
+  },
+  "notes": [
+    "Mobile emulado Chromium; sem teste em aparelho fisico.",
+    "D-pad visivel decorativo, componente desabilitado e graficos sem raycast.",
+    "Grade e janela intactas; sem omissao e sem auto-walk."
+  ],
+  "apk": {
+    "path": "/Users/sergio/repos/UNITY-YunaLegend-teatro/Builds/Android/YunaLegend-teatro-ato1-v41.apk",
+    "bytes": 487698264,
+    "sha256": "7618bf56b1c58301c3e0a36f3bc6cad594137b517bb2cdf24de713dd9758d74b",
+    "architecture": "ARM64",
+    "zip_crc": "ok"
+  },
+  "mac": {
+    "path": "/Users/sergio/repos/UNITY-YunaLegend-teatro/Builds/Mac/YunaLegend.app",
+    "bytes": 1072466890,
+    "files": 238,
+    "architecture": "arm64",
+    "build_seconds": 11.597,
+    "scenes": [
+      "Assets/Scenes/TitleScreen.unity",
+      "Assets/Art/Illustrated25D/Environment/Stage2Runtime/Fase-Jogavel-Completa.unity",
+      "Assets/Scenes/ToyRoom_Gameplay.unity",
+      "Assets/Scenes/Arena_Gameplay.unity",
+      "Assets/Scenes/BearChase_Gameplay.unity",
+      "Assets/Scenes/Picnic_Gameplay.unity",
+      "Assets/Scenes/DreamWorld_Gameplay.unity",
+      "Assets/Scenes/Brinquedao_Gameplay.unity",
+      "Assets/Scenes/City_Gameplay.unity",
+      "Assets/Scenes/FlowerHouse_Gameplay.unity",
+      "Assets/Scenes/Theatre_Gameplay.unity"
+    ]
+  },
+  "desktop": {
+    "path": "/Users/sergio/Desktop/YunaLegend.app",
+    "bytes": 1072466890,
+    "backup": "/Users/sergio/repos/UNITY-YunaLegend-teatro/Builds/Mac/Backups/Desktop-before-v41-emenda-20261224-165651.app",
+    "files_match": true,
+    "launch_pid": 64686,
+    "alive_seconds": 8,
+    "closed": true,
+    "immediate_exceptions": false
+  },
+  "deviations": []
+}

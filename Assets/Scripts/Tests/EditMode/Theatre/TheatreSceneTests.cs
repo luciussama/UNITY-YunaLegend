@@ -146,8 +146,7 @@ namespace YunaLegend.Theatre.Tests
                 Assert.AreEqual(TheatreActOneState.Traversal, actOne.State);
                 Assert.IsTrue(actOne.Machine.IsWaiting);
                 Assert.IsFalse(actOne.Machine.AutoWalk);
-                actOne.Machine.ReportJumpInput(actOne.Clock.TimeOfBeat(0));
-                actOne.Machine.AdvanceTraversal(actOne.Clock.TimeOfBeat(1) + 0.151);
+                actOne.Machine.ReportJumpInput(actOne.Clock.TimeOfBeat(0) + 0.2);
                 Assert.AreEqual(TheatreActOneState.Falling, actOne.State);
                 actOne.Machine.ReportStageFloor();
                 Assert.AreEqual(TheatreActOneState.Disturbance, actOne.State);
@@ -207,6 +206,11 @@ namespace YunaLegend.Theatre.Tests
                 var dpad = UnityEngine.Object.FindFirstObjectByType<MobileDirectionalPad>();
                 Assert.IsNotNull(dpad);
                 Assert.IsTrue(dpad.FullRegionDominantAxis);
+                Assert.IsFalse(dpad.enabled, "Decorative D-pad has no input handler");
+                foreach (UnityEngine.UI.Graphic graphic in dpad.GetComponentsInChildren<UnityEngine.UI.Graphic>(true))
+                {
+                    Assert.IsFalse(graphic.raycastTarget, "Decorative D-pad cannot intercept touches");
+                }
 
                 var holdButton = UnityEngine.Object.FindFirstObjectByType<MobileHoldButton>();
                 Assert.IsNotNull(holdButton);
@@ -218,12 +222,12 @@ namespace YunaLegend.Theatre.Tests
                     button = PointerEventData.InputButton.Left
                 };
                 holdButton.OnPointerDown(jumpPointer);
-                Assert.AreEqual(1f, player.ExternalMoveInput, 0.001f);
+                Assert.AreEqual(0f, player.ExternalMoveInput, 0.001f, "D-pad is decorative");
                 Assert.IsFalse(player.HasPendingJump, "Input alone cannot bypass rhythm validation");
                 player.ExecuteRhythmJump();
                 Assert.IsTrue(player.HasPendingJump, "Accepted rhythm command buffers the physical jump");
                 holdButton.OnPointerUp(jumpPointer);
-                Assert.AreEqual(1f, player.ExternalMoveInput, 0.001f);
+                Assert.AreEqual(0f, player.ExternalMoveInput, 0.001f, "D-pad is decorative");
 
                 var clip = Resources.Load<AudioClip>(ThemeResourcePath);
                 Assert.IsNotNull(clip);

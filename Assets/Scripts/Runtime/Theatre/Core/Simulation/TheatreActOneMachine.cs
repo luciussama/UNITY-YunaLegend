@@ -81,13 +81,15 @@ namespace YunaLegend.Theatre.Core
         public int JumpCount { get; private set; }
         public bool TraversalStarted { get; private set; }
         public int FirstInputBeatIndex { get; private set; } = -1;
-        public bool IsWaiting => State == TheatreActOneState.Traversal && !TraversalStarted;
-        public bool AutoWalk => State == TheatreActOneState.Traversal && TraversalStarted;
+        public bool JumpInProgress { get; private set; }
+        public bool IsWaiting => State == TheatreActOneState.Traversal && !JumpInProgress;
+        public bool AutoWalk => false;
         public bool RouteSupportsEnabled => State != TheatreActOneState.Falling;
 
         private void ResetWaiting()
         {
             TraversalStarted = false;
+            JumpInProgress = false;
             FirstInputBeatIndex = -1;
             RequiredBeatIndex = 1;
             JumpCount = 0;
@@ -124,40 +126,42 @@ namespace YunaLegend.Theatre.Core
         public TheatreLandingResult ReportJumpInput(double time)
         {
             if (State != TheatreActOneState.Traversal) return TheatreLandingResult.Ignored;
-            if (JumpCount >= TheatreRhythmRoute.Count - 1) return TheatreLandingResult.Ignored;
             var clock = new BeatClock(BeatGrid.Official);
             var result = TheatreRhythmRules.ClassifyInput(clock, time);
-            if (IsWaiting)
-            {
-                if (result != TheatreLandingResult.OnBeat)
-                {
-                    return TheatreLandingResult.Ignored;
-                }
-                int firstBeat = (int)Math.Round(clock.BeatPositionAt(time));
-                FirstInputBeatIndex = firstBeat;
-                TraversalStarted = true;
-                JumpCount = 1;
-                RequiredBeatIndex = firstBeat + 1;
-                return TheatreLandingResult.OnBeat;
-            }
             if (result == TheatreLandingResult.OffBeat)
             {
                 Apply(TheatreActOneState.Falling);
                 return result;
             }
-            int nearest = (int)Math.Round(clock.BeatPositionAt(time));
-            if (nearest != RequiredBeatIndex) return TheatreLandingResult.Ignored;
+            if (JumpInProgress || JumpCount >= TheatreRhythmRoute.Count - 1)
+            {
+                return TheatreLandingResult.Ignored;
+            }
+            int beat = (int)Math.Round(clock.BeatPositionAt(time));
+            if (TraversalStarted && beat < RequiredBeatIndex)
+            {
+                return TheatreLandingResult.Ignored;
+            }
+            if (!TraversalStarted)
+            {
+                FirstInputBeatIndex = beat;
+                TraversalStarted = true;
+            }
+            JumpInProgress = true;
             JumpCount++;
-            RequiredBeatIndex++;
-            return result;
+            RequiredBeatIndex = beat + 1;
+            return TheatreLandingResult.OnBeat;
         }
 
+        public void ReportJumpLanded()
+        {
+            JumpInProgress = false;
+        }
+
+        // Compatibility API: the clock never turns silence into a failure.
         public bool AdvanceTraversal(double time)
         {
-            if (State != TheatreActOneState.Traversal || !TraversalStarted || JumpCount >= TheatreRhythmRoute.Count - 1) return false;
-            var clock = new BeatClock(BeatGrid.Official);
-            if (time <= clock.TimeOfBeat(RequiredBeatIndex) + 0.150 + 1e-9) return false;
-            return Apply(TheatreActOneState.Falling);
+            return false;
         }
 
         public bool ReportStageFloor()
@@ -174,7 +178,11 @@ namespace YunaLegend.Theatre.Core
 
         public TheatreLandingResult ReportLanding(double time, bool stageFloor)
         {
-            if (!stageFloor) return TheatreLandingResult.Ignored;
+            if (!stageFloor)
+            {
+                ReportJumpLanded();
+                return TheatreLandingResult.Ignored;
+            }
             return ReportStageFloor() ? TheatreLandingResult.StageFloor : TheatreLandingResult.Ignored;
         }
 

@@ -45,7 +45,7 @@ namespace YunaLegend.Theatre.Runtime
                 && player.ActOne.State == YunaLegend.Theatre.Core.TheatreActOneState.Traversal;
             if (directionalPad != null)
             {
-                directionalPad.gameObject.SetActive(!traversal);
+                directionalPad.gameObject.SetActive(true);
             }
             if (pulseVisual != null && traversal)
             {
@@ -54,15 +54,7 @@ namespace YunaLegend.Theatre.Runtime
                 pulseVisual.localScale = Vector3.one * (1f + 0.12f * pulse);
                 jumpImage.color = Color.Lerp(new Color(0.75f, 0.63f, 0.25f), Color.white, pulse);
             }
-            // So dispara pulo pelo D-PAD se o toque for estritamente na haste superior (sem componente horizontal),
-            // evitando pulo acidental ao tocar nos cantos superiores para caminhar.
-            if (directionalPad != null
-                && Mathf.Abs(directionalPad.Direction.x) < 0.01f
-                && directionalPad.ConsumeJumpPressed()
-                && player != null)
-            {
-                player.PressJump();
-            }
+
         }
 
         public void RebuildControls()
@@ -91,6 +83,11 @@ namespace YunaLegend.Theatre.Runtime
 
             directionalPad = MobileDirectionalPad.Create(controlsRoot, OnDirectionChanged, analog: false);
             directionalPad.SetFullRegionDominantAxis(true);
+            directionalPad.enabled = false;
+            foreach (Graphic graphic in directionalPad.GetComponentsInChildren<Graphic>(true))
+            {
+                graphic.raycastTarget = false;
+            }
             ApplyFallbackReferencePlacement(directionalPad.GetComponent<RectTransform>(), rightSide: false);
 
             var jumpGo = new GameObject("Touch_Jump", typeof(RectTransform), typeof(Image), typeof(MobileHoldButton));
@@ -141,10 +138,7 @@ namespace YunaLegend.Theatre.Runtime
 
         private void OnDirectionChanged(Vector2 direction)
         {
-            if (player != null)
-            {
-                player.SetMoveInput(direction.x);
-            }
+            // Decorative only: no movement or jump command leaves this pad.
         }
 
         private void OnJumpHeldChanged(bool held)

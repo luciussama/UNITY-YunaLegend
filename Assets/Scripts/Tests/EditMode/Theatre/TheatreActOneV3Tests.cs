@@ -27,6 +27,7 @@ namespace YunaLegend.Theatre.Tests
             Assert.AreEqual(TheatreLandingResult.Ignored, machine.ReportLanding(0, false));
             Assert.AreEqual(TheatreLandingResult.OnBeat, machine.ReportJumpInput(clock.TimeOfBeat(1)));
             Assert.AreEqual(1, machine.JumpCount);
+            machine.ReportJumpLanded();
             Assert.AreEqual(TheatreLandingResult.OffBeat, machine.ReportJumpInput(clock.TimeOfBeat(2) + 0.2));
             Assert.AreEqual(TheatreActOneState.Falling, machine.State);
             Assert.IsTrue(machine.ReportStageFloor());
@@ -79,14 +80,14 @@ namespace YunaLegend.Theatre.Tests
             var clock = new BeatClock(BeatGrid.Official);
             Assert.IsFalse(pilot.Decide(Observation(0), 1f / 60f).JumpPressed);
             Assert.IsTrue(pilot.Decide(Observation(clock.TimeOfBeat(2) + 0.03), 1f / 60f).JumpPressed);
-            double early = clock.TimeOfBeat(3) - 0.215;
+            double early = clock.TimeOfBeat(4) + BeatGrid.OfficialBeatPeriodSeconds * 0.5;
             Assert.IsTrue(pilot.Decide(Observation(early), 1f / 60f).JumpPressed);
             Assert.AreEqual(TheatreLandingResult.OffBeat, TheatreRhythmRules.ClassifyInput(clock, early));
             pilot.Reset();
             Assert.IsFalse(pilot.Decide(Observation(clock.TimeOfBeat(1)), 1f / 60f).JumpPressed);
             Assert.IsTrue(pilot.Decide(Observation(clock.TimeOfBeat(2) + 0.03), 1f / 60f).JumpPressed);
             Assert.IsFalse(pilot.Decide(Observation(early), 1f / 60f).JumpPressed);
-            Assert.IsTrue(pilot.Decide(Observation(clock.TimeOfBeat(3) + 0.03), 1f / 60f).JumpPressed);
+            Assert.IsTrue(pilot.Decide(Observation(clock.TimeOfBeat(6) + 0.03), 1f / 60f).JumpPressed);
         }
 
         [Test]
@@ -103,22 +104,21 @@ namespace YunaLegend.Theatre.Tests
         }
 
         [Test]
-        public void OmissionAuditStartsThenOmitsAndRetriesNormally()
+        public void LongWaitDoesNotCauseOmissionFailureAfterAnyLanding()
         {
-            var pilot = new TheatreActOneQaPilot(scenario: "omission");
-            var clock = new BeatClock(BeatGrid.Official);
-            Assert.IsFalse(pilot.Decide(Observation(0), 1f / 60f).JumpPressed);
-            Assert.IsTrue(pilot.Decide(Observation(clock.TimeOfBeat(2) + 0.03), 1f / 60f).JumpPressed);
-            Assert.IsFalse(pilot.Decide(Observation(clock.TimeOfBeat(3) - 0.10), 1f / 60f).JumpPressed);
             var machine = new TheatreActOneMachine();
             machine.TryStartMusic();
             machine.TryBeginTraversal();
-            machine.ReportJumpInput(clock.TimeOfBeat(2));
-            Assert.IsTrue(machine.AdvanceTraversal(clock.TimeOfBeat(3) + 0.151));
-            pilot.Reset();
-            Assert.IsFalse(pilot.Decide(Observation(clock.TimeOfBeat(1)), 1f / 60f).JumpPressed);
-            Assert.IsTrue(pilot.Decide(Observation(clock.TimeOfBeat(2) + 0.03), 1f / 60f).JumpPressed);
-            Assert.IsTrue(pilot.Decide(Observation(clock.TimeOfBeat(3) + 0.03), 1f / 60f).JumpPressed);
+            var clock = new BeatClock(BeatGrid.Official);
+            for (int jump = 0; jump < 3; jump++)
+            {
+                Assert.AreEqual(TheatreLandingResult.OnBeat, machine.ReportJumpInput(clock.TimeOfBeat(1000 * (jump + 1))));
+                machine.ReportJumpLanded();
+                Assert.IsTrue(machine.IsWaiting);
+                Assert.IsFalse(machine.AutoWalk);
+                Assert.IsFalse(machine.AdvanceTraversal(clock.TimeOfBeat(1000 * (jump + 2))));
+                Assert.AreEqual(TheatreActOneState.Traversal, machine.State);
+            }
         }
 
         private static TheatreActOneQaObservation Observation(double time)
@@ -177,6 +177,7 @@ namespace YunaLegend.Theatre.Tests
                 {
                     presses++;
                     Assert.AreEqual(TheatreLandingResult.OnBeat, machine.ReportJumpInput(time));
+                    machine.ReportJumpLanded();
                 }
                 Assert.IsFalse(machine.AdvanceTraversal(time), "Pilot must never omit a required beat");
                 time += dt;

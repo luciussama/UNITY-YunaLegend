@@ -31,12 +31,12 @@ namespace YunaLegend.Theatre.Tests
 
         [TestCase(0.2)]
         [TestCase(-0.2)]
-        public void OffbeatWhileWaitingIsIgnored(double offset)
+        public void OffbeatWhileWaitingFalls(double offset)
         {
             var machine = Waiting();
             double t = new BeatClock(BeatGrid.Official).TimeOfBeat(9) + offset;
-            Assert.AreEqual(TheatreLandingResult.Ignored, machine.ReportJumpInput(t));
-            Assert.IsTrue(machine.IsWaiting);
+            Assert.AreEqual(TheatreLandingResult.OffBeat, machine.ReportJumpInput(t));
+            Assert.AreEqual(TheatreActOneState.Falling, machine.State);
             Assert.IsFalse(machine.AutoWalk);
             Assert.AreEqual(0, machine.JumpCount);
         }
@@ -44,18 +44,36 @@ namespace YunaLegend.Theatre.Tests
         [TestCase(2)]
         [TestCase(19)]
         [TestCase(101)]
-        public void FirstOnBeatStartsAndAnchorsNextRequiredBeat(int firstBeat)
+        public void EveryLandingReturnsToPermanentSafeWaiting(int firstBeat)
         {
             var machine = Waiting();
             var clock = new BeatClock(BeatGrid.Official);
             Assert.AreEqual(TheatreLandingResult.OnBeat, machine.ReportJumpInput(clock.TimeOfBeat(firstBeat) + 0.03));
             Assert.IsTrue(machine.TraversalStarted);
-            Assert.IsTrue(machine.AutoWalk);
+            Assert.IsFalse(machine.AutoWalk);
+            Assert.IsTrue(machine.JumpInProgress);
             Assert.AreEqual(1, machine.JumpCount);
             Assert.AreEqual(firstBeat, machine.FirstInputBeatIndex);
             Assert.AreEqual(firstBeat + 1, machine.RequiredBeatIndex);
             Assert.IsFalse(machine.AdvanceTraversal(clock.TimeOfBeat(firstBeat + 1) + 0.150));
-            Assert.IsTrue(machine.AdvanceTraversal(clock.TimeOfBeat(firstBeat + 1) + 0.151));
+            Assert.IsFalse(machine.AdvanceTraversal(clock.TimeOfBeat(firstBeat + 100)));
+            Assert.AreEqual(TheatreLandingResult.Ignored, machine.ReportJumpInput(clock.TimeOfBeat(firstBeat + 2)));
+            machine.ReportJumpLanded();
+            Assert.IsTrue(machine.IsWaiting);
+            Assert.IsFalse(machine.JumpInProgress);
+            Assert.AreEqual(TheatreLandingResult.OnBeat, machine.ReportJumpInput(clock.TimeOfBeat(firstBeat + 101)));
+            Assert.AreEqual(2, machine.JumpCount);
+        }
+
+        [Test]
+        public void OffbeatDuringFlightStillFalls()
+        {
+            var machine = Waiting();
+            var clock = new BeatClock(BeatGrid.Official);
+            machine.ReportJumpInput(clock.TimeOfBeat(4));
+            Assert.IsTrue(machine.JumpInProgress);
+            Assert.AreEqual(TheatreLandingResult.OffBeat, machine.ReportJumpInput(clock.TimeOfBeat(4) + 0.2));
+            Assert.AreEqual(TheatreActOneState.Falling, machine.State);
         }
 
         [Test]
@@ -64,6 +82,7 @@ namespace YunaLegend.Theatre.Tests
             var machine = Waiting();
             var clock = new BeatClock(BeatGrid.Official);
             machine.ReportJumpInput(clock.TimeOfBeat(4));
+            machine.ReportJumpLanded();
             Assert.AreEqual(TheatreLandingResult.OffBeat, machine.ReportJumpInput(clock.TimeOfBeat(5) - 0.2));
             Assert.IsFalse(machine.RouteSupportsEnabled, "A real fall must pass through the suspended supports");
             Assert.IsTrue(machine.ReportStageFloor());

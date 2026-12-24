@@ -188,7 +188,7 @@ namespace YunaLegend.Theatre.Runtime
             return Machine.ReportJumpInput(MusicTimeSeconds);
         }
 
-        /// <summary>Detecta a omissao do aperto na batida exigida; true quando ela vira queda.</summary>
+        /// <summary>Compatibilidade: esperar entre pulos nunca gera falha.</summary>
         public bool AdvanceTraversalClock()
         {
             EnsureInitialized();

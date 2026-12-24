@@ -42,6 +42,8 @@ namespace YunaLegend.Theatre.Runtime
         private float keyboardMoveInput;
         private float qaMoveInput;
         private float jumpBufferTimer;
+        private float jumpTargetX;
+        private float jumpHorizontalSpeed;
         private bool wasGrounded;
         private bool suppressCheckpointLanding;
         private readonly ContactPoint2D[] supportContacts = new ContactPoint2D[16];
@@ -110,7 +112,7 @@ namespace YunaLegend.Theatre.Runtime
 
         public void SetMoveInput(float axis)
         {
-            externalMoveInput = Mathf.Clamp(axis, -1f, 1f);
+            externalMoveInput = 0f;
         }
 
         public void PressJump()
@@ -124,6 +126,9 @@ namespace YunaLegend.Theatre.Runtime
 
         public void ExecuteRhythmJump()
         {
+            int destination = actOne != null ? actOne.Machine.JumpCount : TheatreRhythmRoute.NextIndex(transform.position.x);
+            jumpTargetX = TheatreRhythmRoute.X(destination);
+            jumpHorizontalSpeed = (jumpTargetX - transform.position.x) / (float)TheatreRhythmRules.FlightSeconds;
             jumpBufferTimer = (float)TheatreRhythmRules.FlightSeconds + JumpBufferDuration;
         }
 
@@ -266,6 +271,12 @@ namespace YunaLegend.Theatre.Runtime
             IsGrounded = CheckGrounded();
             if (IsGrounded && !wasGrounded)
             {
+                if (actOne != null && actOne.State == TheatreActOneState.Traversal && IsGroundedOnFurniture && actOne.Machine.JumpInProgress)
+                {
+                    body.position = new Vector2(jumpTargetX, body.position.y);
+                    body.linearVelocity = Vector2.zero;
+                    actOne.Machine.ReportJumpLanded();
+                }
                 if (!suppressCheckpointLanding)
                 {
                     Landed?.Invoke(IsGroundedOnStageFloor);
@@ -298,7 +309,7 @@ namespace YunaLegend.Theatre.Runtime
                 IsGroundedOnFurniture = false;
             }
 
-            body.linearVelocity = new Vector2(axis * moveSpeed, vy);
+            body.linearVelocity = new Vector2(actOne != null && actOne.State == TheatreActOneState.Traversal ? jumpHorizontalSpeed : axis * moveSpeed, vy);
         }
 
         private void LateUpdate()
@@ -468,13 +479,13 @@ namespace YunaLegend.Theatre.Runtime
         {
             if (actOne != null && actOne.State == TheatreActOneState.Traversal)
             {
-                return actOne.Machine.AutoWalk ? 1f : 0f;
+                return 0f;
             }
             if (actOne != null && actOne.State == TheatreActOneState.Falling)
             {
                 return 0.35f;
             }
-            return Mathf.Clamp(externalMoveInput + keyboardMoveInput + qaMoveInput, -1f, 1f);
+            return 0f;
         }
 
         private void SampleQaAutoPlay(float dt)
@@ -530,8 +541,7 @@ namespace YunaLegend.Theatre.Runtime
                 }
 
                 if (keyboard.spaceKey.wasPressedThisFrame
-                    || keyboard.wKey.wasPressedThisFrame
-                    || keyboard.upArrowKey.wasPressedThisFrame)
+                    || keyboard.enterKey.wasPressedThisFrame)
                 {
                     jumpPressed = true;
                 }
@@ -549,8 +559,7 @@ namespace YunaLegend.Theatre.Runtime
                 }
 
                 if (Input.GetKeyDown(KeyCode.Space)
-                    || Input.GetKeyDown(KeyCode.W)
-                    || Input.GetKeyDown(KeyCode.UpArrow))
+                    || Input.GetKeyDown(KeyCode.Return))
                 {
                     jumpPressed = true;
                 }

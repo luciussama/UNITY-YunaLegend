@@ -1,0 +1,474 @@
+{
+  "version": "4.1",
+  "base_commit": "5c47172d",
+  "input_window_ms": 150,
+  "waiting_beats": 2,
+  "max_ahead_world_units": 6.5,
+  "scenarios": {
+    "desktop": {
+      "name": "desktop",
+      "url": "http://127.0.0.1:8080/?qa=1&qa_autoplay=1&qa_scene=Theatre_Gameplay",
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "done": true,
+      "failures": 0,
+      "waiting": 1,
+      "starts": 1,
+      "presses": 8,
+      "dialogue": 7,
+      "onbeat_offsets_ms": [
+        12.4,
+        17.6,
+        6.8,
+        12,
+        1.2,
+        7.4,
+        12.6
+      ],
+      "waited_seconds": [
+        1.034
+      ],
+      "camera": [
+        {
+          "ahead": 6,
+          "required": 3.554,
+          "width": 9.8
+        },
+        {
+          "ahead": 6,
+          "required": 3.554,
+          "width": 9.8
+        },
+        {
+          "ahead": 6,
+          "required": 3.554,
+          "width": 9.8
+        },
+        {
+          "ahead": 5.632,
+          "required": 1.254,
+          "width": 9.8
+        },
+        {
+          "ahead": 5.613,
+          "required": 1.252,
+          "width": 9.8
+        },
+        {
+          "ahead": 5.613,
+          "required": 1.35,
+          "width": 9.8
+        },
+        {
+          "ahead": 5.607,
+          "required": 1.348,
+          "width": 9.8
+        },
+        {
+          "ahead": 5.604,
+          "required": 1.445,
+          "width": 9.8
+        },
+        {
+          "ahead": 5.604,
+          "required": 1.543,
+          "width": 9.8
+        },
+        {
+          "ahead": 5.603,
+          "required": 1.641,
+          "width": 9.8
+        }
+      ]
+    },
+    "portrait": {
+      "name": "portrait",
+      "url": "http://127.0.0.1:8080/?qa=1&qa_autoplay=1&qa_scene=Theatre_Gameplay&qa_theatre_mobile=1",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "done": true,
+      "failures": 0,
+      "waiting": 1,
+      "starts": 1,
+      "presses": 8,
+      "dialogue": 7,
+      "onbeat_offsets_ms": [
+        11.4,
+        0.6,
+        6.8,
+        12,
+        1.2,
+        7.4,
+        13.6
+      ],
+      "waited_seconds": [
+        1.033
+      ],
+      "camera": [
+        {
+          "ahead": 4.3,
+          "required": 3.554,
+          "width": 6.4
+        },
+        {
+          "ahead": 4.3,
+          "required": 3.554,
+          "width": 6.4
+        },
+        {
+          "ahead": 4.3,
+          "required": 3.554,
+          "width": 6.4
+        },
+        {
+          "ahead": 3.915,
+          "required": 1.154,
+          "width": 6.4
+        },
+        {
+          "ahead": 3.913,
+          "required": 1.252,
+          "width": 6.4
+        },
+        {
+          "ahead": 3.905,
+          "required": 1.25,
+          "width": 6.4
+        },
+        {
+          "ahead": 3.888,
+          "required": 1.248,
+          "width": 6.4
+        },
+        {
+          "ahead": 3.887,
+          "required": 1.345,
+          "width": 6.4
+        },
+        {
+          "ahead": 3.893,
+          "required": 1.443,
+          "width": 6.4
+        },
+        {
+          "ahead": 3.954,
+          "required": 1.541,
+          "width": 6.4
+        }
+      ]
+    },
+    "landscape": {
+      "name": "landscape",
+      "url": "http://127.0.0.1:8080/?qa=1&qa_autoplay=1&qa_scene=Theatre_Gameplay&qa_theatre_mobile=1",
+      "viewport": {
+        "width": 844,
+        "height": 390
+      },
+      "done": true,
+      "failures": 0,
+      "waiting": 1,
+      "starts": 1,
+      "presses": 8,
+      "dialogue": 7,
+      "onbeat_offsets_ms": [
+        11.4,
+        0.6,
+        6.8,
+        12,
+        1.2,
+        7.4,
+        13.6
+      ],
+      "waited_seconds": [
+        1.033
+      ],
+      "camera": [
+        {
+          "ahead": 6.294,
+          "required": 3.554,
+          "width": 10.388
+        },
+        {
+          "ahead": 6.294,
+          "required": 3.554,
+          "width": 10.388
+        },
+        {
+          "ahead": 6.294,
+          "required": 3.554,
+          "width": 10.388
+        },
+        {
+          "ahead": 5.895,
+          "required": 1.154,
+          "width": 10.388
+        },
+        {
+          "ahead": 5.894,
+          "required": 1.252,
+          "width": 10.388
+        },
+        {
+          "ahead": 5.895,
+          "required": 1.35,
+          "width": 10.388
+        },
+        {
+          "ahead": 5.895,
+          "required": 1.448,
+          "width": 10.388
+        },
+        {
+          "ahead": 5.894,
+          "required": 1.545,
+          "width": 10.388
+        },
+        {
+          "ahead": 5.895,
+          "required": 1.643,
+          "width": 10.388
+        },
+        {
+          "ahead": 5.895,
+          "required": 1.741,
+          "width": 10.388
+        }
+      ]
+    },
+    "offbeat": {
+      "name": "offbeat",
+      "url": "http://127.0.0.1:8080/?qa=1&qa_autoplay=1&qa_scene=Theatre_Gameplay&qa_theatre=offbeat",
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "done": true,
+      "failures": 1,
+      "waiting": 2,
+      "starts": 2,
+      "presses": 10,
+      "dialogue": 7,
+      "onbeat_offsets_ms": [
+        13.4,
+        10.4,
+        15.6,
+        6.8,
+        11,
+        0.2,
+        5.4,
+        12.6
+      ],
+      "waited_seconds": [
+        1.035,
+        1.032
+      ],
+      "camera": [
+        {
+          "ahead": 6,
+          "required": 3.554,
+          "width": 9.8
+        },
+        {
+          "ahead": 6,
+          "required": 3.554,
+          "width": 9.8
+        },
+        {
+          "ahead": 6,
+          "required": 3.554,
+          "width": 9.8
+        },
+        {
+          "ahead": 6,
+          "required": 3.554,
+          "width": 9.8
+        },
+        {
+          "ahead": 6,
+          "required": 3.554,
+          "width": 9.8
+        },
+        {
+          "ahead": 6,
+          "required": 3.554,
+          "width": 9.8
+        },
+        {
+          "ahead": 5.6,
+          "required": 1.054,
+          "width": 9.8
+        },
+        {
+          "ahead": 5.598,
+          "required": 1.152,
+          "width": 9.8
+        },
+        {
+          "ahead": 5.61,
+          "required": 1.25,
+          "width": 9.8
+        },
+        {
+          "ahead": 5.616,
+          "required": 1.348,
+          "width": 9.8
+        },
+        {
+          "ahead": 5.617,
+          "required": 1.445,
+          "width": 9.8
+        },
+        {
+          "ahead": 5.595,
+          "required": 1.443,
+          "width": 9.8
+        },
+        {
+          "ahead": 5.599,
+          "required": 1.541,
+          "width": 9.8
+        }
+      ]
+    },
+    "omission": {
+      "name": "omission",
+      "url": "http://127.0.0.1:8080/?qa=1&qa_autoplay=1&qa_scene=Theatre_Gameplay&qa_theatre=omission",
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "done": true,
+      "failures": 1,
+      "waiting": 2,
+      "starts": 2,
+      "presses": 9,
+      "dialogue": 7,
+      "onbeat_offsets_ms": [
+        12.4,
+        10.4,
+        0.6,
+        4.8,
+        12,
+        16.2,
+        5.4,
+        12.6
+      ],
+      "waited_seconds": [
+        1.034,
+        1.032
+      ],
+      "camera": [
+        {
+          "ahead": 6,
+          "required": 3.554,
+          "width": 9.8
+        },
+        {
+          "ahead": 6,
+          "required": 3.554,
+          "width": 9.8
+        },
+        {
+          "ahead": 6,
+          "required": 3.554,
+          "width": 9.8
+        },
+        {
+          "ahead": 5.669,
+          "required": 1.154,
+          "width": 9.8
+        },
+        {
+          "ahead": 6,
+          "required": 3.554,
+          "width": 9.8
+        },
+        {
+          "ahead": 6,
+          "required": 3.554,
+          "width": 9.8
+        },
+        {
+          "ahead": 6,
+          "required": 3.554,
+          "width": 9.8
+        },
+        {
+          "ahead": 5.653,
+          "required": 1.054,
+          "width": 9.8
+        },
+        {
+          "ahead": 5.631,
+          "required": 1.052,
+          "width": 9.8
+        },
+        {
+          "ahead": 5.631,
+          "required": 1.15,
+          "width": 9.8
+        },
+        {
+          "ahead": 5.633,
+          "required": 1.248,
+          "width": 9.8
+        },
+        {
+          "ahead": 5.648,
+          "required": 1.345,
+          "width": 9.8
+        },
+        {
+          "ahead": 5.628,
+          "required": 1.343,
+          "width": 9.8
+        },
+        {
+          "ahead": 5.629,
+          "required": 1.441,
+          "width": 9.8
+        }
+      ]
+    }
+  },
+  "editmode": {
+    "total": "1063",
+    "passed": "1063",
+    "failed": "0",
+    "skipped": "0",
+    "start-time": "2026-12-24 19:32:15Z",
+    "end-time": "2026-12-24 19:33:13Z"
+  },
+  "apk": {
+    "path": "/Users/sergio/repos/UNITY-YunaLegend-teatro/Builds/Android/YunaLegend-teatro-ato1-v41.apk",
+    "bytes": 487695676,
+    "MiB": 465.102840423584,
+    "sha256": "abbf25a69feeb05678568dc8d91361d954173090b0bc6ca7412c459ce8af8b0d"
+  },
+  "mac": {
+    "bytes": 1072466890,
+    "files": 238,
+    "architecture": "arm64",
+    "path": "/Users/sergio/repos/UNITY-YunaLegend-teatro/Builds/Mac/YunaLegend.app"
+  },
+  "desktop": {
+    "path": "/Users/sergio/Desktop/YunaLegend.app",
+    "pid": 60226,
+    "alive_seconds": 8,
+    "closed": true,
+    "bytes": 1072466890,
+    "prior_instances_preserved": []
+  },
+  "opening_capture": "opening-close.png",
+  "deviations": [],
+  "notes": [
+    "Initial waiting position is the former launch point on the same scaffold; one-beat flight and route geometry preserved.",
+    "Falling ignores only suspended supports to prevent a post-start error getting stuck; floor collisions remain active.",
+    "Mobile QA uses viewport/touch emulation; no physical Android device test."
+  ],
+  "published_sha": "06ceba4784e7860a9302cc5db4be82b7b0043e8e"
+}

@@ -80,9 +80,10 @@ namespace YunaLegend.Theatre.Core
             }
             int beat = clock.BeatIndexAt(obs.MusicTimeSeconds);
             double phase = clock.PhaseInBeatAt(obs.MusicTimeSeconds);
+            int waitBeats = scenario == "omission" || scenario == "wait" ? 24 : WaitingBeats;
             if (firstBeat < 0)
             {
-                bool first = beat >= WaitingBeats && phase < 0.14;
+                bool first = beat >= waitBeats && phase < 0.14;
                 if (first)
                 {
                     firstBeat = beat;
@@ -90,31 +91,28 @@ namespace YunaLegend.Theatre.Core
                 }
                 return new TheatreActOneQaCommand(0f, first);
             }
-            if (!auditAttempted && (scenario == "omission" || scenario == "floor"))
+            // Each jump ends on a support. Leave a full quiet beat between
+            // commands, so QA proves the permanent resting state too.
+            int gapBeats = firstBeat == lastCommandBeat && waitBeats == 24 ? 24 : 2;
+            if (beat < lastCommandBeat + gapBeats || !obs.IsOnFurniture)
             {
-                if (obs.MusicTimeSeconds >= clock.TimeOfBeat(firstBeat + 1) - 0.14)
-                {
-                    auditAttempted = true;
-                    lastCommandBeat = firstBeat + 1;
-                }
-                return new TheatreActOneQaCommand(1f, false);
+                return TheatreActOneQaCommand.Idle;
             }
             if (!auditAttempted && scenario == "offbeat")
             {
-                bool wrong = obs.MusicTimeSeconds >= clock.TimeOfBeat(firstBeat + 1) - 0.24
-                    && obs.MusicTimeSeconds <= clock.TimeOfBeat(firstBeat + 1) - 0.19;
+                bool wrong = phase >= 0.45 && phase <= 0.55;
                 if (wrong)
                 {
                     auditAttempted = true;
                 }
-                return new TheatreActOneQaCommand(1f, wrong);
+                return new TheatreActOneQaCommand(0f, wrong);
             }
-            bool jump = beat > lastCommandBeat && phase < 0.14;
+            bool jump = phase < 0.14;
             if (jump)
             {
                 lastCommandBeat = beat;
             }
-            return new TheatreActOneQaCommand(1f, jump);
+            return new TheatreActOneQaCommand(0f, jump);
         }
     }
 }

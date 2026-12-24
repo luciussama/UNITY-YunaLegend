@@ -110,6 +110,10 @@ namespace YunaLegend.Theatre.Runtime
                         reportedWaiting = true;
                         WebQaRuntime.LogEvent("theatre_act1_waiting", "autowalk=false;x=" + player.transform.position.x.ToString("F3", System.Globalization.CultureInfo.InvariantCulture));
                     }
+                    if (!actOne.Machine.IsWaiting)
+                    {
+                        reportedWaiting = false;
+                    }
                     actOne.AdvanceTraversalClock();
                     break;
                 case TheatreActOneState.Disturbance:
@@ -194,7 +198,7 @@ namespace YunaLegend.Theatre.Runtime
             if (result == TheatreLandingResult.OnBeat)
             {
                 player.ExecuteRhythmJump();
-                if (wasWaiting)
+                if (wasWaiting && actOne.Machine.JumpCount == 1)
                 {
                     WebQaRuntime.LogEvent("theatre_act1_traversal_started", "first_beat=" + actOne.Machine.FirstInputBeatIndex
                         + ";waited_seconds=" + pressTime.ToString("F3", System.Globalization.CultureInfo.InvariantCulture));
