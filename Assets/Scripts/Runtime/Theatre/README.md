@@ -1,61 +1,44 @@
-# Theatre — "A Grande Peça" (fundação do Ato I)
+# Theatre — Ato I v3
 
-Módulo da nova fase do Teatro, criado na branch `feat-teatro`. Fundação em
-código: Core puro + adaptador Runtime + testes. A cena da fase é gerada
-pelo `TheatreSceneBuilder` (Editor) e validada no Mac do Sérgio (import da
-Unity, EditMode e playtest são lá).
+Implementação Unity nativa em `feat-teatro`, na cópia `UNITY-YunaLegend-teatro`.
+A grade compartilhada `BeatGrid`/`BeatClock` permanece intacta: 117,42 BPM,
+período 0,5108 s. A janela própria do Ato I v3 é ±150 ms no **pouso**;
+as janelas genéricas anteriores da grade não governam esta mecânica.
 
-## Estrutura
+`TheatreActOneMachine` avalia plataforma/tempo e chão (sempre falha).
+O fluxo é `Entering → MusicStarts → Traversal → ActComplete`, com o ramo
+`Traversal → Disturbance (1,4 s) → Traversal`. O adaptador interrompe a faixa
+existente e a reinicia no compasso de `ato1-musica`, sem tela de derrota.
+Facho móvel, timeout e recompensa lowpass da v2 não são acionados pelo Ato I.
+Os helpers históricos continuam disponíveis para compatibilidade.
 
-- `Core/` — `YunaLegend.Theatre.Core` (`noEngineReferences: true`, sem
-  dependências): regras puras e testáveis.
-  - `Music/BeatGrid.cs` — grade oficial medida da faixa aprovada:
-    117,42 BPM nominais, período 0,5108 s, compasso 4/4 (2,0432 s),
-    janelas de acerto ±200 ms (Normal) e ±300 ms (Easy). O offset/âncora é
-    parâmetro (`WithAnchor`), não constante.
-  - `Music/BeatClock.cs` — tempo → batida/compasso/fase, próxima batida,
-    instante de batida/compasso e janela de acerto.
-  - `Simulation/TheatreActOneMachine.cs` — estados do Ato I:
-    `Entering → MusicStarts → Traversal → ActComplete`, com transições
-    guardadas e `TryReset` para retry.
-  - `Simulation/TheatreActOneCheckpoints.cs` — checkpoints como dados
-    (`ato1-inicio`, `ato1-musica`, `ato1-fim`), travessia de 32 compassos.
-- `Runtime/` — `YunaLegend.Theatre.Runtime`: `TheatreActOneController`,
-  MonoBehaviour fino que ancora o BeatClock no `AudioSettings.dspTime` em
-  que a música começa. Só fiação; regra nenhuma.
-- Testes: `Assets/Scripts/Tests/EditMode/Theatre/` (NUnit, EditMode).
-- Música: `Assets/Audio/Theatre/Resources/TheatreAudio/a-grande-peca-tema-loop.mp3`
-  (loop de 88 compassos fechando em fronteira de compasso, 178,23 s).
-  O `.meta` será gerado pela Unity no primeiro import no Mac — não criar à
-  mão. O mesmo vale para os `.meta` destes scripts.
+`TheatreRhythmRoute` fornece os apoios da rota, separados por um voo de uma
+batida à velocidade normal. O builder reutiliza mesas e livros pintados, com
+as superfícies próprias de cada objeto. A física 2D já existente no Teatro é
+preservada; o salto recebe compensação da integração discreta da gravidade.
+`TheatreActOneQaPilot` produz somente comandos normais, em modo opt-in.
 
-## Como ligar na cena (passo do Mac)
+A iluminação usa uma máscara analítica, sem novas texturas: breu azulado,
+pools fixos, pulso por fase da batida, anel da próxima plataforma e halo azul
+seguindo a fada. `FairyVisual` é o gancho para a arte final do Muse.
+`FacepalmPose` é o gancho em cada ator/reação para a pose final; por enquanto,
+os sprites atuais inclinam e balançam por transform. A plateia usa o flat
+coletivo existente, sem inventar ilustrações novas.
 
-1. Importar o projeto e deixar a Unity gerar os `.meta` (inclusive o da
-   música). Rodar os EditMode de `YunaLegend.Theatre.Tests`.
-2. Criar a cena do Teatro (2D, câmera lateral) e um GameObject
-   `TheatreActOne` com `AudioSource` + `TheatreActOneController` — o
-   `TheatreSceneBuilder.BuildAllAndRefreshTitle` (menu
-   `YunaLegend/Fase 9 - Teatro/Reconstruir Cena`) faz isso e já reconstrói
-   a TitleScreen com o cadastro da seção 8.
-3. No Inspector, conferir a grade (período 0,5108; 4 batidas/compasso) e o
-   caminho Resources `TheatreAudio/a-grande-peca-tema-loop` (o controller
-   carrega o clipe e liga o loop sozinho se o AudioSource estiver sem
-   clipe).
-4. Fluxo do ato: algo chama `StartMusic()` quando a maestrina levanta a
-   batuta (a grade ancora nesse dspTime), `BeginTraversal()` ao fim da
-   entrada e `CompleteAct()` ao fim da travessia (compasso 32 da grade).
-   Consultas de ritmo: `CurrentBeat`, `CurrentBar`, `CurrentPhaseInBeat` e
-   `IsWithinHitWindow(beat, difficulty)`.
-5. Cadastro da cena no menu/Editor e nas Build Settings (seção 8 do
-   `AGENTS.md`): `Theatre_Gameplay` é a última fase de
-   `TitleScreenBuilder` (pré-selecionada no Editor; WebGL segue forçando a
-   primeira fase), está nas exceções do `PlayableStageEditorStartup` e o
-   `RegisterBuildScenes` a inclui nas Build Settings quando ela existe.
+Os slots `plof` e `vaia` usam efeitos **provisórios**, gerados pelo plugin Sound
+em 24/12/2026 para esta implementação. Não são a arte/áudio final do Muse.
+WAVs: `Assets/Art/Theatre/Resources/TheatreAudio/*-placeholder.wav`.
+Estados de geração foram conservados localmente em `Evidence/teatro-ato1-v3/`.
+Substituir os clipes nos mesmos slots; não alterar a lógica de falha.
 
-## Pendências conhecidas
-
-- QA opt-in da fase (seção 9 do `AGENTS.md`): piloto puro no Core +
-  integração `WebQaRuntime` entram quando a cena existir.
-- HUD mobile, diálogos e controles seguem os contratos das seções
-  10–17 do `AGENTS.md` quando as camadas de apresentação forem criadas.
+Builder: `YunaLegend.EditorScripts.TheatreSceneBuilder.Build`.
+APK: `TheatrePreviewBuild.Android` (usa `AndroidCiBuild`, todas as cenas
+habilitadas). Preview QA local: `TheatrePreviewBuild.Web` e
+`http://127.0.0.1:8080/?qa=1&qa_autoplay=1&qa_scene=Theatre_Gameplay`.
+Para os cenários negativos, acrescentar `&qa_theatre=offbeat` ou
+`&qa_theatre=floor`; cada um provoca uma falha e depois retoma o piloto normal.
+Para emular o enquadramento mobile no navegador desktop, acrescentar
+`&qa_theatre_mobile=1` (só tem efeito com QA Auto-Play). A câmera usa
+`PicnicMobileCameraFraming`, com âncora vertical no apoio e suavização
+exponencial. Sem mobile ou override QA explícito, a câmera desktop é preservada.
+A seleção normal WebGL continua iniciando pela primeira fase.

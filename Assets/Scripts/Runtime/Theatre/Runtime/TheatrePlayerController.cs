@@ -25,7 +25,7 @@ namespace YunaLegend.Theatre.Runtime
         [SerializeField] private float moveSpeed = 5f;
         [SerializeField] private float jumpVelocity = 11f;
         [SerializeField] private float groundCheckRadius = 0.12f;
-        [SerializeField] private float groundOffsetY = -0.85f;
+        [SerializeField] private float groundOffsetY = -0.70f;
         [SerializeField] private Vector3 respawnPoint = new Vector3(-10.6f, 1.0f, 0f);
         [SerializeField] private PicnicYunaRigView rigView;
         [SerializeField] private string rigResourceRoot = TheatreRigResourceRoot;
@@ -38,6 +38,11 @@ namespace YunaLegend.Theatre.Runtime
         private float keyboardMoveInput;
         private float qaMoveInput;
         private float jumpBufferTimer;
+        private bool wasGrounded;
+        private bool suppressCheckpointLanding;
+        private readonly ContactPoint2D[] supportContacts = new ContactPoint2D[16];
+
+        public event System.Action<bool> Landed;
         private int facing = 1;
         private float animClock;
         private bool hasLastX;
@@ -78,7 +83,9 @@ namespace YunaLegend.Theatre.Runtime
             body = GetComponent<Rigidbody2D>();
             capsule = GetComponent<CapsuleCollider2D>();
 
-            body.gravityScale = 3f;
+            body.gravityScale = TheatreRhythmRules.Gravity / Mathf.Abs(Physics2D.gravity.y);
+            jumpVelocity = TheatreRhythmRules.JumpVelocity;
+            moveSpeed = TheatreRhythmRules.MoveSpeed;
             body.freezeRotation = true;
             body.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
 
@@ -105,6 +112,7 @@ namespace YunaLegend.Theatre.Runtime
             transform.position = targetPosition;
             if (body != null)
             {
+                body.position = targetPosition;
                 body.linearVelocity = Vector2.zero;
             }
 
@@ -115,6 +123,8 @@ namespace YunaLegend.Theatre.Runtime
             qaPilot?.Reset();
 
             IsGrounded = CheckGrounded();
+            wasGrounded = true;
+            suppressCheckpointLanding = true;
             UpdateRigPose(0f);
         }
 
@@ -224,20 +234,44 @@ namespace YunaLegend.Theatre.Runtime
         {
             if (transform.position.y < FallRespawnY)
             {
-                TeleportToCheckpoint(respawnPoint);
+                if (actOne != null && actOne.State == TheatreActOneState.Traversal)
+                {
+                    Landed?.Invoke(true);
+                }
                 return;
             }
 
             IsGrounded = CheckGrounded();
+            if (IsGrounded && !wasGrounded)
+            {
+                if (!suppressCheckpointLanding)
+                {
+                    Landed?.Invoke(IsGroundedOnStageFloor);
+                }
+            }
+            if (IsGrounded)
+            {
+                suppressCheckpointLanding = false;
+            }
+            wasGrounded = IsGrounded;
+            if (actOne != null && actOne.State != TheatreActOneState.Traversal)
+            {
+                body.gravityScale = 0f;
+                body.linearVelocity = Vector2.zero;
+                jumpBufferTimer = 0f;
+                return;
+            }
 
+            body.gravityScale = TheatreRhythmRules.Gravity / Mathf.Abs(Physics2D.gravity.y);
             float axis = GetEffectiveMoveAxis();
             float vy = body.linearVelocity.y;
 
             if (jumpBufferTimer > 0f && IsGrounded)
             {
-                vy = jumpVelocity;
+                vy = jumpVelocity + TheatreRhythmRules.Gravity * Time.fixedDeltaTime * 0.5f;
                 jumpBufferTimer = 0f;
                 IsGrounded = false;
+                wasGrounded = false;
                 IsGroundedOnStageFloor = false;
                 IsGroundedOnFurniture = false;
             }
@@ -420,7 +454,7 @@ namespace YunaLegend.Theatre.Runtime
 
             if (qaPilot == null)
             {
-                qaPilot = new TheatreActOneQaPilot(actOne != null ? actOne.Clock : null);
+                qaPilot = new TheatreActOneQaPilot(actOne != null ? actOne.Clock : null, ResolveQaScenario());
             }
 
             var obs = new TheatreActOneQaObservation(
@@ -492,47 +526,62 @@ namespace YunaLegend.Theatre.Runtime
             }
         }
 
+        private static string ResolveQaScenario()
+        {
+            string url = Application.absoluteURL;
+            int query = url.IndexOf('?');
+            if (query < 0)
+            {
+                return string.Empty;
+            }
+            foreach (string pair in url.Substring(query + 1).Split('&'))
+            {
+                if (pair.StartsWith("qa_theatre="))
+                {
+                    return System.Uri.UnescapeDataString(pair.Substring("qa_theatre=".Length));
+                }
+            }
+            return string.Empty;
+        }
+
         private bool CheckGrounded()
         {
-            Vector2 center = (Vector2)transform.position + new Vector2(0f, groundOffsetY);
-            float feetY = capsule != null ? capsule.bounds.min.y : (transform.position.y - 0.70f);
-            float vy = body != null ? body.linearVelocity.y : 0f;
-
-            bool onSolidFloor = false;
-            bool onOneWayFurniture = false;
-
-            Collider2D[] hits = Physics2D.OverlapCircleAll(center, groundCheckRadius);
-            for (int i = 0; i < hits.Length; i++)
+            // Contacts from the preceding simulation can survive the launch step.
+            // A rising body cannot touch down, even if its old manifold still exists.
+            if (body != null && body.linearVelocity.y > 0.15f)
             {
-                Collider2D hit = hits[i];
-                if (hit == null || hit == capsule || hit.isTrigger)
+                IsGroundedOnFurniture = false;
+                IsGroundedOnStageFloor = false;
+                return false;
+            }
+
+            bool furniture = false;
+            bool floor = false;
+            int count = capsule.GetContacts(supportContacts);
+            for (int i = 0; i < count; i++)
+            {
+                ContactPoint2D contact = supportContacts[i];
+                if (contact.normal.y < 0.5f)
                 {
                     continue;
                 }
-
-                if (hit.usedByEffector)
+                Collider2D support = contact.collider == capsule ? contact.otherCollider : contact.collider;
+                if (support == null || support.isTrigger)
                 {
-                    if (vy > 0.15f)
-                    {
-                        continue;
-                    }
-
-                    if (feetY < hit.bounds.max.y - 0.12f)
-                    {
-                        continue;
-                    }
-
-                    onOneWayFurniture = true;
+                    continue;
+                }
+                if (support.usedByEffector)
+                {
+                    furniture = true;
                 }
                 else
                 {
-                    onSolidFloor = true;
+                    floor = true;
                 }
             }
-
-            IsGroundedOnFurniture = onOneWayFurniture;
-            IsGroundedOnStageFloor = onSolidFloor && !onOneWayFurniture;
-            return onOneWayFurniture || onSolidFloor;
+            IsGroundedOnFurniture = furniture;
+            IsGroundedOnStageFloor = floor && !furniture;
+            return furniture || floor;
         }
     }
 }

@@ -34,14 +34,8 @@ namespace YunaLegend.Theatre.Tests
 
         private static readonly string[] OneWayFurnitureNames =
         {
-            "Table_Left",
-            "Table_Right",
-            "Book_1",
-            "Book_2",
-            "Book_3",
-            "Step_1",
-            "Step_2",
-            "Step_3"
+            "Route_Table_0", "Route_Books_1", "Route_Books_2", "Route_Table_3", "Route_Books_4",
+            "Route_Books_5", "Route_Table_6", "Route_Books_7", "Route_Books_8"
         };
 
         private static readonly string[] DecorativeFlatNames =
@@ -102,7 +96,7 @@ namespace YunaLegend.Theatre.Tests
         }
 
         [Test]
-        public void TheatreScene_HasActOneV2ClockSweepBeamMuffledLowPassOneWayFurnitureAndExpandedDPad()
+        public void TheatreScene_HasRhythmRouteDisturbanceLightingAndSharedControls()
         {
             EditorSceneManager.OpenScene(ScenePath);
             try
@@ -111,8 +105,7 @@ namespace YunaLegend.Theatre.Tests
                 Assert.IsNotNull(actOne, "TheatreActOneController ausente na cena Theatre_Gameplay");
                 actOne.EnsureInitialized();
 
-                // Recompensa musical: AudioLowPassFilter ~1200 Hz no Traversal, abrindo completo no ActComplete,
-                // e retorno sem game over ao checkpoint ato1-musica (barra 0).
+                // Faixa existente sem filtro; retorno ao checkpoint preserva a grade.
                 Assert.IsNotNull(actOne.LowPassFilter, "AudioLowPassFilter deve estar ligado ao TheatreActOneController");
                 Assert.IsTrue(actOne.StartMusic());
                 Assert.IsTrue(actOne.BeginTraversal());
@@ -145,17 +138,16 @@ namespace YunaLegend.Theatre.Tests
                 Assert.IsNotNull(director.FrontSweepCone, "Facho frontal (FrontSweep_Cone) deve estar ligado ao diretor");
                 Assert.IsNotNull(director.FrontSweepPool, "Halo de piso do facho frontal (FrontSweep_Pool) deve estar ligado ao diretor");
 
-                // Reacao de Vista!: atrizes ficam em alerta por 1 compasso e player volta ao checkpoint (-10.6, 1.0).
-                player.transform.position = new Vector3(-3.0f, 0.70f, 0f);
-                director.TriggerSpottedReturn();
-                Assert.AreEqual(-10.6f, player.transform.position.x, 0.01f);
-                Assert.Greater(director.ActressAlertRemainingSeconds, 2.0f);
-
-                // Timeout: apaga a luz do lugar dela brevemente e retorna ao checkpoint sem game over.
-                player.transform.position = new Vector3(4.0f, 1.50f, 0f);
-                director.TriggerTimeoutReturn();
-                Assert.AreEqual(-10.6f, player.transform.position.x, 0.01f);
-                Assert.Greater(director.SpotBlackoutRemainingSeconds, 0.4f);
+                Assert.IsFalse(actOne.LowPassFilter.enabled, "Ato I v3 nao usa lowpass");
+                Assert.IsNotNull(GameObject.Find("FairyVisual"));
+                Assert.IsNotNull(GameObject.Find("StageDarkness"));
+                Assert.IsNotNull(GameObject.Find("plof"));
+                Assert.IsNotNull(GameObject.Find("vaia"));
+                Assert.AreEqual(TheatreLandingResult.StageFloor, actOne.ReportLanding(true));
+                Assert.AreEqual(TheatreActOneState.Disturbance, actOne.State);
+                Assert.IsFalse(actOne.AdvanceDisturbance(1.3f));
+                Assert.IsTrue(actOne.AdvanceDisturbance(0.1f));
+                Assert.AreEqual(TheatreActOneState.Traversal, actOne.State);
 
                 // Conclusao do ato abre o AudioLowPassFilter no maximo.
                 Assert.IsTrue(actOne.CompleteAct());
@@ -181,6 +173,8 @@ namespace YunaLegend.Theatre.Tests
                     var box = furnitureGo.GetComponent<BoxCollider2D>();
                     Assert.IsNotNull(box);
                     Assert.IsTrue(box.usedByEffector);
+                    Assert.AreEqual(TheatreRhythmRoute.SupportWidth(i), box.size.x, 0.001f);
+                    Assert.AreEqual(TheatreRhythmRoute.Top(i), box.bounds.max.y, 0.01f);
 
                     var effector = furnitureGo.GetComponent<PlatformEffector2D>();
                     Assert.IsNotNull(effector);

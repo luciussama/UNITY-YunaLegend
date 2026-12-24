@@ -11,6 +11,7 @@ namespace YunaLegend.Theatre.Core
         Entering,
         MusicStarts,
         Traversal,
-        ActComplete
+        ActComplete,
+        Disturbance
     }
 }

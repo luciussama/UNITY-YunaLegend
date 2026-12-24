@@ -13,13 +13,7 @@ using YunaLegend.Theatre.Runtime;
 namespace YunaLegend.EditorScripts
 {
     /// <summary>
-    /// Builder da cena jogavel do Ato I v2 do Teatro ("A Grande Peça" — a cena tem relogio):
-    /// - Rig da Yuna com roupa da rua em Resources "Theatre/YunaRig2D/";
-    /// - Recomposicao narrativa + facho de luz frontal (FrontSweepBeam) varrendo o chao
-    ///   diante da casinha a cada 8 batidas;
-    /// - Mobilia dos fundos com PlatformEffector2D one-way (abrigo seguro acima do chao);
-    /// - AudioLowPassFilter (~1200 Hz no Traversal, abrindo completo no ActComplete);
-    /// - Controles mobile compartilhados pelo §15 com regiao expandida do D-PAD.
+    /// Builder v3: ritmo no pouso, palco escuro e placeholders substituiveis.
     /// </summary>
     public static class TheatreSceneBuilder
     {
@@ -34,7 +28,7 @@ namespace YunaLegend.EditorScripts
         private const float BookBottomNormalizedY = 0.15f;
 
         private static readonly Color UpstageFurnitureTint = new Color(0.82f, 0.88f, 1.0f, 1.0f);
-        private static readonly Vector3 CanonicalSpawnPosition = new Vector3(-10.6f, 1.0f, 0f);
+        private static readonly Vector3 CanonicalSpawnPosition = new Vector3(-10.6f, 2.30f, 0f);
 
         private static Font cachedFont;
 
@@ -100,7 +94,7 @@ namespace YunaLegend.EditorScripts
 
             TheatreActOneController actOneController = BuildActOneController();
             TheatrePlayerController player = BuildYuna(actOneController);
-            BuildNanda(nandaSprite ?? footlightSprite);
+
 
             BuildUi(
                 pixelSprite,
@@ -123,7 +117,10 @@ namespace YunaLegend.EditorScripts
                 frontSweepConeRenderer,
                 frontSweepPoolRenderer);
 
+            Camera.main.gameObject.AddComponent<TheatreMobileCamera>().Bind(player.transform);
             BuildExitZone(director);
+            BuildRhythmPresentation(actOneController, player, director, pixelSprite, footlightSprite, herSpotRingSprite,
+                actressBluePivot, actressGreenPivot, maestrinaTransform, audienceBand);
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene, ScenePath);
@@ -487,23 +484,22 @@ namespace YunaLegend.EditorScripts
         {
             var root = new GameObject("Platforms").transform;
 
-            CreateTable("Table_Left", root, tableSprite, -7.5f, 1.1f);
-
-            CreateBookStackStage("Book_1", root, bookSprite, new Vector2(-2.5f, 0.225f), new Vector2(1.4f, 0.45f), sortingOrder: 1);
-            CreateBookStackStage("Book_2", root, bookSprite, new Vector2(-2.5f, 0.675f), new Vector2(1.4f, 0.45f), sortingOrder: 2);
-            CreateBookStackStage("Book_3", root, bookSprite, new Vector2(-2.5f, 1.125f), new Vector2(1.4f, 0.45f), sortingOrder: 3);
-
-            CreateStepCollider("Step_1", root, new Vector2(2.3f, 0.3f), new Vector2(1.2f, 0.6f));
-            CreateStepCollider("Step_2", root, new Vector2(3.5f, 0.6f), new Vector2(1.2f, 1.2f));
-            CreateStepCollider("Step_3", root, new Vector2(4.7f, 0.9f), new Vector2(1.2f, 1.8f));
-
-            const float stepsWidth = 3.6f;
-            const float stepsHeight = 1.88f;
-            var stepsVisual = CreateSpriteGo("Steps_Visual", root, stepSprite, 1, new Vector3(3.5f, stepsHeight * 0.5f, 0f));
-            stepsVisual.GetComponent<SpriteRenderer>().color = UpstageFurnitureTint;
-            FitSpriteWorldSize(stepsVisual, stepSprite, stepsWidth, stepsHeight);
-
-            CreateTable("Table_Right", root, tableSprite, 8.0f, 1.1f);
+            // Existing painted furniture keeps its own silhouette and support shape.
+            for (int i = 0; i < TheatreRhythmRoute.Count; i++)
+            {
+                float x = TheatreRhythmRoute.X(i);
+                float top = TheatreRhythmRoute.Top(i);
+                if (i % 3 == 0)
+                {
+                    CreateTable("Route_Table_" + i, root, tableSprite, x, 1.1f);
+                    root.GetChild(root.childCount - 1).position += Vector3.up * (top - 1.1f);
+                }
+                else
+                {
+                    CreateBookStackStage("Route_Books_" + i, root, bookSprite,
+                        new Vector2(x, top - 0.225f), new Vector2(1.4f, 0.45f), 2);
+                }
+            }
         }
 
         private static void CreateTable(string name, Transform parent, Sprite sprite, float centerX, float topY)
@@ -649,7 +645,8 @@ namespace YunaLegend.EditorScripts
             audioSource.playOnAwake = false;
 
             var lowPass = actGo.AddComponent<AudioLowPassFilter>();
-            lowPass.cutoffFrequency = TheatreActOneController.TraversalLowPassCutoffHz;
+            lowPass.cutoffFrequency = TheatreActOneController.OpenLowPassCutoffHz;
+            lowPass.enabled = false;
             lowPass.lowpassResonanceQ = 1f;
 
             var controller = actGo.AddComponent<TheatreActOneController>();
@@ -703,7 +700,7 @@ namespace YunaLegend.EditorScripts
         private static void BuildExitZone(TheatreStageDirector director)
         {
             var exitGo = new GameObject("ExitZone");
-            exitGo.transform.position = new Vector3(11.2f, 1.3f, 0f);
+            exitGo.transform.position = new Vector3(TheatreRhythmRoute.X(TheatreRhythmRoute.Count - 1) + 0.5f, 2.3f, 0f);
 
             var box = exitGo.AddComponent<BoxCollider2D>();
             box.isTrigger = true;
@@ -712,6 +709,75 @@ namespace YunaLegend.EditorScripts
             var zone = exitGo.AddComponent<TheatreExitZone>();
             var so = new SerializedObject(zone);
             so.FindProperty("director").objectReferenceValue = director;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void BuildRhythmPresentation(
+            TheatreActOneController act, TheatrePlayerController player, TheatreStageDirector director,
+            Sprite pixel, Sprite orb, Sprite ring, Transform blue, Transform green, Transform conductor, Transform audience)
+        {
+            var root = new GameObject("RhythmPresentation");
+            var fairy = CreateSpriteGo("FairyVisual", root.transform, orb, 95, CanonicalSpawnPosition + Vector3.up);
+            FitSpriteWorldSize(fairy, orb, 0.28f, 0.28f);
+            fairy.GetComponent<SpriteRenderer>().color = new Color(0.35f, 0.8f, 1f, 1f);
+            var halo = CreateSpriteGo("FairyHalo", fairy.transform, orb, 89, fairy.transform.position);
+            FitSpriteWorldSize(halo, orb, 3.4f, 3.4f);
+            halo.GetComponent<SpriteRenderer>().color = new Color(0.2f, 0.55f, 1f, 0.12f);
+            var overlay = CreateSpriteGo("StageDarkness", root.transform, pixel, 90, new Vector3(0f, 2f, 0f));
+            FitSpriteWorldSize(overlay, pixel, 40f, 30f);
+            Shader shader = Shader.Find("YunaLegend/TheatreDarkness");
+            if (shader == null || ShaderUtil.ShaderHasError(shader))
+            {
+                throw new InvalidOperationException("TheatreDarkness shader missing or invalid");
+            }
+            string materialPath = MaterialsFolder + "/TheatreDarkness.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
+            if (material == null)
+            {
+                material = new Material(shader);
+                AssetDatabase.CreateAsset(material, materialPath);
+            }
+            overlay.GetComponent<SpriteRenderer>().sharedMaterial = material;
+            var rings = new SpriteRenderer[TheatreRhythmRoute.Count];
+            for (int i = 0; i < rings.Length; i++)
+            {
+                var light = CreateSpriteGo("RoutePulse_" + i, root.transform, ring, 88,
+                    new Vector3(TheatreRhythmRoute.X(i), TheatreRhythmRoute.Top(i) + 0.03f, 0f));
+                FitSpriteWorldSize(light, ring, 1.4f, 0.45f);
+                rings[i] = light.GetComponent<SpriteRenderer>();
+            }
+            root.AddComponent<TheatreRhythmLighting>().Bind(act, player.transform, fairy.transform,
+                overlay.GetComponent<SpriteRenderer>(), rings);
+
+            var actors = new[] { blue, green, conductor, audience };
+            var reactions = new TheatreFacepalmView[actors.Length];
+            for (int i = 0; i < actors.Length; i++)
+            {
+                var hook = new GameObject("FacepalmPose");
+                hook.transform.SetParent(actors[i], false);
+                var pose = hook.AddComponent<SpriteRenderer>();
+                pose.sortingOrder = 20;
+                pose.enabled = false;
+                reactions[i] = actors[i].gameObject.AddComponent<TheatreFacepalmView>();
+                reactions[i].Bind(actors[i], pose);
+            }
+            var so = new SerializedObject(director);
+            var array = so.FindProperty("reactions");
+            array.arraySize = reactions.Length;
+            for (int i = 0; i < reactions.Length; i++)
+            {
+                array.GetArrayElementAtIndex(i).objectReferenceValue = reactions[i];
+            }
+            foreach (string slot in new[] { "plof", "vaia" })
+            {
+                var sound = new GameObject(slot);
+                sound.transform.SetParent(root.transform, false);
+                var source = sound.AddComponent<AudioSource>();
+                source.playOnAwake = false;
+                source.volume = 1f;
+                source.clip = Resources.Load<AudioClip>("TheatreAudio/" + slot + "-placeholder");
+                so.FindProperty(slot).objectReferenceValue = source;
+            }
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 

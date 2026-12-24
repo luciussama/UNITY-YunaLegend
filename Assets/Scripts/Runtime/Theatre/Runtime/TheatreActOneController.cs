@@ -6,12 +6,11 @@ namespace YunaLegend.Theatre.Runtime
     /// <summary>
     /// Adaptador fino do Ato I do Teatro: instancia o Core puro (<see cref="BeatClock"/>
     /// e <see cref="TheatreActOneMachine"/>), ancora o relógio no dspTime da faixa,
-    /// aplica o filtro abafado (~1200 Hz) durante o Traversal abrindo por completo
-    /// no ActComplete, e suporta retorno sem game over ao checkpoint ato1-musica.
+    /// avalia o pouso e reinicia a faixa existente no checkpoint ato1-musica.
     /// </summary>
     public sealed class TheatreActOneController : MonoBehaviour
     {
-        public const float TraversalLowPassCutoffHz = 1200f;
+        public const float TraversalLowPassCutoffHz = 22000f;
         public const float OpenLowPassCutoffHz = 22000f;
 
         [Header("Grade oficial (medida da faixa aprovada)")]
@@ -194,6 +193,46 @@ namespace YunaLegend.Theatre.Runtime
             return true;
         }
 
+        public TheatreLandingResult ReportLanding(bool stageFloor)
+        {
+            EnsureInitialized();
+            TheatreLandingResult result = Machine.ReportLanding(MusicTimeSeconds, stageFloor);
+            if (State == TheatreActOneState.Disturbance)
+            {
+                musicStarted = false;
+                if (musicSource != null)
+                {
+                    musicSource.Stop();
+                }
+            }
+
+            return result;
+        }
+
+        public bool AdvanceDisturbance(float dt)
+        {
+            if (!Machine.AdvanceDisturbance(dt))
+            {
+                return false;
+            }
+
+            RestartAudioAtCheckpoint();
+            return true;
+        }
+
+        private void RestartAudioAtCheckpoint()
+        {
+            double target = clock.TimeOfBar(TheatreActOneCheckpoints.MusicStart.BarIndex);
+            anchorDspTime = AudioSettings.dspTime - target;
+            musicStarted = true;
+            CheckpointResetCount++;
+            if (musicSource != null && musicSource.clip != null)
+            {
+                musicSource.time = Mathf.Clamp((float)target, 0f, musicSource.clip.length - 0.01f);
+                musicSource.Play();
+            }
+        }
+
         /// <summary>Consulta de janela de acerto já traduzida para o relógio musical.</summary>
         public bool IsWithinHitWindow(int targetBeatIndex, TheatreDifficulty difficulty)
         {
@@ -209,7 +248,7 @@ namespace YunaLegend.Theatre.Runtime
 
             if (lowPassFilter != null)
             {
-                lowPassFilter.enabled = true;
+                lowPassFilter.enabled = false;
                 lowPassFilter.cutoffFrequency = cutoffHz;
             }
         }

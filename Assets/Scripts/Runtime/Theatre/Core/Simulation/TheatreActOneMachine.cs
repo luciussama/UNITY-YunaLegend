@@ -29,7 +29,9 @@ namespace YunaLegend.Theatre.Core
                 case TheatreActOneState.MusicStarts:
                     return to == TheatreActOneState.Traversal;
                 case TheatreActOneState.Traversal:
-                    return to == TheatreActOneState.ActComplete;
+                    return to == TheatreActOneState.ActComplete || to == TheatreActOneState.Disturbance;
+                case TheatreActOneState.Disturbance:
+                    return to == TheatreActOneState.Traversal;
                 default:
                     return false;
             }
@@ -42,6 +44,10 @@ namespace YunaLegend.Theatre.Core
 
         public bool TryBeginTraversal()
         {
+            if (State != TheatreActOneState.MusicStarts)
+            {
+                return false;
+            }
             return TryTransition(TheatreActOneState.Traversal);
         }
 
@@ -52,12 +58,46 @@ namespace YunaLegend.Theatre.Core
 
         public bool TryReset()
         {
-            if (State != TheatreActOneState.MusicStarts && State != TheatreActOneState.Traversal)
+            if (State != TheatreActOneState.MusicStarts && State != TheatreActOneState.Traversal && State != TheatreActOneState.Disturbance)
             {
                 return false;
             }
 
             return Apply(TheatreActOneState.Entering);
+        }
+
+        private float disturbanceAge;
+        public int MusicRestartRevision { get; private set; }
+
+        public TheatreLandingResult ReportLanding(double musicTimeSeconds, bool stageFloor)
+        {
+            if (State != TheatreActOneState.Traversal)
+            {
+                return TheatreLandingResult.Ignored;
+            }
+
+            TheatreLandingResult result = TheatreRhythmRules.ClassifyLanding(new BeatClock(BeatGrid.Official), musicTimeSeconds, stageFloor);
+            if (result != TheatreLandingResult.OnBeat)
+            {
+                disturbanceAge = 0f;
+                Apply(TheatreActOneState.Disturbance);
+            }
+            return result;
+        }
+
+        public bool AdvanceDisturbance(float dt)
+        {
+            if (State != TheatreActOneState.Disturbance || dt <= 0f)
+            {
+                return false;
+            }
+            disturbanceAge += dt;
+            if (disturbanceAge + 0.00001f < TheatreRhythmRules.DisturbanceSeconds)
+            {
+                return false;
+            }
+            MusicRestartRevision++;
+            return Apply(TheatreActOneState.Traversal);
         }
 
         private bool TryTransition(TheatreActOneState target)

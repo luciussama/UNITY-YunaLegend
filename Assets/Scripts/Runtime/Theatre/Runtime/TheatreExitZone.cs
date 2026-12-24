@@ -6,7 +6,7 @@ namespace YunaLegend.Theatre.Runtime
     {
         [SerializeField] private TheatreStageDirector director;
 
-        private void OnTriggerEnter2D(Collider2D other)
+        private void OnTriggerStay2D(Collider2D other)
         {
             if (other == null || director == null)
             {
