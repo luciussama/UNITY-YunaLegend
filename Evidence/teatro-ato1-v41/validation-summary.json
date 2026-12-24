@@ -186,5 +186,8 @@
     "closed": true,
     "immediate_exceptions": false
   },
-  "deviations": []
+  "deviations": [],
+  "sources_commit": "375aa813cc6e03493e63f972e977992b814c45e3",
+  "diary_job": 512,
+  "job_outcome": "concluido"
 }
