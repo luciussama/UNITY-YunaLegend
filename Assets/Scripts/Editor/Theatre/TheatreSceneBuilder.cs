@@ -483,8 +483,9 @@ namespace YunaLegend.EditorScripts
             go.transform.position = new Vector3(centerX, topY * 0.5f, 0f);
 
             var box = go.AddComponent<BoxCollider2D>();
-            box.size = new Vector2(2.6f, 0.25f);
-            box.offset = new Vector2(0f, (topY * 0.5f) - 0.125f);
+            box.size = new Vector2(2.6f, 0.22f);
+            box.offset = new Vector2(0f, (topY * 0.5f) - 0.11f);
+            AttachOneWayPlatformEffector(go, box);
 
             float visualHeight = topY / TableSurfaceNormalizedY;
             var visualGo = CreateSpriteGo(name + "_Visual", go.transform, sprite, 1, new Vector3(centerX, visualHeight * 0.5f, 0f));
@@ -504,10 +505,13 @@ namespace YunaLegend.EditorScripts
             go.transform.SetParent(parent, false);
             go.transform.position = new Vector3(colliderCenter.x, colliderCenter.y, 0f);
 
-            var box = go.AddComponent<BoxCollider2D>();
-            box.size = colliderSize;
-
             float colliderTop = colliderCenter.y + (colliderSize.y * 0.5f);
+            const float slabThickness = 0.18f;
+            var box = go.AddComponent<BoxCollider2D>();
+            box.size = new Vector2(colliderSize.x, slabThickness);
+            box.offset = new Vector2(0f, (colliderSize.y * 0.5f) - (slabThickness * 0.5f));
+            AttachOneWayPlatformEffector(go, box);
+
             float bodySpanNorm = BookTopNormalizedY - BookBottomNormalizedY;
             float visualHeight = colliderSize.y / bodySpanNorm;
             float visualCenterY = colliderTop - ((BookTopNormalizedY - 0.5f) * visualHeight);
@@ -523,8 +527,22 @@ namespace YunaLegend.EditorScripts
             go.transform.SetParent(parent, false);
             go.transform.position = new Vector3(center.x, center.y, 0f);
 
+            const float slabThickness = 0.20f;
             var box = go.AddComponent<BoxCollider2D>();
-            box.size = size;
+            box.size = new Vector2(size.x, slabThickness);
+            box.offset = new Vector2(0f, (size.y * 0.5f) - (slabThickness * 0.5f));
+            AttachOneWayPlatformEffector(go, box);
+        }
+
+        private static void AttachOneWayPlatformEffector(GameObject go, BoxCollider2D box)
+        {
+            box.usedByEffector = true;
+            var effector = go.AddComponent<PlatformEffector2D>();
+            effector.useOneWay = true;
+            effector.useOneWayGrouping = true;
+            effector.surfaceArc = 160f;
+            effector.useSideFriction = false;
+            effector.useSideBounce = false;
         }
 
         private static Transform BuildAudience(Sprite audienceSprite)

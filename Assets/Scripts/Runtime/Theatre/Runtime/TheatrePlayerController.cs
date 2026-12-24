@@ -436,14 +436,34 @@ namespace YunaLegend.Theatre.Runtime
         private bool CheckGrounded()
         {
             Vector2 center = (Vector2)transform.position + new Vector2(0f, groundOffsetY);
+            float feetY = capsule != null ? capsule.bounds.min.y : (transform.position.y - 0.70f);
+            float vy = body != null ? body.linearVelocity.y : 0f;
+
             Collider2D[] hits = Physics2D.OverlapCircleAll(center, groundCheckRadius);
             for (int i = 0; i < hits.Length; i++)
             {
                 Collider2D hit = hits[i];
-                if (hit != null && hit != capsule && !hit.isTrigger)
+                if (hit == null || hit == capsule || hit.isTrigger)
                 {
-                    return true;
+                    continue;
                 }
+
+                // Em plataformas one-way (PlatformEffector2D), so considera apoio quando nao esta subindo
+                // e os pes ja estao no topo da superficie, permitindo atravessar por baixo/lateral sem travar.
+                if (hit.usedByEffector)
+                {
+                    if (vy > 0.15f)
+                    {
+                        continue;
+                    }
+
+                    if (feetY < hit.bounds.max.y - 0.12f)
+                    {
+                        continue;
+                    }
+                }
+
+                return true;
             }
 
             return false;
