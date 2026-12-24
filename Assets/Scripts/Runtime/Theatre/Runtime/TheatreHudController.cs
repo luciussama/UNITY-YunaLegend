@@ -21,6 +21,8 @@ namespace YunaLegend.Theatre.Runtime
         private RectTransform controlsRoot;
         private MobileDirectionalPad directionalPad;
         private MobileHoldButton jumpButton;
+        private RectTransform pulseVisual;
+        private Image jumpImage;
 
         public MobileDirectionalPad DirectionalPad
         {
@@ -39,6 +41,19 @@ namespace YunaLegend.Theatre.Runtime
 
         private void Update()
         {
+            bool traversal = player != null && player.ActOne != null
+                && player.ActOne.State == YunaLegend.Theatre.Core.TheatreActOneState.Traversal;
+            if (directionalPad != null)
+            {
+                directionalPad.gameObject.SetActive(!traversal);
+            }
+            if (pulseVisual != null && traversal)
+            {
+                float pulse = YunaLegend.Theatre.Core.TheatreRhythmRules.Pulse(
+                    player.ActOne.Clock, player.ActOne.MusicTimeSeconds, true);
+                pulseVisual.localScale = Vector3.one * (1f + 0.12f * pulse);
+                jumpImage.color = Color.Lerp(new Color(0.75f, 0.63f, 0.25f), Color.white, pulse);
+            }
             // So dispara pulo pelo D-PAD se o toque for estritamente na haste superior (sem componente horizontal),
             // evitando pulo acidental ao tocar nos cantos superiores para caminhar.
             if (directionalPad != null
@@ -109,6 +124,19 @@ namespace YunaLegend.Theatre.Runtime
             label.raycastTarget = false;
 
             MobileControlLayout.Attach(jumpRect, rightSide: true);
+            var pulse = new GameObject("BeatPulse", typeof(RectTransform), typeof(Image));
+            pulse.transform.SetParent(jumpGo.transform, false);
+            pulseVisual = pulse.GetComponent<RectTransform>();
+            pulseVisual.anchorMin = Vector2.zero;
+            pulseVisual.anchorMax = Vector2.one;
+            pulseVisual.offsetMin = pulseVisual.offsetMax = Vector2.zero;
+            jumpImage = pulse.GetComponent<Image>();
+            jumpImage.sprite = jumpImg.sprite;
+            jumpImg.color = Color.clear;
+            jumpImage.type = jumpImg.type;
+            jumpImage.raycastTarget = false;
+            pulse.transform.SetAsFirstSibling();
+            labelGo.transform.SetAsLastSibling();
         }
 
         private void OnDirectionChanged(Vector2 direction)

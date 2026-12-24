@@ -28,7 +28,7 @@ namespace YunaLegend.EditorScripts
         private const float BookBottomNormalizedY = 0.15f;
 
         private static readonly Color UpstageFurnitureTint = new Color(0.82f, 0.88f, 1.0f, 1.0f);
-        private static readonly Vector3 CanonicalSpawnPosition = new Vector3(-10.6f, 2.30f, 0f);
+        private static readonly Vector3 CanonicalSpawnPosition = new Vector3(-10.6f, 7.90f, 0f);
 
         private static Font cachedFont;
 
@@ -484,20 +484,27 @@ namespace YunaLegend.EditorScripts
         {
             var root = new GameObject("Platforms").transform;
 
-            // Existing painted furniture keeps its own silhouette and support shape.
+            Sprite pixel = AssetDatabase.LoadAssetAtPath<Sprite>(SpritesFolder + "/pixel.png");
             for (int i = 0; i < TheatreRhythmRoute.Count; i++)
             {
+                string[] kinds = { "ScaffoldPlaceholder", "LanternPlaceholder", "LightBoxPlaceholder", "SceneryBarPlaceholder" };
                 float x = TheatreRhythmRoute.X(i);
                 float top = TheatreRhythmRoute.Top(i);
-                if (i % 3 == 0)
+                float width = TheatreRhythmRoute.SupportWidth(i);
+                var platform = new GameObject(kinds[i % 4] + "_" + i);
+                platform.transform.SetParent(root, false);
+                platform.transform.position = new Vector3(x, top - 0.14f, 0f);
+                var visual = CreateSpriteGo("Visual", platform.transform, pixel, 12, new Vector3(x, top - 0.14f, 0f));
+                FitSpriteWorldSize(visual, pixel, width, 0.28f);
+                visual.GetComponent<SpriteRenderer>().color = i % 2 == 0 ? new Color(.30f,.24f,.18f) : new Color(.55f,.42f,.20f);
+                var box = platform.AddComponent<BoxCollider2D>();
+                box.size = new Vector2(width, 0.28f);
+                AttachOneWayPlatformEffector(platform, box);
+                for (int side = -1; side <= 1; side += 2)
                 {
-                    CreateTable("Route_Table_" + i, root, tableSprite, x, 1.1f);
-                    root.GetChild(root.childCount - 1).position += Vector3.up * (top - 1.1f);
-                }
-                else
-                {
-                    CreateBookStackStage("Route_Books_" + i, root, bookSprite,
-                        new Vector2(x, top - 0.225f), new Vector2(1.4f, 0.45f), 2);
+                    var rope = CreateSpriteGo("SuspensionRopePlaceholder", root, pixel, 11, new Vector3(x + side * width * .38f, top + 1.3f, 0f));
+                    FitSpriteWorldSize(rope, pixel, .035f, 2.6f);
+                    rope.GetComponent<SpriteRenderer>().color = new Color(.45f,.39f,.26f);
                 }
             }
         }
@@ -700,7 +707,7 @@ namespace YunaLegend.EditorScripts
         private static void BuildExitZone(TheatreStageDirector director)
         {
             var exitGo = new GameObject("ExitZone");
-            exitGo.transform.position = new Vector3(TheatreRhythmRoute.X(TheatreRhythmRoute.Count - 1) + 0.5f, 2.3f, 0f);
+            exitGo.transform.position = new Vector3(TheatreRhythmRoute.X(TheatreRhythmRoute.Count - 1) + 0.5f, TheatreRhythmRoute.Top(TheatreRhythmRoute.Count - 1) + 1.3f, 0f);
 
             var box = exitGo.AddComponent<BoxCollider2D>();
             box.isTrigger = true;
@@ -719,7 +726,7 @@ namespace YunaLegend.EditorScripts
             var root = new GameObject("RhythmPresentation");
             var fairy = CreateSpriteGo("FairyVisual", root.transform, orb, 95, CanonicalSpawnPosition + Vector3.up);
             FitSpriteWorldSize(fairy, orb, 0.28f, 0.28f);
-            fairy.GetComponent<SpriteRenderer>().color = new Color(0.35f, 0.8f, 1f, 1f);
+            fairy.AddComponent<TheatreFairyView>().Bind(player.transform);
             var halo = CreateSpriteGo("FairyHalo", fairy.transform, orb, 89, fairy.transform.position);
             FitSpriteWorldSize(halo, orb, 3.4f, 3.4f);
             halo.GetComponent<SpriteRenderer>().color = new Color(0.2f, 0.55f, 1f, 0.12f);
@@ -749,7 +756,7 @@ namespace YunaLegend.EditorScripts
             root.AddComponent<TheatreRhythmLighting>().Bind(act, player.transform, fairy.transform,
                 overlay.GetComponent<SpriteRenderer>(), rings);
 
-            var actors = new[] { blue, green, conductor, audience };
+            var actors = new[] { blue, green, conductor };
             var reactions = new TheatreFacepalmView[actors.Length];
             for (int i = 0; i < actors.Length; i++)
             {

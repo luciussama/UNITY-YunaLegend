@@ -36,8 +36,13 @@ namespace YunaLegend.Theatre.Runtime
 
         private void LateUpdate()
         {
-            Vector3 target = player.position + new Vector3(-0.55f, 1.15f, 0f);
-            fairyVisual.position = Vector3.Lerp(fairyVisual.position, target, 1f - Mathf.Exp(-9f * Time.deltaTime));
+            bool interrupted = actOne.State == TheatreActOneState.Disturbance;
+            darkness.enabled = !interrupted;
+            var fairy = fairyVisual.GetComponent<TheatreFairyView>();
+            if (fairy != null)
+            {
+                fairy.SetInterruption(interrupted);
+            }
             mask.SetVector("_Fairy", new Vector4(fairyVisual.position.x, fairyVisual.position.y, 2.2f, 0f));
             int next = TheatreRhythmRoute.NextIndex(player.position.x);
             for (int i = 0; i < platformRings.Length; i++)

@@ -19,17 +19,24 @@ namespace YunaLegend.Theatre.Tests
         public void DisturbanceRestartsAfterFacepalmOnly()
         {
             var machine = new TheatreActOneMachine();
+            var clock = new BeatClock(BeatGrid.Official);
             Assert.AreEqual(TheatreLandingResult.Ignored, machine.ReportLanding(0, true));
             machine.TryStartMusic();
             machine.TryBeginTraversal();
-            Assert.AreEqual(TheatreLandingResult.OnBeat, machine.ReportLanding(0, false));
-            Assert.AreEqual(TheatreLandingResult.OffBeat, machine.ReportLanding(0.2, false));
+            // v4: landings no longer drive the rhythm; the jump INPUT does.
+            Assert.AreEqual(TheatreLandingResult.Ignored, machine.ReportLanding(0, false));
+            Assert.AreEqual(TheatreLandingResult.OnBeat, machine.ReportJumpInput(clock.TimeOfBeat(1)));
+            Assert.AreEqual(1, machine.JumpCount);
+            Assert.AreEqual(TheatreLandingResult.OffBeat, machine.ReportJumpInput(clock.TimeOfBeat(2) + 0.2));
+            Assert.AreEqual(TheatreActOneState.Falling, machine.State);
+            Assert.IsTrue(machine.ReportStageFloor());
             Assert.AreEqual(TheatreActOneState.Disturbance, machine.State);
             Assert.IsFalse(machine.TryComplete());
-            Assert.IsFalse(machine.AdvanceDisturbance(1.3f));
+            Assert.IsFalse(machine.AdvanceDisturbance(2.4f));
             Assert.IsTrue(machine.AdvanceDisturbance(0.1f));
             Assert.AreEqual(TheatreActOneState.Traversal, machine.State);
             Assert.AreEqual(1, machine.MusicRestartRevision);
+            Assert.AreEqual(0, machine.JumpCount);
             Assert.IsFalse(machine.AdvanceDisturbance(2));
         }
         [Test]
@@ -48,8 +55,9 @@ namespace YunaLegend.Theatre.Tests
             machine.TryStartMusic();
             machine.TryBeginTraversal();
             machine.ReportLanding(0, true);
+            Assert.AreEqual(TheatreActOneState.Disturbance, machine.State);
             Assert.IsFalse(machine.TryBeginTraversal());
-            Assert.IsFalse(machine.AdvanceDisturbance(1.39f));
+            Assert.IsFalse(machine.AdvanceDisturbance(2.49f));
             Assert.IsFalse(machine.TryBeginTraversal());
             Assert.IsTrue(machine.AdvanceDisturbance(0.01f));
         }
@@ -64,39 +72,53 @@ namespace YunaLegend.Theatre.Tests
         }
 
         [Test]
-        public void OffbeatAuditLaunchesLateOnlyOnceAcrossCheckpointReset()
+        public void OffbeatAuditPressesEarlyOnlyOnceAcrossCheckpointReset()
         {
             var pilot = new TheatreActOneQaPilot(scenario: "offbeat");
-            double beat = TheatreRhythmRules.FlightSeconds;
+            var clock = new BeatClock(BeatGrid.Official);
             Assert.IsFalse(pilot.Decide(Observation(0), 1f / 60f).JumpPressed);
-            Assert.IsFalse(pilot.Decide(Observation(beat * .38), 1f / 60f).JumpPressed);
-            Assert.IsTrue(pilot.Decide(Observation(beat * .4), 1f / 60f).JumpPressed);
-            Assert.AreEqual(TheatreLandingResult.OffBeat, TheatreRhythmRules.ClassifyLanding(new BeatClock(BeatGrid.Official), beat * 1.4, false));
+            double early = clock.TimeOfBeat(1) - 0.215;
+            Assert.IsTrue(pilot.Decide(Observation(early), 1f / 60f).JumpPressed);
+            Assert.AreEqual(TheatreLandingResult.OffBeat, TheatreRhythmRules.ClassifyInput(clock, early));
             pilot.Reset();
-            Assert.IsTrue(pilot.Decide(Observation(TheatreRhythmRules.FlightSeconds - 0.05), 1f / 60f).JumpPressed);
+            // The audit fires only once: after the reset the early moment no
+            // longer produces a press, and the on-beat press works normally.
+            Assert.IsFalse(pilot.Decide(Observation(clock.TimeOfBeat(2) - 0.215), 1f / 60f).JumpPressed);
+            Assert.IsTrue(pilot.Decide(Observation(clock.TimeOfBeat(1) + 0.03), 1f / 60f).JumpPressed);
         }
 
         [Test]
-        public void QaPlansLaunchAheadWithoutChangingPhysicalFlightOrLandingWindow()
+        public void QaPressesInsideTheInputWindowWithoutChangingFlightOrWindow()
         {
             var pilot = new TheatreActOneQaPilot();
+            var clock = new BeatClock(BeatGrid.Official);
             double period = TheatreRhythmRules.FlightSeconds;
             Assert.IsFalse(pilot.Decide(Observation(0), 1f / 60f).JumpPressed);
-            Assert.IsTrue(pilot.Decide(Observation(period - 0.05), 1f / 60f).JumpPressed);
+            // v4: the pilot no longer plans ahead of the beat; it presses
+            // inside the input window, just after the beat.
+            Assert.IsFalse(pilot.Decide(Observation(clock.TimeOfBeat(1) - 0.05), 1f / 60f).JumpPressed);
+            Assert.IsTrue(pilot.Decide(Observation(clock.TimeOfBeat(1) + 0.05), 1f / 60f).JumpPressed);
             Assert.AreEqual(BeatGrid.OfficialBeatPeriodSeconds, period);
             Assert.AreEqual(0.150, TheatreRhythmRules.LandingWindowSeconds);
         }
 
         [Test]
-        public void FloorAuditWalksOffWithoutJumpThenRetriesNormally()
+        public void OmissionAuditNeverPressesThenRetriesNormally()
         {
             var pilot = new TheatreActOneQaPilot(scenario: "floor");
+            var clock = new BeatClock(BeatGrid.Official);
             TheatreActOneQaCommand command = pilot.Decide(Observation(0), 1f / 60f);
             Assert.AreEqual(1f, command.MoveAxis);
             Assert.IsFalse(command.JumpPressed);
-            pilot.Decide(new TheatreActOneQaObservation(TheatreActOneState.Disturbance, 0, 0, 0, true, false), 1f / 60f);
+            Assert.IsFalse(pilot.Decide(Observation(clock.TimeOfBeat(1) + 0.151), 1f / 60f).JumpPressed);
+            // The machine turns the omission into a fall once the window closes.
+            var machine = new TheatreActOneMachine();
+            machine.TryStartMusic();
+            machine.TryBeginTraversal();
+            Assert.IsTrue(machine.AdvanceTraversal(clock.TimeOfBeat(1) + 0.151));
+            Assert.AreEqual(TheatreActOneState.Falling, machine.State);
             pilot.Reset();
-            Assert.IsTrue(pilot.Decide(Observation(TheatreRhythmRules.FlightSeconds - 0.05), 1f / 60f).JumpPressed);
+            Assert.IsTrue(pilot.Decide(Observation(clock.TimeOfBeat(1) + 0.03), 1f / 60f).JumpPressed);
         }
 
         private static TheatreActOneQaObservation Observation(double time)
@@ -139,31 +161,30 @@ namespace YunaLegend.Theatre.Tests
         [TestCase(30)]
         [TestCase(60)]
         [TestCase(120)]
-        public void PilotTraversesAtOneBeatPerJump(int hz)
+        public void PilotTraversesWithOnePressPerBeat(int hz)
         {
+            var machine = new TheatreActOneMachine();
+            machine.TryStartMusic();
+            machine.TryBeginTraversal();
             var pilot = new TheatreActOneQaPilot();
             float dt = 1f / hz;
-            float x = TheatreRhythmRoute.X(0);
             double time = 0;
-            float air = 0;
-            int jumps = 0;
+            int presses = 0;
             for (int tick = 0; tick < hz * 12; tick++)
             {
-                bool grounded = air <= 0;
-                var cmd = pilot.Decide(new TheatreActOneQaObservation(TheatreActOneState.Traversal, time, x, 1.6f, false, grounded), dt);
+                var cmd = pilot.Decide(new TheatreActOneQaObservation(machine.State, time, TheatreRhythmRoute.X(machine.JumpCount), TheatreRhythmRoute.Top(0), false, true), dt);
                 if (cmd.JumpPressed)
                 {
-                    Assert.IsTrue(grounded);
-                    jumps++;
-                    air = (float)TheatreRhythmRules.FlightSeconds;
+                    presses++;
+                    Assert.AreEqual(TheatreLandingResult.OnBeat, machine.ReportJumpInput(time));
                 }
-                x += cmd.MoveAxis * TheatreRhythmRules.MoveSpeed * dt;
-                air -= dt;
+                Assert.IsFalse(machine.AdvanceTraversal(time), "Pilot must never omit a required beat");
                 time += dt;
-                if (jumps == TheatreRhythmRoute.Count - 1 && air <= 0) { break; }
+                if (machine.JumpCount >= TheatreRhythmRoute.Count - 1) { break; }
             }
-            Assert.AreEqual(TheatreRhythmRoute.Count - 1, jumps);
-            Assert.AreEqual(TheatreRhythmRoute.X(TheatreRhythmRoute.Count - 1), x, 0.2);
+            Assert.AreEqual(TheatreRhythmRoute.Count - 1, presses);
+            Assert.AreEqual(TheatreRhythmRoute.Count - 1, machine.JumpCount);
+            Assert.AreEqual(TheatreActOneState.Traversal, machine.State);
         }
     }
 }

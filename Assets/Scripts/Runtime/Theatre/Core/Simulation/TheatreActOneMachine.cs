@@ -25,7 +25,13 @@ namespace YunaLegend.Theatre.Core
             switch (from)
             {
                 case TheatreActOneState.Entering:
+                    return to == TheatreActOneState.MusicStarts || to == TheatreActOneState.Approach;
+                case TheatreActOneState.Approach:
+                    return to == TheatreActOneState.Dialogue;
+                case TheatreActOneState.Dialogue:
                     return to == TheatreActOneState.MusicStarts;
+                case TheatreActOneState.Falling:
+                    return to == TheatreActOneState.Disturbance;
                 case TheatreActOneState.MusicStarts:
                     return to == TheatreActOneState.Traversal;
                 case TheatreActOneState.Traversal:
@@ -69,20 +75,76 @@ namespace YunaLegend.Theatre.Core
         private float disturbanceAge;
         public int MusicRestartRevision { get; private set; }
 
-        public TheatreLandingResult ReportLanding(double musicTimeSeconds, bool stageFloor)
-        {
-            if (State != TheatreActOneState.Traversal)
-            {
-                return TheatreLandingResult.Ignored;
-            }
+        public int RequiredBeatIndex { get; private set; } = 1;
+        public int JumpCount { get; private set; }
+        public bool AutoWalk => State == TheatreActOneState.Traversal;
+        public bool DialogueSeen { get; private set; }
+        public int DialogueIndex { get; private set; }
+        public float PhaseAge { get; private set; }
 
-            TheatreLandingResult result = TheatreRhythmRules.ClassifyLanding(new BeatClock(BeatGrid.Official), musicTimeSeconds, stageFloor);
-            if (result != TheatreLandingResult.OnBeat)
+        public void AdvanceOpening(float dt)
+        {
+            PhaseAge += Math.Max(0f, dt);
+            if (State == TheatreActOneState.Entering && PhaseAge >= 2f)
             {
-                disturbanceAge = 0f;
-                Apply(TheatreActOneState.Disturbance);
+                Apply(TheatreActOneState.Approach);
             }
+            else if (State == TheatreActOneState.Approach && PhaseAge >= 1.1f)
+            {
+                Apply(DialogueSeen ? TheatreActOneState.MusicStarts : TheatreActOneState.Dialogue);
+            }
+        }
+
+        public bool AdvanceDialogue()
+        {
+            if (State != TheatreActOneState.Dialogue) return false;
+            DialogueIndex++;
+            if (DialogueIndex >= 7)
+            {
+                DialogueSeen = true;
+                Apply(TheatreActOneState.MusicStarts);
+            }
+            return true;
+        }
+
+        public TheatreLandingResult ReportJumpInput(double time)
+        {
+            if (State != TheatreActOneState.Traversal) return TheatreLandingResult.Ignored;
+            if (JumpCount >= TheatreRhythmRoute.Count - 1) return TheatreLandingResult.Ignored;
+            var clock = new BeatClock(BeatGrid.Official);
+            var result = TheatreRhythmRules.ClassifyInput(clock, time);
+            if (result == TheatreLandingResult.OffBeat)
+            {
+                Apply(TheatreActOneState.Falling);
+                return result;
+            }
+            int nearest = (int)Math.Round(clock.BeatPositionAt(time));
+            if (nearest != RequiredBeatIndex) return TheatreLandingResult.Ignored;
+            JumpCount++;
+            RequiredBeatIndex++;
             return result;
+        }
+
+        public bool AdvanceTraversal(double time)
+        {
+            if (State != TheatreActOneState.Traversal || JumpCount >= TheatreRhythmRoute.Count - 1) return false;
+            var clock = new BeatClock(BeatGrid.Official);
+            if (time <= clock.TimeOfBeat(RequiredBeatIndex) + 0.150 + 1e-9) return false;
+            return Apply(TheatreActOneState.Falling);
+        }
+
+        public bool ReportStageFloor()
+        {
+            if (State == TheatreActOneState.Traversal) Apply(TheatreActOneState.Falling);
+            if (State != TheatreActOneState.Falling) return false;
+            disturbanceAge = 0f;
+            return Apply(TheatreActOneState.Disturbance);
+        }
+
+        public TheatreLandingResult ReportLanding(double time, bool stageFloor)
+        {
+            if (!stageFloor) return TheatreLandingResult.Ignored;
+            return ReportStageFloor() ? TheatreLandingResult.StageFloor : TheatreLandingResult.Ignored;
         }
 
         public bool AdvanceDisturbance(float dt)
@@ -96,6 +158,8 @@ namespace YunaLegend.Theatre.Core
             {
                 return false;
             }
+            RequiredBeatIndex = 1;
+            JumpCount = 0;
             MusicRestartRevision++;
             return Apply(TheatreActOneState.Traversal);
         }
@@ -114,6 +178,7 @@ namespace YunaLegend.Theatre.Core
         {
             TheatreActOneState previous = State;
             State = target;
+            PhaseAge = 0f;
             StateChanged?.Invoke(previous, target);
             return true;
         }

@@ -43,6 +43,8 @@ namespace YunaLegend.Theatre.Runtime
         private readonly ContactPoint2D[] supportContacts = new ContactPoint2D[16];
 
         public event System.Action<bool> Landed;
+        public event System.Action JumpInput;
+        public TheatreActOneController ActOne => actOne;
         private int facing = 1;
         private float animClock;
         private bool hasLastX;
@@ -104,7 +106,16 @@ namespace YunaLegend.Theatre.Runtime
 
         public void PressJump()
         {
-            jumpBufferTimer = JumpBufferDuration;
+            if (YunaLegend.Presentation.NarrativeCommandInput.GameplayInputBlocked)
+            {
+                return;
+            }
+            JumpInput?.Invoke();
+        }
+
+        public void ExecuteRhythmJump()
+        {
+            jumpBufferTimer = (float)TheatreRhythmRules.FlightSeconds + JumpBufferDuration;
         }
 
         public void TeleportToCheckpoint(Vector3 targetPosition)
@@ -254,7 +265,7 @@ namespace YunaLegend.Theatre.Runtime
                 suppressCheckpointLanding = false;
             }
             wasGrounded = IsGrounded;
-            if (actOne != null && actOne.State != TheatreActOneState.Traversal)
+            if (actOne != null && actOne.State != TheatreActOneState.Traversal && actOne.State != TheatreActOneState.Falling)
             {
                 body.gravityScale = 0f;
                 body.linearVelocity = Vector2.zero;
@@ -266,7 +277,7 @@ namespace YunaLegend.Theatre.Runtime
             float axis = GetEffectiveMoveAxis();
             float vy = body.linearVelocity.y;
 
-            if (jumpBufferTimer > 0f && IsGrounded)
+            if (jumpBufferTimer > 0f && IsGrounded && (actOne == null || actOne.State == TheatreActOneState.Traversal))
             {
                 vy = jumpVelocity + TheatreRhythmRules.Gravity * Time.fixedDeltaTime * 0.5f;
                 jumpBufferTimer = 0f;
@@ -436,6 +447,14 @@ namespace YunaLegend.Theatre.Runtime
 
         private float GetEffectiveMoveAxis()
         {
+            if (actOne != null && actOne.State == TheatreActOneState.Traversal)
+            {
+                return 1f;
+            }
+            if (actOne != null && actOne.State == TheatreActOneState.Falling)
+            {
+                return 0.35f;
+            }
             return Mathf.Clamp(externalMoveInput + keyboardMoveInput + qaMoveInput, -1f, 1f);
         }
 

@@ -12,6 +12,9 @@ namespace YunaLegend.Theatre.Core
         MusicStarts,
         Traversal,
         ActComplete,
+        Approach,
+        Dialogue,
+        Falling,
         Disturbance
     }
 }

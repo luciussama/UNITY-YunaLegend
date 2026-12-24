@@ -141,6 +141,60 @@ namespace YunaLegend.Theatre.Runtime
             return true;
         }
 
+        /// <summary>Ancora o relogio e toca a faixa quando a maquina alcanca MusicStarts pela abertura/dialogo (v4).</summary>
+        public bool StartMusicPlayback()
+        {
+            EnsureInitialized();
+
+            if (State != TheatreActOneState.MusicStarts)
+            {
+                return false;
+            }
+
+            anchorDspTime = AudioSettings.dspTime;
+            musicStarted = true;
+            ApplyLowPassCutoff(TraversalLowPassCutoffHz);
+
+            if (musicSource != null && musicSource.clip != null)
+            {
+                musicSource.time = 0f;
+                musicSource.Play();
+            }
+
+            return Machine.TryBeginTraversal();
+        }
+
+        public int DialogueIndex
+        {
+            get { EnsureInitialized(); return Machine.DialogueIndex; }
+        }
+
+        public void AdvanceOpening(float dt)
+        {
+            EnsureInitialized();
+            Machine.AdvanceOpening(dt);
+        }
+
+        public bool AdvanceDialogueLine()
+        {
+            EnsureInitialized();
+            return Machine.AdvanceDialogue();
+        }
+
+        /// <summary>Classifica o aperto do pulo contra a grade (v4: o ritmo e no input).</summary>
+        public TheatreLandingResult ReportJumpInput()
+        {
+            EnsureInitialized();
+            return Machine.ReportJumpInput(MusicTimeSeconds);
+        }
+
+        /// <summary>Detecta a omissao do aperto na batida exigida; true quando ela vira queda.</summary>
+        public bool AdvanceTraversalClock()
+        {
+            EnsureInitialized();
+            return Machine.AdvanceTraversal(MusicTimeSeconds);
+        }
+
         public bool CompleteAct()
         {
             EnsureInitialized();

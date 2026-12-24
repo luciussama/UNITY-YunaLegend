@@ -1,4 +1,6 @@
 using UnityEngine;
+using UnityEngine.UI;
+using YunaLegend.Presentation;
 using YunaLegend.Qa.Runtime;
 using YunaLegend.Theatre.Core;
 
@@ -25,6 +27,11 @@ namespace YunaLegend.Theatre.Runtime
         [SerializeField] private AudioSource plof;
         [SerializeField] private AudioSource vaia;
         private bool complete;
+        private TheatreOpeningDialogueView dialogueView;
+        private int presentedDialogueIndex = -1;
+        private float qaDialogueAge;
+        private Text murmurLabel;
+        private AudioSource murmurSource;
 
         public TheatreActOneController ActOne => actOne;
         public TheatrePlayerController Player => player;
@@ -42,9 +49,8 @@ namespace YunaLegend.Theatre.Runtime
         private void Start()
         {
             player.Landed += OnLanding;
+            player.JumpInput += OnJumpInput;
             player.TeleportToCheckpoint(musicCheckpointPosition);
-            actOne.StartMusic();
-            actOne.BeginTraversal();
             if (frontSweepCone != null)
             {
                 frontSweepCone.gameObject.SetActive(false);
@@ -57,7 +63,7 @@ namespace YunaLegend.Theatre.Runtime
             {
                 Invoke(nameof(HideTitle), 3.5f);
             }
-            WebQaRuntime.LogEvent("theatre_act1_started", "version=3;landing_window_ms=150");
+            WebQaRuntime.LogEvent("theatre_act1_started", "version=4;input_window_ms=150");
         }
 
         private void OnDestroy()
@@ -65,19 +71,109 @@ namespace YunaLegend.Theatre.Runtime
             if (player != null)
             {
                 player.Landed -= OnLanding;
+                player.JumpInput -= OnJumpInput;
             }
         }
 
         private void Update()
         {
-            if (actOne.State != TheatreActOneState.Disturbance)
+            switch (actOne.State)
+            {
+                case TheatreActOneState.Entering:
+                case TheatreActOneState.Approach:
+                    actOne.AdvanceOpening(Time.deltaTime);
+                    break;
+                case TheatreActOneState.Dialogue:
+                    UpdateDialogue();
+                    break;
+                case TheatreActOneState.MusicStarts:
+                    HideDialogue();
+                    actOne.StartMusicPlayback();
+                    break;
+                case TheatreActOneState.Traversal:
+                    actOne.AdvanceTraversalClock();
+                    break;
+                case TheatreActOneState.Disturbance:
+                    if (actOne.AdvanceDisturbance(Time.deltaTime))
+                    {
+                        HideMurmur();
+                        player.TeleportToCheckpoint(musicCheckpointPosition);
+                        WebQaRuntime.LogEvent("theatre_act1_checkpoint", "checkpoint=ato1-musica;music_restart=" + actOne.CheckpointResetCount);
+                    }
+                    break;
+            }
+        }
+
+        private void UpdateDialogue()
+        {
+            EnsureDialogueView();
+            int index = actOne.DialogueIndex;
+            if (dialogueView != null && presentedDialogueIndex != index && index < TheatreOpeningDialogue.Count)
+            {
+                dialogueView.Present(TheatreOpeningDialogue.Text(index), TheatreOpeningDialogue.Voice(index));
+                presentedDialogueIndex = index;
+                qaDialogueAge = 0f;
+                WebQaRuntime.LogEvent("theatre_act1_dialogue", "line=" + index);
+            }
+
+            bool qaAdvance = false;
+            if (WebQaRuntime.Current.AutoPlay)
+            {
+                qaDialogueAge += Time.deltaTime;
+                qaAdvance = qaDialogueAge >= 0.7f;
+            }
+
+            if (NarrativeCommandInput.Advance(TheatreOpeningDialogueView.Context, qaAdvance))
+            {
+                qaDialogueAge = 0f;
+                actOne.AdvanceDialogueLine();
+            }
+        }
+
+        private void EnsureDialogueView()
+        {
+            if (dialogueView != null)
             {
                 return;
             }
-            if (actOne.AdvanceDisturbance(Time.deltaTime))
+            Canvas canvas = FindFirstObjectByType<Canvas>();
+            if (canvas == null)
             {
-                player.TeleportToCheckpoint(musicCheckpointPosition);
-                WebQaRuntime.LogEvent("theatre_act1_checkpoint", "checkpoint=ato1-musica;music_restart=1");
+                return;
+            }
+            var host = new GameObject("TheatreOpeningDialogueView");
+            host.transform.SetParent(canvas.transform, false);
+            dialogueView = host.AddComponent<TheatreOpeningDialogueView>();
+            dialogueView.Bind(canvas.transform);
+        }
+
+        private void HideDialogue()
+        {
+            if (dialogueView != null)
+            {
+                dialogueView.Hide();
+            }
+            presentedDialogueIndex = -1;
+        }
+
+        private void OnJumpInput()
+        {
+            if (actOne.State != TheatreActOneState.Traversal)
+            {
+                return;
+            }
+            double pressTime = actOne.MusicTimeSeconds;
+            TheatreLandingResult result = actOne.ReportJumpInput();
+            double offsetMs = actOne.Clock != null
+                ? actOne.Clock.SignedOffsetFromNearestBeat(pressTime) * 1000.0
+                : 0.0;
+            WebQaRuntime.LogEvent("theatre_act1_press", "result=" + result
+                + ";time=" + pressTime.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)
+                + ";offset_ms=" + offsetMs.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)
+                + ";x=" + player.transform.position.x.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
+            if (result == TheatreLandingResult.OnBeat)
+            {
+                player.ExecuteRhythmJump();
             }
         }
 
@@ -109,7 +205,86 @@ namespace YunaLegend.Theatre.Runtime
             {
                 reaction.Play();
             }
+            ShowMurmur();
             WebQaRuntime.LogEvent("theatre_act1_disturbance", "reason=" + result);
+        }
+
+        private void ShowMurmur()
+        {
+            EnsureMurmur();
+            if (murmurLabel != null)
+            {
+                murmurLabel.gameObject.SetActive(true);
+            }
+            if (murmurSource != null && murmurSource.clip != null && !murmurSource.isPlaying)
+            {
+                murmurSource.Play();
+            }
+        }
+
+        private void HideMurmur()
+        {
+            if (murmurLabel != null)
+            {
+                murmurLabel.gameObject.SetActive(false);
+            }
+        }
+
+        private void EnsureMurmur()
+        {
+            if (murmurLabel != null)
+            {
+                return;
+            }
+            Canvas canvas = FindFirstObjectByType<Canvas>();
+            if (canvas == null)
+            {
+                return;
+            }
+            var go = new GameObject("BurburinhoAiNao", typeof(RectTransform), typeof(Text));
+            go.transform.SetParent(canvas.transform, false);
+            var rect = go.GetComponent<RectTransform>();
+            rect.anchorMin = new Vector2(0.5f, 0.78f);
+            rect.anchorMax = new Vector2(0.5f, 0.78f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = new Vector2(900f, 90f);
+            murmurLabel = go.GetComponent<Text>();
+            murmurLabel.text = "ai, não!!!";
+            murmurLabel.font = HudTheme.DefaultFont;
+            murmurLabel.fontSize = 44;
+            murmurLabel.alignment = TextAnchor.MiddleCenter;
+            murmurLabel.color = new Color(1f, 0.95f, 0.85f);
+            murmurLabel.raycastTarget = false;
+            go.SetActive(false);
+
+            murmurSource = gameObject.AddComponent<AudioSource>();
+            murmurSource.clip = CreateMurmurPlaceholderClip();
+            murmurSource.playOnAwake = false;
+        }
+
+        private static AudioClip CreateMurmurPlaceholderClip()
+        {
+            // Placeholder named per spec section 4: a soft crowd-murmur swell
+            // synthesized from filtered noise until the final audio pass.
+            const int sampleRate = 22050;
+            const float seconds = 1.6f;
+            int count = (int)(sampleRate * seconds);
+            var samples = new float[count];
+            float filtered = 0f;
+            uint seed = 22222u;
+            for (int i = 0; i < count; i++)
+            {
+                seed = seed * 1664525u + 1013904223u;
+                float white = ((seed >> 9) & 0xFFFF) / 32768f - 1f;
+                filtered += 0.08f * (white - filtered);
+                float t = i / (float)count;
+                float envelope = Mathf.Sin(Mathf.PI * Mathf.Clamp01(t));
+                float bumps = 0.75f + 0.25f * Mathf.Sin(t * 22f) * Mathf.Sin(t * 7f + 1.3f);
+                samples[i] = filtered * 2.4f * envelope * bumps;
+            }
+            var clip = AudioClip.Create("burburinho-placeholder", count, 1, sampleRate, false);
+            clip.SetData(samples, 0);
+            return clip;
         }
 
         // Compatibility for scene tools from v2; no clock or sweep invokes these.
@@ -127,11 +302,12 @@ namespace YunaLegend.Theatre.Runtime
                 return;
             }
             complete = true;
+            HideMurmur();
             if (completionPanel != null)
             {
                 completionPanel.SetActive(true);
             }
-            WebQaRuntime.LogEvent("theatre_act1_complete", "version=3");
+            WebQaRuntime.LogEvent("theatre_act1_complete", "version=4");
         }
 
         private void HideTitle()

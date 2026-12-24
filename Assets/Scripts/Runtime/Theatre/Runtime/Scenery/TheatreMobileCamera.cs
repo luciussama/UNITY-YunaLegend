@@ -1,50 +1,48 @@
 using UnityEngine;
-using YunaLegend.Picnic.Core;
 using YunaLegend.Theatre.Core;
 using YunaLegend.Qa.Runtime;
 
 namespace YunaLegend.Theatre.Runtime
 {
-    /// <summary>Reuses the shared pure mobile framing, retaining the desktop stage composition.</summary>
     public sealed class TheatreMobileCamera : MonoBehaviour
     {
         [SerializeField] private Transform player;
-        private Camera stageCamera;
-        private bool snapped;
+        private Camera view;
+        private System.Func<TheatreActOneState> state;
+        private System.Func<float> age;
 
         public void Bind(Transform yuna)
         {
             player = yuna;
         }
 
+        public void BindState(System.Func<TheatreActOneState> getState, System.Func<float> getAge)
+        {
+            state = getState;
+            age = getAge;
+        }
+
         private void LateUpdate()
         {
-            bool qaMobile = WebQaRuntime.Current.AutoPlay && Application.absoluteURL.Contains("qa_theatre_mobile=1");
-            if (player == null || (!Application.isMobilePlatform && !qaMobile))
+            if (player == null)
             {
                 return;
             }
-            if (stageCamera == null)
+            if (view == null)
             {
-                stageCamera = GetComponent<Camera>();
+                view = GetComponent<Camera>();
             }
-            int next = TheatreRhythmRoute.NextIndex(player.position.x);
-            float halfSupport = TheatreRhythmRoute.SupportWidth(next) * 0.5f;
-            var landing = new PicnicCameraLanding(TheatreRhythmRoute.X(next) + 12f - halfSupport,
-                TheatreRhythmRoute.X(next) + 12f + halfSupport, TheatreRhythmRoute.Top(next));
-            PicnicMobileCameraFrame frame = PicnicMobileCameraFraming.Evaluate(
-                player.position.x + 12f, 1.6f, 24f, stageCamera.aspect, 1, landing);
-            float width = TheatreMobileCameraFraming.WorldWidth(stageCamera.aspect, frame.WorldWidth);
-            stageCamera.orthographicSize = width / (2f * stageCamera.aspect);
-            float targetY = TheatreMobileCameraFraming.TargetY(stageCamera.aspect, frame.TargetY, frame.WorldHeight);
-            Vector3 target = new Vector3(frame.CenterX - 12f, targetY, transform.position.z);
-            Vector3 position = snapped
-                ? Vector3.Lerp(transform.position, target, TheatreMobileCameraFraming.SmoothingFactor(Time.deltaTime))
-                : target;
-            position.x = TheatreMobileCameraFraming.ConstrainCenter(position.x, player.position.x,
-                TheatreRhythmRoute.X(next) + halfSupport, width);
-            transform.position = position;
-            snapped = true;
+            TheatreActOneState phase = state != null ? state() : TheatreActOneState.Entering;
+            bool wide = phase == TheatreActOneState.Entering;
+            bool falling = phase == TheatreActOneState.Falling || phase == TheatreActOneState.Disturbance;
+            bool mobile = Application.isMobilePlatform || (WebQaRuntime.Current.AutoPlay && Application.absoluteURL.Contains("qa_theatre_mobile=1"));
+            float width = mobile ? 8.5f : 14f;
+            float size = wide ? Mathf.Max(7f, 12.5f / view.aspect) : Mathf.Max(5.4f, width / (2f * view.aspect));
+            float centerY = falling ? Mathf.Lerp(4.8f, 2.2f, Mathf.Clamp01((7.9f - player.position.y) / 7f)) : 4.8f;
+            Vector3 target = new Vector3(wide ? 0f : Mathf.Clamp(player.position.x + 1.2f, -7f, 7f), centerY, -10f);
+            float ease = 1f - Mathf.Exp(-5f * Time.deltaTime);
+            view.orthographicSize = Mathf.Lerp(view.orthographicSize, size, ease);
+            transform.position = Vector3.Lerp(transform.position, target, ease);
         }
     }
 }

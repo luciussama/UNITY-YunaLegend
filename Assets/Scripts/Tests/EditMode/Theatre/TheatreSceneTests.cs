@@ -32,12 +32,6 @@ namespace YunaLegend.Theatre.Tests
             "yuna_head_scared"
         };
 
-        private static readonly string[] OneWayFurnitureNames =
-        {
-            "Route_Table_0", "Route_Books_1", "Route_Books_2", "Route_Table_3", "Route_Books_4",
-            "Route_Books_5", "Route_Table_6", "Route_Books_7", "Route_Books_8"
-        };
-
         private static readonly string[] DecorativeFlatNames =
         {
             "Cottage",
@@ -140,12 +134,19 @@ namespace YunaLegend.Theatre.Tests
 
                 Assert.IsFalse(actOne.LowPassFilter.enabled, "Ato I v3 nao usa lowpass");
                 Assert.IsNotNull(GameObject.Find("FairyVisual"));
+                var fairyView = GameObject.Find("FairyVisual").GetComponent<TheatreFairyView>();
+                Assert.IsNotNull(fairyView, "FairyVisual precisa do TheatreFairyView");
+                Assert.IsNotNull(fairyView.Player, "A fadinha precisa referenciar a Yuna em tempo de execucao");
                 Assert.IsNotNull(GameObject.Find("StageDarkness"));
                 Assert.IsNotNull(GameObject.Find("plof"));
                 Assert.IsNotNull(GameObject.Find("vaia"));
-                Assert.AreEqual(TheatreLandingResult.StageFloor, actOne.ReportLanding(true));
+                Assert.AreEqual(TheatreLandingResult.Ignored, actOne.ReportLanding(false));
+                Assert.AreEqual(TheatreActOneState.Traversal, actOne.State);
+                actOne.Machine.AdvanceTraversal(actOne.Clock.TimeOfBeat(1) + 0.151);
+                Assert.AreEqual(TheatreActOneState.Falling, actOne.State);
+                actOne.Machine.ReportStageFloor();
                 Assert.AreEqual(TheatreActOneState.Disturbance, actOne.State);
-                Assert.IsFalse(actOne.AdvanceDisturbance(1.3f));
+                Assert.IsFalse(actOne.AdvanceDisturbance(2.4f));
                 Assert.IsTrue(actOne.AdvanceDisturbance(0.1f));
                 Assert.AreEqual(TheatreActOneState.Traversal, actOne.State);
 
@@ -164,19 +165,18 @@ namespace YunaLegend.Theatre.Tests
                 }
 
                 // Mobilia de gameplay com PlatformEffector2D one-way.
-                for (int i = 0; i < OneWayFurnitureNames.Length; i++)
+                Transform platforms = GameObject.Find("Platforms").transform;
+                var supports = platforms.GetComponentsInChildren<BoxCollider2D>();
+                Assert.AreEqual(TheatreRhythmRoute.Count, supports.Length);
+                Array.Sort(supports, (left, right) => left.bounds.center.x.CompareTo(right.bounds.center.x));
+                for (int i = 0; i < supports.Length; i++)
                 {
-                    string furnitureName = OneWayFurnitureNames[i];
-                    GameObject furnitureGo = GameObject.Find(furnitureName);
-                    Assert.IsNotNull(furnitureGo, "Mobilia de gameplay ausente na cena: " + furnitureName);
-
-                    var box = furnitureGo.GetComponent<BoxCollider2D>();
-                    Assert.IsNotNull(box);
+                    var box = supports[i];
                     Assert.IsTrue(box.usedByEffector);
                     Assert.AreEqual(TheatreRhythmRoute.SupportWidth(i), box.size.x, 0.001f);
                     Assert.AreEqual(TheatreRhythmRoute.Top(i), box.bounds.max.y, 0.01f);
-
-                    var effector = furnitureGo.GetComponent<PlatformEffector2D>();
+                    Assert.Greater(box.bounds.max.y, 6f);
+                    var effector = box.GetComponent<PlatformEffector2D>();
                     Assert.IsNotNull(effector);
                     Assert.IsTrue(effector.useOneWay);
                     Assert.IsFalse(effector.useSideFriction);
@@ -214,7 +214,9 @@ namespace YunaLegend.Theatre.Tests
                 };
                 holdButton.OnPointerDown(jumpPointer);
                 Assert.AreEqual(1f, player.ExternalMoveInput, 0.001f);
-                Assert.IsTrue(player.HasPendingJump);
+                Assert.IsFalse(player.HasPendingJump, "Input alone cannot bypass rhythm validation");
+                player.ExecuteRhythmJump();
+                Assert.IsTrue(player.HasPendingJump, "Accepted rhythm command buffers the physical jump");
                 holdButton.OnPointerUp(jumpPointer);
                 Assert.AreEqual(1f, player.ExternalMoveInput, 0.001f);
 

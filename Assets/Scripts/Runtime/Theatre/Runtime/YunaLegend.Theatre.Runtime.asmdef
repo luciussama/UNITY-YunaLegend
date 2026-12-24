@@ -3,6 +3,7 @@
     "rootNamespace": "YunaLegend.Theatre.Runtime",
     "references": [
         "YunaLegend.Theatre.Core",
+        "YunaLegend.Dialogue.Core",
         "YunaLegend.Picnic.Core",
         "YunaLegend.Picnic.Runtime",
         "YunaLegend.Presentation",
