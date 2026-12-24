@@ -4,14 +4,16 @@ using YunaLegend.Theatre.Core;
 namespace YunaLegend.Theatre.Runtime
 {
     /// <summary>
-    /// Adaptador fino do Ato I do Teatro: só fiação. Expõe a grade no
-    /// Inspector, instancia o Core puro (<see cref="BeatClock"/> e
-    /// <see cref="TheatreActOneMachine"/>), ancora o relógio no dspTime em
-    /// que a música começa e traduz o tempo de áudio para o BeatClock.
-    /// Nenhuma regra de gameplay vive aqui.
+    /// Adaptador fino do Ato I do Teatro: instancia o Core puro (<see cref="BeatClock"/>
+    /// e <see cref="TheatreActOneMachine"/>), ancora o relógio no dspTime da faixa,
+    /// aplica o filtro abafado (~1200 Hz) durante o Traversal abrindo por completo
+    /// no ActComplete, e suporta retorno sem game over ao checkpoint ato1-musica.
     /// </summary>
     public sealed class TheatreActOneController : MonoBehaviour
     {
+        public const float TraversalLowPassCutoffHz = 1200f;
+        public const float OpenLowPassCutoffHz = 22000f;
+
         [Header("Grade oficial (medida da faixa aprovada)")]
         [SerializeField] private double beatPeriodSeconds = BeatGrid.OfficialBeatPeriodSeconds;
 
@@ -19,6 +21,8 @@ namespace YunaLegend.Theatre.Runtime
 
         [Header("Música do ato (loop da Grande Peça)")]
         [SerializeField] private AudioSource musicSource;
+
+        [SerializeField] private AudioLowPassFilter lowPassFilter;
 
         [Tooltip("Caminho Resources do clipe, sem extensão.")]
         [SerializeField] private string musicResourcePath = "TheatreAudio/a-grande-peca-tema-loop";
@@ -28,6 +32,18 @@ namespace YunaLegend.Theatre.Runtime
         private bool musicStarted;
 
         public TheatreActOneMachine Machine { get; private set; }
+
+        public BeatClock Clock
+        {
+            get { return clock; }
+        }
+
+        public AudioLowPassFilter LowPassFilter
+        {
+            get { return lowPassFilter; }
+        }
+
+        public int CheckpointResetCount { get; private set; }
 
         public TheatreActOneState State
         {
@@ -55,14 +71,26 @@ namespace YunaLegend.Theatre.Runtime
             get { return musicStarted ? clock.PhaseInBeatAt(MusicTimeSeconds) : 0.0; }
         }
 
-        private void Awake()
+        public void EnsureInitialized()
         {
-            Machine = new TheatreActOneMachine();
-            clock = new BeatClock(new BeatGrid(beatPeriodSeconds, beatsPerBar, 0.0));
+            if (Machine == null)
+            {
+                Machine = new TheatreActOneMachine();
+            }
+
+            if (clock == null)
+            {
+                clock = new BeatClock(new BeatGrid(beatPeriodSeconds, beatsPerBar, 0.0));
+            }
 
             if (musicSource == null)
             {
                 musicSource = GetComponent<AudioSource>();
+            }
+
+            if (lowPassFilter == null)
+            {
+                lowPassFilter = GetComponent<AudioLowPassFilter>();
             }
 
             if (musicSource != null && musicSource.clip == null && !string.IsNullOrEmpty(musicResourcePath))
@@ -72,9 +100,17 @@ namespace YunaLegend.Theatre.Runtime
             }
         }
 
+        private void Awake()
+        {
+            EnsureInitialized();
+            ApplyLowPassCutoff(TraversalLowPassCutoffHz);
+        }
+
         /// <summary>A maestrina levanta a batuta: começa a música e ancora a grade no dspTime.</summary>
         public bool StartMusic()
         {
+            EnsureInitialized();
+
             if (!Machine.TryStartMusic())
             {
                 return false;
@@ -82,9 +118,11 @@ namespace YunaLegend.Theatre.Runtime
 
             anchorDspTime = AudioSettings.dspTime;
             musicStarted = true;
+            ApplyLowPassCutoff(TraversalLowPassCutoffHz);
 
             if (musicSource != null && musicSource.clip != null)
             {
+                musicSource.time = 0f;
                 musicSource.Play();
             }
 
@@ -93,18 +131,87 @@ namespace YunaLegend.Theatre.Runtime
 
         public bool BeginTraversal()
         {
-            return Machine.TryBeginTraversal();
+            EnsureInitialized();
+
+            if (!Machine.TryBeginTraversal())
+            {
+                return false;
+            }
+
+            ApplyLowPassCutoff(TraversalLowPassCutoffHz);
+            return true;
         }
 
         public bool CompleteAct()
         {
-            return Machine.TryComplete();
+            EnsureInitialized();
+
+            if (!Machine.TryComplete())
+            {
+                return false;
+            }
+
+            ApplyLowPassCutoff(OpenLowPassCutoffHz);
+            return true;
+        }
+
+        /// <summary>
+        /// Retorna sem game over ao checkpoint ato1-musica: reseta a máquina de estados,
+        /// reancora o relógio na barra do checkpoint e busca esse ponto no AudioSource.
+        /// </summary>
+        public bool RestartFromMusicCheckpoint()
+        {
+            EnsureInitialized();
+
+            if (!Machine.TryReset())
+            {
+                return false;
+            }
+
+            if (!Machine.TryStartMusic() || !Machine.TryBeginTraversal())
+            {
+                return false;
+            }
+
+            ActOneCheckpoint checkpoint = TheatreActOneClockRules.ResolveRetryCheckpoint();
+            double targetMusicTime = clock.TimeOfBar(checkpoint.BarIndex);
+            anchorDspTime = AudioSettings.dspTime - targetMusicTime;
+            musicStarted = true;
+            CheckpointResetCount++;
+
+            ApplyLowPassCutoff(TraversalLowPassCutoffHz);
+
+            if (musicSource != null && musicSource.clip != null)
+            {
+                float maxTime = Mathf.Max(0f, musicSource.clip.length - 0.01f);
+                musicSource.time = Mathf.Clamp((float)targetMusicTime, 0f, maxTime);
+                if (!musicSource.isPlaying)
+                {
+                    musicSource.Play();
+                }
+            }
+
+            return true;
         }
 
         /// <summary>Consulta de janela de acerto já traduzida para o relógio musical.</summary>
         public bool IsWithinHitWindow(int targetBeatIndex, TheatreDifficulty difficulty)
         {
             return musicStarted && clock.IsWithinHitWindow(MusicTimeSeconds, targetBeatIndex, difficulty);
+        }
+
+        private void ApplyLowPassCutoff(float cutoffHz)
+        {
+            if (lowPassFilter == null)
+            {
+                lowPassFilter = GetComponent<AudioLowPassFilter>();
+            }
+
+            if (lowPassFilter != null)
+            {
+                lowPassFilter.enabled = true;
+                lowPassFilter.cutoffFrequency = cutoffHz;
+            }
         }
     }
 }

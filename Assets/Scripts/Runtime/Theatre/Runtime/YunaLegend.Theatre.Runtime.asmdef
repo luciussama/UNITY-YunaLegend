@@ -6,6 +6,8 @@
         "YunaLegend.Picnic.Core",
         "YunaLegend.Picnic.Runtime",
         "YunaLegend.Presentation",
+        "YunaLegend.Qa.Core",
+        "YunaLegend.Qa.Runtime",
         "UnityEngine.UI",
         "Unity.InputSystem"
     ],

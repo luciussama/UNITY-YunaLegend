@@ -6,6 +6,7 @@
         "YunaLegend.FlowerHouse.Runtime",
         "YunaLegend.Picnic.Runtime",
         "YunaLegend.Presentation",
+        "YunaLegend.Theatre.Core",
         "YunaLegend.Theatre.Runtime",
         "UnityEngine.UI",
         "Unity.InputSystem",

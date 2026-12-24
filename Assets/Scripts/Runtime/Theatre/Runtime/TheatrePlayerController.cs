@@ -3,6 +3,8 @@ using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using YunaLegend.Picnic.Core;
 using YunaLegend.Picnic.Runtime;
+using YunaLegend.Qa.Runtime;
+using YunaLegend.Theatre.Core;
 
 namespace YunaLegend.Theatre.Runtime
 {
@@ -27,20 +29,27 @@ namespace YunaLegend.Theatre.Runtime
         [SerializeField] private Vector3 respawnPoint = new Vector3(-10.6f, 1.0f, 0f);
         [SerializeField] private PicnicYunaRigView rigView;
         [SerializeField] private string rigResourceRoot = TheatreRigResourceRoot;
+        [SerializeField] private TheatreActOneController actOne;
 
         private Rigidbody2D body;
         private CapsuleCollider2D capsule;
         private float baseScaleX = 1f;
         private float externalMoveInput;
         private float keyboardMoveInput;
+        private float qaMoveInput;
         private float jumpBufferTimer;
         private int facing = 1;
         private float animClock;
         private bool hasLastX;
         private float lastX;
         private float accumulatedStrideWorld;
+        private TheatreActOneQaPilot qaPilot;
 
         public bool IsGrounded { get; private set; }
+
+        public bool IsGroundedOnStageFloor { get; private set; }
+
+        public bool IsGroundedOnFurniture { get; private set; }
 
         public float ExternalMoveInput
         {
@@ -89,6 +98,24 @@ namespace YunaLegend.Theatre.Runtime
         public void PressJump()
         {
             jumpBufferTimer = JumpBufferDuration;
+        }
+
+        public void TeleportToCheckpoint(Vector3 targetPosition)
+        {
+            transform.position = targetPosition;
+            if (body != null)
+            {
+                body.linearVelocity = Vector2.zero;
+            }
+
+            jumpBufferTimer = 0f;
+            accumulatedStrideWorld = 0f;
+            hasLastX = false;
+            facing = 1;
+            qaPilot?.Reset();
+
+            IsGrounded = CheckGrounded();
+            UpdateRigPose(0f);
         }
 
         public static string NormalizeResourceRoot(string root)
@@ -177,6 +204,7 @@ namespace YunaLegend.Theatre.Runtime
             }
 
             SampleKeyboardInput();
+            SampleQaAutoPlay(Time.deltaTime);
 
             float axis = GetEffectiveMoveAxis();
             if (Mathf.Abs(axis) > 0.01f)
@@ -196,12 +224,7 @@ namespace YunaLegend.Theatre.Runtime
         {
             if (transform.position.y < FallRespawnY)
             {
-                transform.position = respawnPoint;
-                body.linearVelocity = Vector2.zero;
-                jumpBufferTimer = 0f;
-                IsGrounded = false;
-                accumulatedStrideWorld = 0f;
-                hasLastX = false;
+                TeleportToCheckpoint(respawnPoint);
                 return;
             }
 
@@ -215,6 +238,8 @@ namespace YunaLegend.Theatre.Runtime
                 vy = jumpVelocity;
                 jumpBufferTimer = 0f;
                 IsGrounded = false;
+                IsGroundedOnStageFloor = false;
+                IsGroundedOnFurniture = false;
             }
 
             body.linearVelocity = new Vector2(axis * moveSpeed, vy);
@@ -377,7 +402,41 @@ namespace YunaLegend.Theatre.Runtime
 
         private float GetEffectiveMoveAxis()
         {
-            return Mathf.Clamp(externalMoveInput + keyboardMoveInput, -1f, 1f);
+            return Mathf.Clamp(externalMoveInput + keyboardMoveInput + qaMoveInput, -1f, 1f);
+        }
+
+        private void SampleQaAutoPlay(float dt)
+        {
+            if (!WebQaRuntime.Current.AutoPlay)
+            {
+                qaMoveInput = 0f;
+                return;
+            }
+
+            if (actOne == null)
+            {
+                actOne = FindFirstObjectByType<TheatreActOneController>();
+            }
+
+            if (qaPilot == null)
+            {
+                qaPilot = new TheatreActOneQaPilot(actOne != null ? actOne.Clock : null);
+            }
+
+            var obs = new TheatreActOneQaObservation(
+                actOne != null ? actOne.State : TheatreActOneState.Traversal,
+                actOne != null ? actOne.MusicTimeSeconds : 0.0,
+                transform.position.x,
+                transform.position.y,
+                IsGroundedOnStageFloor,
+                IsGroundedOnFurniture);
+
+            TheatreActOneQaCommand cmd = qaPilot.Decide(obs, dt);
+            qaMoveInput = Mathf.Clamp(cmd.MoveAxis, -1f, 1f);
+            if (cmd.JumpPressed)
+            {
+                PressJump();
+            }
         }
 
         private void SampleKeyboardInput()
@@ -439,6 +498,9 @@ namespace YunaLegend.Theatre.Runtime
             float feetY = capsule != null ? capsule.bounds.min.y : (transform.position.y - 0.70f);
             float vy = body != null ? body.linearVelocity.y : 0f;
 
+            bool onSolidFloor = false;
+            bool onOneWayFurniture = false;
+
             Collider2D[] hits = Physics2D.OverlapCircleAll(center, groundCheckRadius);
             for (int i = 0; i < hits.Length; i++)
             {
@@ -448,8 +510,6 @@ namespace YunaLegend.Theatre.Runtime
                     continue;
                 }
 
-                // Em plataformas one-way (PlatformEffector2D), so considera apoio quando nao esta subindo
-                // e os pes ja estao no topo da superficie, permitindo atravessar por baixo/lateral sem travar.
                 if (hit.usedByEffector)
                 {
                     if (vy > 0.15f)
@@ -461,12 +521,18 @@ namespace YunaLegend.Theatre.Runtime
                     {
                         continue;
                     }
-                }
 
-                return true;
+                    onOneWayFurniture = true;
+                }
+                else
+                {
+                    onSolidFloor = true;
+                }
             }
 
-            return false;
+            IsGroundedOnFurniture = onOneWayFurniture;
+            IsGroundedOnStageFloor = onSolidFloor && !onOneWayFurniture;
+            return onOneWayFurniture || onSolidFloor;
         }
     }
 }

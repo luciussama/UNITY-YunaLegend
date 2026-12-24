@@ -7,16 +7,19 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 using YunaLegend.Picnic.Runtime;
+using YunaLegend.Theatre.Core;
 using YunaLegend.Theatre.Runtime;
 
 namespace YunaLegend.EditorScripts
 {
     /// <summary>
-    /// Builder v3 da cena jogavel do Ato I do Teatro ("A Grande Peça"):
-    /// - Rig da Yuna com roupa da rua em Resources "Theatre/YunaRig2D/" (DarkRoom/Picnic intocados);
-    /// - Recomposicao narrativa: porta entreaberta + cunha de luz quente, casinha, 2 atrizes,
-    ///   mobilia dos fundos com tint frio, o lugar iluminado dela na saida (cone + anel) e maestrina;
-    /// - Controles mobile compartilhados pelo §15 do AGENTS.md (MobileDirectionalPad + MobileControlVisuals).
+    /// Builder da cena jogavel do Ato I v2 do Teatro ("A Grande Peça" — a cena tem relogio):
+    /// - Rig da Yuna com roupa da rua em Resources "Theatre/YunaRig2D/";
+    /// - Recomposicao narrativa + facho de luz frontal (FrontSweepBeam) varrendo o chao
+    ///   diante da casinha a cada 8 batidas;
+    /// - Mobilia dos fundos com PlatformEffector2D one-way (abrigo seguro acima do chao);
+    /// - AudioLowPassFilter (~1200 Hz no Traversal, abrindo completo no ActComplete);
+    /// - Controles mobile compartilhados pelo §15 com regiao expandida do D-PAD.
     /// </summary>
     public static class TheatreSceneBuilder
     {
@@ -31,6 +34,7 @@ namespace YunaLegend.EditorScripts
         private const float BookBottomNormalizedY = 0.15f;
 
         private static readonly Color UpstageFurnitureTint = new Color(0.82f, 0.88f, 1.0f, 1.0f);
+        private static readonly Vector3 CanonicalSpawnPosition = new Vector3(-10.6f, 1.0f, 0f);
 
         private static Font cachedFont;
 
@@ -84,7 +88,9 @@ namespace YunaLegend.EditorScripts
                 out Transform actressGreenPivot,
                 out Transform maestrinaTransform,
                 out SpriteRenderer herSpotConeRenderer,
-                out SpriteRenderer herSpotRingRenderer);
+                out SpriteRenderer herSpotRingRenderer,
+                out SpriteRenderer frontSweepConeRenderer,
+                out SpriteRenderer frontSweepPoolRenderer);
 
             BuildFloor(floorSprite);
             BuildPlatforms(tableSprite, bookSprite, stepSprite);
@@ -92,10 +98,9 @@ namespace YunaLegend.EditorScripts
             Transform audienceBand = BuildAudience(audienceSprite);
             Transform footlightsRoot = BuildFootlights(footlightSprite);
 
-            TheatrePlayerController player = BuildYuna();
-            BuildNanda(nandaSprite ?? footlightSprite);
-
             TheatreActOneController actOneController = BuildActOneController();
+            TheatrePlayerController player = BuildYuna(actOneController);
+            BuildNanda(nandaSprite ?? footlightSprite);
 
             BuildUi(
                 pixelSprite,
@@ -105,6 +110,7 @@ namespace YunaLegend.EditorScripts
 
             TheatreStageDirector director = BuildStageDirector(
                 actOneController,
+                player,
                 audienceBand,
                 footlightsRoot,
                 completionPanel,
@@ -113,7 +119,9 @@ namespace YunaLegend.EditorScripts
                 actressGreenPivot,
                 maestrinaTransform,
                 herSpotConeRenderer,
-                herSpotRingRenderer);
+                herSpotRingRenderer,
+                frontSweepConeRenderer,
+                frontSweepPoolRenderer);
 
             BuildExitZone(director);
 
@@ -317,24 +325,22 @@ namespace YunaLegend.EditorScripts
             out Transform actressGreenPivot,
             out Transform maestrinaTransform,
             out SpriteRenderer herSpotConeRenderer,
-            out SpriteRenderer herSpotRingRenderer)
+            out SpriteRenderer herSpotRingRenderer,
+            out SpriteRenderer frontSweepConeRenderer,
+            out SpriteRenderer frontSweepPoolRenderer)
         {
             var sceneryRoot = new GameObject("StageScenery").transform;
 
-            // Fundo: 24 x 12,8 centrado em (0; 2,3).
             var backdrop = CreateSpriteGo("Backdrop", sceneryRoot, backdropSprite, -10, new Vector3(0f, 2.3f, 0f));
             FitSpriteWorldSize(backdrop, backdropSprite, 24f, 12.8f);
 
-            // Casinha da vila da peca: centro x = -5,6, base no chao (y = 0), altura 5,6 u, atras da mobilia e a frente do backdrop.
             const float cottageHeight = 5.6f;
             float cottageWidth = FitAspectWidth(cottageSprite, cottageHeight);
             var cottage = CreateSpriteGo("Cottage", sceneryRoot, cottageSprite, -6, new Vector3(-5.6f, cottageHeight * 0.5f, 0f));
             FitSpriteWorldSize(cottage, cottageSprite, cottageWidth, cottageHeight);
 
-            // Porta de entrada entreaberta (x = -11,4): batente escuro + folha entreaberta + cunha de luz quente vazando para o palco.
             BuildAjarEntranceDoor(sceneryRoot, pixelSprite, doorWedgeSprite);
 
-            // Cortinas laterais (2,6 x 12,8 em x = +-11) e sanefa (24 x 2,4 em y = 7,4).
             var leftCurtain = CreateSpriteGo("Curtain_Left", sceneryRoot, curtainSprite, -2, new Vector3(-11f, 2.3f, 0f));
             FitSpriteWorldSize(leftCurtain, curtainSprite, 2.6f, 12.8f);
 
@@ -344,11 +350,9 @@ namespace YunaLegend.EditorScripts
             var valance = CreateSpriteGo("Valance", sceneryRoot, valanceSprite, -1, new Vector3(0f, 7.4f, 0f));
             FitSpriteWorldSize(valance, valanceSprite, 24f, 2.4f);
 
-            // Duas atrizes em cena: actress_blue em x = -2,1 e actress_green em x = +0,7, de pe no chao, altura 1,55 u.
             actressBluePivot = CreateFootPivotedActor("Actress_Blue", sceneryRoot, actressBlueSprite, x: -2.1f, height: 1.55f, sortingOrder: 4);
             actressGreenPivot = CreateFootPivotedActor("Actress_Green", sceneryRoot, actressGreenSprite, x: 0.7f, height: 1.55f, sortingOrder: 4);
 
-            // Holofotes gerais do palco.
             var spotLeft = CreateSpriteGo("Spotlight_Left", sceneryRoot, spotSprite, 5, new Vector3(-5.0f, 6.4f, 0f));
             FitSpriteWorldSize(spotLeft, spotSprite, 2.8f, 7.2f);
             spotLeft.transform.localRotation = Quaternion.Euler(0f, 0f, 16f);
@@ -357,7 +361,7 @@ namespace YunaLegend.EditorScripts
             FitSpriteWorldSize(spotRight, spotSprite, 2.8f, 7.2f);
             spotRight.transform.localRotation = Quaternion.Euler(0f, 0f, -14f);
 
-            // O lugar dela na zona de saida (x ≈ 10,85, junto a ExitZone): cone de luz quente + anel eliptico no chao.
+            // O lugar dela na zona de saida (cone + anel pulsando a cada batida).
             var herSpotRoot = new GameObject("HerSpot").transform;
             herSpotRoot.SetParent(sceneryRoot, false);
             herSpotRoot.position = new Vector3(10.85f, 0f, 0f);
@@ -372,7 +376,33 @@ namespace YunaLegend.EditorScripts
             herSpotRingRenderer = ringGo.GetComponent<SpriteRenderer>();
             herSpotRingRenderer.color = new Color(1f, 0.96f, 0.78f, 0.92f);
 
-            // Maestrina na beira frontal do palco: x ≈ +10,5, base 0,55 u abaixo do chao, altura 2,6 u, sorting a frente do cenario.
+            // Facho de luz frontal varrendo o chao diante da casinha a cada 8 batidas (reaproveita spot.png + anel de piso quente, sem colisor).
+            var sweepRoot = new GameObject("FrontSweepBeam").transform;
+            sweepRoot.SetParent(sceneryRoot, false);
+            sweepRoot.position = new Vector3(TheatreActOneClockRules.DefaultSweepStartX, 0f, 0f);
+
+            float beamWidth = TheatreActOneClockRules.DefaultSweepHalfWidth * 2f;
+            var sweepConeGo = CreateSpriteGo(
+                "FrontSweep_Cone",
+                sweepRoot,
+                spotSprite,
+                8,
+                new Vector3(TheatreActOneClockRules.DefaultSweepStartX, 3.20f, 0f));
+            FitSpriteWorldSize(sweepConeGo, spotSprite, beamWidth * 1.15f, 6.6f);
+            frontSweepConeRenderer = sweepConeGo.GetComponent<SpriteRenderer>();
+            frontSweepConeRenderer.color = new Color(1f, 0.89f, 0.58f, 0f);
+
+            var sweepPoolGo = CreateSpriteGo(
+                "FrontSweep_Pool",
+                sweepRoot,
+                herSpotRingSprite,
+                8,
+                new Vector3(TheatreActOneClockRules.DefaultSweepStartX, -0.04f, 0f));
+            FitSpriteWorldSize(sweepPoolGo, herSpotRingSprite, beamWidth, 0.52f);
+            frontSweepPoolRenderer = sweepPoolGo.GetComponent<SpriteRenderer>();
+            frontSweepPoolRenderer.color = new Color(1f, 0.91f, 0.62f, 0f);
+
+            // Maestrina na beira frontal do palco.
             const float maestrinaHeight = 2.6f;
             const float maestrinaBaseY = -0.55f;
             float maestrinaWidth = FitAspectWidth(maestrinaSprite, maestrinaHeight);
@@ -568,7 +598,7 @@ namespace YunaLegend.EditorScripts
             return footlightsRoot;
         }
 
-        private static TheatrePlayerController BuildYuna()
+        private static TheatrePlayerController BuildYuna(TheatreActOneController actOneController)
         {
             GameObject rigPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(YunaRigPrefabPath);
             if (rigPrefab == null)
@@ -576,9 +606,8 @@ namespace YunaLegend.EditorScripts
                 throw new InvalidOperationException("Rig 2D da Yuna nao encontrado em " + YunaRigPrefabPath);
             }
 
-            Vector3 startPos = new Vector3(-10.6f, 1.0f, 0f);
             var yunaGo = new GameObject("Yuna");
-            yunaGo.transform.position = startPos;
+            yunaGo.transform.position = CanonicalSpawnPosition;
 
             var rb = yunaGo.AddComponent<Rigidbody2D>();
             rb.gravityScale = 3f;
@@ -598,9 +627,10 @@ namespace YunaLegend.EditorScripts
 
             var controller = yunaGo.AddComponent<TheatrePlayerController>();
             var so = new SerializedObject(controller);
-            so.FindProperty("respawnPoint").vector3Value = startPos;
+            so.FindProperty("respawnPoint").vector3Value = CanonicalSpawnPosition;
             so.FindProperty("rigView").objectReferenceValue = rigView;
             so.FindProperty("rigResourceRoot").stringValue = TheatrePlayerController.TheatreRigResourceRoot;
+            so.FindProperty("actOne").objectReferenceValue = actOneController;
             so.ApplyModifiedPropertiesWithoutUndo();
 
             return controller;
@@ -617,21 +647,24 @@ namespace YunaLegend.EditorScripts
             var actGo = new GameObject("TheatreActOne");
             var audioSource = actGo.AddComponent<AudioSource>();
             audioSource.playOnAwake = false;
+
+            var lowPass = actGo.AddComponent<AudioLowPassFilter>();
+            lowPass.cutoffFrequency = TheatreActOneController.TraversalLowPassCutoffHz;
+            lowPass.lowpassResonanceQ = 1f;
+
             var controller = actGo.AddComponent<TheatreActOneController>();
 
             var serialized = new SerializedObject(controller);
-            var musicSourceProp = serialized.FindProperty("musicSource");
-            if (musicSourceProp != null)
-            {
-                musicSourceProp.objectReferenceValue = audioSource;
-                serialized.ApplyModifiedPropertiesWithoutUndo();
-            }
+            serialized.FindProperty("musicSource").objectReferenceValue = audioSource;
+            serialized.FindProperty("lowPassFilter").objectReferenceValue = lowPass;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
 
             return controller;
         }
 
         private static TheatreStageDirector BuildStageDirector(
             TheatreActOneController actOne,
+            TheatrePlayerController player,
             Transform audienceRoot,
             Transform footlightsRoot,
             GameObject completionPanel,
@@ -640,13 +673,16 @@ namespace YunaLegend.EditorScripts
             Transform actressGreen,
             Transform maestrina,
             SpriteRenderer herSpotCone,
-            SpriteRenderer herSpotRing)
+            SpriteRenderer herSpotRing,
+            SpriteRenderer frontSweepCone,
+            SpriteRenderer frontSweepPool)
         {
             var go = new GameObject("StageDirector");
             var director = go.AddComponent<TheatreStageDirector>();
 
             var so = new SerializedObject(director);
             so.FindProperty("actOne").objectReferenceValue = actOne;
+            so.FindProperty("player").objectReferenceValue = player;
             so.FindProperty("audienceRoot").objectReferenceValue = audienceRoot;
             so.FindProperty("footlightsRoot").objectReferenceValue = footlightsRoot;
             so.FindProperty("completionPanel").objectReferenceValue = completionPanel;
@@ -656,6 +692,9 @@ namespace YunaLegend.EditorScripts
             so.FindProperty("maestrina").objectReferenceValue = maestrina;
             so.FindProperty("herSpotCone").objectReferenceValue = herSpotCone;
             so.FindProperty("herSpotRing").objectReferenceValue = herSpotRing;
+            so.FindProperty("frontSweepCone").objectReferenceValue = frontSweepCone;
+            so.FindProperty("frontSweepPool").objectReferenceValue = frontSweepPool;
+            so.FindProperty("musicCheckpointPosition").vector3Value = CanonicalSpawnPosition;
             so.ApplyModifiedPropertiesWithoutUndo();
 
             return director;
@@ -1032,7 +1071,6 @@ namespace YunaLegend.EditorScripts
 
         private static Color DrawDoorWedgePixel(int x, int y)
         {
-            // Cunha de luz quente que nasce na fresta esquerda (x=0, y em 0..1) e se abre pelo chao para a direita (x=1, y em 0..0.55).
             float u = x / 127f;
             float v = y / 127f;
             float topEdge = Mathf.Lerp(0.98f, 0.42f, u);
@@ -1050,7 +1088,6 @@ namespace YunaLegend.EditorScripts
 
         private static Color DrawHerSpotConePixel(int x, int y)
         {
-            // Cone quente de cima ate o anel no chao (largo na base y=0, estreito no topo y=255).
             float v = y / 255f;
             float halfWidth = Mathf.Lerp(54f, 18f, v);
             float dist = Mathf.Abs(x - 63.5f);
@@ -1068,7 +1105,6 @@ namespace YunaLegend.EditorScripts
 
         private static Color DrawHerSpotRingPixel(int x, int y)
         {
-            // Anel eliptico quente no chao com halo interno suave.
             float nx = (x - 63.5f) / 60f;
             float ny = (y - 31.5f) / 28f;
             float r = Mathf.Sqrt(nx * nx + ny * ny);
