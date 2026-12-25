@@ -58,17 +58,33 @@ namespace YunaLegend.Theatre.Tests
         [Test]
         public void CheckpointsAreWideAndMappedToTrackBars()
         {
+            // v4.7: checkpoints a cada 18 apoios (18, 36, 54, 72, 90), com
+            // retomada nas fronteiras de seção do mapa da música.
+            Assert.IsTrue(TheatreRhythmRoute.IsCheckpoint(18));
             Assert.IsTrue(TheatreRhythmRoute.IsCheckpoint(36));
+            Assert.IsTrue(TheatreRhythmRoute.IsCheckpoint(54));
             Assert.IsTrue(TheatreRhythmRoute.IsCheckpoint(72));
+            Assert.IsTrue(TheatreRhythmRoute.IsCheckpoint(90));
+            Assert.IsFalse(TheatreRhythmRoute.IsCheckpoint(17));
             Assert.IsFalse(TheatreRhythmRoute.IsCheckpoint(35));
+            Assert.IsFalse(TheatreRhythmRoute.IsCheckpoint(91));
+            Assert.AreEqual(3.2f, TheatreRhythmRoute.SupportWidth(18), 0.001f);
             Assert.AreEqual(3.2f, TheatreRhythmRoute.SupportWidth(36), 0.001f);
+            Assert.AreEqual(3.2f, TheatreRhythmRoute.SupportWidth(54), 0.001f);
             Assert.AreEqual(3.2f, TheatreRhythmRoute.SupportWidth(72), 0.001f);
+            Assert.AreEqual(3.2f, TheatreRhythmRoute.SupportWidth(90), 0.001f);
             Assert.AreEqual(0, TheatreRhythmRoute.CheckpointBar(0));
+            Assert.AreEqual(20, TheatreRhythmRoute.CheckpointBar(18));
             Assert.AreEqual(28, TheatreRhythmRoute.CheckpointBar(36));
+            Assert.AreEqual(36, TheatreRhythmRoute.CheckpointBar(54));
             Assert.AreEqual(52, TheatreRhythmRoute.CheckpointBar(72));
+            Assert.AreEqual(52, TheatreRhythmRoute.CheckpointBar(90));
             Assert.AreEqual("ato1-musica", TheatreRhythmRoute.CheckpointId(0));
-            Assert.AreEqual("ato1-meio-1", TheatreRhythmRoute.CheckpointId(36));
-            Assert.AreEqual("ato1-meio-2", TheatreRhythmRoute.CheckpointId(72));
+            Assert.AreEqual("ato1-meio-1", TheatreRhythmRoute.CheckpointId(18));
+            Assert.AreEqual("ato1-meio-2", TheatreRhythmRoute.CheckpointId(36));
+            Assert.AreEqual("ato1-meio-3", TheatreRhythmRoute.CheckpointId(54));
+            Assert.AreEqual("ato1-meio-4", TheatreRhythmRoute.CheckpointId(72));
+            Assert.AreEqual("ato1-meio-5", TheatreRhythmRoute.CheckpointId(90));
         }
 
         [Test]
@@ -107,7 +123,7 @@ namespace YunaLegend.Theatre.Tests
             Assert.AreEqual(TheatreBeatPulse.Accent, onBar, 0.001f);
             Assert.Less(midBeat, 0.2f);
             Assert.AreEqual(1f - TheatreBeatPulse.MaxOrthoReduction, TheatreBeatPulse.OrthoScale(clock, clock.TimeOfBeat(8)), 0.001f);
-            Assert.AreEqual(1f, TheatreBeatPulse.OrthoScale(clock, clock.TimeOfBeat(5) + BeatGrid.OfficialBeatPeriodSeconds * 0.999), 0.002f);
+            Assert.AreEqual(1f, TheatreBeatPulse.OrthoScale(clock, clock.TimeOfBeat(5) + (clock.TimeOfBeat(6) - clock.TimeOfBeat(5)) * 0.999), 0.002f);
             Assert.AreEqual(0f, TheatreBeatPulse.SwayX(clock, clock.TimeOfBeat(3)), 0.001f);
         }
     }

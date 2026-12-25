@@ -10,7 +10,9 @@ namespace YunaLegend.Theatre.Tests
 
         private static BeatClock CreateClock()
         {
-            return new BeatClock(BeatGrid.Official);
+            // Desde o v4.7 a grade oficial é a medida; as regras de varredura
+            // do v2 são testadas na grade constante, construída explicitamente.
+            return new BeatClock(new BeatGrid(BeatGrid.OfficialBeatPeriodSeconds, BeatGrid.OfficialBeatsPerBar, 0.0));
         }
 
         [Test]

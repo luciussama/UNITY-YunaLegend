@@ -44,9 +44,10 @@ namespace YunaLegend.Theatre.Tests
         public void PulseAndRingFollowBeatAndNextPlatformIsStronger()
         {
             var clock = new BeatClock(BeatGrid.Official);
-            Assert.Greater(TheatreRhythmRules.Pulse(clock, 0, true), TheatreRhythmRules.Pulse(clock, 0, false));
-            Assert.Greater(TheatreRhythmRules.Pulse(clock, 0, true), TheatreRhythmRules.Pulse(clock, TheatreRhythmRules.FlightSeconds / 2, true));
-            Assert.Greater(TheatreRhythmRules.RingScale(clock, 0.01), TheatreRhythmRules.RingScale(clock, TheatreRhythmRules.FlightSeconds - .01));
+            double beat0 = clock.TimeOfBeat(0);
+            Assert.Greater(TheatreRhythmRules.Pulse(clock, beat0, true), TheatreRhythmRules.Pulse(clock, beat0, false));
+            Assert.Greater(TheatreRhythmRules.Pulse(clock, beat0, true), TheatreRhythmRules.Pulse(clock, beat0 + TheatreRhythmRules.FlightSeconds / 2, true));
+            Assert.Greater(TheatreRhythmRules.RingScale(clock, beat0 + 0.01), TheatreRhythmRules.RingScale(clock, beat0 + TheatreRhythmRules.FlightSeconds - .01));
             Assert.AreEqual(TheatreRhythmRules.FlightSeconds, 2 * TheatreRhythmRules.JumpVelocity / TheatreRhythmRules.Gravity, 0.00001);
         }
         [Test]

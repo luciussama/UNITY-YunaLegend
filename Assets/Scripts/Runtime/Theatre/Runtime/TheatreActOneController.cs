@@ -85,7 +85,10 @@ namespace YunaLegend.Theatre.Runtime
 
             if (clock == null)
             {
-                clock = new BeatClock(new BeatGrid(beatPeriodSeconds, beatsPerBar, 0.0));
+                // v4.7: o relógio do ato usa a grade MEDIDA oficial (tabela
+                // de batidas reais da faixa); período e compassos seguem os
+                // campos serializados, que são os nominais da grade.
+                clock = new BeatClock(new BeatGrid(beatPeriodSeconds, beatsPerBar, 0.0, BeatGrid.OfficialBeatTimesSeconds, BeatGrid.OfficialLoopDurationSeconds));
             }
 
             if (musicSource == null)

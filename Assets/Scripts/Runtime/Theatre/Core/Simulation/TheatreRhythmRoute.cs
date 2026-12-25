@@ -21,8 +21,9 @@ namespace YunaLegend.Theatre.Core
     /// toques a cada 2 batidas) desenhada sobre o mapa da faixa circo v1
     /// (112,35 BPM): seis trechos temáticos casados com as seções da música
     /// (bastidores, holofotes, peças suspensas, telhado, descida pelas
-    /// cordas, reta final) e checkpoints nos apoios 36 e 72, que caem nas
-    /// fronteiras dos compassos 28 e 52 da faixa. Gerada
+    /// cordas, reta final) e checkpoints a cada 18 apoios (18, 36, 54, 72
+    /// e 90, desde o v4.7), que retomam a faixa nas fronteiras de seção dos
+    /// compassos 20, 28, 36, 52 e 52 do mapa da música. Gerada
     /// deterministicamente: ΔX em [2,40; 2,95] e, após o passe de
     /// limitação, subida ≤ 1,55 e descida ≤ 2,20 por degrau — sempre dentro
     /// do ápice do pulo de 1 batida (~2,14 com a grade de 0,5341 s).
@@ -33,6 +34,9 @@ namespace YunaLegend.Theatre.Core
         public const float Width = 1.4f;
         public const int FirstCheckpointIndex = 36;
         public const int SecondCheckpointIndex = 72;
+
+        /// <summary>Índices de checkpoint da rota (v4.7: a cada 18 apoios).</summary>
+        public static readonly int[] CheckpointIndices = { 18, 36, 54, 72, 90 };
 
         private static readonly float[] Xs = new float[Count];
         private static readonly float[] Tops = new float[Count];
@@ -79,8 +83,10 @@ namespace YunaLegend.Theatre.Core
                 Kinds[i] = KindFor(i);
             }
             Widths[0] = 6f;
-            Widths[FirstCheckpointIndex] = 3.2f;
-            Widths[SecondCheckpointIndex] = 3.2f;
+            for (int c = 0; c < CheckpointIndices.Length; c++)
+            {
+                Widths[CheckpointIndices[c]] = 3.2f;
+            }
             Widths[Count - 1] = 3.0f;
         }
 
@@ -164,30 +170,62 @@ namespace YunaLegend.Theatre.Core
 
         public static bool IsCheckpoint(int index)
         {
-            return index == FirstCheckpointIndex || index == SecondCheckpointIndex;
+            for (int c = 0; c < CheckpointIndices.Length; c++)
+            {
+                if (CheckpointIndices[c] == index)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
-        /// <summary>Compasso da faixa em que o respawn deste índice retoma (mapa da música: 36→28, 72→52).</summary>
+        /// <summary>Compasso da faixa em que o respawn deste índice retoma: fronteiras de seção do mapa da música (18→20, 36→28, 54→36, 72→52, 90→52; o apoio 90 retoma na seção 8, última fronteira dentro do loop).</summary>
         public static int CheckpointBar(int respawnIndex)
         {
+            if (respawnIndex >= 90)
+            {
+                return 52;
+            }
             if (respawnIndex >= SecondCheckpointIndex)
             {
                 return 52;
             }
+            if (respawnIndex >= 54)
+            {
+                return 36;
+            }
             if (respawnIndex >= FirstCheckpointIndex)
             {
                 return 28;
+            }
+            if (respawnIndex >= 18)
+            {
+                return 20;
             }
             return 0;
         }
 
         public static string CheckpointId(int respawnIndex)
         {
+            if (respawnIndex >= 90)
+            {
+                return "ato1-meio-5";
+            }
             if (respawnIndex >= SecondCheckpointIndex)
+            {
+                return "ato1-meio-4";
+            }
+            if (respawnIndex >= 54)
+            {
+                return "ato1-meio-3";
+            }
+            if (respawnIndex >= FirstCheckpointIndex)
             {
                 return "ato1-meio-2";
             }
-            if (respawnIndex >= FirstCheckpointIndex)
+            if (respawnIndex >= 18)
             {
                 return "ato1-meio-1";
             }

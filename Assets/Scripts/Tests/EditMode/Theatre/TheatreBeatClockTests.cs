@@ -10,7 +10,11 @@ namespace YunaLegend.Theatre.Tests
 
         private static BeatClock OfficialClock()
         {
-            return new BeatClock(BeatGrid.Official);
+            // Desde o v4.7 a grade oficial é a MEDIDA (tabela de batidas);
+            // estes testes são da grade constante, então ela é construída
+            // explicitamente com o período nominal. A grade medida tem a
+            // sua própria suíte (TheatreActOneV47Tests).
+            return new BeatClock(new BeatGrid(BeatGrid.OfficialBeatPeriodSeconds, BeatGrid.OfficialBeatsPerBar, 0.0));
         }
 
         [Test]
@@ -24,6 +28,9 @@ namespace YunaLegend.Theatre.Tests
             Assert.That(BeatGrid.OfficialBpm, Is.EqualTo(112.35).Within(Tolerance));
             Assert.That(BeatGrid.HitWindowFor(TheatreDifficulty.Normal), Is.EqualTo(0.200).Within(Tolerance));
             Assert.That(BeatGrid.HitWindowFor(TheatreDifficulty.Easy), Is.GreaterThan(BeatGrid.HitWindowFor(TheatreDifficulty.Normal)));
+            Assert.That(grid.UsesMeasuredBeats, Is.True);
+            Assert.That(BeatGrid.OfficialBeatTimesSeconds.Length, Is.EqualTo(228));
+            Assert.That(BeatGrid.OfficialLoopDurationSeconds, Is.EqualTo(119.664).Within(Tolerance));
         }
 
         [Test]
@@ -125,7 +132,7 @@ namespace YunaLegend.Theatre.Tests
         [Test]
         public void AnchorOffset_ShiftsWholeGrid()
         {
-            var clock = new BeatClock(BeatGrid.Official.WithAnchor(2.5));
+            var clock = new BeatClock(new BeatGrid(Period, BeatGrid.OfficialBeatsPerBar, 0.0).WithAnchor(2.5));
 
             Assert.That(clock.BeatIndexAt(2.5), Is.EqualTo(0));
             Assert.That(clock.BeatIndexAt(2.5 - 0.0001), Is.EqualTo(-1));
