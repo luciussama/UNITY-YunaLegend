@@ -20,6 +20,68 @@ namespace YunaLegend.Theatre.Tests
         private const string CanonicalYunaRigPrefabPath = "Assets/Art/Illustrated25D/Yuna/Rig2D/DarkRoom_YunaRig2D.prefab";
 
         [Test]
+        public void V49RunPoseIsBoundAndKeepsNormalHeightAndFootLine()
+        {
+            EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            try
+            {
+                var player = UnityEngine.Object.FindFirstObjectByType<TheatrePlayerController>();
+                var view = player.GetComponent<TheatreRunPoseView>();
+                Assert.IsNotNull(view);
+                Assert.AreEqual("31e13070b5b744a089e8ba3e2f2737e1",
+                    AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(view.RunSprite)));
+                Assert.AreEqual(view, new SerializedObject(player).FindProperty("runPose").objectReferenceValue);
+                Assert.IsTrue(player.EnsureRigReady());
+                player.UpdateRigPose(0f);
+                view.Present(false, true, 7.2f);
+                float normalHeight = view.DisplayHeight;
+                Assert.Greater(normalHeight, 0.5f);
+                view.Present(true, false, 7.2f);
+                var renderer = player.transform.Find("RunPose").GetComponent<SpriteRenderer>();
+                Assert.AreEqual(normalHeight, renderer.bounds.size.y, 0.001f);
+                Assert.AreEqual(7.2f, renderer.bounds.min.y, 0.001f);
+                Assert.IsTrue(view.IsShowingRun);
+                Assert.IsFalse(player.RigView.gameObject.activeSelf);
+                view.Present(false, true, 7.2f);
+                Assert.IsFalse(view.IsShowingRun);
+                Assert.IsTrue(player.RigView.gameObject.activeSelf);
+            }
+            finally
+            {
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
+            }
+        }
+
+        [Test]
+        public void V49HudChangesOnlyItsLabelAtTheRunSectionAndLanding()
+        {
+            EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            try
+            {
+                var act = UnityEngine.Object.FindFirstObjectByType<TheatreActOneController>();
+                var hud = UnityEngine.Object.FindFirstObjectByType<TheatreHudController>();
+                act.EnsureInitialized();
+                act.Machine.TryStartMusic();
+                act.Machine.TryBeginTraversal();
+                hud.RebuildControls();
+                var clock = new BeatClock(BeatGrid.Official);
+                for (int i = 1; i <= 107; i++)
+                {
+                    Assert.AreEqual(TheatreLandingResult.OnBeat, act.Machine.ReportJumpInput(clock.TimeOfBeat(i * 2)));
+                    hud.RefreshActionLabel();
+                    Assert.AreEqual(TheatreRouteMechanics.ActionLabelFor(i - 1), hud.ActionLabel);
+                    act.Machine.ReportJumpLanded();
+                    hud.RefreshActionLabel();
+                    Assert.AreEqual(TheatreRouteMechanics.ActionLabelFor(i), hud.ActionLabel);
+                }
+            }
+            finally
+            {
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
+            }
+        }
+
+        [Test]
         public void V48HasFourApprovedDrumsWithLandingFeedbackBindingsAndExactMetrics()
         {
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);

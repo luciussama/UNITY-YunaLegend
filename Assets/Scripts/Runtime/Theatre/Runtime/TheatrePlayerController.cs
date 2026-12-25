@@ -28,6 +28,7 @@ namespace YunaLegend.Theatre.Runtime
         [SerializeField] private float groundOffsetY = -0.70f;
         [SerializeField] private Vector3 respawnPoint = new Vector3(-10.6f, 1.0f, 0f);
         [SerializeField] private PicnicYunaRigView rigView;
+        [SerializeField] private TheatreRunPoseView runPose;
         [SerializeField] private string rigResourceRoot = TheatreRigResourceRoot;
         [SerializeField] private TheatreActOneController actOne;
         [SerializeField] private Collider2D[] routeSupports = new Collider2D[0];
@@ -46,6 +47,13 @@ namespace YunaLegend.Theatre.Runtime
         private float jumpHorizontalSpeed;
         private bool launchFromMovingSupport;
         private float rideBaseY;
+        private bool running;
+        private Vector2 runFrom;
+        private Vector2 runTo;
+        private float runElapsed;
+        private float runFootOffset;
+        public int RunTraversalCount { get; private set; }
+        public bool IsRunningTraversal => running;
         private bool sliding;
         private Vector2 slideFrom;
         private Vector2 slideTo;
@@ -135,6 +143,21 @@ namespace YunaLegend.Theatre.Runtime
             int destination = actOne != null ? actOne.Machine.JumpCount : TheatreRhythmRoute.NextIndex(transform.position.x);
             launchFromMovingSupport = actOne != null && TheatreRhythmRoute.IsMoving(destination - 1);
             jumpTargetX = TheatreRhythmRoute.X(destination);
+            if (actOne != null && TheatreRouteMechanics.IsRunDestination(destination))
+            {
+                running = true;
+                runFrom = body.position;
+                runFootOffset = runFrom.y - TheatreRhythmRoute.Top(destination - 1);
+                runTo = new Vector2(jumpTargetX, TheatreRhythmRoute.Top(destination) + runFootOffset);
+                runElapsed = 0f;
+                jumpBufferTimer = 0f;
+                IsGrounded = false;
+                wasGrounded = false;
+                IsGroundedOnFurniture = false;
+                IsGroundedOnStageFloor = false;
+                WebQaRuntime.LogEvent("theatre_act1_run_started", "destination=" + destination);
+                return;
+            }
             if (actOne != null && TheatreRhythmRoute.IsRopeDestination(destination))
             {
                 sliding = true;
@@ -164,6 +187,7 @@ namespace YunaLegend.Theatre.Runtime
                 body.linearVelocity = Vector2.zero;
             }
 
+            running = false;
             sliding = false;
             launchFromMovingSupport = false;
             rideBaseY = targetPosition.y;
@@ -182,6 +206,7 @@ namespace YunaLegend.Theatre.Runtime
         public void TeleportToStageFall(Vector3 targetPosition)
         {
             SetRouteSupportsIgnored(false);
+            running = false;
             sliding = false;
             launchFromMovingSupport = false;
             transform.position = targetPosition;
@@ -307,6 +332,15 @@ namespace YunaLegend.Theatre.Runtime
 
         private void FixedUpdate()
         {
+            if (running)
+            {
+                if (actOne != null && actOne.State == TheatreActOneState.Traversal)
+                {
+                    AdvanceRun();
+                    return;
+                }
+                running = false;
+            }
             if (sliding)
             {
                 if (actOne != null && actOne.State == TheatreActOneState.Traversal)
@@ -385,6 +419,33 @@ namespace YunaLegend.Theatre.Runtime
             body.linearVelocity = new Vector2(actOne != null && actOne.State == TheatreActOneState.Traversal ? jumpHorizontalSpeed : axis * moveSpeed, vy);
         }
 
+        private void AdvanceRun()
+        {
+            body.gravityScale = 0f;
+            body.linearVelocity = Vector2.zero;
+            runElapsed += Time.fixedDeltaTime;
+            float t = Mathf.Clamp01(runElapsed / (float)TheatreRhythmRules.FlightSeconds);
+            Vector2 position = Vector2.Lerp(runFrom, runTo, t);
+            position.y += TheatreRouteMechanics.RunBob(t);
+            body.position = position;
+            if (t < 1f)
+            {
+                return;
+            }
+            running = false;
+            body.position = runTo;
+            rideBaseY = body.position.y;
+            actOne.Machine.ReportJumpLanded();
+            IsGrounded = true;
+            IsGroundedOnFurniture = true;
+            IsGroundedOnStageFloor = false;
+            wasGrounded = true;
+            RunTraversalCount++;
+            Landed?.Invoke(false);
+            WebQaRuntime.LogEvent("theatre_act1_run_completed", "destination=" + actOne.Machine.JumpCount
+                + ";runTraversals=" + RunTraversalCount);
+        }
+
         private void AdvanceSlide()
         {
             body.gravityScale = 0f;
@@ -411,6 +472,11 @@ namespace YunaLegend.Theatre.Runtime
             float dt = Time.deltaTime;
             animClock += dt;
             UpdateRigPose(dt);
+            if (runPose != null)
+            {
+                bool showRun = running && actOne != null && actOne.State == TheatreActOneState.Traversal;
+                runPose.Present(showRun, IsGrounded, transform.position.y - runFootOffset);
+            }
         }
 
         public void UpdateRigPose(float deltaTime)
@@ -609,7 +675,8 @@ namespace YunaLegend.Theatre.Runtime
                 IsGroundedOnFurniture,
                 actOne != null ? actOne.Machine.JumpCount : 0,
                 actOne != null ? actOne.Machine.RequiredBeatIndex : 1,
-                actOne != null && actOne.Machine.AutoLaunchBeatIndex >= 0);
+                actOne != null && actOne.Machine.AutoLaunchBeatIndex >= 0,
+                RunTraversalCount);
 
             TheatreActOneQaCommand cmd = qaPilot.Decide(obs, dt);
             qaMoveInput = Mathf.Clamp(cmd.MoveAxis, -1f, 1f);

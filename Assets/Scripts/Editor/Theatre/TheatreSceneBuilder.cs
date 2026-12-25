@@ -732,6 +732,12 @@ namespace YunaLegend.EditorScripts
 
             var rigView = rigInstance.GetComponent<PicnicYunaRigView>();
 
+            var runVisual = CreateSpriteGo("RunPose", yunaGo.transform,
+                LoadRequiredPaintedSprite("yuna_run.png", preserveImportSettings: true), 10, CanonicalSpawnPosition);
+            runVisual.GetComponent<SpriteRenderer>().enabled = false;
+            var runPose = yunaGo.AddComponent<TheatreRunPoseView>();
+            runPose.Bind(rigView, runVisual.GetComponent<SpriteRenderer>());
+
             var controller = yunaGo.AddComponent<TheatrePlayerController>();
             var so = new SerializedObject(controller);
             so.FindProperty("respawnPoint").vector3Value = CanonicalSpawnPosition;
@@ -743,6 +749,7 @@ namespace YunaLegend.EditorScripts
                 supportArray.GetArrayElementAtIndex(i).objectReferenceValue = supports[i];
             }
             so.FindProperty("rigView").objectReferenceValue = rigView;
+            so.FindProperty("runPose").objectReferenceValue = runPose;
             so.FindProperty("rigResourceRoot").stringValue = TheatrePlayerController.TheatreRigResourceRoot;
             so.FindProperty("actOne").objectReferenceValue = actOneController;
             so.ApplyModifiedPropertiesWithoutUndo();
@@ -1141,7 +1148,7 @@ namespace YunaLegend.EditorScripts
             return cachedFont;
         }
 
-        private static Sprite LoadRequiredPaintedSprite(string fileName)
+        private static Sprite LoadRequiredPaintedSprite(string fileName, bool preserveImportSettings = false)
         {
             string assetPath = SpritesFolder + "/" + fileName;
             if (!File.Exists(assetPath))
@@ -1150,7 +1157,10 @@ namespace YunaLegend.EditorScripts
             }
 
             AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceSynchronousImport);
-            ConfigureSpriteImporter(assetPath, TextureWrapMode.Clamp, minMaxSize: 2048);
+            if (!preserveImportSettings)
+            {
+                ConfigureSpriteImporter(assetPath, TextureWrapMode.Clamp, minMaxSize: 2048);
+            }
 
             Sprite sprite = AssetDatabase.LoadAssetAtPath<Sprite>(assetPath);
             if (sprite == null)

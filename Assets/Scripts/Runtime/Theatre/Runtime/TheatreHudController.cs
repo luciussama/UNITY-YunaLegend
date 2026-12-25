@@ -23,6 +23,8 @@ namespace YunaLegend.Theatre.Runtime
         private MobileHoldButton jumpButton;
         private RectTransform pulseVisual;
         private Image jumpImage;
+        private Text actionLabel;
+        public string ActionLabel => actionLabel != null ? actionLabel.text : string.Empty;
 
         public MobileDirectionalPad DirectionalPad
         {
@@ -41,6 +43,7 @@ namespace YunaLegend.Theatre.Runtime
 
         private void Update()
         {
+            RefreshActionLabel();
             bool traversal = player != null && player.ActOne != null
                 && player.ActOne.State == YunaLegend.Theatre.Core.TheatreActOneState.Traversal;
             if (directionalPad != null)
@@ -116,7 +119,8 @@ namespace YunaLegend.Theatre.Runtime
             label.fontSize = 26;
             label.alignment = TextAnchor.MiddleCenter;
             label.color = HudTheme.Ink;
-            label.text = "PULAR";
+            actionLabel = label;
+            RefreshActionLabel();
             label.resizeTextForBestFit = false;
             label.raycastTarget = false;
 
@@ -134,6 +138,22 @@ namespace YunaLegend.Theatre.Runtime
             jumpImage.raycastTarget = false;
             pulse.transform.SetAsFirstSibling();
             labelGo.transform.SetAsLastSibling();
+        }
+
+        public void RefreshActionLabel()
+        {
+            if (actionLabel == null)
+            {
+                return;
+            }
+            int currentIndex = player != null && player.ActOne != null && player.ActOne.Machine != null
+                ? player.ActOne.Machine.JumpCount : 0;
+            if (player != null && player.ActOne != null && player.ActOne.Machine != null
+                && player.ActOne.Machine.JumpInProgress)
+            {
+                currentIndex--;
+            }
+            actionLabel.text = YunaLegend.Theatre.Core.TheatreRouteMechanics.ActionLabelFor(currentIndex);
         }
 
         private void OnDirectionChanged(Vector2 direction)

@@ -11,8 +11,10 @@ namespace YunaLegend.Theatre.Core
             bool isOnFurniture,
             int jumpCount = 0,
             int requiredBeatIndex = 1,
-            bool autoLaunchPending = false)
+            bool autoLaunchPending = false,
+            int runTraversalCount = 0)
         {
+            RunTraversalCount = runTraversalCount;
             JumpCount = jumpCount;
             RequiredBeatIndex = requiredBeatIndex;
             AutoLaunchPending = autoLaunchPending;
@@ -24,6 +26,7 @@ namespace YunaLegend.Theatre.Core
             IsOnFurniture = isOnFurniture;
         }
 
+        public int RunTraversalCount { get; }
         public int JumpCount { get; }
         public int RequiredBeatIndex { get; }
         public bool AutoLaunchPending { get; }
