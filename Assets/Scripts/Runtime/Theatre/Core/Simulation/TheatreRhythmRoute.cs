@@ -11,7 +11,9 @@ namespace YunaLegend.Theatre.Core
         Spotlight,
         RoofBeam,
         Truss,
-        RopeBar
+        RopeBar,
+        GridWalkway,
+        GridDeck
     }
 
     /// <summary>
@@ -123,7 +125,7 @@ namespace YunaLegend.Theatre.Core
             }
             if (i < 70)
             {
-                return i % 2 == 0 ? TheatreSupportKind.RoofBeam : TheatreSupportKind.Truss;
+                return i % 2 == 0 ? TheatreSupportKind.GridDeck : TheatreSupportKind.GridWalkway;
             }
             if (i < 90)
             {
