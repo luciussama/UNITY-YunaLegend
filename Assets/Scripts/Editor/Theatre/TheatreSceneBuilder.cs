@@ -569,11 +569,11 @@ namespace YunaLegend.EditorScripts
                 case TheatreSupportKind.Lantern: height = 1.05f; topInset = 0.42f; widthCap = 3.4f; ropeLength = 2.6f; break;
                 case TheatreSupportKind.LightBox: height = 0.55f; topInset = 0.00f; widthCap = 3.4f; ropeLength = 2.6f; break;
                 case TheatreSupportKind.SceneryBar: height = 0.95f; topInset = 0.42f; widthCap = 3.4f; ropeLength = 2.6f; break;
-                case TheatreSupportKind.Spotlight: height = 1.50f; topInset = 0.02f; widthCap = 1.15f; ropeLength = 0f; break;
-                case TheatreSupportKind.GridWalkway: height = 1.80f; topInset = 0.82f; widthCap = 3.4f; ropeLength = 0f; break;
-                case TheatreSupportKind.GridDeck: height = 1.20f; topInset = 0.37f; widthCap = 3.4f; ropeLength = 0f; break;
+                case TheatreSupportKind.Spotlight: height = 1.50f; topInset = 0.43f; widthCap = 1.15f; ropeLength = 0f; break;
+                case TheatreSupportKind.GridWalkway: height = 1.80f; topInset = 0.82f; widthCap = 3.4f; ropeLength = 2.0f; break;
+                case TheatreSupportKind.GridDeck: height = 1.20f; topInset = 0.37f; widthCap = 3.4f; ropeLength = 2.0f; break;
                 case TheatreSupportKind.RopeBar: height = 0.42f; topInset = 0.10f; widthCap = 3.4f; ropeLength = 3.4f; break;
-                default: height = 0.95f; topInset = 0.00f; widthCap = 3.4f; ropeLength = 0f; break; // Scaffold
+                default: height = 1.20f; topInset = 0.20f; widthCap = 3.4f; ropeLength = 2.6f; break; // Scaffold
             }
         }
 
