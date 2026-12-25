@@ -328,8 +328,19 @@ namespace YunaLegend.EditorScripts
         {
             var sceneryRoot = new GameObject("StageScenery").transform;
 
-            var backdrop = CreateSpriteGo("Backdrop", sceneryRoot, backdropSprite, -10, new Vector3(0f, 2.3f, 0f));
-            FitSpriteWorldSize(backdrop, backdropSprite, 24f, 12.8f);
+            // v4.2: o fundo acompanha a rota longa em painéis de 24 un, com
+            // uma faixa superior mais escura sobre cada painel (a penumbra
+            // das alturas do teatro, por onde a rota passa).
+            float backdropRouteEndX = TheatreRhythmRoute.X(TheatreRhythmRoute.Count - 1);
+            int backdropTile = 0;
+            for (float centerX = 0f; centerX - 12f < backdropRouteEndX + 12f; centerX += 24f, backdropTile++)
+            {
+                var backdrop = CreateSpriteGo(backdropTile == 0 ? "Backdrop" : "Backdrop_" + backdropTile, sceneryRoot, backdropSprite, -10, new Vector3(centerX, 2.3f, 0f));
+                FitSpriteWorldSize(backdrop, backdropSprite, 24f, 12.8f);
+                var backdropTop = CreateSpriteGo("BackdropTop_" + backdropTile, sceneryRoot, backdropSprite, -10, new Vector3(centerX, 15.1f, 0f));
+                FitSpriteWorldSize(backdropTop, backdropSprite, 24f, 12.8f);
+                backdropTop.GetComponent<SpriteRenderer>().color = new Color(0.45f, 0.43f, 0.52f, 1f);
+            }
 
             const float cottageHeight = 5.6f;
             float cottageWidth = FitAspectWidth(cottageSprite, cottageHeight);
@@ -359,16 +370,20 @@ namespace YunaLegend.EditorScripts
             spotRight.transform.localRotation = Quaternion.Euler(0f, 0f, -14f);
 
             // O lugar dela na zona de saida (cone + anel pulsando a cada batida).
+            // v4.2: o lugar dela é a última plataforma da rota longa, junto à
+            // zona de saída — não mais o canto do palco.
+            float herSpotX = TheatreRhythmRoute.X(TheatreRhythmRoute.Count - 1) + 0.5f;
+            float herSpotTop = TheatreRhythmRoute.Top(TheatreRhythmRoute.Count - 1);
             var herSpotRoot = new GameObject("HerSpot").transform;
             herSpotRoot.SetParent(sceneryRoot, false);
-            herSpotRoot.position = new Vector3(10.85f, 0f, 0f);
+            herSpotRoot.position = new Vector3(herSpotX, herSpotTop, 0f);
 
-            var coneGo = CreateSpriteGo("HerSpot_Cone", herSpotRoot, herSpotConeSprite, 5, new Vector3(10.85f, 3.10f, 0f));
+            var coneGo = CreateSpriteGo("HerSpot_Cone", herSpotRoot, herSpotConeSprite, 5, new Vector3(herSpotX, herSpotTop + 3.10f, 0f));
             FitSpriteWorldSize(coneGo, herSpotConeSprite, 2.4f, 6.2f);
             herSpotConeRenderer = coneGo.GetComponent<SpriteRenderer>();
             herSpotConeRenderer.color = new Color(1f, 0.95f, 0.76f, 0.78f);
 
-            var ringGo = CreateSpriteGo("HerSpot_Ring", herSpotRoot, herSpotRingSprite, 5, new Vector3(10.85f, 0.05f, 0f));
+            var ringGo = CreateSpriteGo("HerSpot_Ring", herSpotRoot, herSpotRingSprite, 5, new Vector3(herSpotX, herSpotTop + 0.05f, 0f));
             FitSpriteWorldSize(ringGo, herSpotRingSprite, 1.95f, 0.50f);
             herSpotRingRenderer = ringGo.GetComponent<SpriteRenderer>();
             herSpotRingRenderer.color = new Color(1f, 0.96f, 0.78f, 0.92f);
@@ -466,15 +481,22 @@ namespace YunaLegend.EditorScripts
 
         private static void BuildFloor(Sprite floorSprite)
         {
-            var floorGo = new GameObject("StageFloor");
-            floorGo.transform.position = new Vector3(0f, -0.6f, 0f);
+            // v4.2: o chão do palco se estende sob toda a rota longa —
+            // onde ela cair, cai no palco. Segmentos de 24 un lado a lado.
+            float routeEndX = TheatreRhythmRoute.X(TheatreRhythmRoute.Count - 1);
+            int tile = 0;
+            for (float centerX = 0f; centerX - 12f < routeEndX + 12f; centerX += 24f, tile++)
+            {
+                var floorGo = new GameObject(tile == 0 ? "StageFloor" : "StageFloor_" + tile);
+                floorGo.transform.position = new Vector3(centerX, -0.6f, 0f);
 
-            var collider = floorGo.AddComponent<BoxCollider2D>();
-            collider.size = new Vector2(24f, 1.2f);
+                var collider = floorGo.AddComponent<BoxCollider2D>();
+                collider.size = new Vector2(24f, 1.2f);
 
-            const float floorVisualHeight = 1.6f;
-            var visualGo = CreateSpriteGo("Floor_Visual", floorGo.transform, floorSprite, 0, new Vector3(0f, -floorVisualHeight * 0.5f, 0f));
-            FitSpriteWorldSize(visualGo, floorSprite, 24f, floorVisualHeight);
+                const float floorVisualHeight = 1.6f;
+                var visualGo = CreateSpriteGo("Floor_Visual", floorGo.transform, floorSprite, 0, new Vector3(centerX, -floorVisualHeight * 0.5f, 0f));
+                FitSpriteWorldSize(visualGo, floorSprite, 24f, floorVisualHeight);
+            }
         }
 
         private static void BuildPlatforms(
@@ -487,25 +509,103 @@ namespace YunaLegend.EditorScripts
             Sprite pixel = AssetDatabase.LoadAssetAtPath<Sprite>(SpritesFolder + "/pixel.png");
             for (int i = 0; i < TheatreRhythmRoute.Count; i++)
             {
-                string[] kinds = { "ScaffoldPlaceholder", "LanternPlaceholder", "LightBoxPlaceholder", "SceneryBarPlaceholder" };
+                TheatreSupportKind kind = TheatreRhythmRoute.Kind(i);
                 float x = TheatreRhythmRoute.X(i);
                 float top = TheatreRhythmRoute.Top(i);
                 float width = TheatreRhythmRoute.SupportWidth(i);
-                var platform = new GameObject(kinds[i % 4] + "_" + i);
+                var platform = new GameObject(kind + "Placeholder_" + i);
                 platform.transform.SetParent(root, false);
                 platform.transform.position = new Vector3(x, top - 0.14f, 0f);
-                var visual = CreateSpriteGo("Visual", platform.transform, pixel, 12, new Vector3(x, top - 0.14f, 0f));
-                FitSpriteWorldSize(visual, pixel, width, 0.28f);
-                visual.GetComponent<SpriteRenderer>().color = i % 2 == 0 ? new Color(.30f,.24f,.18f) : new Color(.55f,.42f,.20f);
+                BuildSupportVisual(kind, platform.transform, root, pixel, x, top, width);
                 var box = platform.AddComponent<BoxCollider2D>();
                 box.size = new Vector2(width, 0.28f);
                 AttachOneWayPlatformEffector(platform, box);
-                for (int side = -1; side <= 1; side += 2)
-                {
-                    var rope = CreateSpriteGo("SuspensionRopePlaceholder", root, pixel, 11, new Vector3(x + side * width * .38f, top + 1.3f, 0f));
-                    FitSpriteWorldSize(rope, pixel, .035f, 2.6f);
-                    rope.GetComponent<SpriteRenderer>().color = new Color(.45f,.39f,.26f);
-                }
+            }
+        }
+
+        private static void AddSlab(Transform parent, string name, Sprite pixel, int sorting, float centerX, float centerY, float width, float height, Color color, float rotationZ = 0f)
+        {
+            var go = CreateSpriteGo(name, parent, pixel, sorting, new Vector3(centerX, centerY, 0f));
+            FitSpriteWorldSize(go, pixel, width, height);
+            go.GetComponent<SpriteRenderer>().color = color;
+            if (rotationZ != 0f)
+            {
+                go.transform.localRotation = Quaternion.Euler(0f, 0f, rotationZ);
+            }
+        }
+
+        private static void AddSupportRope(Transform root, Sprite pixel, float x, float top, float length)
+        {
+            var rope = CreateSpriteGo("SuspensionRopePlaceholder", root, pixel, 11, new Vector3(x, top + length * 0.5f, 0f));
+            FitSpriteWorldSize(rope, pixel, .035f, length);
+            rope.GetComponent<SpriteRenderer>().color = new Color(.45f, .39f, .26f);
+        }
+
+        // Visuais primitivos por tipo de apoio (v4.2): cada trecho da rota
+        // tem silhueta própria — andaimes, lanternas, caixas de luz, barras
+        // de cenário, holofotes, vigas do telhado, treliças e varas de
+        // corda. Placeholders nomeados até a arte final aprovada.
+        private static void BuildSupportVisual(TheatreSupportKind kind, Transform platform, Transform root, Sprite pixel, float x, float top, float width)
+        {
+            Color wood = new Color(.30f, .24f, .18f);
+            Color woodLight = new Color(.55f, .42f, .20f);
+            switch (kind)
+            {
+                case TheatreSupportKind.Scaffold:
+                    AddSlab(platform, "Visual", pixel, 12, x, top - 0.14f, width, 0.28f, wood);
+                    AddSlab(platform, "LegL", pixel, 11, x - width * .38f, top - 1.05f, 0.12f, 1.55f, woodLight);
+                    AddSlab(platform, "LegR", pixel, 11, x + width * .38f, top - 1.05f, 0.12f, 1.55f, woodLight);
+                    break;
+                case TheatreSupportKind.Lantern:
+                    AddSlab(platform, "Visual", pixel, 12, x, top - 0.09f, width, 0.18f, woodLight);
+                    AddSlab(platform, "Glow", pixel, 13, x, top - 0.48f, 0.34f, 0.34f, new Color(1f, .78f, .35f));
+                    AddSupportRope(root, pixel, x - width * .38f, top, 2.6f);
+                    AddSupportRope(root, pixel, x + width * .38f, top, 2.6f);
+                    break;
+                case TheatreSupportKind.LightBox:
+                    AddSlab(platform, "Visual", pixel, 12, x, top - 0.26f, width, 0.52f, new Color(.62f, .48f, .22f));
+                    AddSlab(platform, "TopLip", pixel, 12, x, top - 0.05f, width, 0.10f, new Color(.85f, .68f, .34f));
+                    AddSupportRope(root, pixel, x - width * .38f, top, 2.6f);
+                    AddSupportRope(root, pixel, x + width * .38f, top, 2.6f);
+                    break;
+                case TheatreSupportKind.SceneryBar:
+                    AddSlab(platform, "Visual", pixel, 12, x, top - 0.11f, width, 0.22f, new Color(.25f, .45f, .48f));
+                    AddSlab(platform, "HangingFlat", pixel, 11, x, top - 0.62f, 0.62f, 0.80f, new Color(.42f, .34f, .52f));
+                    AddSupportRope(root, pixel, x - width * .38f, top, 2.6f);
+                    AddSupportRope(root, pixel, x + width * .38f, top, 2.6f);
+                    break;
+                case TheatreSupportKind.Spotlight:
+                    AddSlab(platform, "Visual", pixel, 12, x, top - 0.275f, 0.95f, 0.55f, new Color(.16f, .16f, .19f));
+                    AddSlab(platform, "Lens", pixel, 13, x, top - 0.30f, 0.36f, 0.36f, new Color(1f, .85f, .45f));
+                    AddSlab(platform, "LegL", pixel, 11, x - 0.30f, top - 0.975f, 0.09f, 0.85f, new Color(.22f, .22f, .25f));
+                    AddSlab(platform, "LegR", pixel, 11, x + 0.30f, top - 0.975f, 0.09f, 0.85f, new Color(.22f, .22f, .25f));
+                    AddSlab(platform, "BaseBar", pixel, 11, x, top - 1.42f, 1.10f, 0.10f, new Color(.22f, .22f, .25f));
+                    break;
+                case TheatreSupportKind.RoofBeam:
+                    AddSlab(platform, "Visual", pixel, 12, x, top - 0.20f, width, 0.40f, new Color(.24f, .18f, .13f));
+                    AddSlab(platform, "Brace", pixel, 11, x - width * .30f, top - 0.85f, 0.12f, 1.10f, wood, 35f);
+                    AddSupportRope(root, pixel, x - width * .38f, top, 1.2f);
+                    AddSupportRope(root, pixel, x + width * .38f, top, 1.2f);
+                    break;
+                case TheatreSupportKind.Truss:
+                    AddSlab(platform, "Visual", pixel, 12, x, top - 0.06f, width, 0.12f, new Color(.35f, .36f, .40f));
+                    AddSlab(platform, "BottomChord", pixel, 11, x, top - 0.62f, width, 0.12f, new Color(.30f, .31f, .35f));
+                    AddSlab(platform, "PostL", pixel, 11, x - width * .32f, top - 0.34f, 0.08f, 0.50f, new Color(.35f, .36f, .40f));
+                    AddSlab(platform, "PostC", pixel, 11, x, top - 0.34f, 0.08f, 0.50f, new Color(.35f, .36f, .40f));
+                    AddSlab(platform, "PostR", pixel, 11, x + width * .32f, top - 0.34f, 0.08f, 0.50f, new Color(.35f, .36f, .40f));
+                    AddSupportRope(root, pixel, x - width * .42f, top, 2.6f);
+                    AddSupportRope(root, pixel, x + width * .42f, top, 2.6f);
+                    break;
+                case TheatreSupportKind.RopeBar:
+                    AddSlab(platform, "Visual", pixel, 12, x, top - 0.07f, width, 0.14f, woodLight);
+                    AddSlab(platform, "KnotL", pixel, 12, x - width * .45f, top - 0.07f, 0.18f, 0.18f, wood);
+                    AddSlab(platform, "KnotR", pixel, 12, x + width * .45f, top - 0.07f, 0.18f, 0.18f, wood);
+                    AddSupportRope(root, pixel, x - width * .45f, top, 3.4f);
+                    AddSupportRope(root, pixel, x + width * .45f, top, 3.4f);
+                    break;
+                default:
+                    AddSlab(platform, "Visual", pixel, 12, x, top - 0.14f, width, 0.28f, wood);
+                    break;
             }
         }
 
@@ -737,8 +837,11 @@ namespace YunaLegend.EditorScripts
             var halo = CreateSpriteGo("FairyHalo", fairy.transform, orb, 89, fairy.transform.position);
             FitSpriteWorldSize(halo, orb, 3.4f, 3.4f);
             halo.GetComponent<SpriteRenderer>().color = new Color(0.2f, 0.55f, 1f, 0.12f);
-            var overlay = CreateSpriteGo("StageDarkness", root.transform, pixel, 90, new Vector3(0f, 2f, 0f));
-            FitSpriteWorldSize(overlay, pixel, 40f, 30f);
+            // v4.2: a penumbra cobre a rota longa inteira, não só o palco inicial.
+            float darknessCenterX = (TheatreRhythmRoute.X(0) + TheatreRhythmRoute.X(TheatreRhythmRoute.Count - 1)) * 0.5f;
+            float darknessWidth = TheatreRhythmRoute.X(TheatreRhythmRoute.Count - 1) - TheatreRhythmRoute.X(0) + 40f;
+            var overlay = CreateSpriteGo("StageDarkness", root.transform, pixel, 90, new Vector3(darknessCenterX, 4f, 0f));
+            FitSpriteWorldSize(overlay, pixel, darknessWidth, 34f);
             Shader shader = Shader.Find("YunaLegend/TheatreDarkness");
             if (shader == null || ShaderUtil.ShaderHasError(shader))
             {
@@ -764,6 +867,10 @@ namespace YunaLegend.EditorScripts
                 overlay.GetComponent<SpriteRenderer>(), rings);
 
             var actors = new[] { blue, green, conductor };
+            // v4.2: alturas e origem de cada ator para a geometria do
+            // facepalm (atrizes com pivô nos pés; maestrina centrada).
+            var actorHeights = new[] { 1.55f, 1.55f, 2.6f };
+            var actorOriginAtFeet = new[] { true, true, false };
             var reactions = new TheatreFacepalmView[actors.Length];
             for (int i = 0; i < actors.Length; i++)
             {
@@ -773,7 +880,7 @@ namespace YunaLegend.EditorScripts
                 pose.sortingOrder = 20;
                 pose.enabled = false;
                 reactions[i] = actors[i].gameObject.AddComponent<TheatreFacepalmView>();
-                reactions[i].Bind(actors[i], pose);
+                reactions[i].Bind(actors[i], pose, actorHeights[i], actorOriginAtFeet[i]);
             }
             var so = new SerializedObject(director);
             var array = so.FindProperty("reactions");

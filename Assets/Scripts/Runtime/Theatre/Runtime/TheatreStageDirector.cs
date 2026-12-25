@@ -52,13 +52,17 @@ namespace YunaLegend.Theatre.Runtime
             player.Landed += OnLanding;
             player.JumpInput += OnJumpInput;
             player.TeleportToCheckpoint(musicCheckpointPosition);
+            // v4.2: a música começa assim que ela aparece no topo — abertura
+            // e diálogo já acontecem com a faixa tocando.
+            actOne.BeginMusicAtAppearance();
             Camera sceneCamera = Camera.main;
             if (sceneCamera != null)
             {
                 var cameraPresenter = sceneCamera.GetComponent<TheatreMobileCamera>();
                 if (cameraPresenter != null)
                 {
-                    cameraPresenter.BindState(() => actOne.State, () => actOne.Machine.PhaseAge);
+                    cameraPresenter.BindState(() => actOne.State, () => actOne.Machine.PhaseAge,
+                        () => actOne.MusicTimeSeconds, () => actOne.MusicPlaying);
                 }
             }
             if (frontSweepCone != null)
@@ -73,7 +77,7 @@ namespace YunaLegend.Theatre.Runtime
             {
                 Invoke(nameof(HideTitle), 3.5f);
             }
-            WebQaRuntime.LogEvent("theatre_act1_started", "version=4.1;input_window_ms=150");
+            WebQaRuntime.LogEvent("theatre_act1_started", "version=4.2;input_window_ms=150");
         }
 
         private void OnDestroy()
@@ -120,8 +124,20 @@ namespace YunaLegend.Theatre.Runtime
                     if (actOne.AdvanceDisturbance(Time.deltaTime))
                     {
                         HideMurmur();
-                        player.TeleportToCheckpoint(musicCheckpointPosition);
-                        WebQaRuntime.LogEvent("theatre_act1_checkpoint", "checkpoint=ato1-musica;music_restart=" + actOne.CheckpointResetCount);
+                        // v4.2: respawn no último checkpoint alcançado
+                        // (início ou apoios 36/72 da rota longa).
+                        int respawnIndex = actOne.Machine.RespawnJumpIndex;
+                        Vector3 respawnPosition = musicCheckpointPosition;
+                        if (respawnIndex > 0)
+                        {
+                            float footOffset = musicCheckpointPosition.y - TheatreRhythmRoute.Top(0);
+                            respawnPosition = new Vector3(
+                                TheatreRhythmRoute.X(respawnIndex),
+                                TheatreRhythmRoute.Top(respawnIndex) + footOffset,
+                                musicCheckpointPosition.z);
+                        }
+                        player.TeleportToCheckpoint(respawnPosition);
+                        WebQaRuntime.LogEvent("theatre_act1_checkpoint", "checkpoint=" + TheatreRhythmRoute.CheckpointId(respawnIndex) + ";music_restart=" + actOne.CheckpointResetCount);
                     }
                     break;
             }
@@ -198,7 +214,7 @@ namespace YunaLegend.Theatre.Runtime
             if (result == TheatreLandingResult.OnBeat)
             {
                 player.ExecuteRhythmJump();
-                if (wasWaiting && actOne.Machine.JumpCount == 1)
+                if (wasWaiting && actOne.Machine.JumpCount == actOne.Machine.RespawnJumpIndex + 1)
                 {
                     WebQaRuntime.LogEvent("theatre_act1_traversal_started", "first_beat=" + actOne.Machine.FirstInputBeatIndex
                         + ";waited_seconds=" + pressTime.ToString("F3", System.Globalization.CultureInfo.InvariantCulture));
@@ -336,7 +352,7 @@ namespace YunaLegend.Theatre.Runtime
             {
                 completionPanel.SetActive(true);
             }
-            WebQaRuntime.LogEvent("theatre_act1_complete", "version=4.1");
+            WebQaRuntime.LogEvent("theatre_act1_complete", "version=4.2");
         }
 
         private void HideTitle()

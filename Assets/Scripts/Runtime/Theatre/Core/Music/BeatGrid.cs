@@ -4,18 +4,22 @@ namespace YunaLegend.Theatre.Core
 {
     /// <summary>
     /// Grade de batidas da fase "A Grande Peça" (Teatro).
-    /// Valores oficiais medidos da faixa aprovada por Sérgio em 2026-12-23
-    /// ("Flower House Baroque Theme (Circus Prog Cover)", variante 1):
-    /// 117,42 BPM nominais, período de batida de 0,5108 s e compasso 4/4 de
-    /// 2,0432 s. O período é a fonte de verdade do relógio; o BPM é o valor
-    /// nominal medido (60 / 0,5108 = 117,46, dentro do desvio mediano de
-    /// ~93 ms da faixa gerada). O offset (âncora) é parâmetro de cada trecho:
-    /// é o instante, no relógio de quem chama, em que a batida 0 acontece.
+    /// Valores oficiais medidos da faixa aprovada por Sérgio em 2026-12-24
+    /// (arranjo circo/fanfarra do tema da FlowerHouse, variante 1 do Suno,
+    /// song 1dbfc6b5-b8f8-4fb0-9086-8c803a554ec8): 112,35 BPM reais (o Suno
+    /// não entregou os 120 pedidos), período de batida de 0,5341 s e
+    /// compasso 4/4 de 2,1364 s, desvio mediano de ~70 ms da grade
+    /// constante — mais estável que a faixa metal anterior (117,42 BPM,
+    /// 0,5108 s, ~93 ms), que fica como histórico. O período é a fonte de
+    /// verdade do relógio; o BPM é o valor nominal medido. O offset
+    /// (âncora) é parâmetro de cada trecho: é o instante, no relógio de
+    /// quem chama, em que a batida 0 acontece. O loop em Resources foi
+    /// cortado nas fronteiras dos compassos 1→57 da faixa (119,64 s).
     /// </summary>
     public readonly struct BeatGrid
     {
-        public const double OfficialBpm = 117.42;
-        public const double OfficialBeatPeriodSeconds = 0.5108;
+        public const double OfficialBpm = 112.35;
+        public const double OfficialBeatPeriodSeconds = 0.5341;
         public const int OfficialBeatsPerBar = 4;
         public const double DefaultHitWindowSeconds = 0.200;
         public const double EasyHitWindowSeconds = 0.300;

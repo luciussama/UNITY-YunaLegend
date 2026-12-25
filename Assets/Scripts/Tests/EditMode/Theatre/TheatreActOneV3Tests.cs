@@ -170,7 +170,11 @@ namespace YunaLegend.Theatre.Tests
             float dt = 1f / hz;
             double time = 0;
             int presses = 0;
-            for (int tick = 0; tick < hz * 12; tick++)
+            // v4.2: o orçamento de tempo escala com a rota longa — o piloto
+            // aperta a cada 2 batidas, então 107 pulos ≈ 115 s na grade de
+            // 0,5341 s (o teto antigo de 12 s era da rota de 8 apoios).
+            int tickBudget = hz * ((int)System.Math.Ceiling(TheatreRhythmRoute.Count * 2 * BeatGrid.OfficialBeatPeriodSeconds * 1.3) + 4);
+            for (int tick = 0; tick < tickBudget; tick++)
             {
                 var cmd = pilot.Decide(new TheatreActOneQaObservation(machine.State, time, TheatreRhythmRoute.X(machine.JumpCount), TheatreRhythmRoute.Top(0), false, true), dt);
                 if (cmd.JumpPressed)

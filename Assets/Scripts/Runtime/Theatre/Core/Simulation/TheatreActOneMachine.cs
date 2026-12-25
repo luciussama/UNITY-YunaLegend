@@ -70,6 +70,7 @@ namespace YunaLegend.Theatre.Core
                 return false;
             }
 
+            RespawnJumpIndex = 0;
             ResetWaiting();
             return Apply(TheatreActOneState.Entering);
         }
@@ -79,6 +80,13 @@ namespace YunaLegend.Theatre.Core
 
         public int RequiredBeatIndex { get; private set; } = 1;
         public int JumpCount { get; private set; }
+
+        /// <summary>
+        /// Índice do apoio onde o respawn acontece: 0 (início) ou o último
+        /// checkpoint intermediário alcançado (36/72, v4.2). Atualizado no
+        /// pouso sobre um apoio-checkpoint; TryReset volta a 0.
+        /// </summary>
+        public int RespawnJumpIndex { get; private set; }
         public bool TraversalStarted { get; private set; }
         public int FirstInputBeatIndex { get; private set; } = -1;
         public bool JumpInProgress { get; private set; }
@@ -92,7 +100,7 @@ namespace YunaLegend.Theatre.Core
             JumpInProgress = false;
             FirstInputBeatIndex = -1;
             RequiredBeatIndex = 1;
-            JumpCount = 0;
+            JumpCount = RespawnJumpIndex;
         }
         public bool DialogueSeen { get; private set; }
         public int DialogueIndex { get; private set; }
@@ -156,6 +164,10 @@ namespace YunaLegend.Theatre.Core
         public void ReportJumpLanded()
         {
             JumpInProgress = false;
+            if (TheatreRhythmRoute.IsCheckpoint(JumpCount))
+            {
+                RespawnJumpIndex = JumpCount;
+            }
         }
 
         // Compatibility API: the clock never turns silence into a failure.

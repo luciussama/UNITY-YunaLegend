@@ -10,6 +10,9 @@ namespace YunaLegend.Theatre.Runtime
         private Camera view;
         private System.Func<TheatreActOneState> state;
         private System.Func<float> age;
+        private System.Func<double> musicTime;
+        private System.Func<bool> musicPlaying;
+        private readonly BeatClock pulseClock = new BeatClock(BeatGrid.Official);
         private TheatreActOneState previousPhase = TheatreActOneState.Entering;
         private float nextReport;
 
@@ -20,8 +23,16 @@ namespace YunaLegend.Theatre.Runtime
 
         public void BindState(System.Func<TheatreActOneState> getState, System.Func<float> getAge)
         {
+            BindState(getState, getAge, null, null);
+        }
+
+        public void BindState(System.Func<TheatreActOneState> getState, System.Func<float> getAge,
+            System.Func<double> getMusicTime, System.Func<bool> getMusicPlaying)
+        {
             state = getState;
             age = getAge;
+            musicTime = getMusicTime;
+            musicPlaying = getMusicPlaying;
         }
 
         private void LateUpdate()
@@ -38,8 +49,12 @@ namespace YunaLegend.Theatre.Runtime
             float wideSize = Mathf.Max(7f, 12.5f / view.aspect);
             float closeSize = TheatreMobileCameraFraming.TraversalOrthoSize(view.aspect);
             Vector3 wideTarget = new Vector3(0f, 4.8f, -10f);
+            // v4.2: a câmera fechada acompanha a altura do próximo apoio da
+            // rota longa (antes era fixa no Top(0)); o enquadramento relativo
+            // (topo + 1,25) é o mesmo do v4.1.
+            int destination = TheatreRhythmRoute.NextIndex(player.position.x);
             Vector3 closeTarget = new Vector3(player.position.x + TheatreMobileCameraFraming.TraversalLookAhead,
-                TheatreRhythmRoute.Top(0) + 1.25f, -10f);
+                TheatreRhythmRoute.Top(destination) + 1.25f, -10f);
             float ease = TheatreMobileCameraFraming.SmoothingFactor(Time.deltaTime);
             if (phase == TheatreActOneState.Entering)
             {
@@ -67,6 +82,7 @@ namespace YunaLegend.Theatre.Runtime
                 bool snap = phase == TheatreActOneState.Dialogue || previousPhase != phase;
                 transform.position = snap ? closeTarget : Vector3.Lerp(transform.position, closeTarget, ease);
             }
+            ApplyBeatPulse(phase);
             previousPhase = phase;
             if (phase == TheatreActOneState.Traversal && WebQaRuntime.Current.AutoPlay && Time.unscaledTime >= nextReport)
             {
@@ -79,6 +95,26 @@ namespace YunaLegend.Theatre.Runtime
                     + ";width=" + (view.orthographicSize * 2f * view.aspect).ToString("F3", System.Globalization.CultureInfo.InvariantCulture)
                     + ";player_x=" + player.position.x.ToString("F3", System.Globalization.CultureInfo.InvariantCulture));
             }
+        }
+
+        // v4.2: a tela inteira pulsa com a batida enquanto a música toca
+        // (punch de zoom de até ~2% + balançada lateral sutil). Quando a
+        // música para (queda/interrupção), o pulso some junto.
+        private void ApplyBeatPulse(TheatreActOneState phase)
+        {
+            if (musicTime == null || musicPlaying == null || !musicPlaying())
+            {
+                return;
+            }
+            if (phase == TheatreActOneState.Disturbance || phase == TheatreActOneState.ActComplete)
+            {
+                return;
+            }
+            double t = musicTime();
+            view.orthographicSize *= TheatreBeatPulse.OrthoScale(pulseClock, t);
+            Vector3 position = transform.position;
+            position.x += TheatreBeatPulse.SwayX(pulseClock, t);
+            transform.position = position;
         }
     }
 }

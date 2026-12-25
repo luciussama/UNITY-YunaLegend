@@ -18,10 +18,10 @@ namespace YunaLegend.Theatre.Tests
         {
             BeatGrid grid = BeatGrid.Official;
 
-            Assert.That(grid.BeatPeriodSeconds, Is.EqualTo(0.5108).Within(Tolerance));
+            Assert.That(grid.BeatPeriodSeconds, Is.EqualTo(0.5341).Within(Tolerance));
             Assert.That(grid.BeatsPerBar, Is.EqualTo(4));
-            Assert.That(grid.BarDurationSeconds, Is.EqualTo(2.0432).Within(1e-9));
-            Assert.That(BeatGrid.OfficialBpm, Is.EqualTo(117.42).Within(Tolerance));
+            Assert.That(grid.BarDurationSeconds, Is.EqualTo(2.1364).Within(1e-9));
+            Assert.That(BeatGrid.OfficialBpm, Is.EqualTo(112.35).Within(Tolerance));
             Assert.That(BeatGrid.HitWindowFor(TheatreDifficulty.Normal), Is.EqualTo(0.200).Within(Tolerance));
             Assert.That(BeatGrid.HitWindowFor(TheatreDifficulty.Easy), Is.GreaterThan(BeatGrid.HitWindowFor(TheatreDifficulty.Normal)));
         }

@@ -55,6 +55,12 @@ namespace YunaLegend.Theatre.Runtime
             get { return musicStarted ? AudioSettings.dspTime - anchorDspTime : 0.0; }
         }
 
+        /// <summary>Verdadeiro enquanto a faixa está ancorada e tocando (do aparecimento até a interrupção).</summary>
+        public bool MusicPlaying
+        {
+            get { return musicStarted; }
+        }
+
         public int CurrentBeat
         {
             get { return musicStarted ? clock.BeatIndexAt(MusicTimeSeconds) : -1; }
@@ -141,14 +147,18 @@ namespace YunaLegend.Theatre.Runtime
             return true;
         }
 
-        /// <summary>Ancora o relogio e toca a faixa quando a maquina alcanca MusicStarts pela abertura/dialogo (v4).</summary>
-        public bool StartMusicPlayback()
+        /// <summary>
+        /// v4.2: a música começa assim que ela aparece no topo — a abertura e
+        /// o diálogo com a fadinha já acontecem com a faixa tocando. Ancora a
+        /// grade no dspTime e toca do início, sem tocar na máquina de estados.
+        /// </summary>
+        public bool BeginMusicAtAppearance()
         {
             EnsureInitialized();
 
-            if (State != TheatreActOneState.MusicStarts)
+            if (musicStarted)
             {
-                return false;
+                return true;
             }
 
             anchorDspTime = AudioSettings.dspTime;
@@ -159,6 +169,37 @@ namespace YunaLegend.Theatre.Runtime
             {
                 musicSource.time = 0f;
                 musicSource.Play();
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Quando a maquina alcanca MusicStarts (fim do dialogo), comeca a
+        /// travessia. Desde o v4.2 a faixa ja esta tocando desde o
+        /// aparecimento: nao reancora nem recomeca a musica — so ancora e
+        /// toca se ela ainda nao estiver tocando (fluxo legado).
+        /// </summary>
+        public bool StartMusicPlayback()
+        {
+            EnsureInitialized();
+
+            if (State != TheatreActOneState.MusicStarts)
+            {
+                return false;
+            }
+
+            if (!musicStarted)
+            {
+                anchorDspTime = AudioSettings.dspTime;
+                musicStarted = true;
+                ApplyLowPassCutoff(TraversalLowPassCutoffHz);
+
+                if (musicSource != null && musicSource.clip != null)
+                {
+                    musicSource.time = 0f;
+                    musicSource.Play();
+                }
             }
 
             return Machine.TryBeginTraversal();
@@ -276,7 +317,9 @@ namespace YunaLegend.Theatre.Runtime
 
         private void RestartAudioAtCheckpoint()
         {
-            double target = clock.TimeOfBar(TheatreActOneCheckpoints.MusicStart.BarIndex);
+            // v4.2: o respawn retoma no compasso do checkpoint alcançado
+            // (mapa da música: apoio 36 → compasso 28; apoio 72 → compasso 52).
+            double target = clock.TimeOfBar(TheatreRhythmRoute.CheckpointBar(Machine.RespawnJumpIndex));
             anchorDspTime = AudioSettings.dspTime - target;
             musicStarted = true;
             CheckpointResetCount++;
