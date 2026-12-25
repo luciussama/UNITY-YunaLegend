@@ -59,7 +59,7 @@ namespace YunaLegend.Theatre.Runtime
             visual.sprite = frames[0];
             visual.color = Color.white;
             visual.sortingOrder = 95;
-            transform.localScale = Vector3.one * 0.85f;
+            transform.localScale = Vector3.one * 0.42f; // v4.3: fada a ~60% da altura da Yuna (antes 0,85 = maior que as atrizes)
         }
 
         public void SetInterruption(bool value)

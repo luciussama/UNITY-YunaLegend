@@ -1,6 +1,6 @@
 Shader "YunaLegend/TheatreDarkness"
 {
-    Properties { _Color ("Night", Color) = (0.008,0.012,0.035,0.96) }
+    Properties { _Color ("Night", Color) = (0.03,0.04,0.075,0.8) }
     SubShader
     {
         Tags { "Queue"="Transparent" "RenderType"="Transparent" "RenderPipeline"="UniversalPipeline" }

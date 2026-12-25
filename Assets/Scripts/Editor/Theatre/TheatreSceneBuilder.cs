@@ -52,6 +52,9 @@ namespace YunaLegend.EditorScripts
             Sprite actressBlueSprite = LoadRequiredPaintedSprite("actress_blue.png");
             Sprite actressGreenSprite = LoadRequiredPaintedSprite("actress_green.png");
             Sprite maestrinaSprite = LoadRequiredPaintedSprite("maestrina.png");
+            Sprite actressBlueFacepalmSprite = LoadRequiredPaintedSprite("actress_blue_facepalm.png");
+            Sprite actressGreenFacepalmSprite = LoadRequiredPaintedSprite("actress_green_facepalm.png");
+            Sprite maestrinaFacepalmSprite = LoadRequiredPaintedSprite("maestrina_facepalm.png");
 
             // Efeitos de luz / utilitarios leves procedurais.
             Sprite pixelSprite = EnsureLightSprite("pixel.png", 4, 4, (x, y) => Color.white);
@@ -120,7 +123,8 @@ namespace YunaLegend.EditorScripts
             Camera.main.gameObject.AddComponent<TheatreMobileCamera>().Bind(player.transform);
             BuildExitZone(director);
             BuildRhythmPresentation(actOneController, player, director, pixelSprite, footlightSprite, herSpotRingSprite,
-                actressBluePivot, actressGreenPivot, maestrinaTransform, audienceBand);
+                actressBluePivot, actressGreenPivot, maestrinaTransform, audienceBand,
+                actressBlueFacepalmSprite, actressGreenFacepalmSprite, maestrinaFacepalmSprite);
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene, ScenePath);
@@ -828,7 +832,8 @@ namespace YunaLegend.EditorScripts
 
         private static void BuildRhythmPresentation(
             TheatreActOneController act, TheatrePlayerController player, TheatreStageDirector director,
-            Sprite pixel, Sprite orb, Sprite ring, Transform blue, Transform green, Transform conductor, Transform audience)
+            Sprite pixel, Sprite orb, Sprite ring, Transform blue, Transform green, Transform conductor, Transform audience,
+            Sprite blueFacepalm, Sprite greenFacepalm, Sprite conductorFacepalm)
         {
             var root = new GameObject("RhythmPresentation");
             var fairy = CreateSpriteGo("FairyVisual", root.transform, orb, 95, CanonicalSpawnPosition + Vector3.up);
@@ -867,20 +872,27 @@ namespace YunaLegend.EditorScripts
                 overlay.GetComponent<SpriteRenderer>(), rings);
 
             var actors = new[] { blue, green, conductor };
-            // v4.2: alturas e origem de cada ator para a geometria do
-            // facepalm (atrizes com pivô nos pés; maestrina centrada).
+            // v4.3: sprites dedicados de facepalm (arte aprovada pelo
+            // Sérgio), montados exatamente sobre o sprite normal de cada
+            // ator — mesma posição do visual e mesma altura. Na interrupção
+            // o normal some e o facepalm aparece.
             var actorHeights = new[] { 1.55f, 1.55f, 2.6f };
-            var actorOriginAtFeet = new[] { true, true, false };
+            var facepalmSprites = new[] { blueFacepalm, greenFacepalm, conductorFacepalm };
+            // Direção da reverência: azul olha para a direita (-1); verde e
+            // maestrina olham para a esquerda (+1).
+            var bowDirections = new[] { -1f, 1f, 1f };
             var reactions = new TheatreFacepalmView[actors.Length];
             for (int i = 0; i < actors.Length; i++)
             {
-                var hook = new GameObject("FacepalmPose");
-                hook.transform.SetParent(actors[i], false);
-                var pose = hook.AddComponent<SpriteRenderer>();
-                pose.sortingOrder = 20;
+                SpriteRenderer actorRenderer = actors[i].GetComponentInChildren<SpriteRenderer>();
+                var poseGo = CreateSpriteGo("FacepalmPose", actors[i], facepalmSprites[i], 20,
+                    actorRenderer.transform.position);
+                FitSpriteWorldSize(poseGo, facepalmSprites[i],
+                    FitAspectWidth(facepalmSprites[i], actorHeights[i]), actorHeights[i]);
+                var pose = poseGo.GetComponent<SpriteRenderer>();
                 pose.enabled = false;
                 reactions[i] = actors[i].gameObject.AddComponent<TheatreFacepalmView>();
-                reactions[i].Bind(actors[i], pose, actorHeights[i], actorOriginAtFeet[i]);
+                reactions[i].Bind(actors[i], pose, actorRenderer, bowDirections[i]);
             }
             var so = new SerializedObject(director);
             var array = so.FindProperty("reactions");
