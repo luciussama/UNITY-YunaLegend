@@ -52,6 +52,19 @@ namespace YunaLegend.EditorScripts
             Sprite actressBlueSprite = LoadRequiredPaintedSprite("actress_blue.png");
             Sprite actressGreenSprite = LoadRequiredPaintedSprite("actress_green.png");
             Sprite maestrinaSprite = LoadRequiredPaintedSprite("maestrina.png");
+
+            // Apoios pintados da rota (v4.4): um sprite por tipo de apoio.
+            var supportSprites = new System.Collections.Generic.Dictionary<TheatreSupportKind, Sprite>
+            {
+                { TheatreSupportKind.Scaffold, LoadRequiredPaintedSprite("support_scaffold.png") },
+                { TheatreSupportKind.Lantern, LoadRequiredPaintedSprite("support_lantern.png") },
+                { TheatreSupportKind.LightBox, LoadRequiredPaintedSprite("support_lightbox.png") },
+                { TheatreSupportKind.SceneryBar, LoadRequiredPaintedSprite("support_scenerybar.png") },
+                { TheatreSupportKind.Spotlight, LoadRequiredPaintedSprite("support_spotlight.png") },
+                { TheatreSupportKind.RoofBeam, LoadRequiredPaintedSprite("support_roofbeam.png") },
+                { TheatreSupportKind.Truss, LoadRequiredPaintedSprite("support_truss.png") },
+                { TheatreSupportKind.RopeBar, LoadRequiredPaintedSprite("support_ropebar.png") },
+            };
             Sprite actressBlueFacepalmSprite = LoadRequiredPaintedSprite("actress_blue_facepalm.png");
             Sprite actressGreenFacepalmSprite = LoadRequiredPaintedSprite("actress_green_facepalm.png");
             Sprite maestrinaFacepalmSprite = LoadRequiredPaintedSprite("maestrina_facepalm.png");
@@ -90,7 +103,7 @@ namespace YunaLegend.EditorScripts
                 out SpriteRenderer frontSweepPoolRenderer);
 
             BuildFloor(floorSprite);
-            BuildPlatforms(tableSprite, bookSprite, stepSprite);
+            BuildPlatforms(tableSprite, bookSprite, stepSprite, supportSprites);
 
             Transform audienceBand = BuildAudience(audienceSprite);
             Transform footlightsRoot = BuildFootlights(footlightSprite);
@@ -506,7 +519,8 @@ namespace YunaLegend.EditorScripts
         private static void BuildPlatforms(
             Sprite tableSprite,
             Sprite bookSprite,
-            Sprite stepSprite)
+            Sprite stepSprite,
+            System.Collections.Generic.IDictionary<TheatreSupportKind, Sprite> supportSprites)
         {
             var root = new GameObject("Platforms").transform;
 
@@ -520,7 +534,7 @@ namespace YunaLegend.EditorScripts
                 var platform = new GameObject(kind + "Placeholder_" + i);
                 platform.transform.SetParent(root, false);
                 platform.transform.position = new Vector3(x, top - 0.14f, 0f);
-                BuildSupportVisual(kind, platform.transform, root, pixel, x, top, width);
+                BuildSupportVisual(kind, platform.transform, root, pixel, x, top, width, supportSprites[kind]);
                 var box = platform.AddComponent<BoxCollider2D>();
                 box.size = new Vector2(width, 0.28f);
                 AttachOneWayPlatformEffector(platform, box);
@@ -545,71 +559,37 @@ namespace YunaLegend.EditorScripts
             rope.GetComponent<SpriteRenderer>().color = new Color(.45f, .39f, .26f);
         }
 
-        // Visuais primitivos por tipo de apoio (v4.2): cada trecho da rota
-        // tem silhueta própria — andaimes, lanternas, caixas de luz, barras
-        // de cenário, holofotes, vigas do telhado, treliças e varas de
-        // corda. Placeholders nomeados até a arte final aprovada.
-        private static void BuildSupportVisual(TheatreSupportKind kind, Transform platform, Transform root, Sprite pixel, float x, float top, float width)
+        private static void SupportMetrics(TheatreSupportKind kind, out float height, out float topInset, out float widthCap, out float ropeLength)
         {
-            Color wood = new Color(.30f, .24f, .18f);
-            Color woodLight = new Color(.55f, .42f, .20f);
+            // Medidas dos sprites pintados (v4.4): altura em unidades, recuo da
+            // superficie de pouso a partir do topo do sprite recortado, teto de
+            // largura visual e comprimento da corda (0 = apoio sem suspensao).
             switch (kind)
             {
-                case TheatreSupportKind.Scaffold:
-                    AddSlab(platform, "Visual", pixel, 12, x, top - 0.14f, width, 0.28f, wood);
-                    AddSlab(platform, "LegL", pixel, 11, x - width * .38f, top - 1.05f, 0.12f, 1.55f, woodLight);
-                    AddSlab(platform, "LegR", pixel, 11, x + width * .38f, top - 1.05f, 0.12f, 1.55f, woodLight);
-                    break;
-                case TheatreSupportKind.Lantern:
-                    AddSlab(platform, "Visual", pixel, 12, x, top - 0.09f, width, 0.18f, woodLight);
-                    AddSlab(platform, "Glow", pixel, 13, x, top - 0.48f, 0.34f, 0.34f, new Color(1f, .78f, .35f));
-                    AddSupportRope(root, pixel, x - width * .38f, top, 2.6f);
-                    AddSupportRope(root, pixel, x + width * .38f, top, 2.6f);
-                    break;
-                case TheatreSupportKind.LightBox:
-                    AddSlab(platform, "Visual", pixel, 12, x, top - 0.26f, width, 0.52f, new Color(.62f, .48f, .22f));
-                    AddSlab(platform, "TopLip", pixel, 12, x, top - 0.05f, width, 0.10f, new Color(.85f, .68f, .34f));
-                    AddSupportRope(root, pixel, x - width * .38f, top, 2.6f);
-                    AddSupportRope(root, pixel, x + width * .38f, top, 2.6f);
-                    break;
-                case TheatreSupportKind.SceneryBar:
-                    AddSlab(platform, "Visual", pixel, 12, x, top - 0.11f, width, 0.22f, new Color(.25f, .45f, .48f));
-                    AddSlab(platform, "HangingFlat", pixel, 11, x, top - 0.62f, 0.62f, 0.80f, new Color(.42f, .34f, .52f));
-                    AddSupportRope(root, pixel, x - width * .38f, top, 2.6f);
-                    AddSupportRope(root, pixel, x + width * .38f, top, 2.6f);
-                    break;
-                case TheatreSupportKind.Spotlight:
-                    AddSlab(platform, "Visual", pixel, 12, x, top - 0.275f, 0.95f, 0.55f, new Color(.16f, .16f, .19f));
-                    AddSlab(platform, "Lens", pixel, 13, x, top - 0.30f, 0.36f, 0.36f, new Color(1f, .85f, .45f));
-                    AddSlab(platform, "LegL", pixel, 11, x - 0.30f, top - 0.975f, 0.09f, 0.85f, new Color(.22f, .22f, .25f));
-                    AddSlab(platform, "LegR", pixel, 11, x + 0.30f, top - 0.975f, 0.09f, 0.85f, new Color(.22f, .22f, .25f));
-                    AddSlab(platform, "BaseBar", pixel, 11, x, top - 1.42f, 1.10f, 0.10f, new Color(.22f, .22f, .25f));
-                    break;
-                case TheatreSupportKind.RoofBeam:
-                    AddSlab(platform, "Visual", pixel, 12, x, top - 0.20f, width, 0.40f, new Color(.24f, .18f, .13f));
-                    AddSlab(platform, "Brace", pixel, 11, x - width * .30f, top - 0.85f, 0.12f, 1.10f, wood, 35f);
-                    AddSupportRope(root, pixel, x - width * .38f, top, 1.2f);
-                    AddSupportRope(root, pixel, x + width * .38f, top, 1.2f);
-                    break;
-                case TheatreSupportKind.Truss:
-                    AddSlab(platform, "Visual", pixel, 12, x, top - 0.06f, width, 0.12f, new Color(.35f, .36f, .40f));
-                    AddSlab(platform, "BottomChord", pixel, 11, x, top - 0.62f, width, 0.12f, new Color(.30f, .31f, .35f));
-                    AddSlab(platform, "PostL", pixel, 11, x - width * .32f, top - 0.34f, 0.08f, 0.50f, new Color(.35f, .36f, .40f));
-                    AddSlab(platform, "PostC", pixel, 11, x, top - 0.34f, 0.08f, 0.50f, new Color(.35f, .36f, .40f));
-                    AddSlab(platform, "PostR", pixel, 11, x + width * .32f, top - 0.34f, 0.08f, 0.50f, new Color(.35f, .36f, .40f));
-                    AddSupportRope(root, pixel, x - width * .42f, top, 2.6f);
-                    AddSupportRope(root, pixel, x + width * .42f, top, 2.6f);
-                    break;
-                case TheatreSupportKind.RopeBar:
-                    AddSlab(platform, "Visual", pixel, 12, x, top - 0.07f, width, 0.14f, woodLight);
-                    AddSlab(platform, "KnotL", pixel, 12, x - width * .45f, top - 0.07f, 0.18f, 0.18f, wood);
-                    AddSlab(platform, "KnotR", pixel, 12, x + width * .45f, top - 0.07f, 0.18f, 0.18f, wood);
-                    AddSupportRope(root, pixel, x - width * .45f, top, 3.4f);
-                    AddSupportRope(root, pixel, x + width * .45f, top, 3.4f);
-                    break;
-                default:
-                    AddSlab(platform, "Visual", pixel, 12, x, top - 0.14f, width, 0.28f, wood);
-                    break;
+                case TheatreSupportKind.Lantern: height = 1.05f; topInset = 0.42f; widthCap = 3.4f; ropeLength = 2.6f; break;
+                case TheatreSupportKind.LightBox: height = 0.55f; topInset = 0.00f; widthCap = 3.4f; ropeLength = 2.6f; break;
+                case TheatreSupportKind.SceneryBar: height = 0.95f; topInset = 0.42f; widthCap = 3.4f; ropeLength = 2.6f; break;
+                case TheatreSupportKind.Spotlight: height = 1.50f; topInset = 0.02f; widthCap = 1.15f; ropeLength = 0f; break;
+                case TheatreSupportKind.RoofBeam: height = 0.85f; topInset = 0.02f; widthCap = 3.4f; ropeLength = 1.2f; break;
+                case TheatreSupportKind.Truss: height = 0.55f; topInset = 0.05f; widthCap = 3.4f; ropeLength = 2.6f; break;
+                case TheatreSupportKind.RopeBar: height = 0.42f; topInset = 0.10f; widthCap = 3.4f; ropeLength = 3.4f; break;
+                default: height = 0.95f; topInset = 0.00f; widthCap = 3.4f; ropeLength = 0f; break; // Scaffold
+            }
+        }
+
+        // Visuais pintados por tipo de apoio (v4.4): um sprite do banco de arte
+        // por apoio, com a superficie desenhada alinhada ao topo da rota; as
+        // cordas de suspensao continuam procedurais nos tipos pendurados.
+        private static void BuildSupportVisual(TheatreSupportKind kind, Transform platform, Transform root, Sprite pixel, float x, float top, float width, Sprite sprite)
+        {
+            SupportMetrics(kind, out float height, out float topInset, out float widthCap, out float ropeLength);
+            float visualWidth = Mathf.Min(width, widthCap);
+            var go = CreateSpriteGo("Visual", platform, sprite, 12, new Vector3(x, top + (topInset - 0.5f) * height, 0f));
+            FitSpriteWorldSize(go, sprite, visualWidth, height);
+            if (ropeLength > 0f)
+            {
+                AddSupportRope(root, pixel, x - visualWidth * .42f, top, ropeLength);
+                AddSupportRope(root, pixel, x + visualWidth * .42f, top, ropeLength);
             }
         }
 

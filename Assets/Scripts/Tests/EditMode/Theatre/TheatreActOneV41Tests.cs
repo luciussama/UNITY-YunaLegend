@@ -29,8 +29,8 @@ namespace YunaLegend.Theatre.Tests
             Assert.AreEqual(0, machine.JumpCount);
         }
 
-        [TestCase(0.2)]
-        [TestCase(-0.2)]
+        [TestCase(0.25)]
+        [TestCase(-0.25)]
         public void OffbeatWhileWaitingFalls(double offset)
         {
             var machine = Waiting();
@@ -55,7 +55,7 @@ namespace YunaLegend.Theatre.Tests
             Assert.AreEqual(1, machine.JumpCount);
             Assert.AreEqual(firstBeat, machine.FirstInputBeatIndex);
             Assert.AreEqual(firstBeat + 1, machine.RequiredBeatIndex);
-            Assert.IsFalse(machine.AdvanceTraversal(clock.TimeOfBeat(firstBeat + 1) + 0.150));
+            Assert.IsFalse(machine.AdvanceTraversal(clock.TimeOfBeat(firstBeat + 1) + 0.250)); // v4.4: fora da janela de 200 ms
             Assert.IsFalse(machine.AdvanceTraversal(clock.TimeOfBeat(firstBeat + 100)));
             Assert.AreEqual(TheatreLandingResult.Ignored, machine.ReportJumpInput(clock.TimeOfBeat(firstBeat + 2)));
             machine.ReportJumpLanded();
@@ -72,7 +72,7 @@ namespace YunaLegend.Theatre.Tests
             var clock = new BeatClock(BeatGrid.Official);
             machine.ReportJumpInput(clock.TimeOfBeat(4));
             Assert.IsTrue(machine.JumpInProgress);
-            Assert.AreEqual(TheatreLandingResult.OffBeat, machine.ReportJumpInput(clock.TimeOfBeat(4) + 0.2));
+            Assert.AreEqual(TheatreLandingResult.OffBeat, machine.ReportJumpInput(clock.TimeOfBeat(4) + 0.25)); // v4.4: fora da janela de 200 ms
             Assert.AreEqual(TheatreActOneState.Falling, machine.State);
         }
 
@@ -83,7 +83,7 @@ namespace YunaLegend.Theatre.Tests
             var clock = new BeatClock(BeatGrid.Official);
             machine.ReportJumpInput(clock.TimeOfBeat(4));
             machine.ReportJumpLanded();
-            Assert.AreEqual(TheatreLandingResult.OffBeat, machine.ReportJumpInput(clock.TimeOfBeat(5) - 0.2));
+            Assert.AreEqual(TheatreLandingResult.OffBeat, machine.ReportJumpInput(clock.TimeOfBeat(5) - 0.25)); // v4.4: fora da janela de 200 ms
             Assert.IsFalse(machine.RouteSupportsEnabled, "A real fall must pass through the suspended supports");
             Assert.IsTrue(machine.ReportStageFloor());
             Assert.IsTrue(machine.RouteSupportsEnabled);

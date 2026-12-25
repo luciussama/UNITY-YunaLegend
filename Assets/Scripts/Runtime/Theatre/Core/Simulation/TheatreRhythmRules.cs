@@ -8,7 +8,7 @@ namespace YunaLegend.Theatre.Core
         public const float Gravity = 60f;
         public const float JumpVelocity = Gravity * (float)FlightSeconds / 2f;
         public const float MoveSpeed = 5f;
-        public const double LandingWindowSeconds = 0.150;
+        public const double LandingWindowSeconds = 0.200; // v4.4: janela mais generosa a pedido do Sergio (playtest v4.3)
         public const float DisturbanceSeconds = 2.5f;
 
         public static TheatreLandingResult ClassifyInput(BeatClock clock, double time)

@@ -146,7 +146,7 @@ namespace YunaLegend.Theatre.Tests
                 Assert.AreEqual(TheatreActOneState.Traversal, actOne.State);
                 Assert.IsTrue(actOne.Machine.IsWaiting);
                 Assert.IsFalse(actOne.Machine.AutoWalk);
-                actOne.Machine.ReportJumpInput(actOne.Clock.TimeOfBeat(0) + 0.2);
+                actOne.Machine.ReportJumpInput(actOne.Clock.TimeOfBeat(0) + 0.25); // v4.4: fora da janela de 200 ms
                 Assert.AreEqual(TheatreActOneState.Falling, actOne.State);
                 actOne.Machine.ReportStageFloor();
                 Assert.AreEqual(TheatreActOneState.Disturbance, actOne.State);

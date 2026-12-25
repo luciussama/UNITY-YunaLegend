@@ -4,10 +4,10 @@ namespace YunaLegend.Theatre.Tests
 {
     public sealed class TheatreActOneV3Tests
     {
-        [TestCase(-0.150, TheatreLandingResult.OnBeat)]
-        [TestCase(0.150, TheatreLandingResult.OnBeat)]
-        [TestCase(0.151, TheatreLandingResult.OffBeat)]
-        [TestCase(-0.151, TheatreLandingResult.OffBeat)]
+        [TestCase(-0.200, TheatreLandingResult.OnBeat)]
+        [TestCase(0.200, TheatreLandingResult.OnBeat)]
+        [TestCase(0.201, TheatreLandingResult.OffBeat)]
+        [TestCase(-0.201, TheatreLandingResult.OffBeat)]
         [TestCase(0, TheatreLandingResult.OnBeat)]
         public void LandingWindow(double offset, TheatreLandingResult expected)
         {
@@ -28,7 +28,7 @@ namespace YunaLegend.Theatre.Tests
             Assert.AreEqual(TheatreLandingResult.OnBeat, machine.ReportJumpInput(clock.TimeOfBeat(1)));
             Assert.AreEqual(1, machine.JumpCount);
             machine.ReportJumpLanded();
-            Assert.AreEqual(TheatreLandingResult.OffBeat, machine.ReportJumpInput(clock.TimeOfBeat(2) + 0.2));
+            Assert.AreEqual(TheatreLandingResult.OffBeat, machine.ReportJumpInput(clock.TimeOfBeat(2) + 0.25)); // v4.4: 0,25 fica fora da janela de 200 ms
             Assert.AreEqual(TheatreActOneState.Falling, machine.State);
             Assert.IsTrue(machine.ReportStageFloor());
             Assert.AreEqual(TheatreActOneState.Disturbance, machine.State);
@@ -100,7 +100,7 @@ namespace YunaLegend.Theatre.Tests
             Assert.IsFalse(pilot.Decide(Observation(clock.TimeOfBeat(2) - 0.05), 1f / 60f).JumpPressed);
             Assert.IsTrue(pilot.Decide(Observation(clock.TimeOfBeat(2) + 0.05), 1f / 60f).JumpPressed);
             Assert.AreEqual(BeatGrid.OfficialBeatPeriodSeconds, TheatreRhythmRules.FlightSeconds);
-            Assert.AreEqual(0.150, TheatreRhythmRules.LandingWindowSeconds);
+            Assert.AreEqual(0.200, TheatreRhythmRules.LandingWindowSeconds);
         }
 
         [Test]
