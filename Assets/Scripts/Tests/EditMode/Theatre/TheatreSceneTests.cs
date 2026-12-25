@@ -19,6 +19,75 @@ namespace YunaLegend.Theatre.Tests
         private const string ThemeResourcePath = "TheatreAudio/a-grande-peca-tema-loop";
         private const string CanonicalYunaRigPrefabPath = "Assets/Art/Illustrated25D/Yuna/Rig2D/DarkRoom_YunaRig2D.prefab";
 
+        [Test]
+        public void V48HasFourApprovedDrumsWithLandingFeedbackBindingsAndExactMetrics()
+        {
+            EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            try
+            {
+                const string spritePath = "Assets/Art/Theatre/Sprites/support_drum.png";
+                Assert.AreEqual("a7f83bd28d0b4e62827ef9641a884dd9", AssetDatabase.AssetPathToGUID(spritePath));
+                Sprite sprite = AssetDatabase.LoadAssetAtPath<Sprite>(spritePath);
+                var views = UnityEngine.Object.FindObjectsByType<TheatreDrumView>(FindObjectsSortMode.None);
+                Assert.AreEqual(4, views.Length);
+                var indices = new System.Collections.Generic.HashSet<int>();
+                var transforms = UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsSortMode.None);
+                foreach (TheatreDrumView view in views)
+                {
+                    int index = view.SupportIndex;
+                    Assert.IsTrue(TheatreRhythmRoute.IsDrum(index));
+                    Assert.IsTrue(indices.Add(index));
+                    var renderer = view.GetComponent<SpriteRenderer>();
+                    Assert.AreEqual(sprite, renderer.sprite);
+                    Assert.AreEqual(1.85f, sprite.bounds.size.y * Mathf.Abs(view.transform.lossyScale.y), 0.001f);
+                    Assert.AreEqual(1.48f, sprite.bounds.size.x * Mathf.Abs(view.transform.lossyScale.x), 0.001f);
+                    Assert.AreEqual(TheatreRhythmRoute.Top(index) + (0.247f - 0.5f) * 1.85f,
+                        view.transform.position.y, 0.001f);
+                    var box = view.transform.parent.GetComponent<BoxCollider2D>();
+                    Assert.AreEqual(new Vector2(TheatreRhythmRoute.SupportWidth(index), 0.28f), box.size);
+                    foreach (float side in new[] { -1f, 1f })
+                    {
+                        float ropeX = TheatreRhythmRoute.X(index) + side * 1.48f * 0.24f;
+                        Assert.IsTrue(Array.Exists(transforms, t => t.name == "SuspensionRopePlaceholder"
+                            && Mathf.Abs(t.position.x - ropeX) < 0.001f
+                            && Mathf.Abs(t.position.y - (TheatreRhythmRoute.Top(index) + 1.2f)) < 0.001f));
+                    }
+                }
+                var director = UnityEngine.Object.FindFirstObjectByType<TheatreStageDirector>();
+                var array = new SerializedObject(director).FindProperty("drums");
+                Assert.AreEqual(4, array.arraySize);
+                for (int i = 0; i < array.arraySize; i++)
+                {
+                    Assert.IsNotNull(array.GetArrayElementAtIndex(i).objectReferenceValue);
+                }
+            }
+            finally
+            {
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
+            }
+        }
+
+        [Test]
+        public void MaestrinaFacepalmKeepsTheNormalActorsWorldHeight()
+        {
+            EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            try
+            {
+                Transform actor = GameObject.Find("Maestrina").transform;
+                var normal = actor.GetComponent<SpriteRenderer>();
+                var pose = actor.Find("FacepalmPose").GetComponent<SpriteRenderer>();
+                float normalHeight = normal.sprite.bounds.size.y * Mathf.Abs(normal.transform.lossyScale.y);
+                float poseHeight = pose.sprite.bounds.size.y * Mathf.Abs(pose.transform.lossyScale.y);
+                Assert.AreEqual(2.6f, normalHeight, 0.001f);
+                Assert.AreEqual(normalHeight, poseHeight, 0.001f,
+                    "Replacing the normal actor must not apply its parent scale twice");
+            }
+            finally
+            {
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
+            }
+        }
+
         private static readonly string[] RequiredTheatreRigParts =
         {
             "yuna_torso_dress",
@@ -42,6 +111,91 @@ namespace YunaLegend.Theatre.Tests
             "HerSpot",
             "FrontSweepBeam"
         };
+
+        [Test]
+        public void V48AcceptedJumpFromMovingSupportSurvivesTransientContactLoss()
+        {
+            EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            try
+            {
+                var player = UnityEngine.Object.FindFirstObjectByType<TheatrePlayerController>();
+                var act = UnityEngine.Object.FindFirstObjectByType<TheatreActOneController>();
+                act.EnsureInitialized();
+                act.Machine.TryStartMusic();
+                act.Machine.TryBeginTraversal();
+                var clock = new BeatClock(BeatGrid.Official);
+                for (int i = 1; i <= 48; i++)
+                {
+                    Assert.AreEqual(TheatreLandingResult.OnBeat, act.Machine.ReportJumpInput(clock.TimeOfBeat(i * 2)));
+                    act.Machine.ReportJumpLanded();
+                }
+                var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                typeof(TheatrePlayerController).GetMethod("Awake", flags).Invoke(player, null);
+                player.TeleportToCheckpoint(new Vector3(TheatreRhythmRoute.X(48), TheatreRhythmRoute.Top(48) + 0.7f, 0f));
+                Assert.AreEqual(TheatreLandingResult.OnBeat, act.Machine.ReportJumpInput(clock.TimeOfBeat(98)));
+                player.ExecuteRhythmJump();
+                // No simulated contacts exist in EditMode: this represents
+                // the transient manifold gap when the moving collider shifts.
+                typeof(TheatrePlayerController).GetMethod("FixedUpdate", flags).Invoke(player, null);
+                Assert.Greater(player.GetComponent<Rigidbody2D>().linearVelocity.y, TheatreRhythmRules.JumpVelocity);
+                Assert.IsFalse(player.HasPendingJump);
+            }
+            finally
+            {
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
+            }
+        }
+
+        [Test]
+        public void V48UsesOneStageAndBindsMovingSupportsAndSlideRopes()
+        {
+            EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            try
+            {
+                var transforms = UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsSortMode.None);
+                Assert.AreEqual(1, Array.FindAll(transforms, t => t.name.StartsWith("StageFloor")).Length);
+                Assert.AreEqual(1, Array.FindAll(transforms, t => t.name == "Backdrop" || t.name.StartsWith("Backdrop_")).Length);
+                Assert.AreEqual(1, Array.FindAll(transforms, t => t.name.StartsWith("BackdropTop")).Length);
+                Assert.AreEqual(18, Array.FindAll(transforms, t => t.name == "SlideRope").Length);
+                var views = UnityEngine.Object.FindObjectsByType<TheatreMovingSupportView>(FindObjectsSortMode.None);
+                Assert.AreEqual(15, views.Length);
+                foreach (var view in views)
+                {
+                    Assert.IsTrue(TheatreRhythmRoute.IsMoving(view.SupportIndex));
+                    Assert.IsNotNull(view.GetComponent<BoxCollider2D>());
+                    var serialized = new SerializedObject(view);
+                    Assert.IsNotNull(serialized.FindProperty("actOne").objectReferenceValue);
+                }
+                var floor = GameObject.Find("StageFloor").GetComponent<BoxCollider2D>();
+                Assert.AreEqual(new Vector2(24f, 1.2f), floor.size);
+                Assert.AreEqual(new Vector3(0f, -0.6f, 0f), floor.transform.position);
+            }
+            finally
+            {
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
+            }
+        }
+
+        [Test]
+        public void V48StageFallTeleportAllowsTheRealFloorLanding()
+        {
+            EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            try
+            {
+                var player = UnityEngine.Object.FindFirstObjectByType<TheatrePlayerController>();
+                player.TeleportToStageFall(new Vector3(TheatreStageDirector.StageFallX, TheatreStageDirector.StageFallY, 0f));
+                var type = typeof(TheatrePlayerController);
+                var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                Assert.IsFalse((bool)type.GetField("suppressCheckpointLanding", flags).GetValue(player));
+                Assert.IsFalse((bool)type.GetField("wasGrounded", flags).GetValue(player));
+                Assert.AreEqual(TheatreStageDirector.StageFallX, player.transform.position.x);
+                Assert.AreEqual(TheatreStageDirector.StageFallY, player.transform.position.y);
+            }
+            finally
+            {
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
+            }
+        }
 
         [Test]
         public void TheatreRigResources_ContainAllNineStreetClothesParts()

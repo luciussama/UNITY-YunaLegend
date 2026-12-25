@@ -78,6 +78,8 @@ namespace YunaLegend.Theatre.Core
         private float disturbanceAge;
         public int MusicRestartRevision { get; private set; }
 
+        public int AutoLaunchBeatIndex { get; private set; } = -1;
+
         public int RequiredBeatIndex { get; private set; } = 1;
         public int JumpCount { get; private set; }
 
@@ -96,6 +98,7 @@ namespace YunaLegend.Theatre.Core
 
         private void ResetWaiting()
         {
+            AutoLaunchBeatIndex = -1;
             TraversalStarted = false;
             JumpInProgress = false;
             FirstInputBeatIndex = -1;
@@ -155,6 +158,7 @@ namespace YunaLegend.Theatre.Core
                 FirstInputBeatIndex = beat;
                 TraversalStarted = true;
             }
+            AutoLaunchBeatIndex = -1;
             JumpInProgress = true;
             JumpCount++;
             RequiredBeatIndex = beat + 1;
@@ -168,6 +172,29 @@ namespace YunaLegend.Theatre.Core
             {
                 RespawnJumpIndex = JumpCount;
             }
+            if (TheatreRhythmRoute.IsDrum(JumpCount) && JumpCount < TheatreRhythmRoute.Count - 1)
+            {
+                AutoLaunchBeatIndex = RequiredBeatIndex + 1;
+            }
+        }
+
+        public bool TryAutoLaunch(double time)
+        {
+            if (!IsWaiting || AutoLaunchBeatIndex < 0) return false;
+            var clock = new BeatClock(BeatGrid.Official);
+            if (time + 1e-9 < clock.TimeOfBeat(AutoLaunchBeatIndex)) return false;
+            int beat = (int)Math.Round(clock.BeatPositionAt(time));
+            if (beat < AutoLaunchBeatIndex) return false;
+            AutoLaunchBeatIndex = -1;
+            JumpInProgress = true;
+            JumpCount++;
+            RequiredBeatIndex = beat + 1;
+            if (!TraversalStarted)
+            {
+                TraversalStarted = true;
+                FirstInputBeatIndex = beat;
+            }
+            return true;
         }
 
         // Compatibility API: the clock never turns silence into a failure.

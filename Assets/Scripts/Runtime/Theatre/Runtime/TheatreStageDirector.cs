@@ -24,8 +24,19 @@ namespace YunaLegend.Theatre.Runtime
         [SerializeField] private SpriteRenderer frontSweepPool;
         [SerializeField] private Vector3 musicCheckpointPosition;
         [SerializeField] private TheatreFacepalmView[] reactions;
+        [SerializeField] private TheatreDrumView[] drums = new TheatreDrumView[0];
         [SerializeField] private AudioSource plof;
         [SerializeField] private AudioSource vaia;
+        public const float StageFallX = -0.7f;
+        public const float StageFallY = 2.6f;
+        public const float StageMinX = -12f;
+        public const float StageMaxX = 12f;
+        private const float FadeOutSeconds = 0.15f;
+        private const float FadeInSeconds = 0.2f;
+        private bool handledFall;
+        private float fallFadeAge = -1f;
+        private bool fallTransferred;
+        private Image fallFade;
         private bool complete;
         private bool reportedWaiting;
         private TheatreOpeningDialogueView dialogueView;
@@ -77,7 +88,7 @@ namespace YunaLegend.Theatre.Runtime
             {
                 Invoke(nameof(HideTitle), 3.5f);
             }
-            WebQaRuntime.LogEvent("theatre_act1_started", "version=4.2;input_window_ms=150");
+            WebQaRuntime.LogEvent("theatre_act1_started", "version=4.8;input_window_ms=200");
         }
 
         private void OnDestroy()
@@ -94,6 +105,10 @@ namespace YunaLegend.Theatre.Runtime
             if (actOne.State != TheatreActOneState.Traversal)
             {
                 reportedWaiting = false;
+            }
+            if (actOne.State != TheatreActOneState.Falling)
+            {
+                handledFall = false;
             }
             switch (actOne.State)
             {
@@ -118,7 +133,15 @@ namespace YunaLegend.Theatre.Runtime
                     {
                         reportedWaiting = false;
                     }
+                    if (actOne.TryAutoLaunch())
+                    {
+                        player.ExecuteRhythmJump();
+                        WebQaRuntime.LogEvent("theatre_act1_auto_launch", "destination=" + actOne.Machine.JumpCount);
+                    }
                     actOne.AdvanceTraversalClock();
+                    break;
+                case TheatreActOneState.Falling:
+                    UpdateFalling();
                     break;
                 case TheatreActOneState.Disturbance:
                     if (actOne.AdvanceDisturbance(Time.deltaTime))
@@ -141,6 +164,83 @@ namespace YunaLegend.Theatre.Runtime
                     }
                     break;
             }
+            UpdateFallFade();
+        }
+
+        private void UpdateFalling()
+        {
+            if (player.transform.position.y < -4f)
+            {
+                TransferFallToStage();
+                return;
+            }
+            if (handledFall)
+            {
+                return;
+            }
+            handledFall = true;
+            float x = player.transform.position.x;
+            if (x >= StageMinX && x <= StageMaxX)
+            {
+                return;
+            }
+            EnsureFallFade();
+            fallFadeAge = 0f;
+            fallTransferred = false;
+        }
+
+        private void TransferFallToStage()
+        {
+            player.TeleportToStageFall(new Vector3(StageFallX, StageFallY, musicCheckpointPosition.z));
+            fallTransferred = true;
+            WebQaRuntime.LogEvent("theatre_act1_stage_fall", "x=" + StageFallX + ";y=" + StageFallY);
+        }
+
+        private void UpdateFallFade()
+        {
+            if (fallFadeAge < 0f)
+            {
+                return;
+            }
+            fallFadeAge += Time.deltaTime;
+            if (!fallTransferred && fallFadeAge >= FadeOutSeconds)
+            {
+                TransferFallToStage();
+            }
+            float alpha = fallFadeAge < FadeOutSeconds
+                ? fallFadeAge / FadeOutSeconds
+                : 1f - (fallFadeAge - FadeOutSeconds) / FadeInSeconds;
+            if (fallFade != null)
+            {
+                fallFade.color = new Color(0f, 0f, 0f, Mathf.Clamp01(alpha));
+            }
+            if (fallFadeAge >= FadeOutSeconds + FadeInSeconds)
+            {
+                fallFadeAge = -1f;
+            }
+        }
+
+        private void EnsureFallFade()
+        {
+            if (fallFade != null)
+            {
+                return;
+            }
+            Canvas canvas = FindFirstObjectByType<Canvas>();
+            if (canvas == null)
+            {
+                return;
+            }
+            var go = new GameObject("StageFallFade", typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(canvas.transform, false);
+            var rect = go.GetComponent<RectTransform>();
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+            fallFade = go.GetComponent<Image>();
+            fallFade.color = Color.clear;
+            fallFade.raycastTarget = false;
         }
 
         private void UpdateDialogue()
@@ -229,6 +329,16 @@ namespace YunaLegend.Theatre.Runtime
             TheatreLandingResult result = actOne.ReportLanding(stageFloor);
             if (result == TheatreLandingResult.Ignored)
             {
+                if (!stageFloor && TheatreRhythmRoute.IsDrum(actOne.Machine.JumpCount))
+                {
+                    foreach (TheatreDrumView drum in drums)
+                    {
+                        if (drum != null && drum.SupportIndex == actOne.Machine.JumpCount)
+                        {
+                            drum.Bonk();
+                        }
+                    }
+                }
                 return;
             }
             WebQaRuntime.LogEvent("theatre_act1_landing", "result=" + result + ";time=" + landingTime.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)

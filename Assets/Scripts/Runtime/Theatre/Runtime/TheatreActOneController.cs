@@ -232,6 +232,12 @@ namespace YunaLegend.Theatre.Runtime
             return Machine.ReportJumpInput(MusicTimeSeconds);
         }
 
+        public bool TryAutoLaunch()
+        {
+            EnsureInitialized();
+            return Machine.TryAutoLaunch(MusicTimeSeconds);
+        }
+
         /// <summary>Compatibilidade: esperar entre pulos nunca gera falha.</summary>
         public bool AdvanceTraversalClock()
         {

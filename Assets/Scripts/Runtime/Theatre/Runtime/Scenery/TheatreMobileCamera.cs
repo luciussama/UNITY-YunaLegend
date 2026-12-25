@@ -73,6 +73,11 @@ namespace YunaLegend.Theatre.Runtime
                 float size = Mathf.Max(5.4f, (mobile ? 8.5f : 14f) / (2f * view.aspect));
                 float fall = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((7.9f - player.position.y) / 7f));
                 Vector3 target = new Vector3(player.position.x + 1.1f, Mathf.Lerp(closeTarget.y, 2.2f, fall), -10f);
+                if (Mathf.Abs(player.position.x) <= 12f)
+                {
+                    target = new Vector3(4.9f, 2.2f, -10f);
+                    size = Mathf.Max(size, 7.6f / view.aspect);
+                }
                 view.orthographicSize = Mathf.Lerp(view.orthographicSize, size, ease);
                 transform.position = Vector3.Lerp(transform.position, target, ease);
             }

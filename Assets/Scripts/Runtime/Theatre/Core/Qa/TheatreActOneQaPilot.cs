@@ -8,8 +8,14 @@ namespace YunaLegend.Theatre.Core
             float playerX,
             float playerY,
             bool isGroundedOnStageFloor,
-            bool isOnFurniture)
+            bool isOnFurniture,
+            int jumpCount = 0,
+            int requiredBeatIndex = 1,
+            bool autoLaunchPending = false)
         {
+            JumpCount = jumpCount;
+            RequiredBeatIndex = requiredBeatIndex;
+            AutoLaunchPending = autoLaunchPending;
             State = state;
             MusicTimeSeconds = musicTimeSeconds;
             PlayerX = playerX;
@@ -18,6 +24,9 @@ namespace YunaLegend.Theatre.Core
             IsOnFurniture = isOnFurniture;
         }
 
+        public int JumpCount { get; }
+        public int RequiredBeatIndex { get; }
+        public bool AutoLaunchPending { get; }
         public TheatreActOneState State { get; }
 
         public double MusicTimeSeconds { get; }
@@ -74,7 +83,7 @@ namespace YunaLegend.Theatre.Core
 
         public TheatreActOneQaCommand Decide(TheatreActOneQaObservation obs, float dt)
         {
-            if (obs.State != TheatreActOneState.Traversal)
+            if (obs.State != TheatreActOneState.Traversal || !obs.IsOnFurniture || obs.AutoLaunchPending)
             {
                 return TheatreActOneQaCommand.Idle;
             }
@@ -93,12 +102,12 @@ namespace YunaLegend.Theatre.Core
             }
             // Each jump ends on a support. Leave a full quiet beat between
             // commands, so QA proves the permanent resting state too.
-            int gapBeats = firstBeat == lastCommandBeat && waitBeats == 24 ? 24 : 2;
+            int gapBeats = firstBeat == lastCommandBeat && waitBeats == 24 ? 24 : TheatreRhythmRoute.BeatGapAfter(obs.JumpCount);
             if (beat < lastCommandBeat + gapBeats || !obs.IsOnFurniture)
             {
                 return TheatreActOneQaCommand.Idle;
             }
-            if (!auditAttempted && scenario == "offbeat")
+            if (!auditAttempted && (scenario == "offbeat" || (scenario == "offbeat_far" && obs.JumpCount >= 48)))
             {
                 bool wrong = phase >= 0.45 && phase <= 0.55;
                 if (wrong)
@@ -107,7 +116,7 @@ namespace YunaLegend.Theatre.Core
                 }
                 return new TheatreActOneQaCommand(0f, wrong);
             }
-            bool jump = phase < 0.14;
+            bool jump = phase < 0.14 && beat >= obs.RequiredBeatIndex + (TheatreRhythmRoute.BeatGapAfter(obs.JumpCount) - 1);
             if (jump)
             {
                 lastCommandBeat = beat;

@@ -42,7 +42,7 @@ namespace YunaLegend.Theatre.Tests
                 Assert.Less(dy, apex - 0.4f, "subida com margem do apice no apoio " + i);
                 Assert.GreaterOrEqual(dy, -2.20f - 0.001f, "descida no apoio " + i);
             }
-            Assert.AreEqual(8, kinds.Count, "a rota usa os oito tipos de apoio");
+            Assert.AreEqual(9, kinds.Count, "a rota inclui os oito tipos originais e o tambor aprovado");
         }
 
         [Test]

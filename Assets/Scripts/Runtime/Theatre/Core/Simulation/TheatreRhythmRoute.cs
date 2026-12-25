@@ -13,7 +13,8 @@ namespace YunaLegend.Theatre.Core
         Truss,
         RopeBar,
         GridWalkway,
-        GridDeck
+        GridDeck,
+        Drum
     }
 
     /// <summary>
@@ -117,6 +118,10 @@ namespace YunaLegend.Theatre.Core
 
         private static TheatreSupportKind KindFor(int i)
         {
+            if (IsDrum(i))
+            {
+                return TheatreSupportKind.Drum;
+            }
             if (i < 10)
             {
                 return i % 2 == 0 ? TheatreSupportKind.Scaffold : TheatreSupportKind.Lantern;
@@ -231,6 +236,11 @@ namespace YunaLegend.Theatre.Core
             }
             return "ato1-musica";
         }
+
+        public static bool IsMoving(int index) => index >= 45 && index <= 59;
+        public static bool IsDrum(int index) => index == 60 || index == 63 || index == 66 || index == 69;
+        public static bool IsRopeDestination(int index) => index >= 72 && index <= 89;
+        public static int BeatGapAfter(int index) => index >= 90 && index < Count - 1 ? 1 : 2;
 
         public static int NextIndex(float x)
         {

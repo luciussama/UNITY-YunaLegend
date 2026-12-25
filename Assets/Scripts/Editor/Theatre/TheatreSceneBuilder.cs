@@ -64,6 +64,7 @@ namespace YunaLegend.EditorScripts
                 { TheatreSupportKind.GridWalkway, LoadRequiredPaintedSprite("support_gridwalkway.png") },
                 { TheatreSupportKind.GridDeck, LoadRequiredPaintedSprite("support_griddeck.png") },
                 { TheatreSupportKind.RopeBar, LoadRequiredPaintedSprite("support_ropebar.png") },
+                { TheatreSupportKind.Drum, LoadRequiredPaintedSprite("support_drum.png") },
             };
             Sprite actressBlueFacepalmSprite = LoadRequiredPaintedSprite("actress_blue_facepalm.png");
             Sprite actressGreenFacepalmSprite = LoadRequiredPaintedSprite("actress_green_facepalm.png");
@@ -103,12 +104,12 @@ namespace YunaLegend.EditorScripts
                 out SpriteRenderer frontSweepPoolRenderer);
 
             BuildFloor(floorSprite);
-            BuildPlatforms(tableSprite, bookSprite, stepSprite, supportSprites);
+            TheatreActOneController actOneController = BuildActOneController();
+            BuildPlatforms(tableSprite, bookSprite, stepSprite, supportSprites, actOneController, out TheatreDrumView[] drums);
 
             Transform audienceBand = BuildAudience(audienceSprite);
             Transform footlightsRoot = BuildFootlights(footlightSprite);
 
-            TheatreActOneController actOneController = BuildActOneController();
             TheatrePlayerController player = BuildYuna(actOneController);
 
 
@@ -131,7 +132,8 @@ namespace YunaLegend.EditorScripts
                 herSpotConeRenderer,
                 herSpotRingRenderer,
                 frontSweepConeRenderer,
-                frontSweepPoolRenderer);
+                frontSweepPoolRenderer,
+                drums);
 
             Camera.main.gameObject.AddComponent<TheatreMobileCamera>().Bind(player.transform);
             BuildExitZone(director);
@@ -345,19 +347,12 @@ namespace YunaLegend.EditorScripts
         {
             var sceneryRoot = new GameObject("StageScenery").transform;
 
-            // v4.2: o fundo acompanha a rota longa em painéis de 24 un, com
-            // uma faixa superior mais escura sobre cada painel (a penumbra
-            // das alturas do teatro, por onde a rota passa).
-            float backdropRouteEndX = TheatreRhythmRoute.X(TheatreRhythmRoute.Count - 1);
-            int backdropTile = 0;
-            for (float centerX = 0f; centerX - 12f < backdropRouteEndX + 12f; centerX += 24f, backdropTile++)
-            {
-                var backdrop = CreateSpriteGo(backdropTile == 0 ? "Backdrop" : "Backdrop_" + backdropTile, sceneryRoot, backdropSprite, -10, new Vector3(centerX, 2.3f, 0f));
-                FitSpriteWorldSize(backdrop, backdropSprite, 24f, 12.8f);
-                var backdropTop = CreateSpriteGo("BackdropTop_" + backdropTile, sceneryRoot, backdropSprite, -10, new Vector3(centerX, 15.1f, 0f));
-                FitSpriteWorldSize(backdropTop, backdropSprite, 24f, 12.8f);
-                backdropTop.GetComponent<SpriteRenderer>().color = new Color(0.45f, 0.43f, 0.52f, 1f);
-            }
+            // The illuminated play exists only beneath the initial rigging.
+            var backdrop = CreateSpriteGo("Backdrop", sceneryRoot, backdropSprite, -10, new Vector3(0f, 2.3f, 0f));
+            FitSpriteWorldSize(backdrop, backdropSprite, 24f, 12.8f);
+            var backdropTop = CreateSpriteGo("BackdropTop", sceneryRoot, backdropSprite, -10, new Vector3(0f, 15.1f, 0f));
+            FitSpriteWorldSize(backdropTop, backdropSprite, 24f, 12.8f);
+            backdropTop.GetComponent<SpriteRenderer>().color = new Color(0.45f, 0.43f, 0.52f, 1f);
 
             const float cottageHeight = 5.6f;
             float cottageWidth = FitAspectWidth(cottageSprite, cottageHeight);
@@ -498,30 +493,25 @@ namespace YunaLegend.EditorScripts
 
         private static void BuildFloor(Sprite floorSprite)
         {
-            // v4.2: o chão do palco se estende sob toda a rota longa —
-            // onde ela cair, cai no palco. Segmentos de 24 un lado a lado.
-            float routeEndX = TheatreRhythmRoute.X(TheatreRhythmRoute.Count - 1);
-            int tile = 0;
-            for (float centerX = 0f; centerX - 12f < routeEndX + 12f; centerX += 24f, tile++)
-            {
-                var floorGo = new GameObject(tile == 0 ? "StageFloor" : "StageFloor_" + tile);
-                floorGo.transform.position = new Vector3(centerX, -0.6f, 0f);
-
-                var collider = floorGo.AddComponent<BoxCollider2D>();
-                collider.size = new Vector2(24f, 1.2f);
-
-                const float floorVisualHeight = 1.6f;
-                var visualGo = CreateSpriteGo("Floor_Visual", floorGo.transform, floorSprite, 0, new Vector3(centerX, -floorVisualHeight * 0.5f, 0f));
-                FitSpriteWorldSize(visualGo, floorSprite, 24f, floorVisualHeight);
-            }
+            var floorGo = new GameObject("StageFloor");
+            floorGo.transform.position = new Vector3(0f, -0.6f, 0f);
+            var collider = floorGo.AddComponent<BoxCollider2D>();
+            collider.size = new Vector2(24f, 1.2f);
+            const float floorVisualHeight = 1.6f;
+            var visualGo = CreateSpriteGo("Floor_Visual", floorGo.transform, floorSprite, 0,
+                new Vector3(0f, -floorVisualHeight * 0.5f, 0f));
+            FitSpriteWorldSize(visualGo, floorSprite, 24f, floorVisualHeight);
         }
 
         private static void BuildPlatforms(
             Sprite tableSprite,
             Sprite bookSprite,
             Sprite stepSprite,
-            System.Collections.Generic.IDictionary<TheatreSupportKind, Sprite> supportSprites)
+            System.Collections.Generic.IDictionary<TheatreSupportKind, Sprite> supportSprites,
+            TheatreActOneController actOne,
+            out TheatreDrumView[] drums)
         {
+            var drumViews = new System.Collections.Generic.List<TheatreDrumView>();
             var root = new GameObject("Platforms").transform;
 
             Sprite pixel = AssetDatabase.LoadAssetAtPath<Sprite>(SpritesFolder + "/pixel.png");
@@ -534,11 +524,39 @@ namespace YunaLegend.EditorScripts
                 var platform = new GameObject(kind + "Placeholder_" + i);
                 platform.transform.SetParent(root, false);
                 platform.transform.position = new Vector3(x, top - 0.14f, 0f);
-                BuildSupportVisual(kind, platform.transform, root, pixel, x, top, width, supportSprites[kind]);
+                BuildSupportVisual(kind, platform.transform, TheatreRhythmRoute.IsMoving(i) ? platform.transform : root,
+                    pixel, x, top, width, supportSprites[kind]);
+                if (TheatreRhythmRoute.IsDrum(i))
+                {
+                    var drum = platform.transform.Find("Visual").gameObject.AddComponent<TheatreDrumView>();
+                    drum.Bind(i);
+                    drumViews.Add(drum);
+                }
                 var box = platform.AddComponent<BoxCollider2D>();
                 box.size = new Vector2(width, 0.28f);
                 AttachOneWayPlatformEffector(platform, box);
+                if (TheatreRhythmRoute.IsMoving(i))
+                {
+                    platform.AddComponent<TheatreMovingSupportView>().Bind(i, actOne);
+                }
             }
+            drums = drumViews.ToArray();
+            var slideRoot = new GameObject("SlideRopes").transform;
+            for (int i = 71; i <= 88; i++)
+            {
+                AddSlideRope(slideRoot, pixel,
+                    new Vector2(TheatreRhythmRoute.X(i), TheatreRhythmRoute.Top(i)),
+                    new Vector2(TheatreRhythmRoute.X(i + 1), TheatreRhythmRoute.Top(i + 1)));
+            }
+        }
+
+        private static void AddSlideRope(Transform root, Sprite pixel, Vector2 from, Vector2 to)
+        {
+            Vector2 delta = to - from;
+            var rope = CreateSpriteGo("SlideRope", root, pixel, 3, (from + to) * 0.5f);
+            FitSpriteWorldSize(rope, pixel, delta.magnitude, 0.045f);
+            rope.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg);
+            rope.GetComponent<SpriteRenderer>().color = new Color(0.45f, 0.39f, 0.26f);
         }
 
         private static void AddSlab(Transform parent, string name, Sprite pixel, int sorting, float centerX, float centerY, float width, float height, Color color, float rotationZ = 0f)
@@ -559,8 +577,9 @@ namespace YunaLegend.EditorScripts
             rope.GetComponent<SpriteRenderer>().color = new Color(.45f, .39f, .26f);
         }
 
-        private static void SupportMetrics(TheatreSupportKind kind, out float height, out float topInset, out float widthCap, out float ropeLength)
+        private static void SupportMetrics(TheatreSupportKind kind, out float height, out float topInset, out float widthCap, out float ropeLength, out float ropeSpread)
         {
+            ropeSpread = 0.42f;
             // Medidas dos sprites pintados (v4.4): altura em unidades, recuo da
             // superficie de pouso a partir do topo do sprite recortado, teto de
             // largura visual e comprimento da corda (0 = apoio sem suspensao).
@@ -573,6 +592,7 @@ namespace YunaLegend.EditorScripts
                 case TheatreSupportKind.GridWalkway: height = 1.80f; topInset = 0.82f; widthCap = 3.4f; ropeLength = 2.0f; break;
                 case TheatreSupportKind.GridDeck: height = 1.20f; topInset = 0.37f; widthCap = 3.4f; ropeLength = 2.0f; break;
                 case TheatreSupportKind.RopeBar: height = 0.42f; topInset = 0.10f; widthCap = 3.4f; ropeLength = 3.4f; break;
+                case TheatreSupportKind.Drum: height = 1.85f; topInset = 0.247f; widthCap = 1.48f; ropeLength = 2.4f; ropeSpread = 0.24f; break;
                 default: height = 1.20f; topInset = 0.20f; widthCap = 3.4f; ropeLength = 2.6f; break; // Scaffold
             }
         }
@@ -582,14 +602,14 @@ namespace YunaLegend.EditorScripts
         // cordas de suspensao continuam procedurais nos tipos pendurados.
         private static void BuildSupportVisual(TheatreSupportKind kind, Transform platform, Transform root, Sprite pixel, float x, float top, float width, Sprite sprite)
         {
-            SupportMetrics(kind, out float height, out float topInset, out float widthCap, out float ropeLength);
+            SupportMetrics(kind, out float height, out float topInset, out float widthCap, out float ropeLength, out float ropeSpread);
             float visualWidth = Mathf.Min(width, widthCap);
             var go = CreateSpriteGo("Visual", platform, sprite, 12, new Vector3(x, top + (topInset - 0.5f) * height, 0f));
             FitSpriteWorldSize(go, sprite, visualWidth, height);
             if (ropeLength > 0f)
             {
-                AddSupportRope(root, pixel, x - visualWidth * .42f, top, ropeLength);
-                AddSupportRope(root, pixel, x + visualWidth * .42f, top, ropeLength);
+                AddSupportRope(root, pixel, x - visualWidth * ropeSpread, top, ropeLength);
+                AddSupportRope(root, pixel, x + visualWidth * ropeSpread, top, ropeLength);
             }
         }
 
@@ -770,7 +790,8 @@ namespace YunaLegend.EditorScripts
             SpriteRenderer herSpotCone,
             SpriteRenderer herSpotRing,
             SpriteRenderer frontSweepCone,
-            SpriteRenderer frontSweepPool)
+            SpriteRenderer frontSweepPool,
+            TheatreDrumView[] drums)
         {
             var go = new GameObject("StageDirector");
             var director = go.AddComponent<TheatreStageDirector>();
@@ -789,6 +810,12 @@ namespace YunaLegend.EditorScripts
             so.FindProperty("herSpotRing").objectReferenceValue = herSpotRing;
             so.FindProperty("frontSweepCone").objectReferenceValue = frontSweepCone;
             so.FindProperty("frontSweepPool").objectReferenceValue = frontSweepPool;
+            var drumArray = so.FindProperty("drums");
+            drumArray.arraySize = drums.Length;
+            for (int i = 0; i < drums.Length; i++)
+            {
+                drumArray.GetArrayElementAtIndex(i).objectReferenceValue = drums[i];
+            }
             so.FindProperty("musicCheckpointPosition").vector3Value = CanonicalSpawnPosition;
             so.ApplyModifiedPropertiesWithoutUndo();
 
@@ -869,6 +896,14 @@ namespace YunaLegend.EditorScripts
                     actorRenderer.transform.position);
                 FitSpriteWorldSize(poseGo, facepalmSprites[i],
                     FitAspectWidth(facepalmSprites[i], actorHeights[i]), actorHeights[i]);
+                // Maestrina's parent already carries the normal sprite's scale.
+                // Preserve the intended world size of its replacement pose.
+                Vector3 parentScale = actors[i].lossyScale;
+                Vector3 poseScale = poseGo.transform.localScale;
+                poseGo.transform.localScale = new Vector3(
+                    poseScale.x / Mathf.Max(0.0001f, Mathf.Abs(parentScale.x)),
+                    poseScale.y / Mathf.Max(0.0001f, Mathf.Abs(parentScale.y)),
+                    poseScale.z);
                 var pose = poseGo.GetComponent<SpriteRenderer>();
                 pose.enabled = false;
                 reactions[i] = actors[i].gameObject.AddComponent<TheatreFacepalmView>();
