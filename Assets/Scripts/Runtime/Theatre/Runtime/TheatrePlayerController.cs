@@ -28,7 +28,7 @@ namespace YunaLegend.Theatre.Runtime
         [SerializeField] private float groundOffsetY = -0.70f;
         [SerializeField] private Vector3 respawnPoint = new Vector3(-10.6f, 1.0f, 0f);
         [SerializeField] private PicnicYunaRigView rigView;
-        [SerializeField] private TheatreRunPoseView runPose;
+        [SerializeField] private TheatreCurtainPoseView curtainPose;
         [SerializeField] private string rigResourceRoot = TheatreRigResourceRoot;
         [SerializeField] private TheatreActOneController actOne;
         [SerializeField] private Collider2D[] routeSupports = new Collider2D[0];
@@ -47,13 +47,16 @@ namespace YunaLegend.Theatre.Runtime
         private float jumpHorizontalSpeed;
         private bool launchFromMovingSupport;
         private float rideBaseY;
-        private bool running;
-        private Vector2 runFrom;
-        private Vector2 runTo;
-        private float runElapsed;
-        private float runFootOffset;
-        public int RunTraversalCount { get; private set; }
-        public bool IsRunningTraversal => running;
+        private bool curtainEntryPending;
+        private float curtainEntryElapsed;
+        private bool curtainSliding;
+        private float curtainSettleElapsed;
+        private Vector2 curtainSettleFrom;
+        private const float CurtainSettleSeconds = 0.22f;
+        public bool CurtainSlideStarted { get; private set; }
+        public bool CurtainSlideCompleted { get; private set; }
+        public bool CurtainLandingReady => CurtainSlideCompleted && curtainSettleElapsed >= CurtainSettleSeconds + 0.18f;
+        public float CurtainSlideDurationSeconds => actOne != null ? actOne.Machine.SlidingElapsedSeconds : 0f;
         private bool sliding;
         private Vector2 slideFrom;
         private Vector2 slideTo;
@@ -143,21 +146,8 @@ namespace YunaLegend.Theatre.Runtime
             int destination = actOne != null ? actOne.Machine.JumpCount : TheatreRhythmRoute.NextIndex(transform.position.x);
             launchFromMovingSupport = actOne != null && TheatreRhythmRoute.IsMoving(destination - 1);
             jumpTargetX = TheatreRhythmRoute.X(destination);
-            if (actOne != null && TheatreRouteMechanics.IsRunDestination(destination))
-            {
-                running = true;
-                runFrom = body.position;
-                runFootOffset = runFrom.y - TheatreRhythmRoute.Top(destination - 1);
-                runTo = new Vector2(jumpTargetX, TheatreRhythmRoute.Top(destination) + runFootOffset);
-                runElapsed = 0f;
-                jumpBufferTimer = 0f;
-                IsGrounded = false;
-                wasGrounded = false;
-                IsGroundedOnFurniture = false;
-                IsGroundedOnStageFloor = false;
-                WebQaRuntime.LogEvent("theatre_act1_run_started", "destination=" + destination);
-                return;
-            }
+            curtainEntryPending = actOne != null && TheatreCurtainSlide.IsEntry(destination);
+            curtainEntryElapsed = 0f;
             if (actOne != null && TheatreRhythmRoute.IsRopeDestination(destination))
             {
                 sliding = true;
@@ -187,7 +177,14 @@ namespace YunaLegend.Theatre.Runtime
                 body.linearVelocity = Vector2.zero;
             }
 
-            running = false;
+            curtainEntryPending = false;
+            curtainSliding = false;
+            CurtainSlideCompleted = false;
+            if (capsule == null)
+            {
+                capsule = GetComponent<CapsuleCollider2D>();
+            }
+            capsule.enabled = true;
             sliding = false;
             launchFromMovingSupport = false;
             rideBaseY = targetPosition.y;
@@ -206,7 +203,14 @@ namespace YunaLegend.Theatre.Runtime
         public void TeleportToStageFall(Vector3 targetPosition)
         {
             SetRouteSupportsIgnored(false);
-            running = false;
+            curtainEntryPending = false;
+            curtainSliding = false;
+            CurtainSlideCompleted = false;
+            if (capsule == null)
+            {
+                capsule = GetComponent<CapsuleCollider2D>();
+            }
+            capsule.enabled = true;
             sliding = false;
             launchFromMovingSupport = false;
             transform.position = targetPosition;
@@ -332,14 +336,30 @@ namespace YunaLegend.Theatre.Runtime
 
         private void FixedUpdate()
         {
-            if (running)
+            if (actOne != null && actOne.State == TheatreActOneState.Sliding)
             {
-                if (actOne != null && actOne.State == TheatreActOneState.Traversal)
+                AdvanceCurtain();
+                return;
+            }
+            if (CurtainSlideCompleted)
+            {
+                SettleCurtainLanding();
+                return;
+            }
+            if (curtainEntryPending && actOne != null && actOne.State == TheatreActOneState.Traversal)
+            {
+                curtainEntryElapsed += Time.fixedDeltaTime;
+                if (curtainEntryElapsed >= TheatreRhythmRules.FlightSeconds)
                 {
-                    AdvanceRun();
+                    curtainEntryPending = false;
+                    jumpBufferTimer = 0f;
+                    actOne.Machine.ReportJumpLanded();
+                    body.gravityScale = 0f;
+                    body.linearVelocity = Vector2.zero;
+                    var entry = TheatreCurtainSlide.Sample(0f);
+                    body.position = new Vector2(entry.X, entry.Y - 0.55f);
                     return;
                 }
-                running = false;
             }
             if (sliding)
             {
@@ -419,31 +439,49 @@ namespace YunaLegend.Theatre.Runtime
             body.linearVelocity = new Vector2(actOne != null && actOne.State == TheatreActOneState.Traversal ? jumpHorizontalSpeed : axis * moveSpeed, vy);
         }
 
-        private void AdvanceRun()
+        private void AdvanceCurtain()
         {
             body.gravityScale = 0f;
             body.linearVelocity = Vector2.zero;
-            runElapsed += Time.fixedDeltaTime;
-            float t = Mathf.Clamp01(runElapsed / (float)TheatreRhythmRules.FlightSeconds);
-            Vector2 position = Vector2.Lerp(runFrom, runTo, t);
-            position.y += TheatreRouteMechanics.RunBob(t);
-            body.position = position;
-            if (t < 1f)
+            capsule.enabled = false;
+            if (!curtainSliding)
             {
-                return;
+                curtainSliding = true;
+                CurtainSlideStarted = true;
+                CurtainSlideCompleted = false;
+                curtainSettleElapsed = 0f;
+                WebQaRuntime.LogEvent("theatre_act1_curtain_started", "durationSeconds=4.5;checkpoint=ato1-meio-5;musicPlaying=" + actOne.MusicPlaying);
             }
-            running = false;
-            body.position = runTo;
-            rideBaseY = body.position.y;
-            actOne.Machine.ReportJumpLanded();
+            bool completed = actOne.Machine.AdvanceSliding(Time.fixedDeltaTime);
+            var sample = TheatreCurtainSlide.Sample(actOne.Machine.SlidingElapsedSeconds);
+            body.position = new Vector2(sample.X, sample.Y - 0.55f);
+            IsGrounded = false;
+            IsGroundedOnFurniture = false;
+            IsGroundedOnStageFloor = false;
+            wasGrounded = false;
+            if (completed)
+            {
+                curtainSliding = false;
+                CurtainSlideCompleted = true;
+                curtainSettleFrom = body.position;
+                WebQaRuntime.LogEvent("theatre_act1_curtain_completed", "durationSeconds="
+                    + actOne.Machine.SlidingElapsedSeconds.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)
+                    + ";musicPlaying=" + actOne.MusicPlaying);
+            }
+        }
+
+        private void SettleCurtainLanding()
+        {
+            body.gravityScale = 0f;
+            body.linearVelocity = Vector2.zero;
+            curtainSettleElapsed = Mathf.Min(CurtainSettleSeconds + 0.18f, curtainSettleElapsed + Time.fixedDeltaTime);
+            var end = TheatreCurtainSlide.Sample(TheatreCurtainSlide.DurationSeconds);
+            float t = Mathf.SmoothStep(0f, 1f, curtainSettleElapsed / CurtainSettleSeconds);
+            body.position = Vector2.Lerp(curtainSettleFrom, new Vector2(end.X, end.Y - groundOffsetY), t);
             IsGrounded = true;
             IsGroundedOnFurniture = true;
             IsGroundedOnStageFloor = false;
             wasGrounded = true;
-            RunTraversalCount++;
-            Landed?.Invoke(false);
-            WebQaRuntime.LogEvent("theatre_act1_run_completed", "destination=" + actOne.Machine.JumpCount
-                + ";runTraversals=" + RunTraversalCount);
         }
 
         private void AdvanceSlide()
@@ -472,10 +510,12 @@ namespace YunaLegend.Theatre.Runtime
             float dt = Time.deltaTime;
             animClock += dt;
             UpdateRigPose(dt);
-            if (runPose != null)
+            if (curtainPose != null)
             {
-                bool showRun = running && actOne != null && actOne.State == TheatreActOneState.Traversal;
-                runPose.Present(showRun, IsGrounded, transform.position.y - runFootOffset);
+                bool hanging = actOne != null && actOne.State == TheatreActOneState.Sliding;
+                var sample = TheatreCurtainSlide.Sample(actOne != null ? actOne.Machine.SlidingElapsedSeconds : 0f);
+                curtainPose.Present(hanging, IsGrounded && !CurtainSlideCompleted,
+                    new Vector2(sample.X, sample.Y), new Vector2(sample.TangentX, sample.TangentY));
             }
         }
 
@@ -676,7 +716,7 @@ namespace YunaLegend.Theatre.Runtime
                 actOne != null ? actOne.Machine.JumpCount : 0,
                 actOne != null ? actOne.Machine.RequiredBeatIndex : 1,
                 actOne != null && actOne.Machine.AutoLaunchBeatIndex >= 0,
-                RunTraversalCount);
+                CurtainSlideStarted, CurtainSlideCompleted, CurtainSlideDurationSeconds);
 
             TheatreActOneQaCommand cmd = qaPilot.Decide(obs, dt);
             qaMoveInput = Mathf.Clamp(cmd.MoveAxis, -1f, 1f);

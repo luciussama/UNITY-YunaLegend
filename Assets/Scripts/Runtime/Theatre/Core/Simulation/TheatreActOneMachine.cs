@@ -34,8 +34,10 @@ namespace YunaLegend.Theatre.Core
                     return to == TheatreActOneState.Disturbance;
                 case TheatreActOneState.MusicStarts:
                     return to == TheatreActOneState.Traversal;
+                case TheatreActOneState.Sliding:
+                    return to == TheatreActOneState.ActComplete;
                 case TheatreActOneState.Traversal:
-                    return to == TheatreActOneState.ActComplete || to == TheatreActOneState.Disturbance;
+                    return to == TheatreActOneState.Sliding || to == TheatreActOneState.ActComplete || to == TheatreActOneState.Disturbance;
                 case TheatreActOneState.Disturbance:
                     return to == TheatreActOneState.Traversal;
                 default:
@@ -73,6 +75,30 @@ namespace YunaLegend.Theatre.Core
             RespawnJumpIndex = 0;
             ResetWaiting();
             return Apply(TheatreActOneState.Entering);
+        }
+
+        public float SlidingElapsedSeconds { get; private set; }
+
+        public bool AdvanceSliding(float dt)
+        {
+            if (State != TheatreActOneState.Sliding)
+            {
+                return false;
+            }
+            SlidingElapsedSeconds = Math.Min(TheatreCurtainSlide.DurationSeconds,
+                SlidingElapsedSeconds + Math.Max(0f, dt));
+            if (SlidingElapsedSeconds + 0.00001f < TheatreCurtainSlide.DurationSeconds)
+            {
+                return false;
+            }
+            SlidingElapsedSeconds = TheatreCurtainSlide.DurationSeconds;
+            return Apply(TheatreActOneState.ActComplete);
+        }
+
+        private void StartSlide()
+        {
+            SlidingElapsedSeconds = 0f;
+            Apply(TheatreActOneState.Sliding);
         }
 
         private float disturbanceAge;
@@ -167,10 +193,19 @@ namespace YunaLegend.Theatre.Core
 
         public void ReportJumpLanded()
         {
+            if (State != TheatreActOneState.Traversal)
+            {
+                return;
+            }
             JumpInProgress = false;
             if (TheatreRhythmRoute.IsCheckpoint(JumpCount))
             {
                 RespawnJumpIndex = JumpCount;
+            }
+            if (TheatreCurtainSlide.IsEntry(JumpCount))
+            {
+                StartSlide();
+                return;
             }
             if (TheatreRhythmRoute.IsDrum(JumpCount) && JumpCount < TheatreRhythmRoute.Count - 1)
             {
@@ -238,7 +273,9 @@ namespace YunaLegend.Theatre.Core
             }
             ResetWaiting();
             MusicRestartRevision++;
-            return Apply(TheatreActOneState.Traversal);
+            Apply(TheatreActOneState.Traversal);
+            if (TheatreCurtainSlide.IsEntry(RespawnJumpIndex)) StartSlide();
+            return true;
         }
 
         private bool TryTransition(TheatreActOneState target)

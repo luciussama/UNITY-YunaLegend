@@ -20,13 +20,44 @@ namespace YunaLegend.Theatre.Tests
         private const string CanonicalYunaRigPrefabPath = "Assets/Art/Illustrated25D/Yuna/Rig2D/DarkRoom_YunaRig2D.prefab";
 
         [Test]
+        public void V411FairyKeepsTheNormalOffsetDuringTheFastCurtainRide()
+        {
+            EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            try
+            {
+                var player = UnityEngine.Object.FindFirstObjectByType<TheatrePlayerController>();
+                var act = UnityEngine.Object.FindFirstObjectByType<TheatreActOneController>();
+                var fairy = UnityEngine.Object.FindFirstObjectByType<TheatreFairyView>();
+                act.EnsureInitialized();
+                fairy.Bind(player.transform, act);
+                act.Machine.TryStartMusic();
+                act.Machine.TryBeginTraversal();
+                var clock = new BeatClock(BeatGrid.Official);
+                for (int i = 1; i <= 90; i++)
+                {
+                    act.Machine.ReportJumpInput(clock.TimeOfBeat(i * 2));
+                    act.Machine.ReportJumpLanded();
+                }
+                var sample = TheatreCurtainSlide.Sample(2.25);
+                player.transform.position = new Vector3(sample.X, sample.Y - 0.55f, 0f);
+                typeof(TheatreFairyView).GetMethod("LateUpdate", System.Reflection.BindingFlags.NonPublic
+                    | System.Reflection.BindingFlags.Instance).Invoke(fairy, null);
+                Assert.AreEqual(player.transform.position + new Vector3(-0.7f, 1.05f, 0f), fairy.transform.position);
+            }
+            finally
+            {
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
+            }
+        }
+
+        [Test]
         public void V410AllSupportsHangFromFixedRiggingAndHaveNoLandingRings()
         {
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             try
             {
                 Transform platforms = GameObject.Find("Platforms").transform;
-                Assert.AreEqual(TheatreRhythmRoute.Count, platforms.childCount);
+                Assert.AreEqual(TheatreCurtainSlide.EntryIndex, platforms.childCount);
                 for (int i = 0; i < platforms.childCount; i++)
                 {
                     Transform platform = platforms.GetChild(i);
@@ -69,31 +100,36 @@ namespace YunaLegend.Theatre.Tests
         }
 
         [Test]
-        public void V49RunPoseIsBoundAndKeepsNormalHeightAndFootLine()
+        public void V411CurtainUsesApprovedTextureAndExactTopCurveWithFixedSuspensions()
         {
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             try
             {
-                var player = UnityEngine.Object.FindFirstObjectByType<TheatrePlayerController>();
-                var view = player.GetComponent<TheatreRunPoseView>();
-                Assert.IsNotNull(view);
-                Assert.AreEqual("31e13070b5b744a089e8ba3e2f2737e1",
-                    AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(view.RunSprite)));
-                Assert.AreEqual(view, new SerializedObject(player).FindProperty("runPose").objectReferenceValue);
-                Assert.IsTrue(player.EnsureRigReady());
-                player.UpdateRigPose(0f);
-                view.Present(false, true, 7.2f);
-                float normalHeight = view.DisplayHeight;
-                Assert.Greater(normalHeight, 0.5f);
-                view.Present(true, false, 7.2f);
-                var renderer = player.transform.Find("RunPose").GetComponent<SpriteRenderer>();
-                Assert.AreEqual(normalHeight, renderer.bounds.size.y, 0.001f);
-                Assert.AreEqual(7.2f, renderer.bounds.min.y, 0.001f);
-                Assert.IsTrue(view.IsShowingRun);
-                Assert.IsFalse(player.RigView.gameObject.activeSelf);
-                view.Present(false, true, 7.2f);
-                Assert.IsFalse(view.IsShowingRun);
-                Assert.IsTrue(player.RigView.gameObject.activeSelf);
+                var curtain = UnityEngine.Object.FindFirstObjectByType<TheatreCurtainView>();
+                Assert.IsNotNull(curtain);
+                Assert.AreEqual("Assets/Art/Theatre/Sprites/theatre_curtain_velvet.png",
+                    AssetDatabase.GetAssetPath(curtain.VelvetTexture));
+                var importer = (TextureImporter)AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(curtain.VelvetTexture));
+                Assert.AreEqual(TextureWrapMode.Repeat, importer.wrapModeU);
+                Vector3[] vertices = curtain.ClothMesh.vertices;
+                for (int i = 0; i <= TheatreCurtainView.Segments; i++)
+                {
+                    var sample = TheatreCurtainSlide.AtParameter(i / (float)TheatreCurtainView.Segments);
+                    Assert.AreEqual(sample.X, vertices[i * 2].x, 0.0001f);
+                    Assert.AreEqual(sample.Y, vertices[i * 2].y, 0.0001f);
+                }
+                var cables = curtain.GetComponentsInChildren<TheatreSuspensionView>();
+                Assert.Greater(cables.Length, 10);
+                foreach (var cable in cables)
+                {
+                    Assert.AreEqual(44f, cable.GetComponent<SpriteRenderer>().bounds.max.y, 0.001f);
+                }
+                var end = TheatreCurtainSlide.Sample(TheatreCurtainSlide.DurationSeconds);
+                Assert.AreEqual(new Vector3(end.X + 0.5f, end.Y, 0f), GameObject.Find("HerSpot").transform.position);
+                Assert.AreEqual(new Vector3(end.X + 0.5f, end.Y + 1.3f, 0f), GameObject.Find("ExitZone").transform.position);
+                Assert.AreEqual(90, GameObject.Find("Platforms").transform.childCount);
+                Assert.IsNull(GameObject.Find("RunPose"));
+                Assert.IsNull(GameObject.Find("ScaffoldPlaceholder_90"));
             }
             finally
             {
@@ -102,27 +138,38 @@ namespace YunaLegend.Theatre.Tests
         }
 
         [Test]
-        public void V49HudChangesOnlyItsLabelAtTheRunSectionAndLanding()
+        public void V411HangingPoseUsesHandsOnCurveAndBodyHeightInsteadOfFullCanvas()
         {
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             try
             {
-                var act = UnityEngine.Object.FindFirstObjectByType<TheatreActOneController>();
-                var hud = UnityEngine.Object.FindFirstObjectByType<TheatreHudController>();
-                act.EnsureInitialized();
-                act.Machine.TryStartMusic();
-                act.Machine.TryBeginTraversal();
-                hud.RebuildControls();
-                var clock = new BeatClock(BeatGrid.Official);
-                for (int i = 1; i <= 107; i++)
+                var player = UnityEngine.Object.FindFirstObjectByType<TheatrePlayerController>();
+                var view = player.GetComponent<TheatreCurtainPoseView>();
+                Assert.IsNotNull(view);
+                Assert.AreEqual("7b5401a044264151ae5f81e5264d42fb",
+                    AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(view.PoseSprite)));
+                Assert.IsTrue(player.EnsureRigReady());
+                player.UpdateRigPose(0f);
+                view.Present(false, true, Vector2.zero, Vector2.right);
+                float height = view.DisplayBodyHeight;
+                Assert.Greater(height, 0.5f);
+                foreach (float t in new[] { 0f, 0.5f, 1f })
                 {
-                    Assert.AreEqual(TheatreLandingResult.OnBeat, act.Machine.ReportJumpInput(clock.TimeOfBeat(i * 2)));
-                    hud.RefreshActionLabel();
-                    Assert.AreEqual(TheatreRouteMechanics.ActionLabelFor(i - 1), hud.ActionLabel);
-                    act.Machine.ReportJumpLanded();
-                    hud.RefreshActionLabel();
-                    Assert.AreEqual(TheatreRouteMechanics.ActionLabelFor(i), hud.ActionLabel);
+                    var sample = TheatreCurtainSlide.AtParameter(t);
+                    var grip = new Vector2(sample.X, sample.Y);
+                    view.Present(true, false, grip, new Vector2(sample.TangentX, sample.TangentY));
+                    Assert.AreEqual(grip.x, view.HandPosition.x, 0.0001f);
+                    Assert.AreEqual(grip.y, view.HandPosition.y, 0.0001f);
+                    var renderer = player.transform.Find("CurtainHangingPose").GetComponent<SpriteRenderer>();
+                    Assert.AreEqual(height, renderer.sprite.bounds.size.y * renderer.transform.lossyScale.y
+                        * TheatreCurtainPoseView.HeadToFeetFraction, 0.001f);
+                    Assert.Greater(renderer.sortingOrder, UnityEngine.Object.FindFirstObjectByType<TheatreCurtainView>().GetComponent<MeshRenderer>().sortingOrder);
+                    Assert.LessOrEqual(Mathf.Abs(Mathf.DeltaAngle(0f, renderer.transform.eulerAngles.z)), 30.001f);
+                    Assert.IsFalse(player.RigView.gameObject.activeSelf);
                 }
+                view.Present(false, false, Vector2.zero, Vector2.right);
+                Assert.IsTrue(player.RigView.gameObject.activeSelf);
+                Assert.AreEqual("PULAR", TheatreRouteMechanics.ActionLabelFor(89));
             }
             finally
             {
@@ -379,7 +426,7 @@ namespace YunaLegend.Theatre.Tests
                 var player = UnityEngine.Object.FindFirstObjectByType<TheatrePlayerController>();
                 Assert.IsNotNull(player, "TheatrePlayerController ausente na cena Theatre_Gameplay");
                 Assert.AreEqual(TheatreRhythmRoute.FirstJumpX, player.transform.position.x, 0.001f, "Saved checkpoint must align the first one-beat flight");
-                Assert.AreEqual(TheatreRhythmRoute.Count, new SerializedObject(player).FindProperty("routeSupports").arraySize);
+                Assert.AreEqual(TheatreCurtainSlide.EntryIndex, new SerializedObject(player).FindProperty("routeSupports").arraySize);
                 Assert.AreEqual("Yuna", player.gameObject.name, "O GO raiz do player deve se chamar 'Yuna'");
                 Assert.IsNull(player.GetComponent<SpriteRenderer>(), "O GO raiz 'Yuna' nao deve usar SpriteRenderer");
                 StringAssert.StartsWith("Theatre/YunaRig2D", player.RigResourceRoot);
@@ -436,7 +483,7 @@ namespace YunaLegend.Theatre.Tests
                 // Mobilia de gameplay com PlatformEffector2D one-way.
                 Transform platforms = GameObject.Find("Platforms").transform;
                 var supports = platforms.GetComponentsInChildren<BoxCollider2D>();
-                Assert.AreEqual(TheatreRhythmRoute.Count, supports.Length);
+                Assert.AreEqual(TheatreCurtainSlide.EntryIndex, supports.Length);
                 Array.Sort(supports, (left, right) => left.bounds.center.x.CompareTo(right.bounds.center.x));
                 for (int i = 0; i < supports.Length; i++)
                 {

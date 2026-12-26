@@ -31,7 +31,8 @@ namespace YunaLegend.Theatre.Core
     /// </summary>
     public static class TheatreRhythmRoute
     {
-        public const int Count = 108;
+        public const int Count = 91;
+        private const int LegacyCount = 108;
         public const float Width = 1.4f;
         public const int FirstCheckpointIndex = 36;
         public const int SecondCheckpointIndex = 72;
@@ -39,24 +40,24 @@ namespace YunaLegend.Theatre.Core
         /// <summary>Índices de checkpoint da rota (v4.7: a cada 18 apoios).</summary>
         public static readonly int[] CheckpointIndices = { 18, 36, 54, 72, 90 };
 
-        private static readonly float[] Xs = new float[Count];
-        private static readonly float[] Tops = new float[Count];
-        private static readonly float[] Widths = new float[Count];
-        private static readonly TheatreSupportKind[] Kinds = new TheatreSupportKind[Count];
+        private static readonly float[] Xs = new float[LegacyCount];
+        private static readonly float[] Tops = new float[LegacyCount];
+        private static readonly float[] Widths = new float[LegacyCount];
+        private static readonly TheatreSupportKind[] Kinds = new TheatreSupportKind[LegacyCount];
 
         static TheatreRhythmRoute()
         {
             double[] dxPattern = { 2.55, 2.85, 2.40, 2.90 };
             Xs[0] = -10.6f;
             Tops[0] = 7.2f;
-            for (int i = 1; i < Count; i++)
+            for (int i = 1; i < LegacyCount; i++)
             {
                 double dx = dxPattern[i % 4];
                 if (i == FirstCheckpointIndex || i == SecondCheckpointIndex)
                 {
                     dx = 2.50;
                 }
-                if (i == Count - 1)
+                if (i == LegacyCount - 1)
                 {
                     dx = 2.60;
                 }
@@ -65,7 +66,7 @@ namespace YunaLegend.Theatre.Core
             }
 
             // Passe de limitação: nenhum degrau acima do alcance do pulo.
-            for (int i = 1; i < Count; i++)
+            for (int i = 1; i < LegacyCount; i++)
             {
                 float dy = Tops[i] - Tops[i - 1];
                 if (dy > 1.55f)
@@ -78,7 +79,7 @@ namespace YunaLegend.Theatre.Core
                 }
             }
 
-            for (int i = 0; i < Count; i++)
+            for (int i = 0; i < LegacyCount; i++)
             {
                 Widths[i] = 2.0f + 0.15f * ((i * 7) % 3);
                 Kinds[i] = KindFor(i);
@@ -88,7 +89,7 @@ namespace YunaLegend.Theatre.Core
             {
                 Widths[CheckpointIndices[c]] = 3.2f;
             }
-            Widths[Count - 1] = 3.0f;
+            Widths[LegacyCount - 1] = 3.0f;
         }
 
         private static float RawTop(int i)
@@ -142,7 +143,7 @@ namespace YunaLegend.Theatre.Core
             {
                 return i % 2 == 0 ? TheatreSupportKind.RopeBar : TheatreSupportKind.Lantern;
             }
-            if (i == Count - 1)
+            if (i == LegacyCount - 1)
             {
                 return TheatreSupportKind.Scaffold;
             }

@@ -190,7 +190,7 @@ namespace YunaLegend.Theatre.Tests
             }
             Assert.AreEqual(TheatreRhythmRoute.Count - 1, presses);
             Assert.AreEqual(TheatreRhythmRoute.Count - 1, machine.JumpCount);
-            Assert.AreEqual(TheatreActOneState.Traversal, machine.State);
+            Assert.AreEqual(TheatreActOneState.Sliding, machine.State);
         }
     }
 }

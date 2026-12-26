@@ -12,9 +12,13 @@ namespace YunaLegend.Theatre.Core
             int jumpCount = 0,
             int requiredBeatIndex = 1,
             bool autoLaunchPending = false,
-            int runTraversalCount = 0)
+            bool curtainSlideStarted = false,
+            bool curtainSlideCompleted = false,
+            float curtainSlideDurationSeconds = 0f)
         {
-            RunTraversalCount = runTraversalCount;
+            CurtainSlideStarted = curtainSlideStarted;
+            CurtainSlideCompleted = curtainSlideCompleted;
+            CurtainSlideDurationSeconds = curtainSlideDurationSeconds;
             JumpCount = jumpCount;
             RequiredBeatIndex = requiredBeatIndex;
             AutoLaunchPending = autoLaunchPending;
@@ -26,7 +30,9 @@ namespace YunaLegend.Theatre.Core
             IsOnFurniture = isOnFurniture;
         }
 
-        public int RunTraversalCount { get; }
+        public bool CurtainSlideStarted { get; }
+        public bool CurtainSlideCompleted { get; }
+        public float CurtainSlideDurationSeconds { get; }
         public int JumpCount { get; }
         public int RequiredBeatIndex { get; }
         public bool AutoLaunchPending { get; }

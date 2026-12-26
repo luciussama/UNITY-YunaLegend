@@ -385,8 +385,8 @@ namespace YunaLegend.EditorScripts
             // O lugar dela na zona de saida (cone + anel pulsando a cada batida).
             // v4.2: o lugar dela é a última plataforma da rota longa, junto à
             // zona de saída — não mais o canto do palco.
-            float herSpotX = TheatreRhythmRoute.X(TheatreRhythmRoute.Count - 1) + 0.5f;
-            float herSpotTop = TheatreRhythmRoute.Top(TheatreRhythmRoute.Count - 1);
+            float herSpotX = TheatreCurtainSlide.Sample(TheatreCurtainSlide.DurationSeconds).X + 0.5f;
+            float herSpotTop = TheatreCurtainSlide.Sample(TheatreCurtainSlide.DurationSeconds).Y;
             var herSpotRoot = new GameObject("HerSpot").transform;
             herSpotRoot.SetParent(sceneryRoot, false);
             herSpotRoot.position = new Vector3(herSpotX, herSpotTop, 0f);
@@ -516,7 +516,7 @@ namespace YunaLegend.EditorScripts
             var root = new GameObject("Platforms").transform;
 
             Sprite pixel = AssetDatabase.LoadAssetAtPath<Sprite>(SpritesFolder + "/pixel.png");
-            for (int i = 0; i < TheatreRhythmRoute.Count; i++)
+            for (int i = 0; i < TheatreCurtainSlide.EntryIndex; i++)
             {
                 TheatreSupportKind kind = TheatreRhythmRoute.Kind(i);
                 float x = TheatreRhythmRoute.X(i);
@@ -541,6 +541,7 @@ namespace YunaLegend.EditorScripts
                     platform.AddComponent<TheatreMovingSupportView>().Bind(i, actOne);
                 }
             }
+            BuildCurtain(pixel);
             drums = drumViews.ToArray();
             var slideRoot = new GameObject("SlideRopes").transform;
             for (int i = 71; i <= 88; i++)
@@ -549,6 +550,60 @@ namespace YunaLegend.EditorScripts
                     new Vector2(TheatreRhythmRoute.X(i), TheatreRhythmRoute.Top(i)),
                     new Vector2(TheatreRhythmRoute.X(i + 1), TheatreRhythmRoute.Top(i + 1)));
             }
+        }
+
+        private static void BuildCurtain(Sprite pixel)
+        {
+            const string texturePath = SpritesFolder + "/theatre_curtain_velvet.png";
+            AssetDatabase.ImportAsset(texturePath, ImportAssetOptions.ForceSynchronousImport);
+            var importer = (TextureImporter)AssetImporter.GetAtPath(texturePath);
+            importer.textureType = TextureImporterType.Default;
+            importer.wrapModeU = TextureWrapMode.Repeat;
+            importer.wrapModeV = TextureWrapMode.Clamp;
+            importer.mipmapEnabled = false;
+            importer.npotScale = TextureImporterNPOTScale.None;
+            importer.maxTextureSize = 2048;
+            importer.textureCompression = TextureImporterCompression.Uncompressed;
+            importer.SaveAndReimport();
+            var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(texturePath);
+            const string materialPath = MaterialsFolder + "/TheatreCurtainVelvet.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
+            if (material == null)
+            {
+                material = new Material(Shader.Find("Sprites/Default"));
+                AssetDatabase.CreateAsset(material, materialPath);
+            }
+            material.mainTexture = texture;
+            EditorUtility.SetDirty(material);
+            const string meshPath = MaterialsFolder + "/TheatreCurtainCloth.asset";
+            Mesh generated = TheatreCurtainView.CreateClothMesh();
+            Mesh mesh = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
+            if (mesh == null)
+            {
+                mesh = generated;
+                AssetDatabase.CreateAsset(mesh, meshPath);
+            }
+            else
+            {
+                EditorUtility.CopySerialized(generated, mesh);
+                UnityEngine.Object.DestroyImmediate(generated);
+                EditorUtility.SetDirty(mesh);
+            }
+            var root = new GameObject("CurtainSlide");
+            root.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = root.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.sortingOrder = 13;
+            root.AddComponent<TheatreCurtainView>();
+            var start = TheatreCurtainSlide.AtParameter(0f);
+            var end = TheatreCurtainSlide.AtParameter(1f);
+            int cables = Mathf.CeilToInt((end.X - start.X) / 4f);
+            for (int i = 0; i <= cables; i++)
+            {
+                var sample = TheatreCurtainSlide.AtParameter(i / (float)cables);
+                AddSupportRope(root.transform, pixel, sample.X, sample.Y);
+            }
+            AssetDatabase.SaveAssets();
         }
 
         private static void AddSlideRope(Transform root, Sprite pixel, Vector2 from, Vector2 to)
@@ -737,11 +792,11 @@ namespace YunaLegend.EditorScripts
 
             var rigView = rigInstance.GetComponent<PicnicYunaRigView>();
 
-            var runVisual = CreateSpriteGo("RunPose", yunaGo.transform,
-                LoadRequiredPaintedSprite("yuna_run.png", preserveImportSettings: true), 10, CanonicalSpawnPosition);
-            runVisual.GetComponent<SpriteRenderer>().enabled = false;
-            var runPose = yunaGo.AddComponent<TheatreRunPoseView>();
-            runPose.Bind(rigView, runVisual.GetComponent<SpriteRenderer>());
+            var hangingVisual = CreateSpriteGo("CurtainHangingPose", yunaGo.transform,
+                LoadRequiredPaintedSprite("yuna_slide_hanging.png", preserveImportSettings: true), 20, CanonicalSpawnPosition);
+            hangingVisual.GetComponent<SpriteRenderer>().enabled = false;
+            var curtainPose = yunaGo.AddComponent<TheatreCurtainPoseView>();
+            curtainPose.Bind(rigView, hangingVisual.GetComponent<SpriteRenderer>());
 
             var controller = yunaGo.AddComponent<TheatrePlayerController>();
             var so = new SerializedObject(controller);
@@ -754,7 +809,7 @@ namespace YunaLegend.EditorScripts
                 supportArray.GetArrayElementAtIndex(i).objectReferenceValue = supports[i];
             }
             so.FindProperty("rigView").objectReferenceValue = rigView;
-            so.FindProperty("runPose").objectReferenceValue = runPose;
+            so.FindProperty("curtainPose").objectReferenceValue = curtainPose;
             so.FindProperty("rigResourceRoot").stringValue = TheatrePlayerController.TheatreRigResourceRoot;
             so.FindProperty("actOne").objectReferenceValue = actOneController;
             so.ApplyModifiedPropertiesWithoutUndo();
@@ -837,7 +892,8 @@ namespace YunaLegend.EditorScripts
         private static void BuildExitZone(TheatreStageDirector director)
         {
             var exitGo = new GameObject("ExitZone");
-            exitGo.transform.position = new Vector3(TheatreRhythmRoute.X(TheatreRhythmRoute.Count - 1) + 0.5f, TheatreRhythmRoute.Top(TheatreRhythmRoute.Count - 1) + 1.3f, 0f);
+            var end = TheatreCurtainSlide.Sample(TheatreCurtainSlide.DurationSeconds);
+            exitGo.transform.position = new Vector3(end.X + 0.5f, end.Y + 1.3f, 0f);
 
             var box = exitGo.AddComponent<BoxCollider2D>();
             box.isTrigger = true;
@@ -857,13 +913,13 @@ namespace YunaLegend.EditorScripts
             var root = new GameObject("RhythmPresentation");
             var fairy = CreateSpriteGo("FairyVisual", root.transform, orb, 95, CanonicalSpawnPosition + Vector3.up);
             FitSpriteWorldSize(fairy, orb, 0.28f, 0.28f);
-            fairy.AddComponent<TheatreFairyView>().Bind(player.transform);
+            fairy.AddComponent<TheatreFairyView>().Bind(player.transform, act);
             var halo = CreateSpriteGo("FairyHalo", fairy.transform, orb, 89, fairy.transform.position);
             FitSpriteWorldSize(halo, orb, 3.4f, 3.4f);
             halo.GetComponent<SpriteRenderer>().color = new Color(0.2f, 0.55f, 1f, 0.12f);
             // v4.2: a penumbra cobre a rota longa inteira, não só o palco inicial.
-            float darknessCenterX = (TheatreRhythmRoute.X(0) + TheatreRhythmRoute.X(TheatreRhythmRoute.Count - 1)) * 0.5f;
-            float darknessWidth = TheatreRhythmRoute.X(TheatreRhythmRoute.Count - 1) - TheatreRhythmRoute.X(0) + 40f;
+            float darknessCenterX = (TheatreRhythmRoute.X(0) + TheatreCurtainSlide.Sample(TheatreCurtainSlide.DurationSeconds).X) * 0.5f;
+            float darknessWidth = TheatreCurtainSlide.Sample(TheatreCurtainSlide.DurationSeconds).X - TheatreRhythmRoute.X(0) + 40f;
             var overlay = CreateSpriteGo("StageDarkness", root.transform, pixel, 90, new Vector3(darknessCenterX, 4f, 0f));
             FitSpriteWorldSize(overlay, pixel, darknessWidth, 34f);
             Shader shader = Shader.Find("YunaLegend/TheatreDarkness");

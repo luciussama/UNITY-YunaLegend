@@ -140,6 +140,12 @@ namespace YunaLegend.Theatre.Runtime
                     }
                     actOne.AdvanceTraversalClock();
                     break;
+                case TheatreActOneState.ActComplete:
+                    if (player.CurtainLandingReady)
+                    {
+                        OnPlayerReachedExit();
+                    }
+                    break;
                 case TheatreActOneState.Falling:
                     UpdateFalling();
                     break;
@@ -452,7 +458,8 @@ namespace YunaLegend.Theatre.Runtime
 
         public void OnPlayerReachedExit()
         {
-            if (complete || !player.IsGroundedOnFurniture || !actOne.CompleteAct())
+            if (complete || !player.IsGroundedOnFurniture
+                || (actOne.State != TheatreActOneState.ActComplete && !actOne.CompleteAct()))
             {
                 return;
             }
@@ -462,7 +469,7 @@ namespace YunaLegend.Theatre.Runtime
             {
                 completionPanel.SetActive(true);
             }
-            WebQaRuntime.LogEvent("theatre_act1_complete", "version=4.2");
+            WebQaRuntime.LogEvent("theatre_act1_complete", "version=4.11;checkpoint=ato1-fim");
         }
 
         private void HideTitle()

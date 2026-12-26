@@ -8,6 +8,7 @@ namespace YunaLegend.Theatre.Runtime
         private Sprite[] frames;
         private SpriteRenderer visual;
         [SerializeField] private Transform player;
+        [SerializeField] private TheatreActOneController actOne;
         private float clock;
         private bool interrupted;
         private Vector3 descentStart;
@@ -15,9 +16,10 @@ namespace YunaLegend.Theatre.Runtime
 
         public Transform Player => player;
 
-        public void Bind(Transform yuna)
+        public void Bind(Transform yuna, TheatreActOneController controller = null)
         {
             player = yuna;
+            actOne = controller;
             visual = GetComponent<SpriteRenderer>();
             LoadFrames();
         }
@@ -90,7 +92,9 @@ namespace YunaLegend.Theatre.Runtime
             }
             else
             {
-                transform.position = Vector3.Lerp(transform.position, target, 1f - Mathf.Exp(-9f * Time.deltaTime));
+                bool keepingPace = actOne != null && actOne.State == YunaLegend.Theatre.Core.TheatreActOneState.Sliding;
+                transform.position = keepingPace ? target
+                    : Vector3.Lerp(transform.position, target, 1f - Mathf.Exp(-9f * Time.deltaTime));
                 transform.localRotation = Quaternion.identity;
             }
         }

@@ -55,6 +55,10 @@ namespace YunaLegend.Theatre.Runtime
             int destination = TheatreRhythmRoute.NextIndex(player.position.x);
             Vector3 closeTarget = new Vector3(player.position.x + TheatreMobileCameraFraming.TraversalLookAhead,
                 TheatreRhythmRoute.Top(destination) + 1.25f, -10f);
+            if (phase == TheatreActOneState.Sliding || phase == TheatreActOneState.ActComplete)
+            {
+                closeTarget.y = player.position.y + 1.25f;
+            }
             float ease = TheatreMobileCameraFraming.SmoothingFactor(Time.deltaTime);
             if (phase == TheatreActOneState.Entering)
             {
@@ -86,6 +90,14 @@ namespace YunaLegend.Theatre.Runtime
                 view.orthographicSize = closeSize;
                 bool snap = phase == TheatreActOneState.Dialogue || previousPhase != phase;
                 transform.position = snap ? closeTarget : Vector3.Lerp(transform.position, closeTarget, ease);
+            }
+            if (phase == TheatreActOneState.Sliding && WebQaRuntime.Current.AutoPlay
+                && Application.absoluteURL.Contains("qa_theatre_curtain_overview=1"))
+            {
+                var start = TheatreCurtainSlide.AtParameter(0f);
+                var end = TheatreCurtainSlide.AtParameter(1f);
+                view.orthographicSize = Mathf.Max(7f, (end.X - start.X + 6f) / (2f * view.aspect));
+                transform.position = new Vector3((start.X + end.X) * 0.5f, (start.Y + end.Y) * 0.5f - 2f, -10f);
             }
             ApplyBeatPulse(phase);
             previousPhase = phase;

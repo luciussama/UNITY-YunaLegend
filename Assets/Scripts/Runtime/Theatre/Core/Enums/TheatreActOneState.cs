@@ -1,11 +1,6 @@
 namespace YunaLegend.Theatre.Core
 {
-    /// <summary>
-    /// Estados do Ato I de "A Grande Peça": a Yuna entra de fininho sem
-    /// música (Entering), a maestrina levanta a batuta e a música começa
-    /// (MusicStarts), ela atravessa as plataformas simples (Traversal) e o
-    /// ato fecha (ActComplete).
-    /// </summary>
+    /// <summary>Opening, rhythm traversal, curtain rest section and act completion.</summary>
     public enum TheatreActOneState
     {
         Entering,
@@ -15,6 +10,7 @@ namespace YunaLegend.Theatre.Core
         Approach,
         Dialogue,
         Falling,
-        Disturbance
+        Disturbance,
+        Sliding
     }
 }

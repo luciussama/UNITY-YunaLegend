@@ -6,12 +6,12 @@ namespace YunaLegend.Theatre.Core
     {
         public static bool IsRunDestination(int index)
         {
-            return index >= 90 && index <= 107;
+            return false;
         }
 
         public static string ActionLabelFor(int currentIndex)
         {
-            return currentIndex >= 89 && currentIndex <= 106 ? "ANDAR" : "PULAR";
+            return "PULAR";
         }
 
         public static float RunBob(float progress)

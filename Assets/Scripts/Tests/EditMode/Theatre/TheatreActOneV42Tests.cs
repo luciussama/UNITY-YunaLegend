@@ -24,7 +24,7 @@ namespace YunaLegend.Theatre.Tests
         [Test]
         public void RouteIsLongCreativeAndEveryStepIsJumpable()
         {
-            Assert.AreEqual(108, TheatreRhythmRoute.Count);
+            Assert.AreEqual(91, TheatreRhythmRoute.Count);
             var kinds = new HashSet<TheatreSupportKind>();
             float apex = TheatreRhythmRules.JumpVelocity * TheatreRhythmRules.JumpVelocity / (2f * TheatreRhythmRules.Gravity);
             for (int i = 0; i < TheatreRhythmRoute.Count; i++)
