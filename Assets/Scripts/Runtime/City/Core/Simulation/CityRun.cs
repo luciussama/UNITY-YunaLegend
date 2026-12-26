@@ -729,11 +729,25 @@ namespace YunaLegend.City.Core
             Speed = actualDist / dt;
             WalkCycle += actualDist * 2.4f;
 
-            float dirLen = (float)Math.Sqrt(nx * nx + nz * nz);
-            if (dirLen > 0.01f)
+            // Face the direction she actually travelled, not the requested input.
+            // Collision resolution slides her along walls, curbs and blockers;
+            // facing the input while sliding made her walk sideways (the recurring
+            // "torcicolo"). Only when a push is almost fully blocked does she keep
+            // facing the requested direction (pressing against the obstacle).
+            float intendedDist = stepSpeed * dt;
+            if (actualDist > 0.0001f && actualDist >= intendedDist * 0.35f)
             {
-                FacingX = nx / dirLen;
-                FacingZ = nz / dirLen;
+                FacingX = actualDx / actualDist;
+                FacingZ = actualDz / actualDist;
+            }
+            else
+            {
+                float dirLen = (float)Math.Sqrt(nx * nx + nz * nz);
+                if (dirLen > 0.01f)
+                {
+                    FacingX = nx / dirLen;
+                    FacingZ = nz / dirLen;
+                }
             }
         }
 
@@ -814,7 +828,7 @@ namespace YunaLegend.City.Core
                 for (int body = 0; body < CityBlockerGeometry.GetBodyCount(spec); body++)
                 {
                     CityBlockerGeometry.GetBody(spec, _blockerArrivalFactors[i], GetBlockerOpenFactor(i), body,
-                        out float bx, out float bz, out float hw, out float hd);
+                        ElapsedSeconds, out float bx, out float bz, out float hw, out float hd);
                     float previousX = x;
                     float previousZ = z;
                     ResolveAabbPush(ref x, ref z, bx, bz, hw, hd, radius);
@@ -1074,7 +1088,7 @@ namespace YunaLegend.City.Core
                 for (int body = 0; body < CityBlockerGeometry.GetBodyCount(spec); body++)
                 {
                     CityBlockerGeometry.GetBody(spec, _blockerArrivalFactors[i], GetBlockerOpenFactor(i), body,
-                        out float bx, out float bz, out float hw, out float hd);
+                        ElapsedSeconds, out float bx, out float bz, out float hw, out float hd);
                     if (IsCircleOverlappingAabb(x, z, testR, bx, bz, hw, hd))
                     {
                         return true;

@@ -38,7 +38,8 @@ namespace YunaLegend.City.Core
                     spansX ? s.HalfWidth : halfShort, spansX ? halfShort : s.HalfDepth,
                     s.YawDegrees, s.ClearsWithEarmuffs, s.SlideOffsetX, s.SlideOffsetZ, s.District,
                     s.EarmuffClearStage, s.VisibleFromStage, s.IsDynamic, s.TriggerMinProgress,
-                    s.StagingOffsetX, s.StagingOffsetZ, s.VisibleUntilStage, s.EarmuffClearUntilStage, s.MinOpenProgress);
+                    s.StagingOffsetX, s.StagingOffsetZ, s.VisibleUntilStage, s.EarmuffClearUntilStage, s.MinOpenProgress,
+                    null, 0f, s.PatrolAmplitudeX, s.PatrolAmplitudeZ, s.PatrolPeriodSeconds, s.PatrolPhaseSeconds);
             }
         }
 
@@ -50,17 +51,58 @@ namespace YunaLegend.City.Core
 
         public static void GetClosedCenter(CityStreetBlocker spec, float arrival, out float x, out float z)
         {
+            GetClosedCenter(spec, arrival, 0f, out x, out z);
+        }
+
+        public static void GetClosedCenter(CityStreetBlocker spec, float arrival, float timeSeconds,
+            out float x, out float z)
+        {
             float t = Math.Max(0f, Math.Min(1f, arrival));
             float inv = 1f - t;
             float remaining = spec.IsDynamic ? inv * inv * inv : 0f;
             x = spec.CenterX + spec.StagingOffsetX * remaining;
             z = spec.CenterZ + spec.StagingOffsetZ * remaining;
+            if (spec.HasPatrol)
+            {
+                GetPatrolOffset(spec, timeSeconds, out float patrolX, out float patrolZ);
+                x += patrolX;
+                z += patrolZ;
+            }
+        }
+
+        /// <summary>
+        /// Deslocamento da patrulha no instante dado: onda triangular
+        /// determinística — sobe de -amplitude a +amplitude em meio período
+        /// e volta no outro meio. Função pura do tempo da simulação (sem
+        /// RNG), para a colisão e a vista nunca divergirem.
+        /// </summary>
+        public static void GetPatrolOffset(CityStreetBlocker spec, float timeSeconds,
+            out float offsetX, out float offsetZ)
+        {
+            offsetX = 0f;
+            offsetZ = 0f;
+            if (!spec.HasPatrol)
+            {
+                return;
+            }
+
+            float phase = (timeSeconds + spec.PatrolPhaseSeconds) / spec.PatrolPeriodSeconds;
+            float cycle = phase - (float)Math.Floor(phase);
+            float tri = cycle < 0.5f ? cycle * 4f - 1f : 3f - cycle * 4f;
+            offsetX = spec.PatrolAmplitudeX * tri;
+            offsetZ = spec.PatrolAmplitudeZ * tri;
         }
 
         public static void GetSingleBodyCenter(CityStreetBlocker spec, float arrival, float open,
             out float x, out float z)
         {
-            GetClosedCenter(spec, arrival, out x, out z);
+            GetSingleBodyCenter(spec, arrival, open, 0f, out x, out z);
+        }
+
+        public static void GetSingleBodyCenter(CityStreetBlocker spec, float arrival, float open,
+            float timeSeconds, out float x, out float z)
+        {
+            GetClosedCenter(spec, arrival, timeSeconds, out x, out z);
             float shift = spec.IsDynamic && arrival < 0.99f ? 0f : GetSmoothOpen(open);
             x += spec.SlideOffsetX * shift;
             z += spec.SlideOffsetZ * shift;
@@ -95,11 +137,17 @@ namespace YunaLegend.City.Core
         public static void GetBody(CityStreetBlocker spec, float arrival, float open, int body,
             out float x, out float z, out float halfWidth, out float halfDepth)
         {
+            GetBody(spec, arrival, open, body, 0f, out x, out z, out halfWidth, out halfDepth);
+        }
+
+        public static void GetBody(CityStreetBlocker spec, float arrival, float open, int body,
+            float timeSeconds, out float x, out float z, out float halfWidth, out float halfDepth)
+        {
             halfWidth = spec.HalfWidth;
             halfDepth = spec.HalfDepth;
             if (spec.Kind == CityBlockerKind.CrowdQueue)
             {
-                GetClosedCenter(spec, arrival, out x, out z);
+                GetClosedCenter(spec, arrival, timeSeconds, out x, out z);
                 bool acrossX = spec.HalfWidth >= spec.HalfDepth;
                 if (body >= spec.WaitingPeople.Count)
                 {
@@ -124,11 +172,11 @@ namespace YunaLegend.City.Core
 
             if (GetBodyCount(spec) == 1)
             {
-                GetSingleBodyCenter(spec, arrival, open, out x, out z);
+                GetSingleBodyCenter(spec, arrival, open, timeSeconds, out x, out z);
                 return;
             }
 
-            GetClosedCenter(spec, arrival, out x, out z);
+            GetClosedCenter(spec, arrival, timeSeconds, out x, out z);
             bool spansX = spec.HalfWidth >= spec.HalfDepth;
             float halfSpan = Math.Max(spec.HalfWidth, spec.HalfDepth);
             float innerOverlap = spec.Kind == CityBlockerKind.CrowdCluster && body == 1 ? 0.38f : 0f;

@@ -12,6 +12,16 @@ namespace YunaLegend.City.Runtime
     /// </summary>
     public sealed class CityYuna3DView
     {
+        // The source model (prop_yuna_5anos) was sculpted with the face turned
+        // ~27 degrees off the body's forward axis — measured on the imported mesh
+        // (see CityYunaModelFaceTests, which re-measures the asset and fails if
+        // this constant stops matching). This compensation is applied at the head
+        // bone so solver-zero means the face truly looks forward. It is the root
+        // cause of the recurring "torcicolo": every earlier fix tuned the head
+        // math while the turn lived in the asset itself. If the model is ever
+        // replaced, update this constant to the newly measured value.
+        public const float ModelFaceYawCompensationDegrees = -26.6f;
+
         private const int BoneHips = 0;
         private const int BoneChest = 1;
         private const int BoneHead = 2;
@@ -200,8 +210,10 @@ namespace YunaLegend.City.Runtime
             _bones[BoneChest].localRotation = Quaternion.Euler(p.ChestPitch, p.ChestYaw, p.ChestRoll);
             _bones[BoneChest].localScale = new Vector3(chestScaleX, chestScaleYZ, chestScaleYZ);
 
-            // Compensate chest breathing scale on the head so face, eyes, and pigtails stay 100% undistorted
-            _bones[BoneHead].localRotation = Quaternion.Euler(p.HeadPitch, p.HeadYaw, p.HeadRoll);
+            // Compensate chest breathing scale on the head so face, eyes, and pigtails stay 100% undistorted.
+            // ModelFaceYawCompensationDegrees cancels the source model's built-in face
+            // turn (see the constant's note) so solver-zero means truly looking forward.
+            _bones[BoneHead].localRotation = Quaternion.Euler(p.HeadPitch, p.HeadYaw + ModelFaceYawCompensationDegrees, p.HeadRoll);
             _bones[BoneHead].localScale = new Vector3(1f / chestScaleX, 1f / chestScaleYZ, 1f / chestScaleYZ);
 
             _bones[BoneShoulderL].localRotation = Quaternion.Euler(p.ShoulderLeftPitch, 0f, p.ShoulderLeftRoll);

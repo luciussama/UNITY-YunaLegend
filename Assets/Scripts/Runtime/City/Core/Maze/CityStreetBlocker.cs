@@ -33,6 +33,18 @@ namespace YunaLegend.City.Core
         public float StagingOffsetX { get; }
         public float StagingOffsetZ { get; }
 
+        // Patrulha contínua (piloto A, Sérgio 2026-12-22): o corpo inteiro
+        // oscila em onda triangular entre -amplitude e +amplitude em cada
+        // eixo, como função pura e determinística do tempo da simulação —
+        // pedestres passeando e o carro atravessando, com colisão móvel de
+        // verdade. PeriodSeconds <= 0 = estático (todo o conteúdo antigo).
+        public float PatrolAmplitudeX { get; }
+        public float PatrolAmplitudeZ { get; }
+        public float PatrolPeriodSeconds { get; }
+        public float PatrolPhaseSeconds { get; }
+        public bool HasPatrol => PatrolPeriodSeconds > 0f
+            && (PatrolAmplitudeX != 0f || PatrolAmplitudeZ != 0f);
+
         public CityStreetBlocker(
             string id,
             CityBlockerKind kind,
@@ -54,7 +66,11 @@ namespace YunaLegend.City.Core
             CityStoryStage? visibleUntilStage = null,
             CityStoryStage? earmuffClearUntilStage = null,
             int minOpenProgress = 0,
-            IReadOnlyList<CityCrowdVisitorSpec> waitingPeople = null, float queueSplitX = 0f)
+            IReadOnlyList<CityCrowdVisitorSpec> waitingPeople = null, float queueSplitX = 0f,
+            float patrolAmplitudeX = 0f,
+            float patrolAmplitudeZ = 0f,
+            float patrolPeriodSeconds = 0f,
+            float patrolPhaseSeconds = 0f)
         {
             QueueSplitX = queueSplitX;
             WaitingPeople = waitingPeople ?? (kind == CityBlockerKind.CrowdQueue
@@ -81,6 +97,10 @@ namespace YunaLegend.City.Core
             TriggerMinProgress = triggerMinProgress;
             StagingOffsetX = stagingOffsetX;
             StagingOffsetZ = stagingOffsetZ;
+            PatrolAmplitudeX = patrolAmplitudeX;
+            PatrolAmplitudeZ = patrolAmplitudeZ;
+            PatrolPeriodSeconds = patrolPeriodSeconds;
+            PatrolPhaseSeconds = patrolPhaseSeconds;
         }
 
         public CityStreetBlocker WithQueueStaging(IReadOnlyList<CityCrowdVisitorSpec> people, float splitX)
@@ -89,7 +109,8 @@ namespace YunaLegend.City.Core
                 YawDegrees, ClearsWithEarmuffs, SlideOffsetX, SlideOffsetZ, District,
                 EarmuffClearStage, VisibleFromStage, IsDynamic, TriggerMinProgress,
                 StagingOffsetX, StagingOffsetZ, VisibleUntilStage, EarmuffClearUntilStage,
-                MinOpenProgress, people, splitX);
+                MinOpenProgress, people, splitX,
+                PatrolAmplitudeX, PatrolAmplitudeZ, PatrolPeriodSeconds, PatrolPhaseSeconds);
         }
 
         public bool IsPresentInStage(CityStoryStage stage)

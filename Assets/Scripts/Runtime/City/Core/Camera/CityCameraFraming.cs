@@ -37,10 +37,12 @@ namespace YunaLegend.City.Core
     /// </summary>
     public static class CityCameraFraming
     {
-        // Fixed 3/4 Diablo isometric offset: slightly lower angle so building facades, PREFEITURA sign, and Yuna's pigtails/dress read clearly
-        private const float BaseOffsetX = -6.2f;
-        private const float BaseOffsetY = 11.4f;
-        private const float BaseOffsetZ = -12.4f;
+        // Fixed 3/4 Diablo isometric offset: slightly lower angle so building facades, PREFEITURA sign, and Yuna's pigtails/dress read clearly.
+        // Scaled to ~0.72x on 2026-12-22 (Sergio's playtest: the camera sat ~17.9 m
+        // away and the character art got lost; now ~12.9 m, same direction/angle).
+        private const float BaseOffsetX = -4.5f;
+        private const float BaseOffsetY = 8.2f;
+        private const float BaseOffsetZ = -8.9f;
 
         public static CityCameraPose Evaluate(
             float playerX,
@@ -52,7 +54,7 @@ namespace YunaLegend.City.Core
             float aspect = viewportAspect > 0.1f ? viewportAspect : (16f / 9f);
             bool isPortrait = aspect < 0.95f;
 
-            float distScale = isPortrait ? 1.24f : (aspect < 1.35f ? 1.10f : 1.0f);
+            float distScale = isPortrait ? 1.12f : (aspect < 1.35f ? 1.10f : 1.0f);
             float fov = isPortrait ? 44f : 38f;
 
             // Gentle cinematic pull-up on PREFEITURA arrival

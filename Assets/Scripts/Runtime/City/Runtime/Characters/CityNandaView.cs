@@ -66,8 +66,16 @@ namespace YunaLegend.City.Runtime
             _auraLight = lightGo.AddComponent<Light>();
             _auraLight.type = LightType.Point;
             _auraLight.color = new Color(0.36f, 0.86f, 1.0f);
-            _auraLight.intensity = 1.65f;
-            _auraLight.range = 4.2f;
+            // Restored on 2026-12-22 to the pre-Phase-08 values: commit b3aa3fb had
+            // cut the fairy light to 1.65 / 4.2 m, which read in playtest as "the
+            // fairy's light stopped working" — Yuna stood in the dark at night.
+            // Jardim16 (Sérgio, 2026-12-22): with the aesthetic pilot the phase
+            // read TOO dark; he asked for the fairy light to carry more of the
+            // scene — but diffuse, like an LED behind a diffuser: wider radius,
+            // moderate intensity, no spotlight cone, no glare. Point light,
+            // range 9 -> 14 m, intensity up modestly.
+            _auraLight.intensity = 8.5f;
+            _auraLight.range = 14.0f;
             _auraLight.shadows = LightShadows.None;
         }
 
@@ -132,8 +140,8 @@ namespace YunaLegend.City.Runtime
 
             AnimateToyRoomFairy(speedNormalized, yunaFocus, run.IsEarmuffActive, dt);
 
-            // Subtle, intimate fairy glow
-            float targetIntensity = run.IsEarmuffActive ? 2.0f : 1.35f;
+            // Diffuse fairy glow (jardim16 values: wider, gentler targets)
+            float targetIntensity = run.IsEarmuffActive ? 10.5f : 7.5f;
             _auraLight.intensity = Mathf.Lerp(_auraLight.intensity, targetIntensity, Mathf.Clamp01(dt * 4f));
         }
 

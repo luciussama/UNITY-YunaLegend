@@ -1,5 +1,7 @@
 using System;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
@@ -28,6 +30,7 @@ namespace YunaLegend.City.Runtime
         private CityInteriorOverlayView _interiorOverlayView;
         private Camera _mainCamera;
         private CityLightingPilotView _lightingPilot;
+        private CitySkyView _skyView;
         private readonly CityQaPerformanceView _qaPerformance = new CityQaPerformanceView();
 
         private CityPhase _lastLoggedPhase;
@@ -151,6 +154,11 @@ namespace YunaLegend.City.Runtime
                 _mainCamera.fieldOfView = pose.FieldOfView;
                 _mainCamera.transform.position = camPos;
                 _mainCamera.transform.LookAt(lookAt);
+            }
+
+            if (_skyView != null && _mainCamera != null)
+            {
+                _skyView.Sync(_mainCamera.transform.position);
             }
 
             _mazeView.Sync(_run, pose, dt, aspect);
@@ -410,20 +418,30 @@ namespace YunaLegend.City.Runtime
             }
 
             _mainCamera.clearFlags = CameraClearFlags.SolidColor;
-            _mainCamera.backgroundColor = new Color(0.05f, 0.08f, 0.16f, 1f);
+            _mainCamera.backgroundColor = new Color(0.10f, 0.13f, 0.25f, 1f);
             _mainCamera.nearClipPlane = 0.2f;
             _mainCamera.farClipPlane = 140f;
 
-            // Deep nocturnal trilight ambient (dark ground occlusion + dim indigo sky) so shadows from
-            // street lanterns, car headlights, and fairy Nanda carve rich volumetric ambient-occlusion depth.
+            // Nocturnal trilight ambient so shadows from street lanterns, car
+            // headlights, and fairy Nanda carve depth. Jardim16 (Sérgio,
+            // 2026-12-22): the pilot build read TOO dark — he asked for more
+            // indirect diffuse fill, so the trilight rises ~40% while the
+            // direct sources keep carving the shadows.
+            // Jardim19 (Sérgio, 2026-12-22, pacote moderado da pesquisa de
+            // lift noturno, diário #3490/#3491): Sky +30% e Equator +~25%
+            // para os bolsos levantados pelo grading mostrarem textura em
+            // vez de cinza-azul chapado; Ground intacto (ancora o chao).
+            // O fog sai do azul quase-preto e casa com o horizonte do
+            // CitySkyView: vira perspectiva aerea que LEVANTA a distancia,
+            // com o Start alem do primeiro plano para nao tocar nos focos.
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.14f, 0.19f, 0.34f, 1f);
-            RenderSettings.ambientEquatorColor = new Color(0.09f, 0.11f, 0.19f, 1f);
-            RenderSettings.ambientGroundColor = new Color(0.04f, 0.05f, 0.09f, 1f);
+            RenderSettings.ambientSkyColor = new Color(0.26f, 0.35f, 0.60f, 1f);
+            RenderSettings.ambientEquatorColor = new Color(0.16f, 0.20f, 0.34f, 1f);
+            RenderSettings.ambientGroundColor = new Color(0.06f, 0.07f, 0.13f, 1f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = new Color(0.05f, 0.08f, 0.16f, 1f);
-            RenderSettings.fogStartDistance = 28f;
+            RenderSettings.fogColor = new Color(0.10f, 0.13f, 0.25f, 1f);
+            RenderSettings.fogStartDistance = 36f;
             RenderSettings.fogEndDistance = 78f;
 
             // Keep directional moonlight subtle so the 3 diegetic light sources (lanterns, cars, Nanda) dominate
@@ -448,11 +466,69 @@ namespace YunaLegend.City.Runtime
             }
 
             directional.color = new Color(0.55f, 0.68f, 0.96f);
-            directional.intensity = 0.35f;
+            directional.intensity = 0.50f;
             directional.shadows = LightShadows.Soft;
-            directional.shadowStrength = 0.72f;
+            directional.shadowStrength = 0.85f;
             directional.shadowBias = 0.05f;
             directional.shadowNormalBias = 0.30f;
+
+            EnsurePostProcessing();
+
+            // Céu de verdade (expansão estética, 2026-12-22): gradiente,
+            // estrelas e lua atrás da cidade, seguindo a câmera.
+            _skyView = new CitySkyView(transform);
+        }
+
+        // Piloto estético (Sérgio, 2026-12-22): a fase não tinha NENHUM
+        // pós-processamento em produção — sem Bloom o vidro das lâmpadas e a
+        // Nanda não florescem, e sem tonemapping/grading a noite fica lavada.
+        // Volume global criado em runtime (a cena é montada pelo bootstrap),
+        // mesmo receituário do DarkRoomPostProcessingSetup, com grading
+        // pensado para a noite azul + lâmpadas quentes.
+        private void EnsurePostProcessing()
+        {
+            _mainCamera.allowHDR = true;
+            UniversalAdditionalCameraData cameraData = _mainCamera.GetUniversalAdditionalCameraData();
+            cameraData.renderPostProcessing = true;
+
+            var volumeGo = new GameObject("CityGlobalVolume");
+            volumeGo.transform.SetParent(transform, false);
+            Volume volume = volumeGo.AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.priority = 0f;
+            VolumeProfile profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            volume.sharedProfile = profile;
+
+            Tonemapping tonemapping = profile.Add<Tonemapping>(true);
+            tonemapping.mode.Override(TonemappingMode.ACES);
+
+            Bloom bloom = profile.Add<Bloom>(true);
+            bloom.threshold.Override(0.82f);
+            bloom.intensity.Override(0.38f);
+            bloom.scatter.Override(0.62f);
+            bloom.clamp.Override(6f);
+
+            ColorAdjustments color = profile.Add<ColorAdjustments>(true);
+            color.postExposure.Override(0.14f);
+            color.contrast.Override(6f);
+            color.saturation.Override(7f);
+
+            // Lift de visibilidade noturna (Sérgio, 2026-12-22, pacote
+            // moderado): o LiftGammaGain soma luz SO na faixa das sombras,
+            // com tinta azul (convencao de noite azul/Purkinje). Os focos
+            // dos postes e da Nanda moram nas altas luzes e passam
+            // intocados; gamma/gain neutros. Custo ~zero: mesmo passe de
+            // pos que ja existe, nenhuma luz nova (protege o desempenho
+            // do jardim18). Receita e fontes no diário #3490.
+            LiftGammaGain liftGammaGain = profile.Add<LiftGammaGain>(true);
+            liftGammaGain.lift.Override(new Vector4(0.05f, 0.06f, 0.095f, 0f));
+            liftGammaGain.gamma.Override(new Vector4(1f, 1f, 1f, 0f));
+            liftGammaGain.gain.Override(new Vector4(1f, 1f, 1f, 0f));
+
+            Vignette vignette = profile.Add<Vignette>(true);
+            vignette.intensity.Override(0.24f);
+            vignette.smoothness.Override(0.55f);
+            vignette.color.Override(new Color(0.02f, 0.02f, 0.05f));
         }
 
         private static void EnsureEventSystem()

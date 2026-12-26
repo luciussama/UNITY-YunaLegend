@@ -66,10 +66,6 @@ namespace YunaLegend.FlowerHouse.Core
         // para frente, sem desfazer o caminho percorrido.
         public const float ProgressFloorToleranceMeters = 1.0f;
 
-        // Portão de saída (Rodada A): intervalo mínimo entre avisos de
-        // saída bloqueada por flores insuficientes despertadas.
-        public const float ExitBlockedEventIntervalSeconds = 2.0f;
-
         // Insetinhos cômicos (Rodada B, desenho aprovado por Sérgio em
         // 2026-12-20): admirar uma flor com moradores por 2,0 s contínuos
         // faz os insetos saírem zumbindo atrás da Yuna a 3,4 m/s (acima
@@ -91,6 +87,27 @@ namespace YunaLegend.FlowerHouse.Core
         public const float FarFairyDistance = 6.20f;
         public const float FarFocusDecayMultiplier = 2.15f;
         public const float FreshCallImmunitySeconds = 0.85f;
+        public const float FairyArrivalRadius = 1.15f;
+        public const float ExitGateFairyRadius = 5.5f;
+        // Deslocamento mínimo (m) desde o início do seguimento para a
+        // "chegada na fada" valer: chamado com a fada já em cima dela
+        // (<= raio de chegada) não é chegada — é deslocamento zero, e
+        // matar o seguimento no mesmo tick com cooldown longo era o
+        // que a sonda do playtest do jardim13 provou (2026-12-22).
+        public const float MinFollowTravelForArrivalMeters = 1.0f;
+        // Quebra do seguimento por distração (regra 36, decisão de Sérgio
+        // no playtest do jardim15, 2026-12-22): seguir a fada não é
+        // absoluto — passado um tempo seguindo, a distração vence e ela
+        // vai admirar a flor mais próxima. O atraso varia por chamado
+        // (razão áurea sobre TotalCallsCount: determinístico, sem RNG)
+        // entre base e base+spread; no Easy a janela é bem mais longa
+        // ("ainda mais quando não está no easy" — palavras dele).
+        public const float FollowDistractionBaseSeconds = 3.2f;
+        public const float FollowDistractionSpreadSeconds = 3.4f;
+        public const float EasyFollowDistractionBaseSeconds = 6.5f;
+        public const float EasyFollowDistractionSpreadSeconds = 5.0f;
+        public const float FollowStuckGiveUpSeconds = 2.0f;
+        public const float FollowStuckMoveEpsilonMeters = 0.10f;
 
         public const float PoiVisionRadius = 12.50f;
         public const float AdmireDurationSeconds = 3.20f;
@@ -109,6 +126,13 @@ namespace YunaLegend.FlowerHouse.Core
         private int _fleeFromPoiIndex;
         private int _fleeToPoiIndex;
         private float _freshCallTimer;
+        private float _followAnchorX;
+        private float _followAnchorZ;
+        private float _followStillSeconds;
+        private float _followTravelMeters;
+        private float _followElapsedSeconds;
+        private float _followLastX;
+        private float _followLastZ;
         private int _activePoiIndex = -1;
         private int _lastVisitedPoiIndex = -1;
         private float _maxGirlZ;
@@ -116,7 +140,6 @@ namespace YunaLegend.FlowerHouse.Core
         private bool _cooldownWasLongHit;
         private bool _commentPendingOnArrive;
         private int _awakenedCount;
-        private float _lastExitBlockedAt;
 
         public FlowerHouseLayout Layout => _layout;
 
@@ -138,8 +161,14 @@ namespace YunaLegend.FlowerHouse.Core
         public int TotalFlowerCount => _layout.FlowerPois.Count;
         public int AwakenedFlowerCount => _awakenedCount;
 
-        // Flores despertadas mínimas para a saída abrir: 2/3 do total no
-        // Normal (14 de 20 com o jardim da Rodada B), zero no Easy.
+        // Referência interna de progresso (2/3 do total no Normal, zero
+        // no Easy), usada apenas pela válvula anti-soft-lock do
+        // GirlProgressGuard. NÃO é mais exigência da porta: desde a
+        // decisão de Sérgio de 2026-12-22 (playtest do jardim11), a
+        // porta sempre sai — pisou na entrada, faz a transição, sem
+        // número X ou Y de flores. É um cabo de guerra: a curiosidade
+        // dela tenta visitar o máximo de flores, e o objetivo da fada
+        // é o pastoreio — levá-la para fora a todo custo.
         public int RequiredAwakenedForExit => EasyMode ? 0 : (TotalFlowerCount * 2 + 2) / 3;
 
         public int GetFlowerBloomStage(int poiIndex)
@@ -207,10 +236,6 @@ namespace YunaLegend.FlowerHouse.Core
         // Uma flor saiu do estágio 0 (botão) para 1 (aberta/despertada).
         public event Action<int, int> FlowerAwakened;
 
-        // Yuna alcançou a saída seguindo a fada, mas ainda faltam flores
-        // despertadas para a porta abrir (no máximo 1× a cada 2 s).
-        public event Action<int, int> ExitBlocked;
-
         // Os insetinhos da flor saíram zumbindo atrás da Yuna.
         public event Action<int> InsectsReleased;
 
@@ -271,7 +296,6 @@ namespace YunaLegend.FlowerHouse.Core
             _commentPendingOnArrive = false;
             Array.Clear(_bloomStages, 0, _bloomStages.Length);
             _awakenedCount = 0;
-            _lastExitBlockedAt = -ExitBlockedEventIntervalSeconds;
 
             GirlState = GirlHerdingState.Distracted;
             SelectNextFlowerPoi();
@@ -490,6 +514,13 @@ namespace YunaLegend.FlowerHouse.Core
 
                 _isFleeing = false;
                 FocusRemaining = FocusDuration;
+                _followAnchorX = GirlX;
+                _followAnchorZ = GirlZ;
+                _followStillSeconds = 0f;
+                _followTravelMeters = 0f;
+                _followElapsedSeconds = 0f;
+                _followLastX = GirlX;
+                _followLastZ = GirlZ;
                 _freshCallTimer = FreshCallImmunitySeconds;
                 GirlTargetX = FairyX;
                 GirlTargetZ = FairyZ;
@@ -509,43 +540,174 @@ namespace YunaLegend.FlowerHouse.Core
         {
             if (GirlState == GirlHerdingState.FollowingFairy)
             {
-                // Follow ground projection of Nanda's position
-                GirlTargetX = FairyX;
-                GirlTargetZ = FairyZ;
+                // Deslocamento real acumulado neste seguimento (base da
+                // guarda de chegada: sem viagem, não há chegada).
+                float travelDx = GirlX - _followLastX;
+                float travelDz = GirlZ - _followLastZ;
+                _followTravelMeters += (float)Math.Sqrt(travelDx * travelDx + travelDz * travelDz);
+                _followLastX = GirlX;
+                _followLastZ = GirlZ;
 
-                // Invisible ADHD focus timer decays faster if the fairy flies too far ahead
+                // Corrida de saída (correção pós-playtest do jardim10,
+                // Sérgio, 2026-12-22): com a Nanda posicionada na zona
+                // do portão, o destino do seguimento é a SAÍDA, não a
+                // fada — e a chegada na fada não encerra o seguimento.
+                // Sem isto, se a fada para um pouco antes do portão
+                // (a posição natural de quem guia), a Yuna "chega" nela
+                // antes de entrar no raio da saída, vira Distracted e a
+                // seleção de flores a manda de volta para o sul: ela
+                // nunca sai da sala. Quem decide na porta é o
+                // CheckGoalReached: pisou na entrada, sai (qualquer
+                // estado, sem exigência de flores — decisão de Sérgio
+                // de 2026-12-22).
+                // A corrida de saída vale sempre que a fada está na
+                // zona do portão e ao alcance do chamado — sem anel de
+                // distância da Yuna até a saída. O anel antigo (ela a
+                // <= 6,0 m da porta) deixava o trecho final fora da
+                // corrida: o destino voltava a ser a fada, a chegada
+                // nela encerrava o seguimento e ela voltava às flores
+                // a poucos metros da porta, em loop — o "trava na
+                // saída" do playtest do jardim13 (Sérgio, 2026-12-22).
+                // Pela regra nº 1 dele, a porta é absoluta: com a fada
+                // no portão, o destino é a PORTA e ela sai. Abandono
+                // segue existindo onde ele mora: fada FORA do alcance
+                // do chamado (aí o foco queima normalmente — o teste
+                // FollowGiveUp cobre a fada que foge do raio).
+                bool exitRun = FairyIsAtExitGate()
+                    && DistanceBetweenFairyAndGirl() <= EffectiveCallRadius;
+                if (exitRun)
+                {
+                    GirlTargetX = _layout.ExitX;
+                    GirlTargetZ = _layout.ExitZ;
+                }
+                else
+                {
+                    // Follow ground projection of Nanda's position
+                    GirlTargetX = FairyX;
+                    GirlTargetZ = FairyZ;
+                }
+
                 float distToFairy = DistanceBetweenFairyAndGirl();
-                float decayRate = distToFairy > FarFairyDistance ? FarFocusDecayMultiplier : 1.0f;
-                FocusRemaining = Math.Max(0f, FocusRemaining - dt * decayRate);
 
-                // Passar perto de uma flor pode puxar a atenção da Yuna:
-                // no Normal, QUALQUER flor distrai (ela se perde na próxima
-                // flor do caminho); no Easy, só as raras, como antes.
-                FlowerRarity minDistractionRarity = EasyMode ? FlowerRarity.Rare : FlowerRarity.Common;
-                if (_freshCallTimer <= 0f && TryFindNearbyDistraction(out int distractionPoiIndex, minDistractionRarity))
+                // Chegou na fada: a perseguição cumpriu o papel — ela
+                // passa a admirar a flor próxima do destino, pela seleção
+                // que respeita o piso de progresso. Na corrida de saída
+                // a chegada na fada NÃO vale (o destino é a porta e o
+                // CheckGoalReached decide quando ela pisar na entrada).
+                if (distToFairy <= FairyArrivalRadius && !exitRun
+                    && _followTravelMeters >= MinFollowTravelForArrivalMeters)
                 {
                     FocusRemaining = 0f;
-                    _activePoiIndex = distractionPoiIndex;
-                    FlowerPoiSpec distraction = _layout.FlowerPois[distractionPoiIndex];
-                    GirlTargetX = distraction.X;
-                    GirlTargetZ = distraction.Z;
                     TransitionGirlState(GirlHerdingState.Distracted);
+                    SelectNextFlowerPoi();
                     return;
+                }
+
+                // Seguimento até chegar (decisão de Sérgio, 2026-12-21,
+                // playtest do jardim9): enquanto a fada estiver dentro do
+                // raio do chamado, o foco NÃO queima. A janela antiga de
+                // 4,6 s — com queima de 2,15x quando a fada estava longe,
+                // ou seja, ~2,1 s reais justamente quando ela precisava
+                // atravessar — não dava tempo de sair do lugar e criava o
+                // vai-e-volta. O foco só queima, acelerado, se a fada sair
+                // do raio e abandoná-la.
+                if (!exitRun && distToFairy > EffectiveCallRadius)
+                {
+                    FocusRemaining = Math.Max(0f, FocusRemaining - dt * FarFocusDecayMultiplier);
+                }
+
+                // MAS seguir para sempre também estava errado (regra 36,
+                // decisão de Sérgio no playtest do jardim15, 2026-12-22,
+                // que revisita a frase final da decisão de 2026-12-21):
+                // com o seguimento confiável, ela passou a seguir a fada
+                // o tempo todo e a impressão de TDAH sumiu — "tem que
+                // seguir por algum tempo, mas em alguns momentos ela deve
+                // parar de seguir e admirar a flor mais próxima; é o
+                // equilíbrio finíssimo entre seguir e admirar". A quebra
+                // NÃO vale na corrida de saída: na porta manda a regra 33
+                // (a fada no portão a tira da fase, sem distração).
+                if (!exitRun)
+                {
+                    _followElapsedSeconds += dt;
+                    if (_followElapsedSeconds >= FollowDistractionDelaySeconds())
+                    {
+                        FocusRemaining = 0f;
+                        TransitionGirlState(GirlHerdingState.Distracted);
+                        SelectNearestFlowerPoi();
+                        return;
+                    }
+                }
+
+                // Destrave por imobilidade (2026-12-21): se o corpo dela
+                // parar de se deslocar por FollowStuckGiveUpSeconds —
+                // encostada num canteiro/obstáculo com a fada parada logo
+                // além do alcance — ela desiste deste chamado. Sem isto,
+                // "seguir até chegar" vira "empurrar para sempre" quando
+                // o ponto da fada é inalcançável por pouco (os pilotos
+                // paravam em (-2.9, 33.1)). Fada em movimento NÃO dispara
+                // o destrave: quem anda não está travado, mesmo sem
+                // fechar distância. A resolução segue a prioridade de
+                // movimento do Sérgio: 1) lateral, se houver flor da
+                // mesma faixa (é o que destrava o encosto); 2) para cima,
+                // pela seleção do piso; nunca para baixo.
+                float anchorDx = GirlX - _followAnchorX;
+                float anchorDz = GirlZ - _followAnchorZ;
+                if (distToFairy <= FairyArrivalRadius)
+                {
+                    // Ela já está onde a fada está (chamado com a fada
+                    // em cima dela): imobilidade aqui é presença, não
+                    // travamento — o destrave é para a fada logo ALÉM
+                    // do alcance, nunca para a fada ao alcance.
+                    _followAnchorX = GirlX;
+                    _followAnchorZ = GirlZ;
+                    _followStillSeconds = 0f;
+                }
+                else if (anchorDx * anchorDx + anchorDz * anchorDz
+                    >= FollowStuckMoveEpsilonMeters * FollowStuckMoveEpsilonMeters)
+                {
+                    _followAnchorX = GirlX;
+                    _followAnchorZ = GirlZ;
+                    _followStillSeconds = 0f;
+                }
+                else
+                {
+                    _followStillSeconds += dt;
+                    if (_followStillSeconds >= FollowStuckGiveUpSeconds)
+                    {
+                        if (exitRun)
+                        {
+                            // Na corrida de saída o destrave por
+                            // imobilidade não desiste: desistir aqui a
+                            // mandaria de volta às flores a um passo do
+                            // portão. Zera a âncora e segue tentando —
+                            // no runtime quem destrava é o
+                            // GirlStuckRecovery (repath/passo lateral).
+                            _followAnchorX = GirlX;
+                            _followAnchorZ = GirlZ;
+                            _followStillSeconds = 0f;
+                        }
+                        else
+                        {
+                            FocusRemaining = 0f;
+                            TransitionGirlState(GirlHerdingState.Distracted);
+                            if (!HopToLateralFlower())
+                            {
+                                SelectNextFlowerPoi();
+                            }
+
+                            return;
+                        }
+                    }
                 }
 
                 if (FocusRemaining <= 0f)
                 {
+                    // Desistiu (a fada a abandonou fora do raio): resolve
+                    // PARA CIMA, pela seleção que respeita o piso de
+                    // progresso — nunca o pulo lateral da mesma faixa
+                    // (regra de Sérgio: se tiver que voltar, é para cima).
                     TransitionGirlState(GirlHerdingState.Distracted);
-                    if (EasyMode)
-                    {
-                        SelectNextFlowerPoi();
-                    }
-                    else
-                    {
-                        // Normal: o foco acabou e ela se perde pulando
-                        // para a flor vizinha da mesma faixa, sem retroceder.
-                        HopToLateralFlower();
-                    }
+                    SelectNextFlowerPoi();
                 }
 
                 return;
@@ -719,10 +881,41 @@ namespace YunaLegend.FlowerHouse.Core
             CurrentSkipPose = GirlSkipLocomotion.Evaluate(GirlSkipCycle, normSpeed, GirlState, false, ElapsedSeconds);
         }
 
+        // A fada está "no portão" quando posicionada dentro da zona
+        // final da saída (ExitGateFairyRadius do ponto de saída). É a
+        // posição que o jogador naturalmente usa para guiar a Yuna para
+        // fora — inclusive um pouco antes do portão, fora do raio de
+        // travessia (ExitRadius). Ver a corrida de saída em
+        // UpdateGirlFsm.
+        private bool FairyIsAtExitGate()
+        {
+            float dx = FairyX - _layout.ExitX;
+            float dz = FairyZ - _layout.ExitZ;
+            return dx * dx + dz * dz <= ExitGateFairyRadius * ExitGateFairyRadius;
+        }
+
+        private float GirlDistanceToExit()
+        {
+            float dx = GirlX - _layout.ExitX;
+            float dz = GirlZ - _layout.ExitZ;
+            return (float)Math.Sqrt(dx * dx + dz * dz);
+        }
+
         private void CheckGoalReached()
         {
-            // While distracted on flowers, Yuna ignores the exit door; she must be guided across it.
-            if (GirlState != GirlHerdingState.FollowingFairy)
+            // Porta sempre sai (decisão de Sérgio, 2026-12-22, playtest
+            // do jardim11): pisou na entrada da porta, faz a transição
+            // para fora da casa — em QUALQUER estado (seguindo a fada,
+            // distraída com flores, até atravessando em fuga de inseto)
+            // e sem exigência de flores. Antes a porta só existia no
+            // estado FollowingFairy e, no Normal, trancava abaixo de
+            // 2/3 das flores: ela chegava à porta e voltava, num
+            // vai-e-volta sem fim — a curiosidade dela vencia o
+            // pastoreio porque a saída dependia de condições que o
+            // jogador não enxerga. Não existe número X ou Y de flores
+            // para visitar: a IA dela tenta visitar o máximo possível
+            // e o objetivo da fada é levá-la para fora a todo custo.
+            if (GirlState == GirlHerdingState.GoalReached)
             {
                 return;
             }
@@ -731,19 +924,6 @@ namespace YunaLegend.FlowerHouse.Core
             float dz = GirlZ - _layout.ExitZ;
             if (dx * dx + dz * dz <= _layout.ExitRadius * _layout.ExitRadius)
             {
-                if (AwakenedFlowerCount < RequiredAwakenedForExit)
-                {
-                    // Portão de saída (Normal): a porta só abre com flores
-                    // despertadas suficientes. Avisa no máximo 1×/2 s.
-                    if (ElapsedSeconds - _lastExitBlockedAt >= ExitBlockedEventIntervalSeconds)
-                    {
-                        _lastExitBlockedAt = ElapsedSeconds;
-                        ExitBlocked?.Invoke(AwakenedFlowerCount, RequiredAwakenedForExit);
-                    }
-
-                    return;
-                }
-
                 IsAdmiringFlower = false;
                 GirlSpeed = 0f;
                 TransitionGirlState(GirlHerdingState.GoalReached);
@@ -1111,6 +1291,19 @@ namespace YunaLegend.FlowerHouse.Core
 
             _insectState = InsectState.Returning;
             InsectChaseEnded?.Invoke(_insectHomePoiIndex);
+        }
+
+        // Atraso da quebra por distração DESTE seguimento (regra 36):
+        // varia por chamado via razão áurea sobre TotalCallsCount —
+        // intervalos irregulares com cara orgânica, mas 100%
+        // determinísticos (a simulação não usa RNG e os testes dependem
+        // disso). Normal: 3,2–6,6 s seguindo; Easy: 6,5–11,5 s.
+        private float FollowDistractionDelaySeconds()
+        {
+            double frac = (TotalCallsCount * 0.61803398875) % 1.0;
+            return EasyMode
+                ? EasyFollowDistractionBaseSeconds + (float)frac * EasyFollowDistractionSpreadSeconds
+                : FollowDistractionBaseSeconds + (float)frac * FollowDistractionSpreadSeconds;
         }
 
         // Flor mais próxima da posição atual da Yuna (desempate pelo menor

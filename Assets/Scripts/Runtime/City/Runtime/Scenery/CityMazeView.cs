@@ -23,6 +23,12 @@ namespace YunaLegend.City.Runtime
         public int ActiveRouteLanternIndex => _routeLightView.ActiveLanternIndex;
         private readonly List<BuildingEntry> _buildings = new List<BuildingEntry>();
         private readonly List<Transform> _plazaFireflies = new List<Transform>();
+        private readonly List<Light> _shadowSpots = new List<Light>();
+        private readonly List<Vector3> _shadowSpotPositions = new List<Vector3>();
+        private readonly HashSet<int> _activeShadowSpots = new HashSet<int>();
+        private readonly HashSet<int> _shadowSelectionScratch = new HashSet<int>();
+        private float _shadowBudgetTimer;
+        private bool _shadowSelectionInitialized;
         private readonly Material _plazaSanctuaryMat;
         private readonly CityStreetBlockersView _streetBlockersView;
         private readonly Transform _doorBeacon;
@@ -72,6 +78,7 @@ namespace YunaLegend.City.Runtime
         public void Sync(CityRun run, CityCameraPose cameraPose, float dt, float viewportAspect = 16f / 9f)
         {
             _routeLightView.Sync(run, dt, viewportAspect);
+            SyncShadowBudget(run, dt);
             // 1. Diablo-style occlusion fading for 3D buildings between camera and Yuna
             for (int i = 0; i < _buildings.Count; i++)
             {
@@ -444,6 +451,122 @@ namespace YunaLegend.City.Runtime
                 pt.range = 8.0f;
                 pt.shadows = LightShadows.None;
                 _routeLightView.Register(pt, glass);
+
+                // Piloto estético (Sérgio, 2026-12-22): as lâmpadas ganham
+                // um SPOT para baixo COM sombra — 1 passe por luz, em vez
+                // dos 6 do Point. É o que faltava para a luz recortar poça
+                // e sombra de pessoas/postes no chão ("as luzes não estão
+                // refletindo sombra"). O piloto cobria só o miolo da praça
+                // (8 postes); na expansão do mesmo dia o spot vai para
+                // todos os postes fora da orla externa (17 de 32) — a orla
+                // (|X|>=16, Z<=-2 ou Z>=56) é cenário distante e fica só
+                // com o Point, para o custo seguir contido.
+                bool shadowSpot = !(Mathf.Abs(wp.X) >= 16f || wp.Z <= -2f || wp.Z >= 56f);
+                if (shadowSpot)
+                {
+                    var spotGo = new GameObject("LanternShadowSpot");
+                    spotGo.transform.SetParent(lantern, false);
+                    spotGo.transform.localPosition = new Vector3(0f, 3.55f, 0f);
+                    spotGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                    Light spot = spotGo.AddComponent<Light>();
+                    spot.type = LightType.Spot;
+                    spot.color = pt.color;
+                    spot.intensity = 30f;
+                    spot.range = 11f;
+                    spot.spotAngle = 58f;
+                    spot.innerSpotAngle = 34f;
+                    spot.shadows = LightShadows.Soft;
+                    spot.shadowNearPlane = 0.4f;
+                    spot.shadowBias = 0.04f;
+                    spot.shadowNormalBias = 0.25f;
+                    _shadowSpots.Add(spot);
+                    _shadowSpotPositions.Add(new Vector3(wp.X, 0f, wp.Z));
+                }
+            }
+        }
+
+        // Orçamento de sombras (desempenho — playtest do jardim17, Sérgio,
+        // 2026-12-22): projetar sombra é o custo caro de uma luz adicional
+        // (o mapa é re-renderizado por frame). No máximo ShadowSpotBudget
+        // spots projetam sombra por vez — os mais próximos da Yuna. A LUZ
+        // (a poça no chão) de todos os spots fica acesa o tempo todo; só a
+        // projeção de sombra migra para onde a jogadora está, onde o olho
+        // percebe. Longe, a ausência da sombra do poste é invisível.
+        public const int ShadowSpotBudget = 6;
+        private const float ShadowBudgetReevaluationSeconds = 0.25f;
+
+        public static void SelectShadowSpotIndices(
+            IReadOnlyList<Vector3> positions, Vector3 target, int budget, HashSet<int> selected)
+        {
+            selected.Clear();
+            if (positions == null || budget <= 0)
+            {
+                return;
+            }
+
+            if (positions.Count <= budget)
+            {
+                for (int i = 0; i < positions.Count; i++)
+                {
+                    selected.Add(i);
+                }
+
+                return;
+            }
+
+            var order = new List<int>(positions.Count);
+            for (int i = 0; i < positions.Count; i++)
+            {
+                order.Add(i);
+            }
+
+            order.Sort((a, b) =>
+            {
+                float da = (positions[a] - target).sqrMagnitude;
+                float db = (positions[b] - target).sqrMagnitude;
+                int cmp = da.CompareTo(db);
+                return cmp != 0 ? cmp : a.CompareTo(b);
+            });
+            for (int i = 0; i < budget; i++)
+            {
+                selected.Add(order[i]);
+            }
+        }
+
+        private void SyncShadowBudget(CityRun run, float dt)
+        {
+            if (_shadowSpots.Count == 0)
+            {
+                return;
+            }
+
+            _shadowBudgetTimer += dt;
+            if (_shadowSelectionInitialized && _shadowBudgetTimer < ShadowBudgetReevaluationSeconds)
+            {
+                return;
+            }
+
+            _shadowBudgetTimer = 0f;
+            _shadowSelectionInitialized = true;
+
+            var target = new Vector3(run.PlayerX, 0f, run.PlayerZ);
+            SelectShadowSpotIndices(_shadowSpotPositions, target, ShadowSpotBudget, _shadowSelectionScratch);
+            if (_shadowSelectionScratch.SetEquals(_activeShadowSpots))
+            {
+                return;
+            }
+
+            _activeShadowSpots.Clear();
+            _activeShadowSpots.UnionWith(_shadowSelectionScratch);
+            for (int i = 0; i < _shadowSpots.Count; i++)
+            {
+                LightShadows desired = _activeShadowSpots.Contains(i)
+                    ? LightShadows.Soft
+                    : LightShadows.None;
+                if (_shadowSpots[i].shadows != desired)
+                {
+                    _shadowSpots[i].shadows = desired;
+                }
             }
         }
 

@@ -110,12 +110,14 @@ namespace YunaLegend.City.Runtime
             CityMeshAssets.CreateMeshPart("PlanterRim", parent, CityMeshAssets.Cube, capStoneMat, new Vector3(0f, 0.54f, 0f), new Vector3(1.48f, 0.10f, 0.78f));
             CityMeshAssets.CreateMeshPart("SoilBed", parent, CityMeshAssets.Cube, soilMat, new Vector3(0f, 0.57f, 0f), new Vector3(1.24f, 0.06f, 0.54f));
 
-            // Lush leafy bushes + purple & warm gold storybook flowers matching the houses
+            // Lush leafy bushes (cachos ondulados, não bolas) + purple &
+            // warm gold storybook flowers matching the houses
+            int planterSeed = Mathf.RoundToInt(parent.position.x * 7f + parent.position.z * 13f);
             float[] xs = { -0.40f, 0.0f, 0.40f };
             for (int i = 0; i < xs.Length; i++)
             {
                 float x = xs[i];
-                CityMeshAssets.CreateMeshPart("Bush_" + i, parent, CityMeshAssets.Sphere, foliageMat, new Vector3(x, 0.74f, (i % 2 == 0) ? 0.04f : -0.04f), new Vector3(0.46f, 0.36f, 0.42f));
+                CityMeshAssets.CreateBushCluster(parent, "Bush_" + i, new Vector3(x, 0.74f, (i % 2 == 0) ? 0.04f : -0.04f), new Vector3(0.46f, 0.36f, 0.42f), foliageMat, planterSeed + i * 13);
                 CityMeshAssets.CreateMeshPart("BloomA_" + i, parent, CityMeshAssets.Sphere, purpleBloomMat, new Vector3(x - 0.10f, 0.88f, 0.08f), Vector3.one * 0.14f, castShadows: false);
                 CityMeshAssets.CreateMeshPart("BloomB_" + i, parent, CityMeshAssets.Sphere, goldBloomMat, new Vector3(x + 0.11f, 0.85f, -0.06f), Vector3.one * 0.12f, castShadows: false);
             }

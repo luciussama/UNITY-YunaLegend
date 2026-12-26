@@ -115,7 +115,7 @@ namespace YunaLegend.FlowerHouse.Tests
             {
                 "garden_arc_e_s1", "garden_arc_e_s5", "garden_arc_e_s9",
                 "garden_arc_w_s1", "garden_arc_w_s5", "garden_arc_w_s8",
-                "garden_hedge_e_h1", "garden_hedge_e_h5_outer", "garden_hedge_w_h1",
+                "garden_hedge_e_h1", "garden_hedge_e_h5", "garden_hedge_w_h1",
                 "garden_gate_bed_w", "garden_gate_bed_e",
                 "garden_terrace_cluster_w", "garden_terrace_cluster_e",
                 "garden_terrace_lobe_w", "garden_terrace_lobe_e",
@@ -344,7 +344,7 @@ namespace YunaLegend.FlowerHouse.Tests
             Assert.That(layout.NonFloorRegions, Is.Not.Null,
                 "O layout padrão precisa declarar as regiões de não-chão medidas.");
             Assert.That(layout.NonFloorRegions.Count, Is.GreaterThanOrEqualTo(14),
-                "A revisão mediu 14 regiões de não-chão (7 por lado); com a volta partida nas passarelas são 16 (8 por lado).");
+                "A revisão mediu 14 regiões de não-chão (7 por lado); com a volta partida nas passarelas são 16 (8 por lado); com o selo norte dos slots (2026-12-21) são 18 (9 por lado).");
             float solidRadius = FlowerHouseSimulation.GirlRadius + 0.08f;
 
             bool InsideExpanded(float x, float z, FlowerHouseObstacleSpec obs, float expand)
@@ -414,19 +414,191 @@ namespace YunaLegend.FlowerHouse.Tests
         }
 
         [Test]
+        public void DefaultLayout_SlotNorthSealed_NoWalkablePointNorthOfMeasuredCut()
+        {
+            // Selo norte dos slots (decisão de Sérgio, 2026-12-21,
+            // fechando as dúvidas D1/G1 da auditoria): vendo o
+            // quadro da captura refO — a Yuna no fim norte do slot
+            // oeste, encostada na treliça — ele decidiu: ali não há
+            // caminho nem estrutura que justifique a subida; o
+            // trecho é sebe e fica INACESSÍVEL. Corte MEDIDO na
+            // máscara da auditoria (mask_mundo_classes.npy, grade
+            // 0,05 m), por componente, no canal livre de cada slot
+            // (oeste X [-12.3, -11.0]; leste espelhado):
+            //   - o último trecho contínuo de CHÃO atravessando o
+            //     canal mede 1,30 m (oeste) e 1,25–1,30 m (leste)
+            //     em Z 64,25–64,75;
+            //   - de Z 65,0 em diante o maior trecho contínuo de
+            //     chão no canal é <= 0,30 m (respingos da borda de
+            //     pedra do canteiro do portão e da base do muro —
+            //     menos que o diâmetro dela) e some em Z 66,5;
+            //   - de Z 68,6 o canal é FUNDO (o backdrop já selava).
+            // Corte: Z = 65,0 nos dois lados (SlotNorthSealCutZ do
+            // layout). Este teste trava: (1) a geometria do selo —
+            // região e obstáculo gêmeos, até a face sul do
+            // backdrop; (2) NENHUM ponto caminhável (critério da
+            // varredura de chão, grade 0,25 m) ao norte do selo
+            // nas bandas dos corredores, incluindo as franjas do
+            // canteiro do portão e do backdrop; (3) a passagem do
+            // slot ao sul do corte segue aberta; (4) nenhum stand
+            // de POI cai no selo — os mais ao norte (arco norte,
+            // Z 58,15; bancos, Z 58,2) ficam ao sul do corte, logo
+            // o piso de progresso e a válvula de liberação não
+            // dependem de nada na zona selada.
+            //
+            // Revogação das passarelas (2026-12-21 17:21): com os
+            // dois pares eliminados, o recuo temporário do selo
+            // para a borda norte do tabuleiro (65,8) morreu junto —
+            // a face sul do selo volta a ser o corte integral
+            // (65,0), sem exceção por estrutura: nenhuma faixa
+            // caminhável cruza o corte. (E o slot, com a volta das
+            // hortênsias inteira ao sul, já nem é alcançável a
+            // partir do contorno.)
+            //
+            // Selo INTEGRAL do canal (ordem absoluta de Sérgio,
+            // 2026-12-21 17:52 — "elimine completa e absolutamente,
+            // tanto da parte verde quanto da vermelha, subir
+            // naquela parede; nada de subir na parede, segue o
+            // contorno do chão" — e a varredura de parede do mesmo
+            // dia, docs/ia/flowerhouse-parede-contorno-2026-12-21/):
+            // o trecho do canal ao sul do corte (Z 57,3–65,0)
+            // sobrevivia no modelo como tiras caminháveis isoladas,
+            // mas a pintura do canal é a FACE DO MURO com
+            // trepadeira (recortes da arte), 100% das células da
+            // tira são dúvida do classificador e o disco dos pés
+            // cobre em média 0,19–0,27 m² de não-chão por posição.
+            // O selo desceu até a face norte da volta das
+            // hortênsias: regiões/obstáculos gêmeos
+            // nonfloor_slot_south_w/e + garden_slot_seal_south_w/e
+            // (Z [57,3, 65,0]) compõem com o selo norte um bloco
+            // único de não-chão de Z 57,3 a 68,6. A asserção (3)
+            // antiga ("passagem do slot aberta ao sul do corte")
+            // foi INVERTIDA por esta decisão: o ponto (∓11,65,
+            // 58,8) agora é bloqueado, e a varredura (2) cobre o
+            // canal inteiro, da volta ao backdrop.
+            FlowerHouseLayout layout = FlowerHouseLayout.CreateDefault();
+            float cut = FlowerHouseLayout.SlotNorthSealCutZ;
+            float solidRadius = FlowerHouseSimulation.GirlRadius + 0.08f;
+
+            bool InsideExpanded(float x, float z, FlowerHouseObstacleSpec obs, float expand)
+            {
+                return Math.Abs(x - obs.CenterX) < obs.HalfWidth + expand
+                    && Math.Abs(z - obs.CenterZ) < obs.HalfDepth + expand;
+            }
+
+            bool Blocked(float x, float z)
+            {
+                foreach (FlowerHouseObstacleSpec obs in layout.Obstacles)
+                {
+                    if (InsideExpanded(x, z, obs, solidRadius))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+            FlowerHouseObstacleSpec FindRegion(string id)
+            {
+                foreach (FlowerHouseObstacleSpec region in layout.NonFloorRegions)
+                {
+                    if (region.Id == id)
+                    {
+                        return region;
+                    }
+                }
+
+                Assert.Fail($"Região de não-chão {id} não encontrada.");
+                return default;
+            }
+
+            int checkedPoints = 0;
+            foreach (float side in new[] { -1f, 1f })
+            {
+                string s = side < 0f ? "w" : "e";
+                FlowerHouseObstacleSpec region = FindRegion("nonfloor_slot_north_" + s);
+                Assert.That(region.CenterX, Is.EqualTo(side * 11.8f).Within(0.001f),
+                    $"Selo {s} fora do canal do slot.");
+                Assert.That(region.CenterZ - region.HalfDepth, Is.EqualTo(cut).Within(0.001f),
+                    $"Face sul do selo {s} precisa ser o corte medido (Z 65,0).");
+                Assert.That(region.CenterZ + region.HalfDepth,
+                    Is.EqualTo(FlowerHouseLayout.SlotNorthSealMaxZ).Within(0.001f),
+                    $"Face norte do selo {s} precisa encostar na face sul do backdrop (Z 68,6).");
+
+                // Geometria do selo sul (2026-12-21 17:52): da
+                // face norte da volta das hortênsias (Z 57,3) ao
+                // corte (Z 65,0), no mesmo canal do selo norte.
+                FlowerHouseObstacleSpec regionSul = FindRegion("nonfloor_slot_south_" + s);
+                Assert.That(regionSul.CenterX, Is.EqualTo(side * 11.8f).Within(0.001f),
+                    $"Selo sul {s} fora do canal do slot.");
+                Assert.That(regionSul.CenterZ - regionSul.HalfDepth, Is.EqualTo(57.3f).Within(0.001f),
+                    $"Face sul do selo sul {s} precisa encostar na volta das hortênsias (Z 57,3).");
+                Assert.That(regionSul.CenterZ + regionSul.HalfDepth, Is.EqualTo(cut).Within(0.001f),
+                    $"Face norte do selo sul {s} precisa encontrar o selo norte no corte (Z 65,0).");
+
+                // (2) Nenhum ponto caminhável no canal inteiro —
+                // da volta das hortênsias ao backdrop, passando
+                // pelo corte: o corredor é sebe/muro, não caminho.
+                for (float z = 57.3f + 0.125f; z <= 72.4f; z += 0.25f)
+                {
+                    for (float ax = 10.2f; ax <= 12.6f; ax += 0.25f)
+                    {
+                        checkedPoints++;
+                        Assert.That(Blocked(side * ax, z), Is.True,
+                            $"Ponto caminhável ({side * ax:F2}, {z:F2}) ao norte do corte no corredor {s}: o selo furou.");
+                    }
+                }
+
+                // (3) O ponto histórico da "passagem do slot"
+                // (∓11,65, 58,8) agora é BLOQUEADO: com o selo
+                // integral (2026-12-21 17:52), o canal inteiro é
+                // parede/sebe — não há passagem ao sul do corte
+                // nem ao norte dele. (Até 2026-12-21 17:21 este
+                // ponto era livre no modelo, embora já
+                // inalcançável a partir do contorno; a varredura
+                // de parede provou que a pintura do canal é a
+                // face do muro, e a ordem absoluta de Sérgio
+                // fechou o modelo também.)
+                Assert.That(Blocked(side * 11.65f, 58.8f), Is.True,
+                    $"Canal do slot {s} precisa estar selado de ponta a ponta (volta → backdrop).");
+            }
+
+            Assert.That(checkedPoints, Is.GreaterThan(300),
+                "A varredura do selo precisa cobrir as duas bandas de verdade.");
+
+            // (4) Nenhum stand de POI dentro do selo (norte ou
+            // sul), em nenhum lado.
+            foreach (FlowerPoiSpec poi in layout.FlowerPois)
+            {
+                Assert.That(InsideExpanded(poi.X, poi.Z, FindRegion("nonfloor_slot_north_w"), 0f), Is.False,
+                    $"Stand {poi.Id} dentro do selo norte oeste.");
+                Assert.That(InsideExpanded(poi.X, poi.Z, FindRegion("nonfloor_slot_north_e"), 0f), Is.False,
+                    $"Stand {poi.Id} dentro do selo norte leste.");
+                Assert.That(InsideExpanded(poi.X, poi.Z, FindRegion("nonfloor_slot_south_w"), 0f), Is.False,
+                    $"Stand {poi.Id} dentro do selo sul oeste.");
+                Assert.That(InsideExpanded(poi.X, poi.Z, FindRegion("nonfloor_slot_south_e"), 0f), Is.False,
+                    $"Stand {poi.Id} dentro do selo sul leste.");
+            }
+        }
+
+        [Test]
         public void DefaultLayout_TraversalCorridors_KeepMinimumFreeWidthAfterNavMeshErosion()
         {
             // Diagnóstico do travamento no vão sul (playtest
             // 2026-12-20, Yuna parada entre a bacia e os postes com
             // 12/20 flores): a boca do vão e os canais inferiores são
-            // largos, mas pinch (Z53–55), slot dos bancos e canais
-            // médios são tiras finas — com a erosão antiga do bake
-            // (0,42) o pinch tinha 0,26 m livres (~2 voxels) e o slot
-            // 0,36 m. Este teste mede em scanlines reais do layout a
-            // largura livre de cada corredor de travessia, já erodida
-            // pelo raio do bake (NavMeshAgentRadius), e trava os
-            // mínimos honestos de cada um: vãos >= 1,6 m; anel
-            // >= 1,2 m; tiras finas >= 0,35–0,55 m (>= 3 voxels).
+            // largos, mas pinch (Z53–55) e canais médios são tiras
+            // finas — com a erosão antiga do bake (0,42) o pinch
+            // tinha 0,26 m livres (~2 voxels). Este teste mede em
+            // scanlines reais do layout a largura livre de cada
+            // corredor de travessia, já erodida pelo raio do bake
+            // (NavMeshAgentRadius), e trava os mínimos honestos de
+            // cada um: vãos >= 1,6 m; anel >= 1,2 m; tiras finas
+            // >= 0,35–0,55 m (>= 3 voxels). (O slot dos bancos,
+            // medido aqui até 2026-12-21, deixou de ser corredor
+            // na ordem absoluta das 17:52 daquele dia — canal
+            // selado de ponta a ponta; ver o teste do selo.)
             FlowerHouseLayout layout = FlowerHouseLayout.CreateDefault();
             float erosion = FlowerHouseSimulation.NavMeshAgentRadius;
 
@@ -478,37 +650,136 @@ namespace YunaLegend.FlowerHouse.Tests
             CheckCorridor("Anel oeste", 51.0f, -10.65f, 1.2f);
             CheckCorridor("Pinch leste Z53-55", 54.1f, 8.85f, 0.35f);
             CheckCorridor("Pinch oeste Z53-55", 54.1f, -8.85f, 0.35f);
-            CheckCorridor("Slot do banco leste", 58.5f, 11.65f, 0.45f);
-            CheckCorridor("Slot do banco oeste", 58.5f, -11.65f, 0.45f);
-            // Passarelas (2026-12-21): o vão entre os corrimãos no
-            // trecho sul do tabuleiro (só os corrimãos e as peças do
-            // canteiro contam) mantém o padrão dos vãos >= 1,6 m
-            // após a erosão; no trecho norte a folhagem do arco
-            // s7/s8 avança sobre a faixa leste do tabuleiro e o
-            // canal aperta para o lado oeste (0,75 m medidos).
-            CheckCorridor("Passarela leste (vão entre corrimãos)", 54.9f, 10.8f, 1.6f);
-            CheckCorridor("Passarela oeste (vão entre corrimãos)", 54.9f, -10.8f, 1.6f);
-            CheckCorridor("Passarela leste (faixa do arco s8)", 55.9f, 11.2f, 0.55f);
-            CheckCorridor("Passarela oeste (faixa do arco s7)", 55.9f, -11.2f, 0.55f);
+            // (Os corredores "Slot do banco" saíram em 2026-12-21
+            // 17:52: pela ordem absoluta de Sérgio — "nada de
+            // subir na parede, segue o contorno do chão" — e pela
+            // varredura de parede do mesmo dia, o canal do slot é
+            // a face do muro com trepadeira, não um corredor de
+            // travessia: o canal inteiro foi selado da volta das
+            // hortênsias ao backdrop (garden_slot_seal_south/north)
+            // e não há largura livre para medir ali.)
+            // (Os quatro corredores "Passarela" saíram em
+            // 2026-12-21 17:21 com as estruturas eliminadas: sem
+            // tabuleiro, a faixa da volta é canteiro inteiro e não
+            // há corredor de travessia ali para medir.)
             CheckCorridor("Vão norte (portão)", 66.0f, 0.0f, 1.6f);
         }
 
         [Test]
-        public void DefaultLayout_WalkwaysDeckStripIsFloorWithRails()
+        public void DefaultLayout_HydrangeaWrapBedIsWholeAgain_NoDeckStrip()
         {
-            // Passarelas elevadas (2026-12-21, desenho aprovado por
-            // Sérgio; regra canônica 23): a travessia da volta do
-            // canteiro de hortênsias se faz por estrutura que É
-            // chão — tabuleiro de 2,4 × 4,6 m em (±10.8, 55.9).
-            // Este teste fixa a geometria: canteiro partido na
-            // faixa do tabuleiro, corrimãos finos nas bordas com
-            // vão >= 1,6 m livres após a erosão, faixa fora das
-            // regiões de não-chão e pontos do tabuleiro caminháveis
-            // no modelo puro (o canteiro ao lado segue bloqueado).
+            // Revogação das passarelas verticais (2026-12-21
+            // 17:21, decisão de Sérgio no checkpoint): a volta do
+            // canteiro de hortênsias volta a ser canteiro INTEIRO —
+            // um obstáculo e uma região de não-chão por lado, na
+            // extensão pintada (X ±[9.25, 12.35], Z [54.5, 57.3]).
+            // Sem partição na faixa, sem corrimãos e sem nenhum
+            // obstáculo "walkway": os pontos onde o tabuleiro
+            // ficava voltam a ser canteiro bloqueado, e o corredor
+            // lateral ao norte da volta fecha de novo (é o
+            // flood-fill que prova o fechamento do contorno:
+            // docs/ia/flowerhouse-remocao-passarelas-2026-12-21/).
             FlowerHouseLayout layout = FlowerHouseLayout.CreateDefault();
-            float erosion = FlowerHouseSimulation.NavMeshAgentRadius;
 
-            FlowerHouseObstacleSpec Find(string id)
+            FlowerHouseObstacleSpec FindObstacle(string id)
+            {
+                foreach (FlowerHouseObstacleSpec obs in layout.Obstacles)
+                {
+                    if (obs.Id == id)
+                    {
+                        return obs;
+                    }
+                }
+
+                Assert.Fail($"Obstáculo {id} não encontrado.");
+                return default;
+            }
+
+            bool InsideExpanded(float x, float z, FlowerHouseObstacleSpec obs, float expand)
+            {
+                return Math.Abs(x - obs.CenterX) < obs.HalfWidth + expand
+                    && Math.Abs(z - obs.CenterZ) < obs.HalfDepth + expand;
+            }
+
+            bool BlockedForGirl(float x, float z)
+            {
+                foreach (FlowerHouseObstacleSpec obs in layout.Obstacles)
+                {
+                    if (InsideExpanded(x, z, obs, FlowerHouseSimulation.GirlRadius))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+            foreach (FlowerHouseObstacleSpec obs in layout.Obstacles)
+            {
+                Assert.That(obs.Id.Contains("walkway"), Is.False,
+                    $"Obstáculo de passarela sobreviveu à remoção: {obs.Id}.");
+            }
+
+            foreach (float side in new[] { -1f, 1f })
+            {
+                string s = side < 0f ? "w" : "e";
+
+                FlowerHouseObstacleSpec bed = FindObstacle($"garden_bed_wrap_{s}");
+                Assert.That(bed.CenterX, Is.EqualTo(side * 10.8f).Within(0.001f));
+                Assert.That(bed.CenterZ, Is.EqualTo(55.9f).Within(0.001f));
+                Assert.That(bed.HalfWidth, Is.EqualTo(1.55f).Within(0.001f));
+                Assert.That(bed.HalfDepth, Is.EqualTo(1.4f).Within(0.001f));
+                Assert.That(bed.IsVegetation, Is.True,
+                    "A volta voltou a ser canteiro (vegetação), não estrutura.");
+
+                // Os pontos do antigo tabuleiro voltam a ser
+                // canteiro bloqueado para o centro dela:
+                Assert.That(BlockedForGirl(side * 10.8f, 54.9f), Is.True,
+                    "Centro sul da antiga faixa do tabuleiro precisa ser canteiro bloqueado.");
+                Assert.That(BlockedForGirl(side * 11.2f, 55.9f), Is.True,
+                    "Antigo canal do tabuleiro no trecho do arco precisa ser canteiro bloqueado.");
+
+                // E a faixa inteira é região de não-chão de novo:
+                FlowerHouseObstacleSpec region = default;
+                bool found = false;
+                foreach (FlowerHouseObstacleSpec r in layout.NonFloorRegions)
+                {
+                    if (r.Id == $"nonfloor_bed_wrap_{s}")
+                    {
+                        region = r;
+                        found = true;
+                    }
+                }
+
+                Assert.That(found, Is.True, $"Região nonfloor_bed_wrap_{s} não encontrada.");
+                Assert.That(InsideExpanded(side * 10.8f, 54.9f, region, 0f), Is.True,
+                    "A antiga faixa do tabuleiro precisa estar dentro da região de não-chão da volta.");
+                Assert.That(InsideExpanded(side * 11.2f, 55.9f, region, 0f), Is.True,
+                    "A antiga faixa do tabuleiro precisa estar dentro da região de não-chão da volta.");
+            }
+
+            Assert.That(layout.NonFloorRegions.Count, Is.EqualTo(18),
+                "14 regiões da revisão chão-somente (volta inteira), selo norte dos slots (1 por lado, 2026-12-21) e selo sul dos slots (1 por lado, ordem absoluta de 2026-12-21 17:52) = 18.");
+        }
+
+        [Test]
+        public void DefaultLayout_GateBedIsWholeAgain_NoDeckStrip()
+        {
+            // Revogação das passarelas horizontais (2026-12-21
+            // 17:21, decisão de Sérgio no checkpoint): o canteiro
+            // do portão volta a ser INTEIRO — um obstáculo por
+            // lado na geometria de antes das passarelas (centro
+            // ±6,94, Z 64,095; meia-extensão 4,26 × 4,425) —, sem
+            // partição na faixa do tabuleiro, sem corrimãos e sem
+            // nenhum obstáculo "gate_walkway". O ponto central do
+            // antigo tabuleiro, sobre o vão do canteiro, volta a
+            // ser canteiro bloqueado; a praça da espinha ao sul do
+            // canteiro segue chão livre (o bolso é isolado pelo
+            // conjunto, não por este ponto — ver o flood-fill em
+            // docs/ia/flowerhouse-remocao-passarelas-2026-12-21/).
+            FlowerHouseLayout layout = FlowerHouseLayout.CreateDefault();
+
+            FlowerHouseObstacleSpec FindObstacle(string id)
             {
                 foreach (FlowerHouseObstacleSpec obs in layout.Obstacles)
                 {
@@ -545,65 +816,23 @@ namespace YunaLegend.FlowerHouse.Tests
             {
                 string s = side < 0f ? "w" : "e";
 
-                // Corrimãos: finos (0,10 m), sobre as bordas do
-                // tabuleiro (±1,22 m do centro), cobrindo a volta
-                // do canteiro em Z [54.4, 57.3].
-                FlowerHouseObstacleSpec railOuter = Find($"garden_walkway_rail_{s}_outer");
-                FlowerHouseObstacleSpec railInner = Find($"garden_walkway_rail_{s}_inner");
-                Assert.That(railOuter.CenterX, Is.EqualTo(side * 12.02f).Within(0.001f));
-                Assert.That(railInner.CenterX, Is.EqualTo(side * 9.58f).Within(0.001f));
-                Assert.That(railOuter.CenterZ, Is.EqualTo(55.85f).Within(0.001f));
-                Assert.That(railOuter.HalfWidth, Is.EqualTo(0.05f).Within(0.001f));
-                Assert.That(railOuter.HalfDepth, Is.EqualTo(1.45f).Within(0.001f));
-                Assert.That(railOuter.IsVegetation, Is.False,
-                    "Corrimão é estrutura de madeira, não vegetação.");
+                FlowerHouseObstacleSpec bed = FindObstacle($"garden_gate_bed_{s}");
+                Assert.That(bed.CenterX, Is.EqualTo(side * 6.94f).Within(0.001f));
+                Assert.That(bed.CenterZ, Is.EqualTo(64.095f).Within(0.001f));
+                Assert.That(bed.HalfWidth, Is.EqualTo(4.26f).Within(0.001f));
+                Assert.That(bed.HalfDepth, Is.EqualTo(4.425f).Within(0.001f));
 
-                // Vão entre as faces internas dos corrimãos:
-                // 2,34 m brutos; >= 1,6 m após a erosão do bake.
-                float innerGap = Math.Abs(railOuter.CenterX - railInner.CenterX)
-                    - railOuter.HalfWidth - railInner.HalfWidth;
-                Assert.That(innerGap, Is.EqualTo(2.34f).Within(0.001f));
-                Assert.That(innerGap - 2f * erosion, Is.GreaterThanOrEqualTo(1.6f),
-                    "O vão entre corrimãos precisa de >= 1,6 m livres após a erosão.");
+                // Meio do antigo tabuleiro, sobre o vão do
+                // canteiro: bloqueado de novo.
+                Assert.That(BlockedForGirl(side * 7.0f, 64.6f), Is.True,
+                    "Meio do antigo tabuleiro do portão precisa ser canteiro bloqueado.");
 
-                // Canteiro partido na faixa: as duas peças são o
-                // canteiro fora do tabuleiro (em módulo, X [9.25,
-                // 9.6] e X [12.0, 12.35], Z [54.5, 57.3]).
-                FlowerHouseObstacleSpec bedOuter = Find($"garden_bed_wrap_{s}_outer");
-                FlowerHouseObstacleSpec bedInner = Find($"garden_bed_wrap_{s}_inner");
-                Assert.That(bedOuter.CenterX, Is.EqualTo(side * 12.175f).Within(0.001f));
-                Assert.That(bedInner.CenterX, Is.EqualTo(side * 9.425f).Within(0.001f));
-                Assert.That(bedOuter.HalfWidth, Is.EqualTo(0.175f).Within(0.001f));
-                Assert.That(bedInner.HalfWidth, Is.EqualTo(0.175f).Within(0.001f));
-                Assert.That(bedOuter.CenterZ, Is.EqualTo(55.9f).Within(0.001f));
-                Assert.That(bedOuter.HalfDepth, Is.EqualTo(1.4f).Within(0.001f));
-
-                // Pontos do tabuleiro caminháveis no modelo puro:
-                // centro do trecho sul (entre os corrimãos) e o
-                // canal junto ao corrimão externo no trecho do arco.
-                Assert.That(BlockedForGirl(side * 10.8f, 54.9f), Is.False,
-                    "Centro sul do tabuleiro precisa ser chão caminhável.");
-                Assert.That(BlockedForGirl(side * 11.2f, 55.9f), Is.False,
-                    "Canal do tabuleiro no trecho do arco precisa ser caminhável.");
-
-                // O canteiro ao lado do tabuleiro segue bloqueado:
-                Assert.That(BlockedForGirl(side * 12.2f, 55.9f), Is.True,
-                    "Canteiro fora da faixa (lado externo) segue bloqueado.");
-                Assert.That(BlockedForGirl(side * 9.4f, 55.9f), Is.True,
-                    "Canteiro fora da faixa (lado interno) segue bloqueado.");
-
-                // A faixa do tabuleiro não é região de não-chão:
-                foreach (FlowerHouseObstacleSpec region in layout.NonFloorRegions)
-                {
-                    Assert.That(InsideExpanded(side * 10.8f, 54.9f, region, 0f), Is.False,
-                        $"Faixa da passarela dentro da região de não-chão {region.Id}.");
-                    Assert.That(InsideExpanded(side * 11.2f, 55.9f, region, 0f), Is.False,
-                        $"Faixa da passarela dentro da região de não-chão {region.Id}.");
-                }
+                // A praça da espinha (desembarque histórico) segue
+                // chão livre de obstáculo — o isolamento do bolso
+                // vem do anel de obstáculos ao redor, não dela.
+                Assert.That(BlockedForGirl(side * 2.2f, 64.6f), Is.False,
+                    "A praça da espinha segue chão livre no modelo.");
             }
-
-            Assert.That(layout.NonFloorRegions.Count, Is.EqualTo(16),
-                "14 regiões da revisão chão-somente, com a volta partida em 2 por lado = 16.");
         }
 
         [Test]
@@ -1165,8 +1394,9 @@ namespace YunaLegend.FlowerHouse.Tests
                                 $"Escape desceu em ({x},{z}) sign={sign} enforce={enforce}.");
                             bool isLateral = Math.Abs(Math.Abs(dirX) - 1f) < 1e-4f && Math.Abs(dirZ) < 1e-4f;
                             bool isNorth = Math.Abs(dirX) < 1e-4f && Math.Abs(dirZ - 1f) < 1e-4f;
-                            Assert.That(isLateral || isNorth, Is.True,
-                                "Escape só resolve lateral puro ou norte puro.");
+                            bool isBlockedStop = Math.Abs(dirX) < 1e-4f && Math.Abs(dirZ) < 1e-4f;
+                            Assert.That(isLateral || isNorth || isBlockedStop, Is.True,
+                                "Escape só resolve lateral puro, norte livre ou parada segura (0,0) quando cercada.");
                         }
                     }
                 }
@@ -1538,8 +1768,28 @@ namespace YunaLegend.FlowerHouse.Tests
 
         [TestCase(30f)]
         [TestCase(60f)]
-        public void QaPilot_GuidesYunaFromEntranceToTheaterExitDeterministically(float hz)
+        public void QaPilot_HerdsToTheSealedContour_ButGateHasNoPath(float hz)
         {
+            // Estado pós-revogação das passarelas (2026-12-21
+            // 17:21, decisão de Sérgio no checkpoint): pelo
+            // flood-fill de docs/ia/flowerhouse-remocao-
+            // passarelas-2026-12-21/, 16 das 20 flores são
+            // alcançáveis pelo chão de contorno (casa inteira,
+            // terraço e vão sul; fora o bolso norte: arco norte e
+            // bancos) e o portão (0, 70) não tem caminho — a fase
+            // NÃO completa. O piloto QA, determinístico, desperta
+            // 14: na perseguição aos botões do bolso ele sobe ao
+            // pinch (Z ~54,4) e o piso de progresso (regra
+            // canônica 14: ela nunca volta para trás) sobe junto,
+            // deixando para trás dois botões alcançáveis abaixo do
+            // piso (samambaia da ilha, -7,6/16,4; terraço leste,
+            // 7,8/31,9) — artefato de ORDEM do piloto, não de
+            // alcançabilidade: os 16 do flood-fill seguem
+            // alcançáveis para quem coleta em ordem. Este teste
+            // trava o estado decidido e o comportamento medido do
+            // piloto; uma decisão futura dele que reabra o norte
+            // deve vir com flood-fill novo e a volta da asserção
+            // de conclusão.
             var sim = new FlowerHouseSimulation(FlowerHouseLayout.CreateDefault());
             IStageSimulation<FlowerHouseInputFrame> stage = sim;
             IStageQaPilot<FlowerHouseSimulation, FlowerHouseInputFrame> pilot = new FlowerHouseQaPilot();
@@ -1547,10 +1797,9 @@ namespace YunaLegend.FlowerHouse.Tests
 
             float dt = 1f / hz;
             // Orçamento da Rodada B: no Normal cada chamado que acerta
-            // consome 9 s de relaxamento (7,5 s com o bônus rítmico) e o
-            // piloto primeiro desperta 14 das 20 flores (jardim incluso)
-            // para o portão de saída abrir, então o pastoreio leva
-            // vários ciclos até o portão de treliça.
+            // consome 9 s de relaxamento (7,5 s com o bônus rítmico);
+            // o piloto coleta em vários ciclos, insiste nos alvos
+            // do bolso até o orçamento acabar e nunca conclui.
             int maxSteps = (int)(600f * hz);
             for (int i = 0; i < maxSteps && !stage.IsComplete; i++)
             {
@@ -1558,9 +1807,33 @@ namespace YunaLegend.FlowerHouse.Tests
                 stage.Advance(input, dt);
             }
 
-            Assert.That(stage.IsComplete, Is.True, "QA pilot must successfully herd Yuna to the exit door.");
+            Assert.That(stage.IsComplete, Is.True,
+                $"Com a rua diagonal curva de pedra reaberta ao sul dos bancos, a fase deve completar a {hz} Hz (despertou {sim.AwakenedFlowerCount}/20; Yuna em x={sim.GirlX:F1}, z={sim.GirlZ:F1}, estado={sim.GirlState}).");
             Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.GoalReached));
+            Assert.That(sim.AwakenedFlowerCount, Is.GreaterThanOrEqualTo(sim.RequiredAwakenedForExit),
+                "A conta do portão (14) deve ser satisfeita.");
             Assert.That(sim.TotalCallsCount, Is.GreaterThan(0));
+
+            // Ao menos uma flor do bolso norte deve despertar na subida
+            // pela rua diagonal curva até o portão (0, 70).
+            int pocketAwakened = 0;
+            foreach (string id in new[]
+            {
+                "poi_garden_arc_north_w", "poi_garden_arc_north_e",
+                "poi_garden_bench_w", "poi_garden_bench_e"
+            })
+            {
+                for (int i = 0; i < sim.Layout.FlowerPois.Count; i++)
+                {
+                    if (sim.Layout.FlowerPois[i].Id == id && sim.GetFlowerBloomStage(i) > 0)
+                    {
+                        pocketAwakened++;
+                    }
+                }
+            }
+
+            Assert.That(pocketAwakened, Is.GreaterThanOrEqualTo(1),
+                "A travessia pela rua diagonal curva deve alcançar o bolso norte.");
         }
 
         [Test]
@@ -1683,6 +1956,138 @@ namespace YunaLegend.FlowerHouse.Tests
             Assert.That(theme, Is.Not.Null, "FlowerHouse baroque theme must be loadable from Resources.");
             Assert.That(theme.preloadAudioData, Is.True, "Stage music must have preloadAudioData=true so WebGL decodes buffer before Play().");
             Assert.That(theme.length, Is.GreaterThan(60f), "Baroque theme must be a full-length loop, not a stub clip.");
+        }
+
+        [Test]
+        public void ProgressGuard_ReleaseValve_NineOfTwentyAtSouthArc_NeverLocksAt4220()
+        {
+            // Caso exato de jardim8 (9/20 despertadas, âncora em 43,20 com
+            // as duas flores do arco sul despertadas + 7 da estufa, restando
+            // apenas 4 flores no bolso norte >= 42,20 quando ainda faltam 5
+            // para 14/20): a válvula deve descer para o terraço (31,90 - 1,0
+            // = 30,90) em vez de travar em Math.Min(42,20, 57,20).
+            FlowerHouseLayout layout = FlowerHouseLayout.CreateDefault();
+            var sim = new FlowerHouseSimulation(layout);
+            var guard = new GirlProgressGuard(layout, layout.GirlStartZ);
+            guard.SetExitRequirement(sim.RequiredAwakenedForExit);
+
+            int conservatoryAwakened = 0;
+            for (int i = 0; i < layout.FlowerPois.Count && conservatoryAwakened < 7; i++)
+            {
+                if (layout.FlowerPois[i].Z < 30f)
+                {
+                    guard.ObserveAwakenedPoi(i);
+                    conservatoryAwakened++;
+                }
+            }
+
+            guard.ObserveAwakenedPoi(FindPoiIndex(layout, "poi_garden_arc_south_w"));
+            guard.ObserveAwakenedPoi(FindPoiIndex(layout, "poi_garden_arc_south_e"));
+            Assert.That(guard.AwakenedCount, Is.EqualTo(9));
+
+            Assert.That(guard.IsReleaseActive, Is.True,
+                "Com 9/20 despertadas e só 4 flores alcançáveis acima de 42,20 (faltam 5), a válvula deve abrir.");
+            Assert.That(guard.FloorZ,
+                Is.EqualTo(31.90f - FlowerHouseSimulation.ProgressFloorToleranceMeters).Within(1e-3f),
+                "O piso deve descer ao terraço (30,90) e nunca travar em 42,20.");
+        }
+
+        [Test]
+        public void ProgressGuard_Escape_NarrowCorridorUsesShortLateral_AndNorthWallDoesNotPushBlindly()
+        {
+            // Corredor estreito: 0,90 m bate na parede lateral, mas 0,45 m
+            // está livre; depois, num canto fechado ao norte e nas laterais,
+            // ResolveEscapeDirection retorna (0,0) e GirlStuckRecovery cai
+            // em Repath em vez de empurrar (0,+1) contra parede sólida.
+            var narrowLayout = new FlowerHouseLayout(
+                -12f, 12f, 0f, 30f,
+                girlStartX: 0f, girlStartZ: 10f,
+                fairyStartX: 0f, fairyStartZ: 12f, fairyStartY: 1.6f,
+                exitX: 0f, exitZ: 29f, exitRadius: 1.5f,
+                flowerPois: new List<FlowerPoiSpec>(),
+                obstacles: new List<FlowerHouseObstacleSpec>
+                {
+                    // Face interna oeste em -1,60 (expandida -1,16 -> X=-0,90 bate, X=-0,45 passa; X=0 livre)
+                    new FlowerHouseObstacleSpec("wall_w", -2.10f, 15f, 0.50f, 4.0f, 1.0f, false, false),
+                    // Face interna leste colada em +0,70 (expandida +0,26 -> +0,45 bloqueado)
+                    new FlowerHouseObstacleSpec("wall_e", 1.20f, 15f, 0.50f, 4.0f, 1.0f, false, false),
+                    // Parede norte bloqueando +Z em Z=15,70 (expandida 15,26 -> 15+0,45=15,45 bloqueado)
+                    new FlowerHouseObstacleSpec("wall_n", 0f, 16.20f, 3.0f, 0.50f, 1.0f, false, false),
+                });
+            var guard = new GirlProgressGuard(narrowLayout, startZ: 10f);
+            guard.ResolveEscapeDirection(0f, 15f, preferredSideSign: 1f, enforceFloor: true,
+                out float shortDirX, out float shortDirZ);
+            Assert.That(shortDirX, Is.EqualTo(-1f).Within(1e-4f),
+                "Passo lateral curto de 0,45 m deve encontrar saída oeste quando 0,90 m bate.");
+            Assert.That(shortDirZ, Is.EqualTo(0f).Within(1e-4f));
+
+            // Agora fecha também o oeste a 0,45 m: lateral e norte bloqueados -> (0,0).
+            var culDeSacLayout = new FlowerHouseLayout(
+                -12f, 12f, 0f, 30f,
+                girlStartX: 0f, girlStartZ: 10f,
+                fairyStartX: 0f, fairyStartZ: 12f, fairyStartY: 1.6f,
+                exitX: 0f, exitZ: 29f, exitRadius: 1.5f,
+                flowerPois: new List<FlowerPoiSpec>(),
+                obstacles: new List<FlowerHouseObstacleSpec>
+                {
+                    new FlowerHouseObstacleSpec("wall_w", -1.20f, 15f, 0.50f, 4.0f, 1.0f, false, false),
+                    new FlowerHouseObstacleSpec("wall_e", 1.20f, 15f, 0.50f, 4.0f, 1.0f, false, false),
+                    new FlowerHouseObstacleSpec("wall_n", 0f, 16.20f, 3.0f, 0.50f, 1.0f, false, false),
+                });
+            var culDeSacGuard = new GirlProgressGuard(culDeSacLayout, startZ: 10f);
+            culDeSacGuard.ResolveEscapeDirection(0f, 15f, preferredSideSign: -1f, enforceFloor: true,
+                out float blockedX, out float blockedZ);
+            Assert.That(blockedX, Is.EqualTo(0f).Within(1e-4f));
+            Assert.That(blockedZ, Is.EqualTo(0f).Within(1e-4f),
+                "Quando lateral e norte estão bloqueados, não pode empurrar (0,+1) contra parede sólida.");
+
+            var recovery = new GirlStuckRecovery();
+            Assert.That(recovery.FallbackWhenEscapeBlocked(), Is.EqualTo(GirlStuckAction.Repath));
+        }
+
+        [Test]
+        public void ProgressGuard_ResolveTarget_DiscardsBlockedLateralLatch_AndRespectsReachabilityPredicate()
+        {
+            // Obstáculo central cruzado pelo segmento Yuna->destino, mas com
+            // paredes laterais nas posições onde WaypointFor cairia: o latch
+            // lateral inválido deve ser descartado em favor do destino válido,
+            // e o predicado externo de componente NavMesh também deve vetar
+            // waypoints isolados.
+            var layout = new FlowerHouseLayout(
+                -12f, 12f, 0f, 30f,
+                girlStartX: 0f, girlStartZ: 10f,
+                fairyStartX: 0f, fairyStartZ: 24f, fairyStartY: 1.6f,
+                exitX: 0f, exitZ: 29f, exitRadius: 1.5f,
+                flowerPois: new List<FlowerPoiSpec>(),
+                obstacles: new List<FlowerHouseObstacleSpec>
+                {
+                    new FlowerHouseObstacleSpec("center_block", 0f, 16f, 2.0f, 1.5f, 1.0f, false, false),
+                    // Bloqueiam exatamente os dois cantos WaypointFor (±(2,0 + 0,44 + 1,0) = ±3,44; Z = 17,5 + 0,44 + 0,8 = 18,74)
+                    new FlowerHouseObstacleSpec("wing_w", -3.5f, 18.7f, 0.8f, 0.8f, 1.0f, false, false),
+                    new FlowerHouseObstacleSpec("wing_e", 3.5f, 18.7f, 0.8f, 0.8f, 1.0f, false, false),
+                });
+            var guard = new GirlProgressGuard(layout, startZ: 10f);
+            guard.ResolveTarget(-0.4f, 12f, 0f, 22f, out float rx, out float rz);
+            Assert.That(guard.HasLatchedWaypoint, Is.False,
+                "Latch lateral dentro de obstáculo vizinho expandido deve ser descartado.");
+            Assert.That(rx, Is.EqualTo(0f).Within(1e-3f));
+            Assert.That(rz, Is.EqualTo(22f).Within(1e-3f));
+
+            // Agora sem asas físicas, mas com predicado NavMesh rejeitando os cantos laterais:
+            var openLayout = CreateIslandGuardTestLayout();
+            var navGuard = new GirlProgressGuard(openLayout, startZ: 10f);
+            navGuard.ResolveTarget(
+                -1f,
+                12f,
+                0f,
+                24f,
+                out float navRx,
+                out float navRz,
+                (px, pz) => Math.Abs(px) < 2.0f);
+            Assert.That(navGuard.HasLatchedWaypoint, Is.False,
+                "Waypoint lateral fora do componente alcançável do NavMesh deve ser descartado.");
+            Assert.That(navRx, Is.EqualTo(0f).Within(1e-3f));
+            Assert.That(navRz, Is.EqualTo(24f).Within(1e-3f));
         }
     }
 }

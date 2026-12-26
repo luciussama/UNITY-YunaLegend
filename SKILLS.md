@@ -27,6 +27,7 @@ enquanto uma skill descreve como executar uma atividade.
 | [yuna-localhost-autoplay](skills/yuna-localhost-autoplay/SKILL.md) | Servir build local, disponibilizar porta/URL e executar toda verificacao de gameplay em WebGL Auto-Play | Node.js, build Unity WebGL e navegador/executor de testes |
 | [yuna-webgl](skills/yuna-webgl/SKILL.md) | Exportar, servir, testar ou publicar a build Web da Unity | Unity com suporte WebGL; Node para o servidor local; acesso ao destino somente para publicação autorizada |
 | [audiovisual-parity-audit](skills/audiovisual-parity-audit/SKILL.md) | Auditar paridade visual/sonora entre a referência autorizada e a implementação Unity | Unity, captura/observação visual e ferramentas de medição adequadas |
+| [yuna-collision-boundary-audit](skills/yuna-collision-boundary-audit/SKILL.md) | Auditoria pos-entrega obrigatoria dos limites de fases desenhadas a mao: mascara por pixel do desenho base, colisao x silhueta, prova no runtime e protocolo de duvida | Desenho base da fase; Python 3; Unity e captura quando a prova exigir |
 
 As três skills `yuna-*` são instruções próprias deste projeto. `imagegen` é uma
 cópia integral da skill de autoria fornecida pelo ambiente, com licença e recursos

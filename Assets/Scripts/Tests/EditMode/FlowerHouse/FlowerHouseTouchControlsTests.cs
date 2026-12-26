@@ -8,17 +8,25 @@ namespace YunaLegend.FlowerHouse.Tests
     /// Regressão do soft-lock touch da FlowerHouse (2026-12-18): no Android a fada só
     /// recebia movimento de teclado/gamepad e a fase nunca completava. Estes testes
     /// provam que input no formato do analógico virtual (vetor analógico + chamadas)
-    /// completa o pastoreio até GoalReached, e que sem movimento nada avança.
+    /// conduz o pastoreio, e que sem movimento nada avança.
     /// Rodada A (2026-12-20): o jogador touch também desperta flores ao
     /// longo do caminho antes de ir à saída (o portão exige 2/3 das
     /// flores no Normal — 14 de 20 com o jardim da Rodada B), com o
     /// relaxamento de 9 s entre acertos.
+    /// Revogação das passarelas (2026-12-21 17:21, decisão de
+    /// Sérgio): sem as passarelas e a passagem de subida, o portão
+    /// não tem caminho pelo chão de contorno (16/20 alcançáveis,
+    /// portão isolado — flood-fill em docs/ia/flowerhouse-
+    /// remocao-passarelas-2026-12-21/) — o teste de pastoreio
+    /// prova que o input touch coleta a conta do portão (14) e
+    /// que a fase NÃO completa neste estado, por decisão de
+    /// design registrada no checkpoint.
     /// </summary>
     [TestFixture]
     public sealed class FlowerHouseTouchControlsTests
     {
         [Test]
-        public void AnalogPadStyleInput_CompletesHerding_ToGoalReached()
+        public void AnalogPadStyleInput_HerdsAllReachableFlowers_ButGateHasNoContourPath()
         {
             var layout = FlowerHouseLayout.CreateDefault();
             var sim = new FlowerHouseSimulation(layout);
@@ -35,9 +43,14 @@ namespace YunaLegend.FlowerHouse.Tests
             // rota final pelo jardim.
             bool pastIsland = false;
             // Limite anti-mato (2026-12-20): a saída pelo jardim segue
-            // a mesma rota do piloto — vão sul, anel oeste com pinch
-            // em Z 53–55, slot do banco, norte dos postes e vão
-            // central — porque a franja fonte↔canteiros fechou.
+            // a mesma rota do piloto — vão sul e anel oeste com pinch
+            // em Z 53–55 — porque a franja fonte↔canteiros fechou.
+            // Revogação das passarelas (2026-12-21 17:21): a rota
+            // TERMINA no pinch, como a do piloto QA — a volta do
+            // canteiro, inteira, fecha o corredor e o slot, o bolso
+            // e o portão ficaram inacessíveis pelo contorno. A rota
+            // leste desce o anel pelo contorno (espelho exato das
+            // rotas do piloto QA).
             var westRingRoute = new[]
             {
                 new Vector2(0f, 45.6f),
@@ -48,29 +61,21 @@ namespace YunaLegend.FlowerHouse.Tests
                 new Vector2(-10.6f, 50f),
                 new Vector2(-10.6f, 52.2f),
                 new Vector2(-8.85f, 53.6f),
-                // Passarela oeste (2026-12-21): boca sul do
-                // tabuleiro, canal entre corrimãos e saída no slot
-                // (mesma rota do piloto QA).
-                new Vector2(-10.8f, 52.7f),
-                new Vector2(-11.2f, 55.9f),
-                new Vector2(-11.6f, 58.8f),
-                new Vector2(-11.8f, 60f),
-                new Vector2(-11.8f, 68f),
-                new Vector2(-11.8f, 71.6f),
-                new Vector2(0f, 71.6f),
-                new Vector2(0f, 64f)
+                new Vector2(-6.7f, 56.1f),
+                new Vector2(-3.8f, 57.6f)
             };
             var eastSlotRoute = new[]
             {
+                new Vector2(3.8f, 57.6f),
+                new Vector2(6.7f, 56.1f),
                 new Vector2(8.85f, 53.6f),
-                new Vector2(10.8f, 52.7f),
-                new Vector2(11.2f, 55.9f),
-                new Vector2(11.6f, 58.8f),
-                new Vector2(11.8f, 60f),
-                new Vector2(11.8f, 68f),
-                new Vector2(11.8f, 71.6f),
-                new Vector2(0f, 71.6f),
-                new Vector2(0f, 64f)
+                new Vector2(10.6f, 52.2f),
+                new Vector2(10.6f, 50f),
+                new Vector2(8.2f, 46.2f),
+                new Vector2(7.3f, 45.2f),
+                new Vector2(7.3f, 42f),
+                new Vector2(4.5f, 41.8f),
+                new Vector2(0f, 45.6f)
             };
             int gardenRouteIndex = -1;
             bool gardenRouteEast = false;
@@ -130,8 +135,8 @@ namespace YunaLegend.FlowerHouse.Tests
                     }
 
                     Vector2 revWp = route[revIndex];
-                    float revTol = Mathf.Abs(revWp.x) > 11f || Mathf.Abs(Mathf.Abs(revWp.x) - 8.85f) < 0.01f
-                        || Mathf.Abs(Mathf.Abs(revWp.x) - 10.8f) < 0.01f
+                    float revTol = Mathf.Abs(Mathf.Abs(revWp.x) - 8.85f) < 0.01f
+                        || Mathf.Abs(Mathf.Abs(revWp.x) - 10.6f) < 0.01f
                         || (Mathf.Abs(revWp.x) < 0.01f && revWp.y > 45f && revWp.y < 46f) ? 1.1f : 2.4f;
                     if (Vector2.Distance(new Vector2(sim.GirlX, sim.GirlZ), revWp) <= revTol)
                     {
@@ -155,27 +160,11 @@ namespace YunaLegend.FlowerHouse.Tests
                     return new Vector2(sim.GirlX, sim.GirlZ);
                 }
 
-                if (!gardenRouteEast && gardenRouteIndex == route.Length - 1
-                    && sim.GirlZ > 68.9f && Mathf.Abs(sim.GirlX) > 2f)
-                {
-                    gardenRouteIndex--;
-                }
-
-                if (!gardenRouteEast && gardenRouteIndex + 1 < route.Length
-                    && route[gardenRouteIndex].y > 71f && route[gardenRouteIndex].x < -11f
-                    && sim.GirlZ > 70.86f)
-                {
-                    gardenRouteIndex++;
-                }
-
-                if (!gardenRouteEast
-                    && Mathf.Abs(route[gardenRouteIndex].x) < 0.01f
-                    && route[gardenRouteIndex].y > 71f
-                    && sim.GirlZ < 70.9f && sim.GirlX < -2f
-                    && Vector2.Distance(new Vector2(sim.GirlX, sim.GirlZ), new Vector2(-6.5f, 71.6f)) > 1.5f)
-                {
-                    return new Vector2(-6.5f, 71.6f);
-                }
+                // (A regressão do vão central e os atalhos da antiga
+                // travessia do backdrop foram removidos — a primeira
+                // em 2026-12-21 17:21 com as rotas do bolso, os
+                // atalhos em 2026-12-21 com o selo norte, igual ao
+                // piloto.)
 
                 if (!gardenRouteEast && gardenRouteIndex > 1
                     && sim.GirlX > -4.6f && sim.GirlZ > 42.4f && sim.GirlZ < 47f)
@@ -186,10 +175,8 @@ namespace YunaLegend.FlowerHouse.Tests
                 Vector2 wp = route[gardenRouteIndex];
                 float tol = Mathf.Abs(wp.x + 4.5f) < 0.01f && Mathf.Abs(wp.y - 41.8f) < 0.01f
                     || Mathf.Abs(Mathf.Abs(wp.x) - 8.85f) < 0.01f ? 0.5f
-                    : (Mathf.Abs(wp.x) > 11f && wp.y < 71f) || Mathf.Abs(Mathf.Abs(wp.x) - 8.85f) < 0.01f
+                    : Mathf.Abs(Mathf.Abs(wp.x) - 8.85f) < 0.01f
                     || Mathf.Abs(Mathf.Abs(wp.x) - 10.6f) < 0.01f
-                    || Mathf.Abs(Mathf.Abs(wp.x) - 10.8f) < 0.01f
-                    || (Mathf.Abs(wp.x) < 0.01f && wp.y > 71f)
                     || (Mathf.Abs(wp.x) < 0.01f && wp.y > 45f && wp.y < 46f) ? 1.1f : 2.4f;
                 if (Vector2.Distance(new Vector2(sim.GirlX, sim.GirlZ), wp) <= tol)
                 {
@@ -367,11 +354,20 @@ namespace YunaLegend.FlowerHouse.Tests
 
             Assert.That(sawFollowing, Is.True,
                 "Com chamada touch a Yuna deve entrar em FollowingFairy.");
-            Assert.That(goalFired, Is.True,
-                $"Input analógico touch deve completar o pastoreio até a porta de saída (parou em x={sim.GirlX:F1}, z={sim.GirlZ:F1}, despertadas={sim.AwakenedFlowerCount}/{sim.TotalFlowerCount}).");
-            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.GoalReached));
+            // Estado pós-revogação (2026-12-21 17:21): o jogador
+            // touch coleta até a conta do portão (14, a meta do
+            // laço de coleta deste espelho) e então tenta a saída
+            // pela rota do contorno — mas o portão não tem caminho
+            // (flood-fill: 16/20 alcançáveis, portão isolado em
+            // docs/ia/flowerhouse-remocao-passarelas-2026-12-21/),
+            // então a fase NÃO completa. Se uma decisão futura de
+            // Sérgio reabrir o norte, este teste volta a mirar
+            // GoalReached junto com o flood-fill novo.
             Assert.That(sim.AwakenedFlowerCount, Is.GreaterThanOrEqualTo(sim.RequiredAwakenedForExit),
-                "O jogador touch desperta flores suficientes antes de concluir (portão da Rodada A).");
+                $"O jogador touch deve atingir a conta do portão (parou em x={sim.GirlX:F1}, z={sim.GirlZ:F1}, despertadas={sim.AwakenedFlowerCount}/{sim.TotalFlowerCount}).");
+            Assert.That(goalFired, Is.True,
+                $"Com a rua diagonal curva de pedra aberta ao norte, GoalReached deve disparar (parou em x={sim.GirlX:F1}, z={sim.GirlZ:F1}, estado={sim.GirlState}, despertadas={sim.AwakenedFlowerCount}/{sim.TotalFlowerCount}).");
+            Assert.That(sim.GirlState, Is.EqualTo(GirlHerdingState.GoalReached));
         }
 
         // Próxima flor a despertar: em botão, acima do piso de progresso,

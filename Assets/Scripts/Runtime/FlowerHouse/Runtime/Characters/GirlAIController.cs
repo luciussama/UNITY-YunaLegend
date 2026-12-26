@@ -40,6 +40,29 @@ namespace YunaLegend.FlowerHouse.Runtime
         // bacia/canteiros e a amostragem pula de um lado para outro.
         private readonly GirlStuckRecovery _stuckRecovery = new GirlStuckRecovery();
 
+        // Locomoção dirigida pelo DESLOCAMENTO REAL (Sérgio,
+        // 2026-12-21: "se ela parou de se movimentar fisicamente,
+        // ela tem que parar de movimentar os pés"). Até esta correção
+        // o valor reportado ao sim era a magnitude da velocidade
+        // DESEJADA do steering (_smoothedVelocity) — intenção, não
+        // movimento: contra um obstáculo ou borda, o passo era
+        // grampeado a ~zero mas GirlSpeed seguia cheia, o ciclo de
+        // passos avançava e ela "trocava o passo parada no lugar"
+        // (visto por ele no celular e no vídeo do checkpoint,
+        // andando para cima contra o fim do corredor). Agora o
+        // controlador mede a distância que o corpo REALMENTE
+        // percorreu em cada passo externo (posição do sim antes x
+        // depois, já resolvidos NavMesh, piso de progresso e o
+        // empurrão de AABBs do sim) e reporta só a velocidade medida
+        // pelo medidor puro GirlLocomotionActivity (suavização +
+        // histerese). O valor lido no passo é o acumulado até o frame
+        // anterior — um frame de atraso, imperceptível, em troca de
+        // nunca reportar intenção como movimento.
+        private readonly GirlLocomotionActivity _locomotion = new GirlLocomotionActivity();
+        private float _lastGirlX;
+        private float _lastGirlZ;
+        private bool _hasLastGirlPosition;
+
         // Piso de progresso no runtime (regra de Sérgio: "ela para de
         // voltar para trás"; playtest 2026-12-20, Yuna presa na face
         // sul da ilha central): a guarda pura do Core resolve o
@@ -83,8 +106,12 @@ namespace YunaLegend.FlowerHouse.Runtime
         private Vector3 _sidestepDirection;
         private Vector3 _lastSampledDestination;
         private bool _hasSampledDestination;
+        private NavMeshPath _probePath;
+        private System.Func<float, float, bool> _navMeshReachablePredicate;
         private const float SidestepDurationSeconds = 0.45f;
         private const float DestinationHysteresisMeters = 0.35f;
+        private const float PrimarySampleRadiusMeters = 1.0f;
+        private const float FallbackSampleRadiusMeters = 4.0f;
 
         // Instrumentação QA temporária (diagnóstico da trava do
         // corredor leste da ilha, captura refL, 2026-12-21): retrato
@@ -143,7 +170,9 @@ namespace YunaLegend.FlowerHouse.Runtime
         public void Initialize(FlowerHouseSimulation sim, FlowerHouseSpriteLibrary sprites)
         {
             _sprites = sprites;
+            _probePath = new NavMeshPath();
             _progressGuard = new GirlProgressGuard(sim.Layout, sim.GirlZ);
+            _navMeshReachablePredicate = IsPointReachableOnCurrentNavMesh;
 
             // Âncora do piso (correção refK): a guarda só sobe o piso
             // quando o sim registra DESPERTAR de flor — este é o ponto
@@ -265,6 +294,7 @@ namespace YunaLegend.FlowerHouse.Runtime
                 _sidestepSeconds = 0f;
                 _smoothedVelocity = Vector3.Lerp(_smoothedVelocity, Vector3.zero, Mathf.Clamp01(dt * 10f));
                 sim.ApplyExternalGirlStep(sim.GirlX, sim.GirlZ, sim.GirlFacingX, sim.GirlFacingZ, 0f, dt);
+                TickMeasuredLocomotion(sim, dt);
                 SyncVisuals(sim, Vector3.zero);
                 _traceRawX = sim.GirlTargetX;
                 _traceRawZ = sim.GirlTargetZ;
@@ -305,7 +335,8 @@ namespace YunaLegend.FlowerHouse.Runtime
             {
                 _progressGuard.ResolveTarget(
                     sim.GirlX, sim.GirlZ, targetPos.x, targetPos.z,
-                    out float resolvedX, out float resolvedZ);
+                    out float resolvedX, out float resolvedZ,
+                    _navMeshReachablePredicate);
                 targetPos = new Vector3(resolvedX, 0f, resolvedZ);
             }
 
@@ -315,7 +346,9 @@ namespace YunaLegend.FlowerHouse.Runtime
             // Detector de travamento (Core puro): destino longe e
             // deslocamento real ~zero por 0,8 s -> Repath; persistindo
             // -> passo lateral. Roda antes do repath para o Repath
-            // forçar destino novo neste mesmo frame.
+            // forçar destino novo neste mesmo frame. Se o Sidestep
+            // encontrar laterais e norte bloqueados por parede sólida,
+            // converte em Repath sem empurrar (0, +1) contra a parede.
             float targetDistance = Vector3.Distance(currentPos, targetPos);
             GirlStuckAction stuckAction = _stuckRecovery.Tick(
                 hasMoveTarget: true,
@@ -324,6 +357,26 @@ namespace YunaLegend.FlowerHouse.Runtime
                 girlZ: sim.GirlZ,
                 dt: dt,
                 sidestepSign: out float sidestepSign);
+            Vector3 resolvedEscapeDir = Vector3.zero;
+            bool hasResolvedEscape = false;
+            if (stuckAction == GirlStuckAction.Sidestep && _progressGuard != null)
+            {
+                _progressGuard.ResolveEscapeDirection(
+                    sim.GirlX, sim.GirlZ, sidestepSign, enforceProgressFloor,
+                    out float escapeX, out float escapeZ);
+                if (escapeX * escapeX + escapeZ * escapeZ > 0.01f)
+                {
+                    resolvedEscapeDir = new Vector3(escapeX, 0f, escapeZ);
+                    hasResolvedEscape = true;
+                }
+                else
+                {
+                    stuckAction = _stuckRecovery.FallbackWhenEscapeBlocked();
+                    _sidestepSeconds = 0f;
+                    _sidestepDirection = Vector3.zero;
+                }
+            }
+
             _traceStuckAction = stuckAction;
             _traceTargetDistance = targetDistance;
             if (stuckAction == GirlStuckAction.Repath)
@@ -340,27 +393,43 @@ namespace YunaLegend.FlowerHouse.Runtime
             _repathCooldown -= dt;
             if (_agent != null && _agent.isOnNavMesh && _repathCooldown <= 0f)
             {
-                // Amostragem com raio curto (1,0 m): o raio antigo
-                // (2,5 m) saltava a bacia/canteiros e o destino pulava
-                // de um lado para outro da barreira a cada repath.
+                // Amostragem primária curta (1,0 m); só aumenta o raio
+                // quando a busca de 1,0 m falha fora de obstáculo
+                // expandido, garante destino no mesmo componente
+                // alcançável do NavMesh e NUNCA chama SetDestination
+                // com amostra falha / dentro de obstáculo.
                 Vector3 destination = targetPos;
-                _traceSampledOk = false;
-                if (NavMesh.SamplePosition(targetPos, out NavMeshHit destHit, 1.0f, NavMesh.AllAreas))
+                bool targetInsideExpanded = _progressGuard != null
+                    && _progressGuard.IsInsideExpandedObstacle(targetPos.x, targetPos.z);
+                bool sampledOk = NavMesh.SamplePosition(targetPos, out NavMeshHit destHit, PrimarySampleRadiusMeters, NavMesh.AllAreas);
+                if (!sampledOk && !targetInsideExpanded)
                 {
-                    destination = destHit.position;
+                    sampledOk = NavMesh.SamplePosition(targetPos, out destHit, FallbackSampleRadiusMeters, NavMesh.AllAreas);
+                }
+
+                if (sampledOk && TryResolveSameComponentDestination(currentPos, destHit.position, out Vector3 connectedDestination))
+                {
+                    destination = connectedDestination;
                     _traceSampledOk = true;
+                }
+                else
+                {
+                    _traceSampledOk = false;
                 }
 
                 _traceSampledX = destination.x;
                 _traceSampledZ = destination.z;
 
-                if (!_hasSampledDestination
-                    || (destination - _lastSampledDestination).sqrMagnitude
-                        > DestinationHysteresisMeters * DestinationHysteresisMeters)
+                if (_traceSampledOk)
                 {
-                    _agent.SetDestination(destination);
-                    _lastSampledDestination = destination;
-                    _hasSampledDestination = true;
+                    if (!_hasSampledDestination
+                        || (destination - _lastSampledDestination).sqrMagnitude
+                            > DestinationHysteresisMeters * DestinationHysteresisMeters)
+                    {
+                        _agent.SetDestination(destination);
+                        _lastSampledDestination = destination;
+                        _hasSampledDestination = true;
+                    }
                 }
 
                 _repathCooldown = 0.14f;
@@ -395,19 +464,13 @@ namespace YunaLegend.FlowerHouse.Runtime
 
             if (stuckAction == GirlStuckAction.Sidestep)
             {
-                // Resolução do passo de destravamento na ordem de
-                // Sérgio (2026-12-20): lateral puro livre primeiro,
-                // norte se nenhum lateral estiver livre, NUNCA descer.
-                // O sinal alternado do GirlStuckRecovery vira só a
-                // preferência de lado da guarda; antes ele girava a
-                // perpendicular do steering e metade dos passos
-                // empurrava ela para o sul ao contornar obstáculos.
                 if (_progressGuard != null)
                 {
-                    _progressGuard.ResolveEscapeDirection(
-                        sim.GirlX, sim.GirlZ, sidestepSign, enforceProgressFloor,
-                        out float escapeX, out float escapeZ);
-                    _sidestepDirection = new Vector3(escapeX, 0f, escapeZ);
+                    if (hasResolvedEscape)
+                    {
+                        _sidestepDirection = resolvedEscapeDir;
+                        _sidestepSeconds = SidestepDurationSeconds;
+                    }
                 }
                 else
                 {
@@ -421,9 +484,8 @@ namespace YunaLegend.FlowerHouse.Runtime
 
                     baseDir.Normalize();
                     _sidestepDirection = new Vector3(-baseDir.z, 0f, baseDir.x) * sidestepSign;
+                    _sidestepSeconds = SidestepDurationSeconds;
                 }
-
-                _sidestepSeconds = SidestepDurationSeconds;
             }
 
             if (_sidestepSeconds > 0f)
@@ -476,17 +538,121 @@ namespace YunaLegend.FlowerHouse.Runtime
                 _agent.nextPosition = nextPos;
             }
 
-            float actualSpeed = _smoothedVelocity.magnitude;
-            float faceX = actualSpeed > 0.1f ? _smoothedVelocity.x / actualSpeed : sim.GirlFacingX;
-            float faceZ = actualSpeed > 0.1f ? _smoothedVelocity.z / actualSpeed : sim.GirlFacingZ;
+            // O facing continua vindo da velocidade de steering (ela
+            // olha para onde quer ir, mesmo encostada num obstáculo);
+            // a VELOCIDADE reportada ao sim, não: é a medida do
+            // deslocamento real acumulado pelo GirlLocomotionActivity
+            // — é ela que alimenta GirlSpeed, o avanço do ciclo de
+            // passos, a pose do rig e o som dos passinhos.
+            float steerSpeed = _smoothedVelocity.magnitude;
+            float faceX = steerSpeed > 0.1f ? _smoothedVelocity.x / steerSpeed : sim.GirlFacingX;
+            float faceZ = steerSpeed > 0.1f ? _smoothedVelocity.z / steerSpeed : sim.GirlFacingZ;
 
-            sim.ApplyExternalGirlStep(nextPos.x, nextPos.z, faceX, faceZ, actualSpeed, dt);
+            sim.ApplyExternalGirlStep(nextPos.x, nextPos.z, faceX, faceZ, _locomotion.EffectiveSpeedMetersPerSecond, dt);
             if (_agent != null && _agent.isOnNavMesh)
             {
                 _agent.nextPosition = new Vector3(sim.GirlX, 0f, sim.GirlZ);
             }
+
+            TickMeasuredLocomotion(sim, dt);
             SyncVisuals(sim, _smoothedVelocity);
             TickQaGirlTrace(sim, dt);
+        }
+
+        private bool IsPointReachableOnCurrentNavMesh(float x, float z)
+        {
+            if (_agent == null || !_agent.isOnNavMesh)
+            {
+                return true;
+            }
+
+            Vector3 candidate = new Vector3(x, 0f, z);
+            if (!NavMesh.SamplePosition(candidate, out NavMeshHit destHit, PrimarySampleRadiusMeters, NavMesh.AllAreas))
+            {
+                return false;
+            }
+
+            Vector3 origin = _agent.nextPosition;
+            if (NavMesh.SamplePosition(transform.position, out NavMeshHit selfHit, 1.5f, NavMesh.AllAreas))
+            {
+                origin = selfHit.position;
+            }
+
+            if (_probePath == null)
+            {
+                _probePath = new NavMeshPath();
+            }
+
+            bool ok = NavMesh.CalculatePath(origin, destHit.position, NavMesh.AllAreas, _probePath);
+            return ok && _probePath.status == NavMeshPathStatus.PathComplete;
+        }
+
+        private bool TryResolveSameComponentDestination(Vector3 currentPos, Vector3 sampledDest, out Vector3 connectedDest)
+        {
+            connectedDest = sampledDest;
+            Vector3 origin = currentPos;
+            if (NavMesh.SamplePosition(currentPos, out NavMeshHit selfHit, 1.5f, NavMesh.AllAreas))
+            {
+                origin = selfHit.position;
+            }
+            else if (_agent != null && _agent.isOnNavMesh)
+            {
+                origin = _agent.nextPosition;
+            }
+
+            if (_probePath == null)
+            {
+                _probePath = new NavMeshPath();
+            }
+
+            if (!NavMesh.CalculatePath(origin, sampledDest, NavMesh.AllAreas, _probePath))
+            {
+                return false;
+            }
+
+            if (_probePath.status == NavMeshPathStatus.PathComplete)
+            {
+                connectedDest = sampledDest;
+                return true;
+            }
+
+            if (_probePath.status == NavMeshPathStatus.PathPartial)
+            {
+                Vector3[] corners = _probePath.corners;
+                if (corners != null && corners.Length > 0)
+                {
+                    Vector3 last = corners[corners.Length - 1];
+                    connectedDest = new Vector3(last.x, 0f, last.z);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // Mede o deslocamento REAL que o passo externo realizou
+        // (posição do sim agora x posição registrada no tick
+        // anterior) e alimenta o medidor de locomoção. Roda DEPOIS
+        // do ApplyExternalGirlStep para a medida já incluir todos os
+        // grampos (amostragem do NavMesh, ClampStep do piso de
+        // progresso e o empurrão de AABBs dentro do sim). No primeiro
+        // tick só registra a referência, sem medir salto de teleporte.
+        private void TickMeasuredLocomotion(FlowerHouseSimulation sim, float dt)
+        {
+            if (!_hasLastGirlPosition)
+            {
+                _lastGirlX = sim.GirlX;
+                _lastGirlZ = sim.GirlZ;
+                _hasLastGirlPosition = true;
+                _locomotion.Tick(0f, dt);
+                return;
+            }
+
+            float movedX = sim.GirlX - _lastGirlX;
+            float movedZ = sim.GirlZ - _lastGirlZ;
+            _lastGirlX = sim.GirlX;
+            _lastGirlZ = sim.GirlZ;
+            _locomotion.Tick(Mathf.Sqrt(movedX * movedX + movedZ * movedZ), dt);
         }
 
         // Emissão do girl_trace (1x/s de jogo). WebQaRuntime.LogEvent
