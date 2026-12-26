@@ -20,6 +20,55 @@ namespace YunaLegend.Theatre.Tests
         private const string CanonicalYunaRigPrefabPath = "Assets/Art/Illustrated25D/Yuna/Rig2D/DarkRoom_YunaRig2D.prefab";
 
         [Test]
+        public void V410AllSupportsHangFromFixedRiggingAndHaveNoLandingRings()
+        {
+            EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            try
+            {
+                Transform platforms = GameObject.Find("Platforms").transform;
+                Assert.AreEqual(TheatreRhythmRoute.Count, platforms.childCount);
+                for (int i = 0; i < platforms.childCount; i++)
+                {
+                    Transform platform = platforms.GetChild(i);
+                    var cables = platform.GetComponentsInChildren<TheatreSuspensionView>();
+                    int expected = TheatreRhythmRoute.Kind(i) == TheatreSupportKind.Spotlight ? 1 : 2;
+                    Assert.AreEqual(expected, cables.Length, "support " + i);
+                    foreach (var cable in cables)
+                    {
+                        Assert.AreEqual(44f, cable.RiggingTopY);
+                        var renderer = cable.GetComponent<SpriteRenderer>();
+                        Assert.AreEqual(44f, renderer.bounds.max.y, 0.001f);
+                        Assert.AreEqual(cable.Attachment.y, renderer.bounds.min.y, 0.001f);
+                        if (TheatreRhythmRoute.IsMoving(i))
+                        {
+                            foreach (float offset in new[] { -0.4f, 0.4f, 0f })
+                            {
+                                Vector3 position = platform.position;
+                                position.y = TheatreRhythmRoute.Top(i) - 0.14f + offset;
+                                platform.position = position;
+                                cable.Refresh();
+                                Assert.AreEqual(44f, renderer.bounds.max.y, 0.001f);
+                                Assert.AreEqual(cable.Attachment.y, renderer.bounds.min.y, 0.001f);
+                            }
+                        }
+                    }
+                    Assert.AreEqual(new Vector2(TheatreRhythmRoute.SupportWidth(i), 0.28f),
+                        platform.GetComponent<BoxCollider2D>().size);
+                }
+                var transforms = UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsSortMode.None);
+                Assert.IsFalse(Array.Exists(transforms, t => t.name.StartsWith("RoutePulse_")));
+                Assert.IsNotNull(GameObject.Find("HerSpot_Ring"));
+                Assert.AreEqual(18, Array.FindAll(transforms, t => t.name == "SlideRope").Length);
+                var lighting = UnityEngine.Object.FindFirstObjectByType<TheatreRhythmLighting>();
+                Assert.AreEqual(0, new SerializedObject(lighting).FindProperty("platformRings").arraySize);
+            }
+            finally
+            {
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
+            }
+        }
+
+        [Test]
         public void V49RunPoseIsBoundAndKeepsNormalHeightAndFootLine()
         {
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
@@ -112,7 +161,7 @@ namespace YunaLegend.Theatre.Tests
                         float ropeX = TheatreRhythmRoute.X(index) + side * 1.48f * 0.24f;
                         Assert.IsTrue(Array.Exists(transforms, t => t.name == "SuspensionRopePlaceholder"
                             && Mathf.Abs(t.position.x - ropeX) < 0.001f
-                            && Mathf.Abs(t.position.y - (TheatreRhythmRoute.Top(index) + 1.2f)) < 0.001f));
+                            && Mathf.Abs(t.position.y - ((TheatreRhythmRoute.Top(index) + 44f) * 0.5f)) < 0.001f));
                     }
                 }
                 var director = UnityEngine.Object.FindFirstObjectByType<TheatreStageDirector>();

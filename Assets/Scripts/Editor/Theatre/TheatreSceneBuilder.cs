@@ -17,6 +17,7 @@ namespace YunaLegend.EditorScripts
     /// </summary>
     public static class TheatreSceneBuilder
     {
+        public const float RiggingTopY = 44.0f;
         public const string ScenePath = "Assets/Scenes/Theatre_Gameplay.unity";
         public const string YunaRigPrefabPath = "Assets/Art/Illustrated25D/Yuna/Rig2D/DarkRoom_YunaRig2D.prefab";
         public const string TheatreRigPartsFolder = "Assets/Art/Theatre/Resources/Theatre/YunaRig2D";
@@ -524,7 +525,7 @@ namespace YunaLegend.EditorScripts
                 var platform = new GameObject(kind + "Placeholder_" + i);
                 platform.transform.SetParent(root, false);
                 platform.transform.position = new Vector3(x, top - 0.14f, 0f);
-                BuildSupportVisual(kind, platform.transform, TheatreRhythmRoute.IsMoving(i) ? platform.transform : root,
+                BuildSupportVisual(kind, platform.transform, platform.transform,
                     pixel, x, top, width, supportSprites[kind]);
                 if (TheatreRhythmRoute.IsDrum(i))
                 {
@@ -570,30 +571,32 @@ namespace YunaLegend.EditorScripts
             }
         }
 
-        private static void AddSupportRope(Transform root, Sprite pixel, float x, float top, float length)
+        private static void AddSupportRope(Transform root, Sprite pixel, float x, float top)
         {
+            float length = RiggingTopY - top;
             var rope = CreateSpriteGo("SuspensionRopePlaceholder", root, pixel, 11, new Vector3(x, top + length * 0.5f, 0f));
             FitSpriteWorldSize(rope, pixel, .035f, length);
             rope.GetComponent<SpriteRenderer>().color = new Color(.45f, .39f, .26f);
+            rope.AddComponent<TheatreSuspensionView>().Bind(root, new Vector3(x, top, 0f), RiggingTopY);
         }
 
-        private static void SupportMetrics(TheatreSupportKind kind, out float height, out float topInset, out float widthCap, out float ropeLength, out float ropeSpread)
+        private static void SupportMetrics(TheatreSupportKind kind, out float height, out float topInset, out float widthCap, out float ropeSpread)
         {
             ropeSpread = 0.42f;
             // Medidas dos sprites pintados (v4.4): altura em unidades, recuo da
             // superficie de pouso a partir do topo do sprite recortado, teto de
-            // largura visual e comprimento da corda (0 = apoio sem suspensao).
+            // largura visual. A suspensao termina no urdimento, fora do quadro.
             switch (kind)
             {
-                case TheatreSupportKind.Lantern: height = 1.05f; topInset = 0.42f; widthCap = 3.4f; ropeLength = 2.6f; break;
-                case TheatreSupportKind.LightBox: height = 0.55f; topInset = 0.00f; widthCap = 3.4f; ropeLength = 2.6f; break;
-                case TheatreSupportKind.SceneryBar: height = 0.95f; topInset = 0.42f; widthCap = 3.4f; ropeLength = 2.6f; break;
-                case TheatreSupportKind.Spotlight: height = 1.50f; topInset = 0.43f; widthCap = 1.15f; ropeLength = 0f; break;
-                case TheatreSupportKind.GridWalkway: height = 1.80f; topInset = 0.82f; widthCap = 3.4f; ropeLength = 2.0f; break;
-                case TheatreSupportKind.GridDeck: height = 1.20f; topInset = 0.37f; widthCap = 3.4f; ropeLength = 2.0f; break;
-                case TheatreSupportKind.RopeBar: height = 0.42f; topInset = 0.10f; widthCap = 3.4f; ropeLength = 3.4f; break;
-                case TheatreSupportKind.Drum: height = 1.85f; topInset = 0.247f; widthCap = 1.48f; ropeLength = 2.4f; ropeSpread = 0.24f; break;
-                default: height = 1.20f; topInset = 0.20f; widthCap = 3.4f; ropeLength = 2.6f; break; // Scaffold
+                case TheatreSupportKind.Lantern: height = 1.05f; topInset = 0.42f; widthCap = 3.4f; break;
+                case TheatreSupportKind.LightBox: height = 0.55f; topInset = 0.00f; widthCap = 3.4f; break;
+                case TheatreSupportKind.SceneryBar: height = 0.95f; topInset = 0.42f; widthCap = 3.4f; break;
+                case TheatreSupportKind.Spotlight: height = 1.50f; topInset = 0.43f; widthCap = 1.15f; break;
+                case TheatreSupportKind.GridWalkway: height = 1.80f; topInset = 0.82f; widthCap = 3.4f; break;
+                case TheatreSupportKind.GridDeck: height = 1.20f; topInset = 0.37f; widthCap = 3.4f; break;
+                case TheatreSupportKind.RopeBar: height = 0.42f; topInset = 0.10f; widthCap = 3.4f; break;
+                case TheatreSupportKind.Drum: height = 1.85f; topInset = 0.247f; widthCap = 1.48f; ropeSpread = 0.24f; break;
+                default: height = 1.20f; topInset = 0.20f; widthCap = 3.4f; break; // Scaffold
             }
         }
 
@@ -602,15 +605,17 @@ namespace YunaLegend.EditorScripts
         // cordas de suspensao continuam procedurais nos tipos pendurados.
         private static void BuildSupportVisual(TheatreSupportKind kind, Transform platform, Transform root, Sprite pixel, float x, float top, float width, Sprite sprite)
         {
-            SupportMetrics(kind, out float height, out float topInset, out float widthCap, out float ropeLength, out float ropeSpread);
+            SupportMetrics(kind, out float height, out float topInset, out float widthCap, out float ropeSpread);
             float visualWidth = Mathf.Min(width, widthCap);
             var go = CreateSpriteGo("Visual", platform, sprite, 12, new Vector3(x, top + (topInset - 0.5f) * height, 0f));
             FitSpriteWorldSize(go, sprite, visualWidth, height);
-            if (ropeLength > 0f)
+            if (kind == TheatreSupportKind.Spotlight)
             {
-                AddSupportRope(root, pixel, x - visualWidth * ropeSpread, top, ropeLength);
-                AddSupportRope(root, pixel, x + visualWidth * ropeSpread, top, ropeLength);
+                AddSupportRope(root, pixel, x, top + topInset * height);
+                return;
             }
+            AddSupportRope(root, pixel, x - visualWidth * ropeSpread, top);
+            AddSupportRope(root, pixel, x + visualWidth * ropeSpread, top);
         }
 
         private static void CreateTable(string name, Transform parent, Sprite sprite, float centerX, float topY)
@@ -874,14 +879,7 @@ namespace YunaLegend.EditorScripts
                 AssetDatabase.CreateAsset(material, materialPath);
             }
             overlay.GetComponent<SpriteRenderer>().sharedMaterial = material;
-            var rings = new SpriteRenderer[TheatreRhythmRoute.Count];
-            for (int i = 0; i < rings.Length; i++)
-            {
-                var light = CreateSpriteGo("RoutePulse_" + i, root.transform, ring, 88,
-                    new Vector3(TheatreRhythmRoute.X(i), TheatreRhythmRoute.Top(i) + 0.03f, 0f));
-                FitSpriteWorldSize(light, ring, 1.4f, 0.45f);
-                rings[i] = light.GetComponent<SpriteRenderer>();
-            }
+            var rings = Array.Empty<SpriteRenderer>();
             root.AddComponent<TheatreRhythmLighting>().Bind(act, player.transform, fairy.transform,
                 overlay.GetComponent<SpriteRenderer>(), rings);
 
