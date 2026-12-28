@@ -114,7 +114,7 @@ namespace YunaLegend.Theatre.Tests
             try
             {
                 var end = TheatreCurtainSlide.Sample(TheatreCurtainSlide.DurationSeconds);
-                Assert.AreEqual(new Vector3(end.X + 0.5f, end.Y), GameObject.Find("HerSpot").transform.position);
+                Assert.AreEqual(new Vector3(end.X + 0.5f, TheatreCurtainSlide.StageFloorY), GameObject.Find("HerSpot").transform.position);
                 var cone = GameObject.Find("HerSpot_Cone").GetComponent<SpriteRenderer>();
                 var ring = GameObject.Find("HerSpot_Ring").GetComponent<SpriteRenderer>();
                 Assert.AreEqual(new Color(1f, 217f / 255f, 160f / 255f, 0.94f), cone.color);

@@ -375,6 +375,7 @@ namespace YunaLegend.Theatre.Runtime
             EnsureMurmur();
             if (murmurLabel != null)
             {
+                murmurLabel.transform.parent.gameObject.SetActive(true);
                 murmurLabel.gameObject.SetActive(true);
             }
             if (murmurSource != null && murmurSource.clip != null && !murmurSource.isPlaying)
@@ -387,6 +388,7 @@ namespace YunaLegend.Theatre.Runtime
         {
             if (murmurLabel != null)
             {
+                murmurLabel.transform.parent.gameObject.SetActive(false);
                 murmurLabel.gameObject.SetActive(false);
             }
         }
@@ -402,8 +404,10 @@ namespace YunaLegend.Theatre.Runtime
             {
                 return;
             }
+            var card = new GameObject("BurburinhoDialogue", typeof(RectTransform), typeof(Image));
+            card.transform.SetParent(canvas.transform, false);
             var go = new GameObject("BurburinhoAiNao", typeof(RectTransform), typeof(Text));
-            go.transform.SetParent(canvas.transform, false);
+            go.transform.SetParent(card.transform, false);
             var rect = go.GetComponent<RectTransform>();
             rect.anchorMin = new Vector2(0.5f, 0.78f);
             rect.anchorMax = new Vector2(0.5f, 0.78f);
@@ -416,7 +420,9 @@ namespace YunaLegend.Theatre.Runtime
             murmurLabel.alignment = TextAnchor.MiddleCenter;
             murmurLabel.color = new Color(1f, 0.95f, 0.85f);
             murmurLabel.raycastTarget = false;
+            DialoguePanelView.Bind(card.GetComponent<RectTransform>(), null, murmurLabel);
             go.SetActive(false);
+            card.SetActive(false);
 
             murmurSource = gameObject.AddComponent<AudioSource>();
             murmurSource.clip = CreateMurmurPlaceholderClip();
@@ -458,7 +464,7 @@ namespace YunaLegend.Theatre.Runtime
 
         public void OnPlayerReachedExit()
         {
-            if (complete || !player.IsGroundedOnFurniture
+            if (complete || (!player.IsGroundedOnFurniture && !player.IsGroundedOnStageFloor)
                 || (actOne.State != TheatreActOneState.ActComplete && !actOne.CompleteAct()))
             {
                 return;
@@ -469,7 +475,7 @@ namespace YunaLegend.Theatre.Runtime
             {
                 completionPanel.SetActive(true);
             }
-            WebQaRuntime.LogEvent("theatre_act1_complete", "version=4.14;checkpoint=ato1-fim");
+            WebQaRuntime.LogEvent("theatre_act1_complete", "version=4.15;checkpoint=ato1-fim");
         }
 
         private void HideTitle()

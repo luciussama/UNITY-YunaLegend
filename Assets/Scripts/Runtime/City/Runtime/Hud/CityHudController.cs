@@ -345,7 +345,7 @@ namespace YunaLegend.City.Runtime
                 _touchActionLabel.text = actionLabel;
             }
 
-            bool showTouch = (Input.touchSupported || Screen.width < 900)
+            bool showTouch = TouchControlVisibility.HasTouch
                 && (run.Phase == CityPhase.Exploring || (run.Phase == CityPhase.CatRoomMiniStage && !run.CatRoom.HasVisibleDialogue));
             SetActive(_touchControlsRoot, showTouch);
         }

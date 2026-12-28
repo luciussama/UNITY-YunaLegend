@@ -136,7 +136,7 @@ namespace YunaLegend.BearChase.Runtime
             RefreshResponsiveLayout(force: false);
             if (mobileArrows != null)
             {
-                mobileArrows.SetActive(Application.isMobilePlatform || Touchscreen.current != null);
+                mobileArrows.SetActive(TouchControlVisibility.HasTouch);
             }
         }
 
@@ -431,7 +431,7 @@ namespace YunaLegend.BearChase.Runtime
             region.offsetMin = region.offsetMax = Vector2.zero;
             CreateMobileArrow(false);
             CreateMobileArrow(true);
-            mobileArrows.SetActive(Application.isMobilePlatform || Touchscreen.current != null);
+            mobileArrows.SetActive(TouchControlVisibility.HasTouch);
         }
 
         private void CreateMobileArrow(bool right)

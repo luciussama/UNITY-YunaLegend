@@ -84,6 +84,14 @@ namespace YunaLegend.Presentation
 
         private void NormalizeChrome()
         {
+            foreach (LayoutGroup layout in Panel.GetComponentsInChildren<LayoutGroup>(true))
+            {
+                layout.enabled = false;
+            }
+            foreach (ContentSizeFitter fitter in Panel.GetComponentsInChildren<ContentSizeFitter>(true))
+            {
+                fitter.enabled = false;
+            }
             // Decoration from legacy cards cannot compete with the shared paper card.
             decorations = Panel.GetComponentsInChildren<Graphic>(true);
             foreach (Graphic graphic in decorations)

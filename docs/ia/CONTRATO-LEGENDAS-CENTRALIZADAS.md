@@ -21,3 +21,7 @@ Altura medida pelo texto renderizado, sem rodapé vazio. Nome e corpo compartilh
 Usar os componentes compartilhados, nunca outro apresentador local. Alterações futuras de aparência e posição devem ocorrer no contrato/controladora. `MobileDialoguePresenter` permanece como compatibilidade de UI antiga/dicas e ignora quadros registrados; não é a autoridade das legendas ativas. Títulos de capítulos, HUD de objetivos e textos de resultados não são quadros de diálogo.
 
 As vozes continuam regidas por `DialogueVoice` e `DialogueVoicePolicy`. Preservar os contratos permanentes das seções11 e12 de `AGENTS.md`. Validar textos curtos/longos, narração sem nome, quadros simultâneos, escala, rolagem e avanço. Telemetria `dialogue_layout` só existe com QA opt-in e permite conferir os tamanhos reais na build WebGL localhost.
+
+### Densidade nativa macOS (28/12/2026)
+
+`LogicalPixelDensity` consulta a escala de backing da janela nativa macOS; os tamanhos canônicos são pontos lógicos, não pixels do framebuffer Retina. A controladora converte antes de compensar o CanvasScaler. Em Retina2x, corpo18/nome16 lógicos requerem36/32 pixels físicos. WebGL mantém a razão framebuffer/CSS; mobile mantém a normalização lógica compartilhada. Testes devem fornecer densidade física independente do tamanho lógico e do CanvasScaler.

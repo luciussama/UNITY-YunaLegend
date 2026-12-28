@@ -450,10 +450,10 @@ namespace YunaLegend.Theatre.Runtime
             curtainSettleElapsed = Mathf.Min(CurtainSettleSeconds + 0.18f, curtainSettleElapsed + Time.fixedDeltaTime);
             var end = TheatreCurtainSlide.Sample(TheatreCurtainSlide.DurationSeconds);
             float t = Mathf.SmoothStep(0f, 1f, curtainSettleElapsed / CurtainSettleSeconds);
-            body.position = Vector2.Lerp(curtainSettleFrom, new Vector2(end.X, end.Y - groundOffsetY), t);
+            body.position = Vector2.Lerp(curtainSettleFrom, new Vector2(end.X, TheatreCurtainSlide.StageFloorY - groundOffsetY), t);
             IsGrounded = true;
-            IsGroundedOnFurniture = true;
-            IsGroundedOnStageFloor = false;
+            IsGroundedOnFurniture = false;
+            IsGroundedOnStageFloor = true;
             wasGrounded = true;
         }
 

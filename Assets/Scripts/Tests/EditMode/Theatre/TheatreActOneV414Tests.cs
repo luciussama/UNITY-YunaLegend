@@ -105,7 +105,7 @@ namespace YunaLegend.Theatre.Tests
         }
 
         [Test]
-        public void RouteStopsAt71AndCurtainKeepsTheOriginalFinalAnchor()
+        public void RouteStopsAt71AndCurtainKeepsEntryAndHorizontalArrival()
         {
             Assert.AreEqual(72, TheatreRhythmRoute.Count);
             CollectionAssert.AreEqual(new[] { 18, 36, 54 }, TheatreRhythmRoute.CheckpointIndices);
@@ -118,7 +118,7 @@ namespace YunaLegend.Theatre.Tests
             Assert.AreEqual(181.9000091553f, start.X, 0.0001f);
             Assert.AreEqual(10.5802125931f, start.Y, 0.0001f);
             Assert.AreEqual(275.3499755859f, end.X, 0.0001f);
-            Assert.AreEqual(7.1226558685f, end.Y, 0.0001f);
+            Assert.AreEqual(TheatreCurtainSlide.StageFloorY + 1.3f, end.Y, 0.0001f);
             Assert.Greater(start.X, TheatreRhythmRoute.X(71));
         }
 

@@ -10,7 +10,8 @@ namespace YunaLegend.Theatre.Core
         public const float EntryX = 181.9000091553f;
         public const float EntryY = 10.5802125931f;
         public const float EndX = 275.3499755859f;
-        public const float EndY = 7.1226563454f;
+        public const float StageFloorY = 0f;
+        public const float EndY = StageFloorY + 1.3f;
         public const float DurationSeconds = 10.5f;
         public const float FinalSpeedRatio = 4f;
         private const int ArcSegments = 2048;
@@ -72,7 +73,7 @@ namespace YunaLegend.Theatre.Core
             float x1 = EntryX + span * 0.24f;
             float y1 = EntryY - 0.2f;
             float x2 = EntryX + span * 0.76f;
-            float y2 = EndY - 6f;
+            float y2 = EndY + 1.0f;
             float x = u * u * u * EntryX + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * EndX;
             float y = u * u * u * EntryY + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * EndY;
             float tx = 3 * u * u * (x1 - EntryX) + 6 * u * t * (x2 - x1) + 3 * t * t * (EndX - x2);

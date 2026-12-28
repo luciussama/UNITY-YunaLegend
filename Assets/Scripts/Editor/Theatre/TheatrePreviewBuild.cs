@@ -26,7 +26,8 @@ namespace YunaLegend.EditorScripts
                 PlayerSettings.runInBackground = true;
                 var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
                 {
-                    scenes = new[]
+                    scenes = Environment.GetEnvironmentVariable("YUNA_THEATRE_QA_ALL_SCENES") == "1"
+                        ? AndroidCiBuild.ResolveBuildScenes() : new[]
                     {
                         "Assets/Scenes/TitleScreen.unity",
                         "Assets/Art/Illustrated25D/Environment/Stage2Runtime/Fase-Jogavel-Completa.unity",

@@ -115,8 +115,8 @@ namespace YunaLegend.Theatre.Tests
                 for (int i = 0; i <= TheatreCurtainView.Segments; i++)
                 {
                     var sample = TheatreCurtainSlide.AtParameter(i / (float)TheatreCurtainView.Segments);
-                    Assert.AreEqual(sample.X, vertices[i * 2].x, 0.0001f);
-                    Assert.AreEqual(sample.Y, vertices[i * 2].y, 0.0001f);
+                    Assert.AreEqual(sample.X, vertices[i * (TheatreCurtainView.Rows + 1)].x, 0.0001f);
+                    Assert.AreEqual(sample.Y, vertices[i * (TheatreCurtainView.Rows + 1)].y, 0.0001f);
                 }
                 var cables = curtain.GetComponentsInChildren<TheatreSuspensionView>();
                 Assert.Greater(cables.Length, 10);
@@ -125,8 +125,8 @@ namespace YunaLegend.Theatre.Tests
                     Assert.AreEqual(44f, cable.GetComponent<SpriteRenderer>().bounds.max.y, 0.001f);
                 }
                 var end = TheatreCurtainSlide.Sample(TheatreCurtainSlide.DurationSeconds);
-                Assert.AreEqual(new Vector3(end.X + 0.5f, end.Y, 0f), GameObject.Find("HerSpot").transform.position);
-                Assert.AreEqual(new Vector3(end.X + 0.5f, end.Y + 1.3f, 0f), GameObject.Find("ExitZone").transform.position);
+                Assert.AreEqual(new Vector3(end.X + 0.5f, TheatreCurtainSlide.StageFloorY, 0f), GameObject.Find("HerSpot").transform.position);
+                Assert.AreEqual(new Vector3(end.X + 0.5f, TheatreCurtainSlide.StageFloorY + 1.3f, 0f), GameObject.Find("ExitZone").transform.position);
                 Assert.AreEqual(72, GameObject.Find("Platforms").transform.childCount);
                 Assert.IsNull(GameObject.Find("RunPose"));
                 Assert.IsNull(GameObject.Find("ScaffoldPlaceholder_90"));

@@ -386,7 +386,7 @@ namespace YunaLegend.EditorScripts
             // v4.2: o lugar dela é a última plataforma da rota longa, junto à
             // zona de saída — não mais o canto do palco.
             float herSpotX = TheatreCurtainSlide.Sample(TheatreCurtainSlide.DurationSeconds).X + 0.5f;
-            float herSpotTop = TheatreCurtainSlide.Sample(TheatreCurtainSlide.DurationSeconds).Y;
+            float herSpotTop = TheatreCurtainSlide.StageFloorY;
             var herSpotRoot = new GameObject("HerSpot").transform;
             herSpotRoot.SetParent(sceneryRoot, false);
             herSpotRoot.position = new Vector3(herSpotX, herSpotTop, 0f);
@@ -502,6 +502,13 @@ namespace YunaLegend.EditorScripts
             var visualGo = CreateSpriteGo("Floor_Visual", floorGo.transform, floorSprite, 0,
                 new Vector3(0f, -floorVisualHeight * 0.5f, 0f));
             FitSpriteWorldSize(visualGo, floorSprite, 24f, floorVisualHeight);
+            var arrival = new GameObject("CurtainArrivalStage");
+            arrival.transform.position = new Vector3(TheatreCurtainSlide.EndX, TheatreCurtainSlide.StageFloorY - 0.6f, 0f);
+            var arrivalCollider = arrival.AddComponent<BoxCollider2D>();
+            arrivalCollider.size = collider.size;
+            var arrivalVisual = CreateSpriteGo("ArrivalFloorVisual", arrival.transform, floorSprite, 15,
+                new Vector3(TheatreCurtainSlide.EndX, TheatreCurtainSlide.StageFloorY - floorVisualHeight * 0.5f, 0f));
+            FitSpriteWorldSize(arrivalVisual, floorSprite, 24f, floorVisualHeight);
         }
 
         private static void BuildPlatforms(
@@ -593,6 +600,38 @@ namespace YunaLegend.EditorScripts
             renderer.sharedMaterial = material;
             renderer.sortingOrder = 13;
             root.AddComponent<TheatreCurtainView>();
+            Sprite topSprite = LoadRequiredPaintedSprite("theatre_curtain_top_rope.png");
+            var topImporter = (TextureImporter)AssetImporter.GetAtPath(SpritesFolder + "/theatre_curtain_top_rope.png");
+            topImporter.wrapModeU = TextureWrapMode.Repeat;
+            topImporter.SaveAndReimport();
+            const string topMaterialPath = MaterialsFolder + "/TheatreCurtainFoldedRope.mat";
+            Material topMaterial = AssetDatabase.LoadAssetAtPath<Material>(topMaterialPath);
+            if (topMaterial == null)
+            {
+                topMaterial = new Material(Shader.Find("Sprites/Default"));
+                AssetDatabase.CreateAsset(topMaterial, topMaterialPath);
+            }
+            topMaterial.mainTexture = topSprite.texture;
+            EditorUtility.SetDirty(topMaterial);
+            const string topMeshPath = MaterialsFolder + "/TheatreCurtainFoldedRope.asset";
+            Mesh topGenerated = TheatreCurtainView.CreateTopMesh();
+            Mesh topMesh = AssetDatabase.LoadAssetAtPath<Mesh>(topMeshPath);
+            if (topMesh == null)
+            {
+                topMesh = topGenerated;
+                AssetDatabase.CreateAsset(topMesh, topMeshPath);
+            }
+            else
+            {
+                EditorUtility.CopySerialized(topGenerated, topMesh);
+                UnityEngine.Object.DestroyImmediate(topGenerated);
+                EditorUtility.SetDirty(topMesh);
+            }
+            var border = new GameObject("FoldedGoldenRope", typeof(MeshFilter), typeof(MeshRenderer));
+            border.transform.SetParent(root.transform, false);
+            border.GetComponent<MeshFilter>().sharedMesh = topMesh;
+            border.GetComponent<MeshRenderer>().sharedMaterial = topMaterial;
+            border.GetComponent<MeshRenderer>().sortingOrder = 14;
             var start = TheatreCurtainSlide.AtParameter(0f);
             var end = TheatreCurtainSlide.AtParameter(1f);
             int cables = Mathf.CeilToInt((end.X - start.X) / 4f);
@@ -882,7 +921,7 @@ namespace YunaLegend.EditorScripts
         {
             var exitGo = new GameObject("ExitZone");
             var end = TheatreCurtainSlide.Sample(TheatreCurtainSlide.DurationSeconds);
-            exitGo.transform.position = new Vector3(end.X + 0.5f, end.Y + 1.3f, 0f);
+            exitGo.transform.position = new Vector3(end.X + 0.5f, TheatreCurtainSlide.StageFloorY + 1.3f, 0f);
 
             var box = exitGo.AddComponent<BoxCollider2D>();
             box.isTrigger = true;

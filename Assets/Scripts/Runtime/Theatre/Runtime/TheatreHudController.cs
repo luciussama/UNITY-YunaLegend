@@ -78,6 +78,7 @@ namespace YunaLegend.Theatre.Runtime
 
             var rootGo = new GameObject(ControlsContainerName, typeof(RectTransform));
             rootGo.transform.SetParent(transform, false);
+            TouchControlVisibility.Attach(rootGo);
             controlsRoot = rootGo.GetComponent<RectTransform>();
             controlsRoot.anchorMin = Vector2.zero;
             controlsRoot.anchorMax = Vector2.one;

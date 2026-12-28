@@ -14,6 +14,8 @@ namespace YunaLegend.Presentation
         private static readonly List<DialoguePanelView> views = new List<DialoguePanelView>();
         private bool? mobileOverride;
         private Vector2 viewportOverride;
+        private float densityOverride;
+        private string lastViewportReport;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
@@ -44,10 +46,11 @@ namespace YunaLegend.Presentation
             views.Remove(view);
         }
 
-        public void SetViewportOverride(bool mobile, float width, float height)
+        public void SetViewportOverride(bool mobile, float width, float height, float pixelDensity = 0f)
         {
             mobileOverride = mobile;
             viewportOverride = new Vector2(width, height);
+            densityOverride = pixelDensity;
         }
 
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -65,7 +68,7 @@ namespace YunaLegend.Presentation
             bool mobile = mobileOverride ?? Application.isMobilePlatform;
             Vector2 pixels = viewportOverride.x > 0f ? viewportOverride : new Vector2(Screen.width, Screen.height);
             // Matches the game's mobile logical viewport; desktop Retina uses native CSS dimensions.
-            float density = mobile ? Mathf.Max(1f, Mathf.Min(pixels.x, pixels.y) / 390f) : 1f;
+            float density = densityOverride > 0f ? densityOverride : LogicalPixelDensity.Resolve(mobile, pixels);
 #if UNITY_WEBGL && !UNITY_EDITOR
             if (viewportOverride.x <= 0f
                 && emscripten_get_element_css_size("#unity-canvas", out double cssWidth, out double cssHeight) == 0
@@ -74,6 +77,12 @@ namespace YunaLegend.Presentation
                 density = pixels.x / (float)cssWidth;
             }
 #endif
+            string viewportReport = $"framebuffer={pixels.x}x{pixels.y};density={density};mobile={mobile}";
+            if (viewportReport != lastViewportReport)
+            {
+                lastViewportReport = viewportReport;
+                YunaLegend.Qa.Runtime.WebQaRuntime.LogEvent("dialogue_viewport", viewportReport);
+            }
             float logicalWidth = pixels.x / density;
             float logicalHeight = pixels.y / density;
             float offset = 0f;

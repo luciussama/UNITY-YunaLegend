@@ -20,7 +20,6 @@ namespace YunaLegend.DreamWorld.Runtime
         private const float ReferenceHeight = 1080f;
         private const float MatchWidthOrHeight = 0.5f;
 
-        [SerializeField] private bool forceMobileTouchControls;
 
         private Canvas canvas;
         private DreamWorldOpeningView openingView;
@@ -164,7 +163,7 @@ namespace YunaLegend.DreamWorld.Runtime
             modeBadgeText.gameObject.SetActive(showGameHud);
             if (touchControlsRoot != null)
             {
-                bool showTouch = showGameHud && (Application.isMobilePlatform || forceMobileTouchControls);
+                bool showTouch = showGameHud && TouchControlVisibility.HasTouch;
                 touchControlsRoot.SetActive(showTouch);
             }
 
