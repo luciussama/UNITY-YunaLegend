@@ -391,15 +391,15 @@ namespace YunaLegend.EditorScripts
             herSpotRoot.SetParent(sceneryRoot, false);
             herSpotRoot.position = new Vector3(herSpotX, herSpotTop, 0f);
 
-            var coneGo = CreateSpriteGo("HerSpot_Cone", herSpotRoot, herSpotConeSprite, 5, new Vector3(herSpotX, herSpotTop + 3.10f, 0f));
-            FitSpriteWorldSize(coneGo, herSpotConeSprite, 2.4f, 6.2f);
+            var coneGo = CreateSpriteGo("HerSpot_Cone", herSpotRoot, herSpotConeSprite, TheatreStageLightSpec.LightOrder, new Vector3(herSpotX, herSpotTop + 3.10f, 0f));
+            FitSpriteWorldSize(coneGo, herSpotConeSprite, 2.4f * TheatreStageLightSpec.HerSpotRadiusMultiplier, 6.2f);
             herSpotConeRenderer = coneGo.GetComponent<SpriteRenderer>();
-            herSpotConeRenderer.color = new Color(1f, 0.95f, 0.76f, 0.78f);
+            herSpotConeRenderer.color = new Color(TheatreStageLightSpec.WarmRed, TheatreStageLightSpec.WarmGreen, TheatreStageLightSpec.WarmBlue, 0.94f);
 
-            var ringGo = CreateSpriteGo("HerSpot_Ring", herSpotRoot, herSpotRingSprite, 5, new Vector3(herSpotX, herSpotTop + 0.05f, 0f));
-            FitSpriteWorldSize(ringGo, herSpotRingSprite, 1.95f, 0.50f);
+            var ringGo = CreateSpriteGo("HerSpot_Ring", herSpotRoot, herSpotRingSprite, TheatreStageLightSpec.LightOrder, new Vector3(herSpotX, herSpotTop + 0.05f, 0f));
+            FitSpriteWorldSize(ringGo, herSpotRingSprite, 1.95f * TheatreStageLightSpec.HerSpotRadiusMultiplier, 0.50f * TheatreStageLightSpec.HerSpotRadiusMultiplier);
             herSpotRingRenderer = ringGo.GetComponent<SpriteRenderer>();
-            herSpotRingRenderer.color = new Color(1f, 0.96f, 0.78f, 0.92f);
+            herSpotRingRenderer.color = new Color(TheatreStageLightSpec.WarmRed, TheatreStageLightSpec.WarmGreen, TheatreStageLightSpec.WarmBlue, 1f);
 
             // Facho de luz frontal varrendo o chao diante da casinha a cada 8 batidas (reaproveita spot.png + anel de piso quente, sem colisor).
             var sweepRoot = new GameObject("FrontSweepBeam").transform;
@@ -527,6 +527,10 @@ namespace YunaLegend.EditorScripts
                 platform.transform.position = new Vector3(x, top - 0.14f, 0f);
                 BuildSupportVisual(kind, platform.transform, platform.transform,
                     pixel, x, top, width, supportSprites[kind]);
+                if (kind == TheatreSupportKind.Spotlight)
+                {
+                    TheatreStageLightInstaller.Install(platform.transform, i, actOne, pixel);
+                }
                 if (TheatreRhythmRoute.IsDrum(i))
                 {
                     var drum = platform.transform.Find("Visual").gameObject.AddComponent<TheatreDrumView>();
@@ -541,6 +545,7 @@ namespace YunaLegend.EditorScripts
                     platform.AddComponent<TheatreMovingSupportView>().Bind(i, actOne);
                 }
             }
+            TheatreStageLightInstaller.InstallRigLights(actOne, pixel, supportSprites[TheatreSupportKind.Spotlight]);
             BuildCurtain(pixel);
             drums = drumViews.ToArray();
             var slideRoot = new GameObject("SlideRopes").transform;
@@ -920,7 +925,7 @@ namespace YunaLegend.EditorScripts
             // v4.2: a penumbra cobre a rota longa inteira, não só o palco inicial.
             float darknessCenterX = (TheatreRhythmRoute.X(0) + TheatreCurtainSlide.Sample(TheatreCurtainSlide.DurationSeconds).X) * 0.5f;
             float darknessWidth = TheatreCurtainSlide.Sample(TheatreCurtainSlide.DurationSeconds).X - TheatreRhythmRoute.X(0) + 40f;
-            var overlay = CreateSpriteGo("StageDarkness", root.transform, pixel, 90, new Vector3(darknessCenterX, 4f, 0f));
+            var overlay = CreateSpriteGo("StageDarkness", root.transform, pixel, TheatreStageLightSpec.DarknessOrder, new Vector3(darknessCenterX, 4f, 0f));
             FitSpriteWorldSize(overlay, pixel, darknessWidth, 34f);
             Shader shader = Shader.Find("YunaLegend/TheatreDarkness");
             if (shader == null || ShaderUtil.ShaderHasError(shader))
