@@ -62,3 +62,22 @@ e antes do respawn, evitando que uma falha fique presa entre os apoios.
 
 ## Emenda v4.1 — 24/12/2026
 Travessia sem auto-walk: o direcional é decorativo. Yuna repousa com pulso em cada apoio; somente um aperto OnBeat inicia o salto até o próximo centro. Silêncio não causa falha, mesmo após iniciar. OffBeat provoca queda/interrupção e checkpoint parado. QA `omission` agora prova espera longa (24 batidas) sem falhas e depois completa; `offbeat` mantém queda e recuperação. Grade e janela de 150 ms preservadas.
+
+
+## Ato I v4.14 — descida única
+
+A rota contém somente os apoios0–71, com a geometria da v4.13 congelada.
+O próximo toque rítmico lança até a âncora da cortina (sentinela72, sem apoio).
+Não existem plataformas72–89, apoio90, corda de deslize ou mecânica de rope slide.
+A cortina de veludo e a poseB existentes formam um único percurso até `ato1-fim`.
+
+`TheatreCurtainSlide` parametriza a curva por comprimento de arco. A distância
+normalizada é `(t + 1.5t²)/2.5`, em10,5s: velocidade inicial positiva,
+aceleração constante e velocidade final4× maior. `SpeedAt` expõe o perfil puro.
+A inclinação segue a tangente, limitada a±30°. A câmera acompanha sem corte.
+
+O estado `Sliding` ignora comandos e chão, preserva a música e termina uma vez.
+Os checkpoints de apoio são18/36/54; `ato1-descida` retoma a cortina pelo topo.
+As luzes decorativas74/82 conservam suas âncoras da v4.13, sem virar destinos.
+A grade medida de228 batidas, janela±200ms, varas45–59 e tambores60/63/66/69
+permanecem preservados. QA local: `happy`, `offbeat` e `offbeat_far`.

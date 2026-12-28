@@ -107,9 +107,9 @@ namespace YunaLegend.Theatre.Tests
         [Test]
         public void RouteGeometryIsUnchangedByTheNewCheckpoints()
         {
-            Assert.AreEqual(91, TheatreRhythmRoute.Count);
+            Assert.AreEqual(72, TheatreRhythmRoute.Count);
             Assert.AreEqual(-10.6f, TheatreRhythmRoute.X(0), 0.001f);
-            Assert.AreEqual(275.35f, TheatreRhythmRoute.X(107), 0.01f);
+            Assert.AreEqual(275.35f, TheatreCurtainSlide.Sample(TheatreCurtainSlide.DurationSeconds).X, 0.01f);
         }
 
         [Test]

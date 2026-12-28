@@ -5,6 +5,21 @@ namespace YunaLegend.Theatre.Core
     /// <summary>Visual-only theatrical palette and dimensions; independent of route physics.</summary>
     public readonly struct TheatreStageLightSpec
     {
+        // v4.13 scenery anchors survive removal of the former route below them.
+        public static float AnchorX(int index)
+        {
+            if (index == 74) return 187.1500091553f;
+            if (index == 82) return 208.5500030518f;
+            return TheatreRhythmRoute.X(index);
+        }
+
+        public static float AnchorTop(int index)
+        {
+            if (index == 74) return 10.2206277847f;
+            if (index == 82) return 9.0047235489f;
+            return TheatreRhythmRoute.Top(index);
+        }
+
         public const int DarknessOrder = 6;
         public const int LightOrder = 7;
         public const float HerSpotRadiusMultiplier = 1.3f;

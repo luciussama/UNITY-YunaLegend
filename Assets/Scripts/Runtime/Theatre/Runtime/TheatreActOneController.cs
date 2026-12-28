@@ -327,7 +327,7 @@ namespace YunaLegend.Theatre.Runtime
         private void RestartAudioAtCheckpoint()
         {
             // v4.2: o respawn retoma no compasso do checkpoint alcançado
-            // (mapa da música: apoio 36 → compasso 28; apoio 72 → compasso 52).
+            // (apoios18/36/54; cortina → compasso52).
             double target = clock.TimeOfBar(TheatreRhythmRoute.CheckpointBar(Machine.RespawnJumpIndex));
             anchorDspTime = AudioSettings.dspTime - target;
             musicStarted = true;

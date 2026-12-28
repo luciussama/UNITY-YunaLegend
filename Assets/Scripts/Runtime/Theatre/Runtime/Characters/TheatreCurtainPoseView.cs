@@ -41,7 +41,7 @@ namespace YunaLegend.Theatre.Runtime
                 heightLocked = true;
                 float scale = displayHeight / (poseRenderer.sprite.bounds.size.y * HeadToFeetFraction);
                 poseRenderer.transform.localScale = Vector3.one * scale;
-                float angle = Mathf.Clamp(Mathf.Atan2(tangent.y, tangent.x) * Mathf.Rad2Deg * 0.6f, -30f, 30f);
+                float angle = Mathf.Clamp(Mathf.Atan2(tangent.y, tangent.x) * Mathf.Rad2Deg, -30f, 30f);
                 poseRenderer.transform.rotation = Quaternion.Euler(0f, 0f, angle);
                 Vector3 offset = poseRenderer.transform.TransformVector(LocalHandAnchor());
                 poseRenderer.transform.position = new Vector3(grip.x, grip.y, 0f) - offset;

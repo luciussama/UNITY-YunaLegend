@@ -18,7 +18,7 @@ namespace YunaLegend.EditorScripts
             {
                 var fixture = new GameObject("RigSpotlight_" + index).transform;
                 fixture.SetParent(root, false);
-                fixture.position = new Vector3(TheatreRhythmRoute.X(index), TheatreRhythmRoute.Top(index) + 4.5f, 0f);
+                fixture.position = new Vector3(TheatreStageLightSpec.AnchorX(index), TheatreStageLightSpec.AnchorTop(index) + 4.5f, 0f);
                 var visual = new GameObject("Visual").transform;
                 visual.SetParent(fixture, false);
                 visual.localScale = new Vector3(1.15f / housing.bounds.size.x, 1.5f / housing.bounds.size.y, 1f);

@@ -171,9 +171,8 @@ namespace YunaLegend.Theatre.Tests
             float dt = 1f / hz;
             double time = 0;
             int presses = 0;
-            // v4.2: o orçamento de tempo escala com a rota longa — o piloto
-            // aperta a cada 2 batidas, então 107 pulos ≈ 115 s na grade de
-            // 0,5341 s (o teto antigo de 12 s era da rota de 8 apoios).
+            // Include the final rhythmic launch from support71 to the curtain.
+            // The hand-grip sentinel72 is not a platform in the route.
             int tickBudget = hz * ((int)System.Math.Ceiling(TheatreRhythmRoute.Count * 2 * BeatGrid.OfficialBeatPeriodSeconds * 1.3) + 4);
             for (int tick = 0; tick < tickBudget; tick++)
             {
@@ -186,10 +185,10 @@ namespace YunaLegend.Theatre.Tests
                 }
                 Assert.IsFalse(machine.AdvanceTraversal(time), "Pilot must never omit a required beat");
                 time += dt;
-                if (machine.JumpCount >= TheatreRhythmRoute.Count - 1) { break; }
+                if (machine.JumpCount >= TheatreCurtainSlide.EntryIndex) { break; }
             }
-            Assert.AreEqual(TheatreRhythmRoute.Count - 1, presses);
-            Assert.AreEqual(TheatreRhythmRoute.Count - 1, machine.JumpCount);
+            Assert.AreEqual(TheatreCurtainSlide.EntryIndex, presses);
+            Assert.AreEqual(TheatreCurtainSlide.EntryIndex, machine.JumpCount);
             Assert.AreEqual(TheatreActOneState.Sliding, machine.State);
         }
     }

@@ -15,10 +15,10 @@ namespace YunaLegend.Theatre.Tests
             }
         }
 
-        [TestCase(88)]
-        [TestCase(89)]
-        [TestCase(90)]
-        [TestCase(107)]
+        [TestCase(68)]
+        [TestCase(69)]
+        [TestCase(70)]
+        [TestCase(71)]
         public void ActionRemainsJumpIncludingTheCurtainEntry(int current)
         {
             Assert.AreEqual("PULAR", TheatreRouteMechanics.ActionLabelFor(current));

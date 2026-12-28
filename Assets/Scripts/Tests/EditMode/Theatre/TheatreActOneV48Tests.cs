@@ -8,17 +8,16 @@ namespace YunaLegend.Theatre.Tests
         [Test]
         public void MechanicsIntervalsPreserveGeometry()
         {
-            Assert.AreEqual(91, TheatreRhythmRoute.Count);
+            Assert.AreEqual(72, TheatreRhythmRoute.Count);
             Assert.AreEqual(-10.6f, TheatreRhythmRoute.X(0));
-            Assert.AreEqual(275.35f, TheatreRhythmRoute.X(107), 0.001f);
+            Assert.AreEqual(275.35f, TheatreCurtainSlide.Sample(TheatreCurtainSlide.DurationSeconds).X, 0.001f);
             for (int i = -1; i < 110; i++)
             {
                 Assert.AreEqual(i >= 45 && i <= 59, TheatreRhythmRoute.IsMoving(i));
                 Assert.AreEqual(i == 60 || i == 63 || i == 66 || i == 69, TheatreRhythmRoute.IsDrum(i));
-                Assert.AreEqual(i >= 72 && i <= 89, TheatreRhythmRoute.IsRopeDestination(i));
                 Assert.AreEqual(2, TheatreRhythmRoute.BeatGapAfter(i));
             }
-            foreach (int i in new[] { 18, 36, 54, 72, 90 })
+            foreach (int i in new[] { 18, 36, 54 })
             {
                 Assert.IsTrue(TheatreRhythmRoute.IsCheckpoint(i));
             }
@@ -90,8 +89,8 @@ namespace YunaLegend.Theatre.Tests
             Assert.IsFalse(pilot.Decide(Observation(clock.TimeOfBeat(4), 60, 3, true), 0.016f).JumpPressed);
         }
 
-        [TestCase(89, false)]
-        [TestCase(88, false)]
+        [TestCase(71, false)]
+        [TestCase(70, false)]
         public void PilotKeepsQuietBeatsBeforeTheCurtain(int support, bool consecutive)
         {
             var clock = new BeatClock(BeatGrid.Official);

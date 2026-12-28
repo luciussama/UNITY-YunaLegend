@@ -88,7 +88,8 @@ namespace YunaLegend.Theatre.Runtime
             else
             {
                 view.orthographicSize = closeSize;
-                bool snap = phase == TheatreActOneState.Dialogue || previousPhase != phase;
+                bool snap = phase == TheatreActOneState.Dialogue
+                    || (previousPhase != phase && phase != TheatreActOneState.Sliding && phase != TheatreActOneState.ActComplete);
                 transform.position = snap ? closeTarget : Vector3.Lerp(transform.position, closeTarget, ease);
             }
             if (phase == TheatreActOneState.Sliding && WebQaRuntime.Current.AutoPlay

@@ -516,7 +516,7 @@ namespace YunaLegend.EditorScripts
             var root = new GameObject("Platforms").transform;
 
             Sprite pixel = AssetDatabase.LoadAssetAtPath<Sprite>(SpritesFolder + "/pixel.png");
-            for (int i = 0; i < TheatreCurtainSlide.EntryIndex; i++)
+            for (int i = 0; i < TheatreRhythmRoute.Count; i++)
             {
                 TheatreSupportKind kind = TheatreRhythmRoute.Kind(i);
                 float x = TheatreRhythmRoute.X(i);
@@ -548,13 +548,6 @@ namespace YunaLegend.EditorScripts
             TheatreStageLightInstaller.InstallRigLights(actOne, pixel, supportSprites[TheatreSupportKind.Spotlight]);
             BuildCurtain(pixel);
             drums = drumViews.ToArray();
-            var slideRoot = new GameObject("SlideRopes").transform;
-            for (int i = 71; i <= 88; i++)
-            {
-                AddSlideRope(slideRoot, pixel,
-                    new Vector2(TheatreRhythmRoute.X(i), TheatreRhythmRoute.Top(i)),
-                    new Vector2(TheatreRhythmRoute.X(i + 1), TheatreRhythmRoute.Top(i + 1)));
-            }
         }
 
         private static void BuildCurtain(Sprite pixel)
@@ -609,15 +602,6 @@ namespace YunaLegend.EditorScripts
                 AddSupportRope(root.transform, pixel, sample.X, sample.Y);
             }
             AssetDatabase.SaveAssets();
-        }
-
-        private static void AddSlideRope(Transform root, Sprite pixel, Vector2 from, Vector2 to)
-        {
-            Vector2 delta = to - from;
-            var rope = CreateSpriteGo("SlideRope", root, pixel, 3, (from + to) * 0.5f);
-            FitSpriteWorldSize(rope, pixel, delta.magnitude, 0.045f);
-            rope.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg);
-            rope.GetComponent<SpriteRenderer>().color = new Color(0.45f, 0.39f, 0.26f);
         }
 
         private static void AddSlab(Transform parent, string name, Sprite pixel, int sorting, float centerX, float centerY, float width, float height, Color color, float rotationZ = 0f)

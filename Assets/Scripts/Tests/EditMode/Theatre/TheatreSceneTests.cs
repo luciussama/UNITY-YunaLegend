@@ -33,12 +33,12 @@ namespace YunaLegend.Theatre.Tests
                 act.Machine.TryStartMusic();
                 act.Machine.TryBeginTraversal();
                 var clock = new BeatClock(BeatGrid.Official);
-                for (int i = 1; i <= 90; i++)
+                for (int i = 1; i <= TheatreCurtainSlide.EntryIndex; i++)
                 {
                     act.Machine.ReportJumpInput(clock.TimeOfBeat(i * 2));
                     act.Machine.ReportJumpLanded();
                 }
-                var sample = TheatreCurtainSlide.Sample(2.25);
+                var sample = TheatreCurtainSlide.Sample(TheatreCurtainSlide.DurationSeconds * 0.5f);
                 player.transform.position = new Vector3(sample.X, sample.Y - 0.55f, 0f);
                 typeof(TheatreFairyView).GetMethod("LateUpdate", System.Reflection.BindingFlags.NonPublic
                     | System.Reflection.BindingFlags.Instance).Invoke(fairy, null);
@@ -89,7 +89,7 @@ namespace YunaLegend.Theatre.Tests
                 var transforms = UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsSortMode.None);
                 Assert.IsFalse(Array.Exists(transforms, t => t.name.StartsWith("RoutePulse_")));
                 Assert.IsNotNull(GameObject.Find("HerSpot_Ring"));
-                Assert.AreEqual(18, Array.FindAll(transforms, t => t.name == "SlideRope").Length);
+                Assert.AreEqual(0, Array.FindAll(transforms, t => t.name == "SlideRope").Length);
                 var lighting = UnityEngine.Object.FindFirstObjectByType<TheatreRhythmLighting>();
                 Assert.AreEqual(0, new SerializedObject(lighting).FindProperty("platformRings").arraySize);
             }
@@ -127,7 +127,7 @@ namespace YunaLegend.Theatre.Tests
                 var end = TheatreCurtainSlide.Sample(TheatreCurtainSlide.DurationSeconds);
                 Assert.AreEqual(new Vector3(end.X + 0.5f, end.Y, 0f), GameObject.Find("HerSpot").transform.position);
                 Assert.AreEqual(new Vector3(end.X + 0.5f, end.Y + 1.3f, 0f), GameObject.Find("ExitZone").transform.position);
-                Assert.AreEqual(90, GameObject.Find("Platforms").transform.childCount);
+                Assert.AreEqual(72, GameObject.Find("Platforms").transform.childCount);
                 Assert.IsNull(GameObject.Find("RunPose"));
                 Assert.IsNull(GameObject.Find("ScaffoldPlaceholder_90"));
             }
@@ -169,7 +169,7 @@ namespace YunaLegend.Theatre.Tests
                 }
                 view.Present(false, false, Vector2.zero, Vector2.right);
                 Assert.IsTrue(player.RigView.gameObject.activeSelf);
-                Assert.AreEqual("PULAR", TheatreRouteMechanics.ActionLabelFor(89));
+                Assert.AreEqual("PULAR", TheatreRouteMechanics.ActionLabelFor(71));
             }
             finally
             {
@@ -305,7 +305,7 @@ namespace YunaLegend.Theatre.Tests
         }
 
         [Test]
-        public void V48UsesOneStageAndBindsMovingSupportsAndSlideRopes()
+        public void UsesOneStageAndBindsMovingSupportsWithoutSlideRopes()
         {
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             try
@@ -314,7 +314,7 @@ namespace YunaLegend.Theatre.Tests
                 Assert.AreEqual(1, Array.FindAll(transforms, t => t.name.StartsWith("StageFloor")).Length);
                 Assert.AreEqual(1, Array.FindAll(transforms, t => t.name == "Backdrop" || t.name.StartsWith("Backdrop_")).Length);
                 Assert.AreEqual(1, Array.FindAll(transforms, t => t.name.StartsWith("BackdropTop")).Length);
-                Assert.AreEqual(18, Array.FindAll(transforms, t => t.name == "SlideRope").Length);
+                Assert.AreEqual(0, Array.FindAll(transforms, t => t.name == "SlideRope").Length);
                 var views = UnityEngine.Object.FindObjectsByType<TheatreMovingSupportView>(FindObjectsSortMode.None);
                 Assert.AreEqual(15, views.Length);
                 foreach (var view in views)

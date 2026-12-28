@@ -72,9 +72,9 @@ namespace YunaLegend.Theatre.Tests
                     var spec = TheatreStageLightSpec.ForSupport(index);
                     var housing = TheatreSpotlightHousingSpec.ForSupport(index);
                     bool route = platform.parent.name == "Platforms";
-                    float top = TheatreRhythmRoute.Top(index);
+                    float top = TheatreStageLightSpec.AnchorTop(index);
                     float width = route ? Mathf.Min(TheatreRhythmRoute.SupportWidth(index), 1.15f) : 1.15f;
-                    Vector3 originalCenter = new Vector3(TheatreRhythmRoute.X(index), route ? top - 0.105f : top + 4.5f, 0f);
+                    Vector3 originalCenter = new Vector3(TheatreStageLightSpec.AnchorX(index), route ? top - 0.105f : top + 4.5f, 0f);
                     Vector3 anchor = originalCenter + Vector3.up * 0.75f;
                     Assert.Less(Vector3.Distance(anchor, suspension.Attachment), 0.0001f);
                     Assert.AreEqual(44f, suspension.RiggingTopY);

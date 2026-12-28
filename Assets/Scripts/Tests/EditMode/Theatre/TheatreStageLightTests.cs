@@ -97,7 +97,7 @@ namespace YunaLegend.Theatre.Tests
                     var light = rig.transform.GetChild(j).GetComponentInChildren<TheatreStageLightView>();
                     Assert.IsNotNull(light);
                     Assert.Greater(rig.transform.GetChild(j).position.y,
-                        TheatreRhythmRoute.Top(light.SupportIndex) + 4f);
+                        TheatreStageLightSpec.AnchorTop(light.SupportIndex) + 4f);
                 }
                 Assert.AreEqual(expectedCount + 6, Object.FindObjectsByType<TheatreStageLightView>(FindObjectsSortMode.None).Length);
             }

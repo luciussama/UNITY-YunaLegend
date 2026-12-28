@@ -97,6 +97,7 @@ namespace YunaLegend.Theatre.Core
 
         private void StartSlide()
         {
+            RespawnJumpIndex = TheatreCurtainSlide.EntryIndex;
             SlidingElapsedSeconds = 0f;
             Apply(TheatreActOneState.Sliding);
         }
@@ -111,7 +112,7 @@ namespace YunaLegend.Theatre.Core
 
         /// <summary>
         /// Índice do apoio onde o respawn acontece: 0 (início) ou o último
-        /// checkpoint intermediário alcançado (36/72, v4.2). Atualizado no
+        /// checkpoint alcançado (18/36/54 ou cortina). Atualizado no
         /// pouso sobre um apoio-checkpoint; TryReset volta a 0.
         /// </summary>
         public int RespawnJumpIndex { get; private set; }
@@ -170,7 +171,7 @@ namespace YunaLegend.Theatre.Core
                 Apply(TheatreActOneState.Falling);
                 return result;
             }
-            if (JumpInProgress || JumpCount >= TheatreRhythmRoute.Count - 1)
+            if (JumpInProgress || JumpCount >= TheatreCurtainSlide.EntryIndex)
             {
                 return TheatreLandingResult.Ignored;
             }

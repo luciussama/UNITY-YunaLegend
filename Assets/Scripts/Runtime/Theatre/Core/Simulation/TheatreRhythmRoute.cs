@@ -17,56 +17,41 @@ namespace YunaLegend.Theatre.Core
         Drum
     }
 
-    /// <summary>
-    /// Rota rítmica do Ato I v4.2: travessia longa (108 apoios, ~1–2 min de
-    /// toques a cada 2 batidas) desenhada sobre o mapa da faixa circo v1
-    /// (112,35 BPM): seis trechos temáticos casados com as seções da música
-    /// (bastidores, holofotes, peças suspensas, telhado, descida pelas
-    /// cordas, reta final) e checkpoints a cada 18 apoios (18, 36, 54, 72
-    /// e 90, desde o v4.7), que retomam a faixa nas fronteiras de seção dos
-    /// compassos 20, 28, 36, 52 e 52 do mapa da música. Gerada
-    /// deterministicamente: ΔX em [2,40; 2,95] e, após o passe de
-    /// limitação, subida ≤ 1,55 e descida ≤ 2,20 por degrau — sempre dentro
-    /// do ápice do pulo de 1 batida (~2,14 com a grade de 0,5341 s).
-    /// </summary>
+    /// <summary>Frozen rhythmic supports 0–71; the curtain entry is a separate cinematic anchor.</summary>
     public static class TheatreRhythmRoute
     {
-        public const int Count = 91;
-        private const int LegacyCount = 108;
+        public const int Count = 72;
+
         public const float Width = 1.4f;
         public const int FirstCheckpointIndex = 36;
-        public const int SecondCheckpointIndex = 72;
+        public const int SecondCheckpointIndex = 54;
 
         /// <summary>Índices de checkpoint da rota (v4.7: a cada 18 apoios).</summary>
-        public static readonly int[] CheckpointIndices = { 18, 36, 54, 72, 90 };
+        public static readonly int[] CheckpointIndices = { 18, 36, 54 };
 
-        private static readonly float[] Xs = new float[LegacyCount];
-        private static readonly float[] Tops = new float[LegacyCount];
-        private static readonly float[] Widths = new float[LegacyCount];
-        private static readonly TheatreSupportKind[] Kinds = new TheatreSupportKind[LegacyCount];
+        private static readonly float[] Xs = new float[Count];
+        private static readonly float[] Tops = new float[Count];
+        private static readonly float[] Widths = new float[Count];
+        private static readonly TheatreSupportKind[] Kinds = new TheatreSupportKind[Count];
 
         static TheatreRhythmRoute()
         {
             double[] dxPattern = { 2.55, 2.85, 2.40, 2.90 };
             Xs[0] = -10.6f;
             Tops[0] = 7.2f;
-            for (int i = 1; i < LegacyCount; i++)
+            for (int i = 1; i < Count; i++)
             {
                 double dx = dxPattern[i % 4];
-                if (i == FirstCheckpointIndex || i == SecondCheckpointIndex)
+                if (i == FirstCheckpointIndex)
                 {
                     dx = 2.50;
-                }
-                if (i == LegacyCount - 1)
-                {
-                    dx = 2.60;
                 }
                 Xs[i] = Xs[i - 1] + (float)dx;
                 Tops[i] = RawTop(i);
             }
 
             // Passe de limitação: nenhum degrau acima do alcance do pulo.
-            for (int i = 1; i < LegacyCount; i++)
+            for (int i = 1; i < Count; i++)
             {
                 float dy = Tops[i] - Tops[i - 1];
                 if (dy > 1.55f)
@@ -79,7 +64,7 @@ namespace YunaLegend.Theatre.Core
                 }
             }
 
-            for (int i = 0; i < LegacyCount; i++)
+            for (int i = 0; i < Count; i++)
             {
                 Widths[i] = 2.0f + 0.15f * ((i * 7) % 3);
                 Kinds[i] = KindFor(i);
@@ -89,7 +74,6 @@ namespace YunaLegend.Theatre.Core
             {
                 Widths[CheckpointIndices[c]] = 3.2f;
             }
-            Widths[LegacyCount - 1] = 3.0f;
         }
 
         private static float RawTop(int i)
@@ -139,15 +123,7 @@ namespace YunaLegend.Theatre.Core
             {
                 return i % 2 == 0 ? TheatreSupportKind.GridDeck : TheatreSupportKind.GridWalkway;
             }
-            if (i < 90)
-            {
-                return i % 2 == 0 ? TheatreSupportKind.RopeBar : TheatreSupportKind.Lantern;
-            }
-            if (i == LegacyCount - 1)
-            {
-                return TheatreSupportKind.Scaffold;
-            }
-            return i % 2 == 0 ? TheatreSupportKind.Scaffold : TheatreSupportKind.LightBox;
+            return i % 2 == 0 ? TheatreSupportKind.RopeBar : TheatreSupportKind.Lantern;
         }
 
         // A espera acontece sobre o andaime inicial, a um voo de 1 batida
@@ -187,14 +163,10 @@ namespace YunaLegend.Theatre.Core
             return false;
         }
 
-        /// <summary>Compasso da faixa em que o respawn deste índice retoma: fronteiras de seção do mapa da música (18→20, 36→28, 54→36, 72→52, 90→52; o apoio 90 retoma na seção 8, última fronteira dentro do loop).</summary>
+        /// <summary>Respawn section: supports18/36/54 and the separate curtain checkpoint.</summary>
         public static int CheckpointBar(int respawnIndex)
         {
-            if (respawnIndex >= 90)
-            {
-                return 52;
-            }
-            if (respawnIndex >= SecondCheckpointIndex)
+            if (TheatreCurtainSlide.IsEntry(respawnIndex))
             {
                 return 52;
             }
@@ -215,13 +187,9 @@ namespace YunaLegend.Theatre.Core
 
         public static string CheckpointId(int respawnIndex)
         {
-            if (respawnIndex >= 90)
+            if (TheatreCurtainSlide.IsEntry(respawnIndex))
             {
-                return "ato1-meio-5";
-            }
-            if (respawnIndex >= SecondCheckpointIndex)
-            {
-                return "ato1-meio-4";
+                return "ato1-descida";
             }
             if (respawnIndex >= 54)
             {
@@ -240,8 +208,7 @@ namespace YunaLegend.Theatre.Core
 
         public static bool IsMoving(int index) => index >= 45 && index <= 59;
         public static bool IsDrum(int index) => index == 60 || index == 63 || index == 66 || index == 69;
-        public static bool IsRopeDestination(int index) => index >= 72 && index <= 89;
-        public static int BeatGapAfter(int index) => index >= 90 && index < Count - 1 ? 1 : 2;
+        public static int BeatGapAfter(int index) => 2;
 
         public static int NextIndex(float x)
         {
