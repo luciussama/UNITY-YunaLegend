@@ -17,7 +17,8 @@ namespace YunaLegend.Shared.Core
             "Picnic_Gameplay",
             "DreamWorld_Gameplay",
             "Brinquedao_Gameplay",
-            "City_Gameplay"
+            "City_Gameplay",
+            "Theatre_Gameplay"
         };
 
         public static bool TryGetNextScene(string currentSceneName, out string nextSceneName)

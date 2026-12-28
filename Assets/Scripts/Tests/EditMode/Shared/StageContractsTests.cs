@@ -79,8 +79,8 @@ namespace YunaLegend.Shared.Tests
                 hops++;
             }
 
-            Assert.That(hops, Is.EqualTo(7), "All 8 stages must form a single continuous 7-hop chain.");
-            Assert.That(current, Is.EqualTo("City_Gameplay"));
+            Assert.That(hops, Is.EqualTo(8), "All 9 stages must form a single continuous 8-hop chain.");
+            Assert.That(current, Is.EqualTo("Theatre_Gameplay"));
         }
 
         private sealed class QaPilotInputSource : IStageInputSource<ArenaInputState>

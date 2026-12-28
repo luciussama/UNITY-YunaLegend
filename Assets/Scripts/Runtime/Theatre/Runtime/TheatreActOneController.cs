@@ -225,11 +225,16 @@ namespace YunaLegend.Theatre.Runtime
             return Machine.AdvanceDialogue();
         }
 
-        /// <summary>Classifica o aperto do pulo contra a grade (v4: o ritmo e no input).</summary>
+        /// <summary>Classifica o aperto do pulo contra a grade (v4.17: janela por capacidade de toque).</summary>
         public TheatreLandingResult ReportJumpInput()
         {
+            return ReportJumpInput(YunaLegend.Presentation.TouchControlVisibility.HasTouch);
+        }
+
+        public TheatreLandingResult ReportJumpInput(bool hasTouch)
+        {
             EnsureInitialized();
-            return Machine.ReportJumpInput(MusicTimeSeconds);
+            return Machine.ReportJumpInput(MusicTimeSeconds, TheatreRhythmRules.LandingWindowFor(hasTouch));
         }
 
         public bool TryAutoLaunch()

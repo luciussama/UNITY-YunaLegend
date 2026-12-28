@@ -88,7 +88,10 @@ namespace YunaLegend.Theatre.Runtime
             {
                 Invoke(nameof(HideTitle), 3.5f);
             }
-            WebQaRuntime.LogEvent("theatre_act1_started", "version=4.8;input_window_ms=200");
+            bool hasTouch = TouchControlVisibility.HasTouch;
+            int windowMs = (int)System.Math.Round(TheatreRhythmRules.LandingWindowFor(hasTouch) * 1000.0);
+            WebQaRuntime.LogEvent("theatre_act1_started",
+                "version=4.17;has_touch=" + (hasTouch ? "true" : "false") + ";input_window_ms=" + windowMs);
         }
 
         private void OnDestroy()
@@ -309,13 +312,16 @@ namespace YunaLegend.Theatre.Runtime
             }
             bool wasWaiting = actOne.Machine.IsWaiting;
             double pressTime = actOne.MusicTimeSeconds;
-            TheatreLandingResult result = actOne.ReportJumpInput();
+            bool hasTouch = TouchControlVisibility.HasTouch;
+            int windowMs = (int)System.Math.Round(TheatreRhythmRules.LandingWindowFor(hasTouch) * 1000.0);
+            TheatreLandingResult result = actOne.ReportJumpInput(hasTouch);
             double offsetMs = actOne.Clock != null
                 ? actOne.Clock.SignedOffsetFromNearestBeat(pressTime) * 1000.0
                 : 0.0;
             WebQaRuntime.LogEvent("theatre_act1_press", "result=" + result
                 + ";time=" + pressTime.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)
                 + ";offset_ms=" + offsetMs.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)
+                + ";window_ms=" + windowMs
                 + ";x=" + player.transform.position.x.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
             if (result == TheatreLandingResult.OnBeat)
             {
@@ -475,7 +481,7 @@ namespace YunaLegend.Theatre.Runtime
             {
                 completionPanel.SetActive(true);
             }
-            WebQaRuntime.LogEvent("theatre_act1_complete", "version=4.15;checkpoint=ato1-fim");
+            WebQaRuntime.LogEvent("theatre_act1_complete", "version=4.17;checkpoint=ato1-fim");
         }
 
         private void HideTitle()

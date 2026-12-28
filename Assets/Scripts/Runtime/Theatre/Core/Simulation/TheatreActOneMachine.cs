@@ -163,9 +163,14 @@ namespace YunaLegend.Theatre.Core
 
         public TheatreLandingResult ReportJumpInput(double time)
         {
+            return ReportJumpInput(time, TheatreRhythmRules.LandingWindowSeconds);
+        }
+
+        public TheatreLandingResult ReportJumpInput(double time, double windowSeconds)
+        {
             if (State != TheatreActOneState.Traversal) return TheatreLandingResult.Ignored;
             var clock = new BeatClock(BeatGrid.Official);
-            var result = TheatreRhythmRules.ClassifyInput(clock, time);
+            var result = TheatreRhythmRules.ClassifyInput(clock, time, windowSeconds);
             if (result == TheatreLandingResult.OffBeat)
             {
                 Apply(TheatreActOneState.Falling);

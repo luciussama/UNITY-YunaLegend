@@ -9,7 +9,8 @@
         "YunaLegend.Theatre.Runtime",
         "YunaLegend.Picnic.Core",
         "YunaLegend.Picnic.Runtime",
-        "YunaLegend.Presentation"
+        "YunaLegend.Presentation",
+        "YunaLegend.Shared.Core"
     ],
     "includePlatforms": [
         "Editor"
