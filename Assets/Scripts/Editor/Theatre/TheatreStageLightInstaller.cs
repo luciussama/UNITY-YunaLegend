@@ -25,7 +25,6 @@ namespace YunaLegend.EditorScripts
                 var renderer = visual.gameObject.AddComponent<SpriteRenderer>();
                 renderer.sprite = housing;
                 renderer.sortingOrder = 12;
-                Install(fixture, index, act, pixel);
                 var cable = new GameObject("RigSuspension").transform;
                 cable.SetParent(fixture, false);
                 var ropeRenderer = cable.gameObject.AddComponent<SpriteRenderer>();
@@ -35,6 +34,7 @@ namespace YunaLegend.EditorScripts
                 cable.localScale = new Vector3(0.035f / pixel.bounds.size.x, 1f, 1f);
                 cable.gameObject.AddComponent<TheatreSuspensionView>().Bind(fixture,
                     fixture.position + Vector3.up * 0.75f, TheatreSceneBuilder.RiggingTopY);
+                Install(fixture, index, act, pixel);
             }
         }
 
@@ -42,8 +42,18 @@ namespace YunaLegend.EditorScripts
         {
             TheatreStageLightSpec spec = TheatreStageLightSpec.ForSupport(index);
             var visual = platform.Find("Visual");
-            // Lens center measured on the unchanged painted sprite: right/lower face.
-            Vector3 lensPosition = visual.position + new Vector3(0.16f, -0.40f, 0f);
+            var suspension = platform.GetComponentInChildren<TheatreSuspensionView>();
+            Vector3 attachment = suspension != null ? suspension.Attachment : visual.position + Vector3.up * 0.75f;
+            Vector3 originalLens = visual.position + new Vector3(0.16f, -0.40f, 0f);
+            Quaternion rotation = Quaternion.Euler(0f, 0f, spec.Angle);
+            // Keep the v4.12 landing pool at its exact world position.
+            Vector3 poolPosition = originalLens + rotation * new Vector3(0f, -spec.Length * 0.90f, 0f);
+            TheatreSpotlightHousingSpec housing = TheatreSpotlightHousingSpec.ForSupport(index);
+            visual.position = attachment + rotation * ((visual.position - attachment) * housing.Scale);
+            visual.rotation = rotation;
+            visual.localScale *= housing.Scale;
+            visual.GetComponent<SpriteRenderer>().color = new Color(housing.Red, housing.Green, housing.Blue, 1f);
+            Vector3 lensPosition = attachment + rotation * ((originalLens - attachment) * housing.Scale);
             var root = new GameObject("StageLight").transform;
             root.SetParent(platform, false);
             root.position = lensPosition;
@@ -55,6 +65,7 @@ namespace YunaLegend.EditorScripts
             // Keep the landing ellipse horizontal even when the beam is inclined.
             var pool = Create("LightPool", root, pixel, new Vector2(spec.Width * 1.15f, 0.55f),
                 new Vector2(0f, -spec.Length * 0.90f), spec, 0.24f, true);
+            pool.transform.position = poolPosition;
             pool.transform.rotation = Quaternion.identity;
             // The lens is an emissive accent on the face, above the painted housing.
             lens.sortingOrder = 14;
