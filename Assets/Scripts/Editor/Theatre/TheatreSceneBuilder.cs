@@ -54,19 +54,29 @@ namespace YunaLegend.EditorScripts
             Sprite actressGreenSprite = LoadRequiredPaintedSprite("actress_green.png");
             Sprite maestrinaSprite = LoadRequiredPaintedSprite("maestrina.png");
 
-            // Apoios pintados da rota (v4.4): um sprite por tipo de apoio.
-            var supportSprites = new System.Collections.Generic.Dictionary<TheatreSupportKind, Sprite>
+            // Apoios pintados da rota (v4.4 / v4.16): base por tipo + camada frontal de corrimao nos tipos com guarda-corpo.
+            var supportSprites = new System.Collections.Generic.Dictionary<TheatreSupportKind, Sprite>();
+            var supportRailingSprites = new System.Collections.Generic.Dictionary<TheatreSupportKind, Sprite>();
+            foreach (TheatreSupportKind supportKind in new[]
             {
-                { TheatreSupportKind.Scaffold, LoadRequiredPaintedSprite("support_scaffold.png") },
-                { TheatreSupportKind.Lantern, LoadRequiredPaintedSprite("support_lantern.png") },
-                { TheatreSupportKind.LightBox, LoadRequiredPaintedSprite("support_lightbox.png") },
-                { TheatreSupportKind.SceneryBar, LoadRequiredPaintedSprite("support_scenerybar.png") },
-                { TheatreSupportKind.Spotlight, LoadRequiredPaintedSprite("support_spotlight.png") },
-                { TheatreSupportKind.GridWalkway, LoadRequiredPaintedSprite("support_gridwalkway.png") },
-                { TheatreSupportKind.GridDeck, LoadRequiredPaintedSprite("support_griddeck.png") },
-                { TheatreSupportKind.RopeBar, LoadRequiredPaintedSprite("support_ropebar.png") },
-                { TheatreSupportKind.Drum, LoadRequiredPaintedSprite("support_drum.png") },
-            };
+                TheatreSupportKind.Scaffold,
+                TheatreSupportKind.Lantern,
+                TheatreSupportKind.LightBox,
+                TheatreSupportKind.SceneryBar,
+                TheatreSupportKind.Spotlight,
+                TheatreSupportKind.GridWalkway,
+                TheatreSupportKind.GridDeck,
+                TheatreSupportKind.RopeBar,
+                TheatreSupportKind.Drum,
+            })
+            {
+                TheatreSupportVisualSpec visualSpec = TheatreSupportVisualSpec.ForKind(supportKind);
+                supportSprites[supportKind] = LoadRequiredPaintedSprite(visualSpec.BaseSpriteFileName);
+                if (visualSpec.HasRailing)
+                {
+                    supportRailingSprites[supportKind] = LoadRequiredPaintedSprite(visualSpec.RailingSpriteFileName);
+                }
+            }
             Sprite actressBlueFacepalmSprite = LoadRequiredPaintedSprite("actress_blue_facepalm.png");
             Sprite actressGreenFacepalmSprite = LoadRequiredPaintedSprite("actress_green_facepalm.png");
             Sprite maestrinaFacepalmSprite = LoadRequiredPaintedSprite("maestrina_facepalm.png");
@@ -106,7 +116,7 @@ namespace YunaLegend.EditorScripts
 
             BuildFloor(floorSprite);
             TheatreActOneController actOneController = BuildActOneController();
-            BuildPlatforms(tableSprite, bookSprite, stepSprite, supportSprites, actOneController, out TheatreDrumView[] drums);
+            BuildPlatforms(tableSprite, bookSprite, stepSprite, supportSprites, supportRailingSprites, actOneController, out TheatreDrumView[] drums);
 
             Transform audienceBand = BuildAudience(audienceSprite);
             Transform footlightsRoot = BuildFootlights(footlightSprite);
@@ -516,6 +526,7 @@ namespace YunaLegend.EditorScripts
             Sprite bookSprite,
             Sprite stepSprite,
             System.Collections.Generic.IDictionary<TheatreSupportKind, Sprite> supportSprites,
+            System.Collections.Generic.IDictionary<TheatreSupportKind, Sprite> supportRailingSprites,
             TheatreActOneController actOne,
             out TheatreDrumView[] drums)
         {
@@ -532,8 +543,9 @@ namespace YunaLegend.EditorScripts
                 var platform = new GameObject(kind + "Placeholder_" + i);
                 platform.transform.SetParent(root, false);
                 platform.transform.position = new Vector3(x, top - 0.14f, 0f);
+                supportRailingSprites.TryGetValue(kind, out Sprite railingSprite);
                 BuildSupportVisual(kind, platform.transform, platform.transform,
-                    pixel, x, top, width, supportSprites[kind]);
+                    pixel, x, top, width, supportSprites[kind], railingSprite);
                 if (kind == TheatreSupportKind.Spotlight)
                 {
                     TheatreStageLightInstaller.Install(platform.transform, i, actOne, pixel);
@@ -663,42 +675,39 @@ namespace YunaLegend.EditorScripts
             rope.AddComponent<TheatreSuspensionView>().Bind(root, new Vector3(x, top, 0f), RiggingTopY);
         }
 
-        private static void SupportMetrics(TheatreSupportKind kind, out float height, out float topInset, out float widthCap, out float ropeSpread)
+        // Visuais pintados por tipo de apoio (v4.4 / v4.16): apoios com corrimao
+        // desenham estrutura+tampo atras da Yuna (sortingOrder=9) e o corrimao em
+        // camada frontal separada (sortingOrder=12), com o tampo alinhado a top.
+        private static void BuildSupportVisual(
+            TheatreSupportKind kind,
+            Transform platform,
+            Transform root,
+            Sprite pixel,
+            float x,
+            float top,
+            float width,
+            Sprite sprite,
+            Sprite railingSprite)
         {
-            ropeSpread = 0.42f;
-            // Medidas dos sprites pintados (v4.4): altura em unidades, recuo da
-            // superficie de pouso a partir do topo do sprite recortado, teto de
-            // largura visual. A suspensao termina no urdimento, fora do quadro.
-            switch (kind)
+            TheatreSupportVisualSpec spec = TheatreSupportVisualSpec.ForKind(kind);
+            float visualWidth = Mathf.Min(width, spec.WidthCap);
+            Vector3 visualCenter = new Vector3(x, spec.ResolveVisualCenterY(top), 0f);
+            var go = CreateSpriteGo("Visual", platform, sprite, spec.BaseSortingOrder, visualCenter);
+            FitSpriteWorldSize(go, sprite, visualWidth, spec.Height);
+            if (spec.HasRailing && railingSprite != null)
             {
-                case TheatreSupportKind.Lantern: height = 1.05f; topInset = 0.42f; widthCap = 3.4f; break;
-                case TheatreSupportKind.LightBox: height = 0.55f; topInset = 0.00f; widthCap = 3.4f; break;
-                case TheatreSupportKind.SceneryBar: height = 0.95f; topInset = 0.42f; widthCap = 3.4f; break;
-                case TheatreSupportKind.Spotlight: height = 1.50f; topInset = 0.43f; widthCap = 1.15f; break;
-                case TheatreSupportKind.GridWalkway: height = 1.80f; topInset = 0.82f; widthCap = 3.4f; break;
-                case TheatreSupportKind.GridDeck: height = 1.20f; topInset = 0.37f; widthCap = 3.4f; break;
-                case TheatreSupportKind.RopeBar: height = 0.42f; topInset = 0.10f; widthCap = 3.4f; break;
-                case TheatreSupportKind.Drum: height = 1.85f; topInset = 0.247f; widthCap = 1.48f; ropeSpread = 0.24f; break;
-                default: height = 1.20f; topInset = 0.20f; widthCap = 3.4f; break; // Scaffold
+                var railingGo = CreateSpriteGo("RailingVisual", platform, railingSprite, spec.RailingSortingOrder, visualCenter);
+                FitSpriteWorldSize(railingGo, railingSprite, visualWidth, spec.Height);
             }
-        }
 
-        // Visuais pintados por tipo de apoio (v4.4): um sprite do banco de arte
-        // por apoio, com a superficie desenhada alinhada ao topo da rota; as
-        // cordas de suspensao continuam procedurais nos tipos pendurados.
-        private static void BuildSupportVisual(TheatreSupportKind kind, Transform platform, Transform root, Sprite pixel, float x, float top, float width, Sprite sprite)
-        {
-            SupportMetrics(kind, out float height, out float topInset, out float widthCap, out float ropeSpread);
-            float visualWidth = Mathf.Min(width, widthCap);
-            var go = CreateSpriteGo("Visual", platform, sprite, 12, new Vector3(x, top + (topInset - 0.5f) * height, 0f));
-            FitSpriteWorldSize(go, sprite, visualWidth, height);
             if (kind == TheatreSupportKind.Spotlight)
             {
-                AddSupportRope(root, pixel, x, top + topInset * height);
+                AddSupportRope(root, pixel, x, top + (spec.TopInset * spec.Height));
                 return;
             }
-            AddSupportRope(root, pixel, x - visualWidth * ropeSpread, top);
-            AddSupportRope(root, pixel, x + visualWidth * ropeSpread, top);
+
+            AddSupportRope(root, pixel, x - (visualWidth * spec.RopeSpread), top);
+            AddSupportRope(root, pixel, x + (visualWidth * spec.RopeSpread), top);
         }
 
         private static void CreateTable(string name, Transform parent, Sprite sprite, float centerX, float topY)
