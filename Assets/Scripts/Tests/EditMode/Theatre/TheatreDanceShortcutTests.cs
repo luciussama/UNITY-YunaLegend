@@ -65,7 +65,13 @@ namespace YunaLegend.Theatre.Tests
                 Assert.That(run.Warmth, Is.Zero);
                 Assert.That(run.Hits, Is.Zero);
                 Assert.That(run.Mistakes, Is.Zero);
-                Assert.That(host.GetComponentsInChildren<YunaLegend.Picnic.Runtime.PicnicYunaRigView>().Length, Is.EqualTo(3));
+                Assert.That(host.GetComponentsInChildren<YunaLegend.Picnic.Runtime.PicnicYunaRigView>(true).Length, Is.Zero);
+                var cast = host.GetComponentInChildren<TheatreDanceCast>();
+                Assert.That(cast, Is.Not.Null);
+                Assert.That(cast.BackdropSprite != null && cast.BackdropSprite.name == "palco-vazio", Is.True);
+                Assert.That(cast.DancerRenderer(TheatreDanceDancerId.Azul).sprite.name, Does.StartWith("dance_azul_"));
+                Assert.That(cast.DancerRenderer(TheatreDanceDancerId.Yuna).sprite.name, Does.StartWith("dance_yuna_"));
+                Assert.That(cast.DancerRenderer(TheatreDanceDancerId.Amarela).sprite.name, Does.StartWith("dance_amarela_"));
                 Assert.That(host.GetComponent<AudioSource>().time, Is.EqualTo(0f));
                 Assert.That(PlayerPrefs.GetString(keys[0]), Is.EqualTo("preserve-primary"));
                 Assert.That(PlayerPrefs.GetString(keys[1]), Is.EqualTo("preserve-backup"));

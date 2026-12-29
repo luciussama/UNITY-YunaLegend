@@ -1,6 +1,5 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
-using YunaLegend.Presentation;
 using YunaLegend.Qa.Runtime;
 using YunaLegend.Theatre.Core;
 
@@ -18,6 +17,7 @@ namespace YunaLegend.Theatre.Runtime
         private TheatreDancePhase previousPhase;
         private int previousBeat = -1;
         private bool persisted;
+
         public void Bind(TheatreDanceRun model, TheatreDanceAudio audio, TheatreDanceCast dancers, TheatreDanceHud presentation)
         {
             run = model;
@@ -31,19 +31,26 @@ namespace YunaLegend.Theatre.Runtime
                 pilot = new TheatreDanceQaPilot(Application.absoluteURL.Contains("qa_dance_errors=1")
                     || (System.Environment.GetEnvironmentVariable("YUNA_QA_URL") ?? "").Contains("qa_dance_errors=1"));
             }
-            WebQaRuntime.LogEvent("theatre_dance_started", "notes=" + run.Chart.notes.Length + ";beats=412;window_ms=" + run.HitWindow * 1000 + ";initial_warmth=" + run.Warmth + ";placeholders=true");
+
+            WebQaRuntime.LogEvent("theatre_dance_started", "notes=" + run.Chart.notes.Length
+                + ";beats=412;window_ms=" + run.HitWindow * 1000
+                + ";initial_warmth=" + run.Warmth
+                + ";placeholders=false;painted_cast=true");
         }
+
         private void OnDestroy()
         {
             if (hud != null)
             {
                 hud.Pressed -= Press;
             }
+
             if (run != null)
             {
                 run.Judged -= OnJudged;
             }
         }
+
         private void Press(TheatreDanceDirection direction)
         {
             if (Time.timeScale > 0)
@@ -51,16 +58,34 @@ namespace YunaLegend.Theatre.Runtime
                 run.Press(direction, audioClock.MusicTime);
             }
         }
+
         private void OnJudged(int note, TheatreDanceJudgement result)
         {
+            double now = audioClock != null ? audioClock.MusicTime : 0.0;
+            if (cast != null && run != null)
+            {
+                cast.OnJudged(result, now, run.Clock);
+                if (result == TheatreDanceJudgement.WrongDirection || result == TheatreDanceJudgement.Omission)
+                {
+                    cast.Present(run, now);
+                    WebQaRuntime.LogEvent("theatre_dance_error_pose", "note=" + note
+                        + ";result=" + result
+                        + ";pose=" + cast.CurrentSample(TheatreDanceDancerId.Yuna).Pose
+                        + ";beat=" + run.Clock.BeatIndexAt(now)
+                        + ";time=" + now);
+                }
+            }
+
             WebQaRuntime.LogEvent("theatre_dance_judgement", "note=" + note + ";result=" + result + ";warmth=" + run.Warmth);
         }
+
         private void Update()
         {
             if (run == null || Time.timeScale == 0)
             {
                 return;
             }
+
             double time = audioClock.MusicTime;
             run.Advance(time);
             if (pilot != null)
@@ -80,39 +105,55 @@ namespace YunaLegend.Theatre.Runtime
                     {
                         Press(TheatreDanceDirection.Left);
                     }
+
                     if (keys.downArrowKey.wasPressedThisFrame)
                     {
                         Press(TheatreDanceDirection.Down);
                     }
+
                     if (keys.upArrowKey.wasPressedThisFrame)
                     {
                         Press(TheatreDanceDirection.Up);
                     }
+
                     if (keys.rightArrowKey.wasPressedThisFrame)
                     {
                         Press(TheatreDanceDirection.Right);
                     }
                 }
             }
+
             cast.Present(run, time);
             hud.Present(time);
+
             int beat = run.Clock.BeatIndexAt(time);
             if (beat != previousBeat)
             {
                 previousBeat = beat;
-                WebQaRuntime.LogEvent("theatre_dance_beat", "beat=" + beat + ";time=" + time + ";improv=" + run.ImprovisingAt(time) + ";step=" + run.ChoreographyAt(time));
+                WebQaRuntime.LogEvent("theatre_dance_beat", "beat=" + beat
+                    + ";time=" + time
+                    + ";improv=" + run.ImprovisingAt(time)
+                    + ";step=" + run.ChoreographyAt(time)
+                    + ";yuna_pose=" + cast.CurrentSample(TheatreDanceDancerId.Yuna).Pose
+                    + ";azul_pose=" + cast.CurrentSample(TheatreDanceDancerId.Azul).Pose
+                    + ";amarela_pose=" + cast.CurrentSample(TheatreDanceDancerId.Amarela).Pose);
             }
+
             if (run.Phase != previousPhase)
             {
                 previousPhase = run.Phase;
                 WebQaRuntime.LogEvent("theatre_dance_phase", run.Phase.ToString());
             }
+
             if (!persisted && run.Phase == TheatreDancePhase.Complete)
             {
                 persisted = true;
                 PlayerPrefs.SetInt(CompletedPrefKey, 1);
                 PlayerPrefs.Save();
-                WebQaRuntime.LogEvent("theatre_dance_complete", "hits=" + run.Hits + ";mistakes=" + run.Mistakes + ";warmth=" + run.Warmth + ";saved=1;hands_held_pose=true");
+                WebQaRuntime.LogEvent("theatre_dance_complete", "hits=" + run.Hits
+                    + ";mistakes=" + run.Mistakes
+                    + ";warmth=" + run.Warmth
+                    + ";saved=1;bow_pose=true;hands_held_pose=true");
             }
         }
     }

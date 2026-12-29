@@ -16,7 +16,6 @@ namespace YunaLegend.Theatre.Runtime
         private readonly RectTransform[] targets = new RectTransform[4];
         private Image warmth;
         private Text title;
-        private Text placeholder;
         private Canvas canvas;
         private TheatreDanceRun run;
         public event Action<TheatreDanceDirection> Pressed;
@@ -32,7 +31,6 @@ namespace YunaLegend.Theatre.Runtime
             canvas.sortingOrder = 20;
             gameObject.AddComponent<GraphicRaycaster>();
             title = Label("DanceTitle", "A Peça", Color.white);
-            placeholder = Label("PlaceholderLabel", "Amiguinhas e passos: placeholders", new Color(0.9f, 0.9f, 1f));
             var bar = new GameObject("AudienceWarmth", typeof(RectTransform), typeof(Image));
             bar.transform.SetParent(transform, false);
             bar.GetComponent<Image>().color = new Color(0.12f, 0.08f, 0.15f, 0.9f);
@@ -102,9 +100,7 @@ namespace YunaLegend.Theatre.Runtime
                 Place(arrow.rectTransform, 0, 0, side * 0.70f, side * 0.70f, false);
             }
             title.fontSize = Mathf.CeilToInt(22f * density);
-            placeholder.fontSize = Mathf.CeilToInt(14f * density);
             Place(title.rectTransform, safe.center.x, safe.yMax - 24f * density, safe.width * 0.65f, 32f * density);
-            Place(placeholder.rectTransform, safe.center.x, safe.yMax - 82f * density, safe.width, 26f * density);
             RectTransform bar = (RectTransform)warmth.transform.parent;
             Place(bar, safe.center.x, safe.yMax - 54f * density, safe.width * 0.45f, 10f * density);
             warmth.rectTransform.anchorMin = Vector2.zero;
