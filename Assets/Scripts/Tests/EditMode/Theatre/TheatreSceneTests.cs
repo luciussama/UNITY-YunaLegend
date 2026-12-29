@@ -199,7 +199,7 @@ namespace YunaLegend.Theatre.Tests
                     Assert.AreEqual(sprite, renderer.sprite);
                     Assert.AreEqual(1.85f, sprite.bounds.size.y * Mathf.Abs(view.transform.lossyScale.y), 0.001f);
                     Assert.AreEqual(1.48f, sprite.bounds.size.x * Mathf.Abs(view.transform.lossyScale.x), 0.001f);
-                    Assert.AreEqual(TheatreRhythmRoute.Top(index) + (0.247f - 0.5f) * 1.85f,
+                    Assert.AreEqual(TheatreSupportVisualSpec.ForKind(TheatreSupportKind.Drum).ResolveVisualCenterY(TheatreRhythmRoute.Top(index)),
                         view.transform.position.y, 0.001f);
                     var box = view.transform.parent.GetComponent<BoxCollider2D>();
                     Assert.AreEqual(new Vector2(TheatreRhythmRoute.SupportWidth(index), 0.28f), box.size);

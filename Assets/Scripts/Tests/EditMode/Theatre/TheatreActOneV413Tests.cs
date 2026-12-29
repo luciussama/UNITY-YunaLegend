@@ -74,8 +74,17 @@ namespace YunaLegend.Theatre.Tests
                     bool route = platform.parent.name == "Platforms";
                     float top = TheatreStageLightSpec.AnchorTop(index);
                     float width = route ? Mathf.Min(TheatreRhythmRoute.SupportWidth(index), 1.15f) : 1.15f;
-                    Vector3 originalCenter = new Vector3(TheatreStageLightSpec.AnchorX(index), route ? top - 0.105f : top + 4.5f, 0f);
-                    Vector3 anchor = originalCenter + Vector3.up * 0.75f;
+                    Vector3 v412Center = new Vector3(TheatreStageLightSpec.AnchorX(index), route ? top - 0.105f : top + 4.5f, 0f);
+                    Vector3 anchor;
+                    if (route)
+                    {
+                        TheatreSupportVisualSpec.ResolveRouteSpotlightSuspensionAnchor(index, out float ax, out float ay);
+                        anchor = new Vector3(ax, ay, 0f);
+                    }
+                    else
+                    {
+                        anchor = v412Center + Vector3.up * 0.75f;
+                    }
                     Assert.Less(Vector3.Distance(anchor, suspension.Attachment), 0.0001f);
                     Assert.AreEqual(44f, suspension.RiggingTopY);
                     Assert.AreEqual(44f, suspension.GetComponent<SpriteRenderer>().bounds.max.y, 0.001f);
@@ -92,7 +101,7 @@ namespace YunaLegend.Theatre.Tests
                     Assert.Less(Vector3.Distance(lens, light.Lens.transform.position), 0.0001f);
                     Assert.AreEqual(housing.Scale, visual.lossyScale.y * renderer.sprite.bounds.size.y / 1.5f, 0.0001f);
                     Assert.AreEqual(new Color(housing.Red, housing.Green, housing.Blue, 1f), renderer.color);
-                    Vector3 oldPool = originalCenter + new Vector3(0.16f, -0.40f, 0f)
+                    Vector3 oldPool = v412Center + new Vector3(0.16f, -0.40f, 0f)
                         + Quaternion.Euler(0f, 0f, spec.Angle) * new Vector3(0f, -spec.Length * 0.90f, 0f);
                     Assert.Less(Vector3.Distance(oldPool, light.Pool.transform.position), 0.0001f);
                     Assert.AreEqual(new Color(spec.Red, spec.Green, spec.Blue, 0.24f), light.Pool.color);

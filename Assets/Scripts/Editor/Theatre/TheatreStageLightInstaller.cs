@@ -42,18 +42,49 @@ namespace YunaLegend.EditorScripts
         {
             TheatreStageLightSpec spec = TheatreStageLightSpec.ForSupport(index);
             var visual = platform.Find("Visual");
+            var visualRenderer = visual.GetComponent<SpriteRenderer>();
             var suspension = platform.GetComponentInChildren<TheatreSuspensionView>();
-            Vector3 attachment = suspension != null ? suspension.Attachment : visual.position + Vector3.up * 0.75f;
-            Vector3 originalLens = visual.position + new Vector3(0.16f, -0.40f, 0f);
+            bool isRouteSupport = platform.parent != null && platform.parent.name == "Platforms";
+
+            Vector3 v412Center = isRouteSupport
+                ? new Vector3(TheatreStageLightSpec.AnchorX(index), TheatreStageLightSpec.AnchorTop(index) - 0.105f, 0f)
+                : visual.position;
+            Vector3 v412OriginalLens = v412Center + new Vector3(0.16f, -0.40f, 0f);
             Quaternion rotation = Quaternion.Euler(0f, 0f, spec.Angle);
             // Keep the v4.12 landing pool at its exact world position.
-            Vector3 poolPosition = originalLens + rotation * new Vector3(0f, -spec.Length * 0.90f, 0f);
+            Vector3 poolPosition = v412OriginalLens + rotation * new Vector3(0f, -spec.Length * 0.90f, 0f);
             TheatreSpotlightHousingSpec housing = TheatreSpotlightHousingSpec.ForSupport(index);
-            visual.position = attachment + rotation * ((visual.position - attachment) * housing.Scale);
-            visual.rotation = rotation;
-            visual.localScale *= housing.Scale;
-            visual.GetComponent<SpriteRenderer>().color = new Color(housing.Red, housing.Green, housing.Blue, 1f);
-            Vector3 lensPosition = attachment + rotation * ((originalLens - attachment) * housing.Scale);
+
+            if (isRouteSupport)
+            {
+                TheatreSupportVisualSpec.ResolveRouteSpotlightVisualCenter(index, out float cx, out float cy);
+                visual.position = new Vector3(cx, cy, 0f);
+                visual.rotation = rotation;
+                visual.localScale *= housing.Scale;
+                visualRenderer.sortingOrder = TheatreSupportVisualSpec.BackgroundDeckSortingOrder;
+                if (suspension != null)
+                {
+                    Vector3 fixedTop = visual.TransformPoint(new Vector3(0f, visualRenderer.sprite.bounds.size.y * 0.5f, 0f));
+                    suspension.Bind(platform, fixedTop, TheatreSceneBuilder.RiggingTopY);
+                }
+            }
+            else
+            {
+                Vector3 attachment = suspension != null ? suspension.Attachment : visual.position + Vector3.up * 0.75f;
+                visual.position = attachment + rotation * ((visual.position - attachment) * housing.Scale);
+                visual.rotation = rotation;
+                visual.localScale *= housing.Scale;
+            }
+
+            visualRenderer.color = new Color(housing.Red, housing.Green, housing.Blue, 1f);
+            float baseWidth = isRouteSupport
+                ? Mathf.Min(TheatreRhythmRoute.SupportWidth(index), 1.15f)
+                : 1.15f;
+            Vector3 lensPosition = visual.TransformPoint(new Vector3(
+                0.16f / baseWidth * visualRenderer.sprite.bounds.size.x,
+                -0.40f / 1.5f * visualRenderer.sprite.bounds.size.y,
+                0f));
+
             var root = new GameObject("StageLight").transform;
             root.SetParent(platform, false);
             root.position = lensPosition;

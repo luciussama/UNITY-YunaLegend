@@ -251,6 +251,107 @@ namespace YunaLegend.EditorScripts
             }
         }
 
+        public static void CaptureAllSupportLandingProofs()
+        {
+            string outDir = Path.GetFullPath("Evidence/teatro-ato1-v416/supports");
+            Directory.CreateDirectory(outDir);
+
+            EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            try
+            {
+                var cam = Camera.main ?? UnityEngine.Object.FindFirstObjectByType<Camera>();
+                var player = UnityEngine.Object.FindFirstObjectByType<TheatrePlayerController>();
+                var darkness = GameObject.Find("StageDarkness");
+                if (cam == null || player == null)
+                {
+                    throw new InvalidOperationException("Main Camera ou TheatrePlayerController ausente em Theatre_Gameplay");
+                }
+
+                // Disable darkness overlay only during temporary static contact inspection so every painted surface edge is 100% legible.
+                if (darkness != null)
+                {
+                    darkness.SetActive(false);
+                }
+
+                var samples = new (int index, string slug)[]
+                {
+                    (0, "01-scaffold-0"),
+                    (2, "01b-scaffold-2"),
+                    (1, "02-lantern-1"),
+                    (10, "03a-spotlight-10-neg29deg"),
+                    (11, "03b-spotlight-11-0deg"),
+                    (12, "03c-spotlight-12-pos29deg"),
+                    (22, "03d-spotlight-22-pos35deg"),
+                    (25, "04-lightbox-25"),
+                    (26, "05-scenerybar-26"),
+                    (45, "06-gridwalkway-45"),
+                    (46, "07-griddeck-46"),
+                    (60, "08-drum-60"),
+                    (70, "09-ropebar-70"),
+                };
+
+                float savedOrtho = cam.orthographicSize;
+                cam.orthographicSize = 2.15f;
+
+                const int width = 1280;
+                const int height = 960;
+                var rt = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32);
+                RenderTexture prevActive = RenderTexture.active;
+                RenderTexture prevTarget = cam.targetTexture;
+
+                try
+                {
+                    cam.targetTexture = rt;
+                    for (int s = 0; s < samples.Length; s++)
+                    {
+                        int idx = samples[s].index;
+                        float x = TheatreRhythmRoute.X(idx);
+                        float top = TheatreRhythmRoute.Top(idx);
+
+                        player.TeleportToCheckpoint(new Vector3(x, top + 0.70f, -0.10f));
+                        typeof(TheatrePlayerController)
+                            .GetProperty("IsGrounded")
+                            ?.SetValue(player, true);
+                        player.EnsureRigReady();
+                        player.UpdateRigPose(0f);
+
+                        Transform platform = GameObject.Find("Platforms").transform.GetChild(idx);
+                        Transform railing = platform.Find("RailingVisual");
+                        if (railing != null)
+                        {
+                            Vector3 rp = railing.position;
+                            rp.z = -0.20f;
+                            railing.position = rp;
+                        }
+
+                        cam.transform.position = new Vector3(x, top + 0.30f, -10f);
+                        cam.Render();
+
+                        RenderTexture.active = rt;
+                        var tex = new Texture2D(width, height, TextureFormat.RGB24, false);
+                        tex.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+                        tex.Apply();
+                        File.WriteAllBytes(Path.Combine(outDir, samples[s].slug + ".png"), tex.EncodeToPNG());
+                        UnityEngine.Object.DestroyImmediate(tex);
+                    }
+                }
+                finally
+                {
+                    cam.orthographicSize = savedOrtho;
+                    cam.targetTexture = prevTarget;
+                    RenderTexture.active = prevActive;
+                    rt.Release();
+                    UnityEngine.Object.DestroyImmediate(rt);
+                }
+
+                Debug.Log("THEATRE_SUPPORT_PROOFS_OK " + outDir);
+            }
+            finally
+            {
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            }
+        }
+
         private static void ConfigureTheatreRigPartImporters()
         {
             if (!Directory.Exists(TheatreRigPartsFolder))
