@@ -152,6 +152,60 @@ namespace YunaLegend.Tests
         }
 
         [Test]
+        public void TitleScene_PhaseSelectorListsHaveFullParityAndIncludeDanceShortcutLabel()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/Scenes/TitleScreen.unity");
+            try
+            {
+                var selector = UnityEngine.Object.FindFirstObjectByType<TitlePhaseSelector>();
+                Assert.IsNotNull(selector, "TitlePhaseSelector ausente em TitleScreen.unity");
+                var data = new UnityEditor.SerializedObject(selector);
+                var buttons = data.FindProperty("itemButtons");
+                var labels = data.FindProperty("itemLabels");
+                var scenes = data.FindProperty("itemScenes");
+
+                Assert.AreEqual(scenes.arraySize, buttons.arraySize,
+                    "itemButtons deve ter exatamente o mesmo tamanho de itemScenes na cena real.");
+                Assert.AreEqual(scenes.arraySize, labels.arraySize,
+                    "itemLabels deve ter exatamente o mesmo tamanho de itemScenes na cena real.");
+                Assert.AreEqual(11, scenes.arraySize, "TitleScreen.unity deve serializar todas as 11 entradas de fase.");
+
+                int danceIndex = -1;
+                for (int i = 0; i < scenes.arraySize; i++)
+                {
+                    var button = buttons.GetArrayElementAtIndex(i).objectReferenceValue as Button;
+                    var label = labels.GetArrayElementAtIndex(i).objectReferenceValue as Text;
+                    string sceneName = scenes.GetArrayElementAtIndex(i).stringValue;
+
+                    Assert.IsNotNull(button, $"Botao nulo no indice {i} ({sceneName})");
+                    Assert.IsNotNull(label, $"Label nulo no indice {i} ({sceneName})");
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(sceneName), $"Cena vazia no indice {i}");
+                    Assert.IsTrue(button.gameObject.activeSelf, $"Botao inativo no indice {i} ({sceneName})");
+                    Assert.IsTrue(label.gameObject.activeSelf, $"Label inativo no indice {i} ({sceneName})");
+                    Assert.IsTrue(label.transform.IsChildOf(button.transform),
+                        $"Label no indice {i} nao pertence ao botao correspondente.");
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(label.text), $"Texto vazio no indice {i} ({sceneName})");
+
+                    if (sceneName == "TheatreDance_Gameplay")
+                    {
+                        danceIndex = i;
+                    }
+                }
+
+                Assert.GreaterOrEqual(danceIndex, 1, "TheatreDance_Gameplay nao encontrada em itemScenes.");
+                Assert.AreEqual("Theatre_Gameplay", scenes.GetArrayElementAtIndex(danceIndex - 1).stringValue,
+                    "Atalho da danca deve vir imediatamente apos A Grande Peca.");
+                var danceLabel = labels.GetArrayElementAtIndex(danceIndex).objectReferenceValue as Text;
+                Assert.AreEqual("↳ A Peça — Dança", danceLabel.text,
+                    "Label canonico do atalho da danca deve existir na cena real TitleScreen.unity.");
+            }
+            finally
+            {
+                UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene);
+            }
+        }
+
+        [Test]
         public void TitleScene_IsFirstInBuildSettings()
         {
             var scenes = UnityEditor.EditorBuildSettings.scenes;
