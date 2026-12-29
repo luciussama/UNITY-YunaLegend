@@ -1,0 +1,10 @@
+{
+    "name": "YunaLegend.Cinematics.Runtime",
+    "references": [
+        "YunaLegend.Cinematics.Core",
+        "YunaLegend.Presentation",
+        "YunaLegend.Qa.Runtime",
+        "UnityEngine.UI"
+    ],
+    "autoReferenced": true
+}

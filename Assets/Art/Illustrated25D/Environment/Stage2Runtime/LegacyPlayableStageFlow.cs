@@ -1,4 +1,5 @@
 using UnityEngine;
+using YunaLegend.Cinematics.Runtime;
 using YunaLegend.Presentation;
 using UnityEngine.InputSystem;
 using YunaLegend.Camera25D;
@@ -48,6 +49,7 @@ namespace YunaLegend.Illustrated25D.Environment
         private SideScroll25DCamera cam;
         private StageHudController hud;
         private OpeningCinematicController openingCinematic;
+        private CinematicVideoView openingVideo;
         private FalseDoorCinematicController falseDoorCinematic;
         private Vector3 bearTopWorld;
 
@@ -98,6 +100,7 @@ namespace YunaLegend.Illustrated25D.Environment
             muted = false;
             AudioListener.volume = 1f;
 
+            stateMachine.ConfigureOpeningVideo(true);
             stateMachine.OnPhaseChanged += HandlePhaseChanged;
             stateMachine.Reset();
 
@@ -113,6 +116,7 @@ namespace YunaLegend.Illustrated25D.Environment
             hud.GetOpeningCurtainAlpha = () => openingCinematic != null ? openingCinematic.CurtainFadeAlpha : 0f;
             stateMachine.ConfigureNarrativeContent(StageHudController.ResolveNarrativeText);
             hud.GetOpeningDialogueBeat = () => stateMachine.DialogueBeat;
+            hud.IsOpeningVideoActive = () => openingVideo != null && openingVideo.IsActive;
             hud.IsOpeningYunaInBed = () => openingCinematic != null && openingCinematic.IsYunaInBed;
             hud.GetPlayerWorldPosition = () => player != null ? player.transform.position : Vector3.zero;
             hud.GetBearTopWorldPosition = () => bearTopWorld;
@@ -149,6 +153,11 @@ namespace YunaLegend.Illustrated25D.Environment
             if (checkpoint == StageFlowStateMachine.CastleCheckpoint || checkpoint == StageFlowStateMachine.FalseDoorCheckpoint)
             {
                 RespawnAtCheckpoint(checkpoint);
+            }
+            else
+            {
+                openingVideo = gameObject.AddComponent<CinematicVideoView>();
+                openingVideo.Play("Cinematics/abertura-fadinha.mp4", () => stateMachine.CompleteOpeningVideo());
             }
         }
 
@@ -242,6 +251,12 @@ namespace YunaLegend.Illustrated25D.Environment
             if (currentPhase == StageFlowStateMachine.FlowPhase.FalseDoorCutsceneStep0)
             {
                 falseDoorCutsceneElapsed += Time.deltaTime;
+            }
+
+            if (openingVideo != null && openingVideo.IsActive)
+            {
+                openingVideo.TickCommands();
+                return;
             }
 
             bool startCueReady = IsStartCueReady();

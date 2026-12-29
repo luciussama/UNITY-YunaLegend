@@ -32,6 +32,22 @@ namespace YunaLegend.Illustrated25D.Environment
         }
 
         private Func<FlowPhase, int, string> narrativeContent;
+        private bool openingVideoEnabled;
+
+        public void ConfigureOpeningVideo(bool enabled)
+        {
+            openingVideoEnabled = enabled;
+        }
+
+        public bool CompleteOpeningVideo()
+        {
+            if (!openingVideoEnabled || Phase != FlowPhase.OpeningNandaWake1)
+            {
+                return false;
+            }
+            SetPhase(FlowPhase.OpeningNandaWake2);
+            return true;
+        }
         public int DialogueBeat { get; private set; }
         public float DialogueAge { get; private set; }
         public string CurrentDialogueText => narrativeContent != null ? narrativeContent(Phase, DialogueBeat) : string.Empty;
@@ -104,7 +120,7 @@ namespace YunaLegend.Illustrated25D.Environment
             switch (Phase)
             {
                 case FlowPhase.OpeningNandaWake1:
-                    if (ShouldAdvanceDialogue(confirmPressed, canAdvance))
+                    if (!openingVideoEnabled && ShouldAdvanceDialogue(confirmPressed, canAdvance))
                     {
                         SetPhase(FlowPhase.OpeningPoeticIntro);
                     }
@@ -113,14 +129,14 @@ namespace YunaLegend.Illustrated25D.Environment
                 case FlowPhase.OpeningPoeticIntro:
                     if (AdvanceOpeningBeat(confirmPressed, canAdvance))
                     {
-                        SetPhase(FlowPhase.OpeningNandaWake2);
+                        SetPhase(openingVideoEnabled ? FlowPhase.PreJumpCue : FlowPhase.OpeningNandaWake2);
                     }
                     break;
 
                 case FlowPhase.OpeningNandaWake2:
                     if (AdvanceOpeningBeat(confirmPressed, canAdvance))
                     {
-                        SetPhase(FlowPhase.PreJumpCue);
+                        SetPhase(openingVideoEnabled ? FlowPhase.OpeningPoeticIntro : FlowPhase.PreJumpCue);
                     }
                     break;
 

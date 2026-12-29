@@ -26,6 +26,7 @@ namespace YunaLegend.Illustrated25D.Environment
         public Func<float> GetOpeningCurtainAlpha;
         public Func<int> GetOpeningDialogueBeat;
         public Func<bool> IsOpeningYunaInBed;
+        public Func<bool> IsOpeningVideoActive;
         public Func<Vector3> GetPlayerWorldPosition;
         public Func<Vector3> GetBearTopWorldPosition;
 
@@ -159,6 +160,12 @@ namespace YunaLegend.Illustrated25D.Environment
             }
 
             HideAllPanels();
+            bool videoActive = IsOpeningVideoActive != null && IsOpeningVideoActive();
+            topButtonsRoot.gameObject.SetActive(!videoActive);
+            if (videoActive)
+            {
+                return;
+            }
 
             string failure = GetFailure != null ? GetFailure() : null;
             if (!string.IsNullOrEmpty(failure))
