@@ -1,0 +1,34 @@
+{
+  "versao": 1,
+  "data_referencia": "2026-12-29",
+  "ferramentas": [
+    {
+      "id": "hunyuan3d-local",
+      "nome": "Hunyuan3D local (servidor Gradio)",
+      "tipo": "3d",
+      "finalidade": "geração de mesh 3D texturizado para a DreamWorld. É o precedente que motivou o conector — hoje a \"documentação\" dele é só a abertura do script.",
+      "acesso": "servidor Hunyuan3D (Gradio) no PC do Sérgio (wingame), via Tailscale, porta 42018.",
+      "conta_plano": "local, sem conta.",
+      "custo": "zero (roda local).",
+      "entradas": "PNG de concept em Assets/Art/DreamWorld/Concepts/.",
+      "saidas": "OBJ + textura PNG em Assets/Art/DreamWorld/; GLB arquivado em Evidence/DreamWorld/HunyuanGlb/.",
+      "ferramenta_tools": "tools/dreamworld_hunyuan.py",
+      "licencas_observacoes": "geração local, sem serviço externo envolvido.",
+      "status": "ativo"
+    },
+    {
+      "id": "google-flow-veo",
+      "nome": "Google Flow (Veo 3.1)",
+      "tipo": "video",
+      "finalidade": "geração de vídeo para as cinemáticas 100% não-interativas (abertura do Quarto Escuro, quarto de brinquedos, piquenique, pesadelo, momentos roteirizados), ao lado do gerador de vídeo do próprio Muse — a escolha do gerador é por cena, conforme cota e adequação. Motivo da adoção (Sérgio, 2026-12-29): economizar a cota do Muse para orquestração e direção.",
+      "acesso": "web, flow.google.com, na sessão do Chrome do Mac logada na conta Google do Sérgio.",
+      "conta_plano": "Google AI Pro ativo; saldo conferido em 2026-12-29: 1.250 créditos, redefinição mensal em 1º de janeiro às 12:21.",
+      "custo": "por clipe — Veo 3.1 Lite 10 créditos (720p, 4–8 s), Fast 20, Quality 100 (~125 clipes Lite por ciclo).",
+      "entradas": "prompts dirigidos pelo Muse + quadros-chave de referência (design original das personagens).",
+      "saidas": "MP4 integrados via Assets/StreamingAssets/Cinematics/, pelas frentes de integração do executor.",
+      "ferramenta_tools": "nenhuma",
+      "licencas_observacoes": "Sora não é opção — a OpenAI descontinuou o produto em 2026 (app/site em abril, API em setembro); nenhum plano do ChatGPT gera vídeo. Invariantes de produção das cinemáticas, em qualquer gerador: Yuna no design original, de 5 anos (nunca redesenhada nem amadurecida); Nanda loira, de vestido/asas/brilho azuis, na escala do jogo (~0,42 da Yuna); widescreen 16:9; clipes mudos com a música da fase por baixo (exceção: o pesadelo, com seu ruído próprio); balões de diálogo compostos por fora do vídeo, com as falas canônicas e avanço automático; encode compacto na receita do piloto aprovado (960×542, H.264 CRF 32, sem áudio).",
+      "status": "ativo"
+    }
+  ]
+}
