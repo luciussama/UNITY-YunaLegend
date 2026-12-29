@@ -9,7 +9,8 @@
     "overrideReferences": false,
     "precompiledReferences": [],
     "references": [
-        "YunaLegend.Dialogue.Core"
+        "YunaLegend.Dialogue.Core",
+        "YunaLegend.Picnic.Core"
     ],
     "rootNamespace": "YunaLegend.Theatre.Core",
     "versionDefines": []

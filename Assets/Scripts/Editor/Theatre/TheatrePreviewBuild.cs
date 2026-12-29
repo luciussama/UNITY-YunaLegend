@@ -17,7 +17,11 @@ namespace YunaLegend.EditorScripts
 
         public static void Web()
         {
-            TheatreSceneBuilder.Build();
+            // Preserve an approved scene when only runtime systems are being evaluated.
+            if (Environment.GetEnvironmentVariable("YUNA_THEATRE_QA_SKIP_SCENE_REBUILD") != "1")
+            {
+                TheatreSceneBuilder.Build();
+            }
             var compression = PlayerSettings.WebGL.compressionFormat;
             bool background = PlayerSettings.runInBackground;
             try

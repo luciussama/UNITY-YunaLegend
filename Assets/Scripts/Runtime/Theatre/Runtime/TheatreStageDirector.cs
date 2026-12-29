@@ -45,6 +45,8 @@ namespace YunaLegend.Theatre.Runtime
         private Text murmurLabel;
         private AudioSource murmurSource;
 
+        public event System.Action ActOneCompleted;
+
         public TheatreActOneController ActOne => actOne;
         public TheatrePlayerController Player => player;
         public Transform AudienceRoot => audienceRoot;
@@ -477,11 +479,12 @@ namespace YunaLegend.Theatre.Runtime
             }
             complete = true;
             HideMurmur();
-            if (completionPanel != null)
+            if (completionPanel != null && ActOneCompleted == null)
             {
                 completionPanel.SetActive(true);
             }
             WebQaRuntime.LogEvent("theatre_act1_complete", "version=4.17;checkpoint=ato1-fim");
+            ActOneCompleted?.Invoke();
         }
 
         private void HideTitle()
