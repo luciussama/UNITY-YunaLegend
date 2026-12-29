@@ -45,9 +45,10 @@ namespace YunaLegend.Illustrated25D.Environment
             {
                 return false;
             }
-            SetPhase(FlowPhase.OpeningNandaWake2);
+            SetPhase(FlowPhase.Stage1Gameplay);
             return true;
         }
+
         public int DialogueBeat { get; private set; }
         public float DialogueAge { get; private set; }
         public string CurrentDialogueText => narrativeContent != null ? narrativeContent(Phase, DialogueBeat) : string.Empty;
@@ -129,14 +130,14 @@ namespace YunaLegend.Illustrated25D.Environment
                 case FlowPhase.OpeningPoeticIntro:
                     if (AdvanceOpeningBeat(confirmPressed, canAdvance))
                     {
-                        SetPhase(openingVideoEnabled ? FlowPhase.PreJumpCue : FlowPhase.OpeningNandaWake2);
+                        SetPhase(FlowPhase.OpeningNandaWake2);
                     }
                     break;
 
                 case FlowPhase.OpeningNandaWake2:
                     if (AdvanceOpeningBeat(confirmPressed, canAdvance))
                     {
-                        SetPhase(openingVideoEnabled ? FlowPhase.OpeningPoeticIntro : FlowPhase.PreJumpCue);
+                        SetPhase(FlowPhase.PreJumpCue);
                     }
                     break;
 
@@ -181,6 +182,11 @@ namespace YunaLegend.Illustrated25D.Environment
 
         public void AdvanceStep()
         {
+            if (openingVideoEnabled && Phase == FlowPhase.OpeningNandaWake1)
+            {
+                return;
+            }
+
             switch (Phase)
             {
                 case FlowPhase.OpeningNandaWake1:

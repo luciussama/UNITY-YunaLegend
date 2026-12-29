@@ -8,28 +8,44 @@ using YunaLegend.Qa.Runtime;
 
 namespace YunaLegend.Cinematics.Runtime
 {
-    /// <summary>Silent video beat; the stage owns music and the continuation.</summary>
+    /// <summary>Preloaded silent video sequence. One overlay spans every clip; the stage owns music and gameplay.</summary>
     public sealed class CinematicVideoView : MonoBehaviour
     {
         private const string CommandContext = "darkroom/opening-video";
-        private VideoPlayer player;
-        private RenderTexture texture;
+        private VideoPlayer[] players;
+        private RenderTexture[] textures;
+        private bool[] failed;
+        private CinematicVideoSequence sequence;
         private GameObject overlay;
         private RawImage image;
         private Action continuation;
         private float prepareStarted;
         public bool IsActive { get; private set; }
 
-        public void Play(string relativePath, Action onCompleted)
+        public void Play(string[] relativePaths, Action onCompleted)
         {
+            sequence = new CinematicVideoSequence(relativePaths.Length);
             continuation = onCompleted;
             IsActive = true;
             BuildOverlay();
-            texture = new RenderTexture(960, 540, 0, RenderTextureFormat.ARGB32);
-            texture.Create();
-            image.texture = texture;
             image.enabled = false;
-            player = gameObject.AddComponent<VideoPlayer>();
+            players = new VideoPlayer[relativePaths.Length];
+            textures = new RenderTexture[relativePaths.Length];
+            failed = new bool[relativePaths.Length];
+            prepareStarted = Time.realtimeSinceStartup;
+            for (int i = 0; i < relativePaths.Length; i++)
+            {
+                PreparePlayer(i, relativePaths[i]);
+            }
+        }
+
+        private void PreparePlayer(int index, string relativePath)
+        {
+            var texture = new RenderTexture(960, 540, 0, RenderTextureFormat.ARGB32);
+            texture.Create();
+            textures[index] = texture;
+            var player = gameObject.AddComponent<VideoPlayer>();
+            players[index] = player;
             player.playOnAwake = false;
             player.isLooping = false;
             player.waitForFirstFrame = true;
@@ -43,59 +59,96 @@ namespace YunaLegend.Cinematics.Runtime
             player.prepareCompleted += OnPrepared;
             player.loopPointReached += OnEnded;
             player.errorReceived += OnError;
-            prepareStarted = Time.realtimeSinceStartup;
-            WebQaRuntime.LogEvent("opening_video_prepare", "muted=true aspect=16:9");
+            WebQaRuntime.LogEvent("opening_video_prepare", $"clip={index + 1} muted=true aspect=16:9");
             player.Prepare();
         }
 
         public void TickCommands()
         {
+            if (!IsActive)
+            {
+                return;
+            }
+            int index = sequence.ClipIndex;
             bool requested = NarrativeCommandInput.Advance(CommandContext)
                 || NarrativeCommandInput.Skip(CommandContext);
             if (CinematicCommandController.CanSkip(IsActive, requested))
             {
-                Complete("skipped");
+                CompleteClip(index, "skipped");
                 return;
             }
-            if (IsActive && !player.isPrepared && Time.realtimeSinceStartup - prepareStarted > 20f)
+            if (IsActive && !players[index].isPrepared && Time.realtimeSinceStartup - prepareStarted > 20f)
             {
-                Debug.LogWarning("Opening video preparation timed out; continuing at OpeningLine2.");
-                Complete("prepare_timeout");
+                Debug.LogWarning("Opening clip preparation timed out; advancing this video beat.");
+                CompleteClip(index, "prepare_timeout");
             }
         }
 
         private void OnPrepared(VideoPlayer source)
         {
-            if (!IsActive)
+            int index = Array.IndexOf(players, source);
+            WebQaRuntime.LogEvent("opening_video_prepared", $"clip={index + 1}");
+            if (IsActive && index == sequence.ClipIndex)
+            {
+                StartCurrentClip();
+            }
+        }
+
+        private void StartCurrentClip()
+        {
+            int index = sequence.ClipIndex;
+            prepareStarted = Time.realtimeSinceStartup;
+            if (failed[index])
+            {
+                CompleteClip(index, "error");
+                return;
+            }
+            VideoPlayer source = players[index];
+            if (!source.isPrepared)
             {
                 return;
             }
+            image.texture = textures[index];
             image.enabled = true;
             source.Play();
-            WebQaRuntime.LogEvent("opening_video_started", $"duration={source.length:F2} muted={source.audioOutputMode == VideoAudioOutputMode.None}");
+            WebQaRuntime.LogEvent("opening_video_started", $"clip={index + 1} duration={source.length:F2} muted={source.audioOutputMode == VideoAudioOutputMode.None}");
         }
 
         private void OnEnded(VideoPlayer source)
         {
-            Complete("ended");
+            CompleteClip(Array.IndexOf(players, source), "ended");
         }
 
         private void OnError(VideoPlayer source, string message)
         {
-            Debug.LogWarning("Opening video unavailable: " + message);
-            Complete("error");
+            int index = Array.IndexOf(players, source);
+            failed[index] = true;
+            Debug.LogWarning($"Opening video clip {index + 1} unavailable: {message}");
+            CompleteClip(index, "error");
         }
 
-        private void Complete(string reason)
+        private void CompleteClip(int index, string reason)
         {
-            if (!IsActive)
+            if (!IsActive || !sequence.TryCompleteClip(index))
             {
                 return;
             }
+            VideoPlayer source = players[index];
+            WebQaRuntime.LogEvent("opening_video_clip_completed", $"clip={index + 1} reason={reason} time={source.time:F2} next={(sequence.IsFinished ? "gameplay" : "clip" + (sequence.ClipIndex + 1))}");
+            // Keep the last frame visible while the already-prepared next decoder starts.
+            source.Pause();
+            if (!sequence.IsFinished)
+            {
+                StartCurrentClip();
+                return;
+            }
             IsActive = false;
-            WebQaRuntime.LogEvent("opening_video_completed", $"reason={reason} time={player.time:F2} next=OpeningLine2");
-            player.Stop();
+            foreach (VideoPlayer player in players)
+            {
+                player.Stop();
+            }
             overlay.SetActive(false);
+            WebQaRuntime.LogEvent("opening_video_completed", "next=Stage1Gameplay");
             Action next = continuation;
             continuation = null;
             next?.Invoke();
@@ -132,18 +185,28 @@ namespace YunaLegend.Cinematics.Runtime
 
         private void OnDestroy()
         {
-            if (player != null)
+            if (players != null)
             {
-                player.prepareCompleted -= OnPrepared;
-                player.loopPointReached -= OnEnded;
-                player.errorReceived -= OnError;
-                player.Stop();
-                Destroy(player);
+                foreach (VideoPlayer player in players)
+                {
+                    if (player == null)
+                    {
+                        continue;
+                    }
+                    player.prepareCompleted -= OnPrepared;
+                    player.loopPointReached -= OnEnded;
+                    player.errorReceived -= OnError;
+                    player.Stop();
+                    Destroy(player);
+                }
             }
-            if (texture != null)
+            if (textures != null)
             {
-                texture.Release();
-                Destroy(texture);
+                foreach (RenderTexture texture in textures)
+                {
+                    texture.Release();
+                    Destroy(texture);
+                }
             }
             if (overlay != null)
             {

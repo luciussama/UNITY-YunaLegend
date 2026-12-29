@@ -6,36 +6,35 @@ namespace YunaLegend.Illustrated25D.Tests
     public sealed class OpeningVideoFlowTests
     {
         [Test]
-        public void VideoWaitsForCompletionAndContinuesAtSecondCall()
+        public void VideoSequenceWaitsAndThenEntersGameplayDirectly()
         {
             var flow = new StageFlowStateMachine();
             flow.ConfigureOpeningVideo(true);
             flow.ConfigureNarrativeContent((phase, beat) => "text");
             flow.Tick(100f, true, true);
+            flow.AdvanceStep();
             Assert.That(flow.Phase, Is.EqualTo(StageFlowStateMachine.FlowPhase.OpeningNandaWake1));
             Assert.That(flow.CompleteOpeningVideo(), Is.True);
-            Assert.That(flow.Phase, Is.EqualTo(StageFlowStateMachine.FlowPhase.OpeningNandaWake2));
-            Assert.That(flow.DialogueBeat, Is.Zero);
-            Assert.That(flow.DialogueAge, Is.Zero);
+            Assert.That(flow.Phase, Is.EqualTo(StageFlowStateMachine.FlowPhase.Stage1Gameplay));
+            Assert.That(flow.ShowIdlePose, Is.False);
             Assert.That(flow.CompleteOpeningVideo(), Is.False);
         }
 
         [Test]
-        public void VideoPreservesBothRemainingCallsAndBothPoeticCards()
+        public void VideoNeverTransitionsThroughLegacyOpeningCards()
         {
             var flow = new StageFlowStateMachine();
+            var phases = new System.Collections.Generic.List<StageFlowStateMachine.FlowPhase>();
+            flow.OnPhaseChanged += phases.Add;
             flow.ConfigureOpeningVideo(true);
+            flow.Reset();
+            flow.Tick(100f, true, true);
             flow.CompleteOpeningVideo();
-            flow.Tick(1f, true, false);
-            Assert.That(flow.DialogueBeat, Is.EqualTo(1));
-            Assert.That(flow.Phase, Is.EqualTo(StageFlowStateMachine.FlowPhase.OpeningNandaWake2));
-            flow.Tick(1f, true, false);
-            Assert.That(flow.Phase, Is.EqualTo(StageFlowStateMachine.FlowPhase.OpeningPoeticIntro));
-            flow.Tick(1f, true, false);
-            Assert.That(flow.DialogueBeat, Is.EqualTo(1));
-            flow.Tick(1f, true, false);
-            Assert.That(flow.Phase, Is.EqualTo(StageFlowStateMachine.FlowPhase.PreJumpCue));
-            Assert.That(flow.ShowIdlePose, Is.True);
+            CollectionAssert.AreEqual(new[]
+            {
+                StageFlowStateMachine.FlowPhase.OpeningNandaWake1,
+                StageFlowStateMachine.FlowPhase.Stage1Gameplay
+            }, phases);
         }
 
         [Test]

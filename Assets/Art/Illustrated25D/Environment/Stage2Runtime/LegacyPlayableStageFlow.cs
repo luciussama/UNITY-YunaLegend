@@ -48,7 +48,6 @@ namespace YunaLegend.Illustrated25D.Environment
         private NandaFairyGuide guide;
         private SideScroll25DCamera cam;
         private StageHudController hud;
-        private OpeningCinematicController openingCinematic;
         private CinematicVideoView openingVideo;
         private FalseDoorCinematicController falseDoorCinematic;
         private Vector3 bearTopWorld;
@@ -112,12 +111,12 @@ namespace YunaLegend.Illustrated25D.Environment
             hud.IsFalseDoorDialogueReady = () => ShowFalseDoorDialogue;
             hud.GetFailure = () => preview != null ? preview.Failure : null;
             hud.GetStage2BannerTimer = () => stage2BannerTimer;
-            hud.GetOpeningChapterBannerAlpha = () => openingCinematic != null ? openingCinematic.ChapterBannerAlpha : 0f;
-            hud.GetOpeningCurtainAlpha = () => openingCinematic != null ? openingCinematic.CurtainFadeAlpha : 0f;
+            hud.GetOpeningChapterBannerAlpha = () => 0f;
+            hud.GetOpeningCurtainAlpha = () => 0f;
             stateMachine.ConfigureNarrativeContent(StageHudController.ResolveNarrativeText);
             hud.GetOpeningDialogueBeat = () => stateMachine.DialogueBeat;
             hud.IsOpeningVideoActive = () => openingVideo != null && openingVideo.IsActive;
-            hud.IsOpeningYunaInBed = () => openingCinematic != null && openingCinematic.IsYunaInBed;
+            hud.IsOpeningYunaInBed = () => false;
             hud.GetPlayerWorldPosition = () => player != null ? player.transform.position : Vector3.zero;
             hud.GetBearTopWorldPosition = () => bearTopWorld;
             hud.OnAdvanceRequested += () => NarrativeCommandInput.RequestAdvance("darkroom/narrative");
@@ -125,13 +124,6 @@ namespace YunaLegend.Illustrated25D.Environment
             hud.OnToggleMuteRequested += ToggleMute;
             hud.OnRetryFromBeginningRequested += () => preview.Retry();
             hud.OnRetryFromCheckpointRequested += RetryFromCheckpoint;
-
-            openingCinematic = gameObject.AddComponent<OpeningCinematicController>();
-            openingCinematic.Initialize(
-                player,
-                guide,
-                cam,
-                preview != null ? preview.Lighting : null);
 
             falseDoorCinematic = gameObject.AddComponent<FalseDoorCinematicController>();
             falseDoorCinematic.Initialize(
@@ -157,7 +149,11 @@ namespace YunaLegend.Illustrated25D.Environment
             else
             {
                 openingVideo = gameObject.AddComponent<CinematicVideoView>();
-                openingVideo.Play("Cinematics/abertura-fadinha.mp4", () => stateMachine.CompleteOpeningVideo());
+                openingVideo.Play(new[]
+                {
+                    "Cinematics/abertura-fadinha.mp4",
+                    "Cinematics/abertura-fadinha-parte2.mp4"
+                }, () => stateMachine.CompleteOpeningVideo());
             }
         }
 
@@ -361,7 +357,6 @@ namespace YunaLegend.Illustrated25D.Environment
             player?.SetMobileStartCueVisible(false);
             reportedStartCueReady = false;
             WebQaRuntime.LogEvent("darkroom_flow_phase", $"phase={next}");
-            openingCinematic?.OnPhaseChanged(next);
             falseDoorCinematic?.OnPhaseChanged(next);
             switch (next)
             {
@@ -661,10 +656,7 @@ namespace YunaLegend.Illustrated25D.Environment
 
         private bool IsStartCueReady()
         {
-            return stateMachine.Phase == StageFlowStateMachine.FlowPhase.PreJumpCue
-                && (openingCinematic == null || (!openingCinematic.IsYunaInBed
-                    && openingCinematic.CurtainFadeAlpha < 0.25f
-                    && openingCinematic.ChapterBannerAlpha < 0.15f));
+            return stateMachine.Phase == StageFlowStateMachine.FlowPhase.PreJumpCue;
         }
 
         private bool CheckJumpOrStartInput()
