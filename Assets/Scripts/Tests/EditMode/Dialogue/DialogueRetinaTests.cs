@@ -9,6 +9,8 @@ namespace YunaLegend.Tests.EditMode.Dialogue
     {
         [TestCase(2560, 1600, 2f, false, 1920, 1080)]
         [TestCase(2880, 1800, 2f, false, 1280, 720)]
+        [TestCase(2914, 1768, 2f, false, 1920, 1080)]
+        [TestCase(1458, 884, 2f, false, 1280, 720)]
         [TestCase(2560, 1664, 2f, false, 1920, 1080)]
         [TestCase(1470, 956, 1f, false, 1920, 1080)]
         [TestCase(1920, 1080, 1f, false, 1920, 1080)]
@@ -42,6 +44,11 @@ namespace YunaLegend.Tests.EditMode.Dialogue
                 controller.ApplyNow();
                 // Independent render projection: rect units -> framebuffer -> logical pixels.
                 float framebufferScale = width / ((RectTransform)canvas.transform).rect.width;
+                if (!mobile && width / density >= 664f)
+                {
+                    float physicalCardWidth = ((RectTransform)panel.transform).rect.width * framebufferScale;
+                    Assert.That(physicalCardWidth, Is.EqualTo(640f * density).Within(0.01f));
+                }
                 foreach (Text text in new[] { name.GetComponent<Text>(), body.GetComponent<Text>() })
                 {
                     float logicalFont = text.fontSize * text.rectTransform.localScale.x * framebufferScale / density;
