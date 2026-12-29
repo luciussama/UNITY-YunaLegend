@@ -31,7 +31,7 @@ namespace YunaLegend.Theatre.Runtime
                 pilot = new TheatreDanceQaPilot(Application.absoluteURL.Contains("qa_dance_errors=1")
                     || (System.Environment.GetEnvironmentVariable("YUNA_QA_URL") ?? "").Contains("qa_dance_errors=1"));
             }
-            WebQaRuntime.LogEvent("theatre_dance_started", "notes=" + run.Chart.notes.Length + ";beats=412;window_ms=" + run.HitWindow * 1000 + ";placeholders=true");
+            WebQaRuntime.LogEvent("theatre_dance_started", "notes=" + run.Chart.notes.Length + ";beats=412;window_ms=" + run.HitWindow * 1000 + ";initial_warmth=" + run.Warmth + ";placeholders=true");
         }
         private void OnDestroy()
         {

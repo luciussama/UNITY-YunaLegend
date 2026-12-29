@@ -139,7 +139,8 @@ namespace YunaLegend.Illustrated25D.Preview.Editor
                 || activeScene.path == "Assets/Scenes/Brinquedao_Gameplay.unity"
                 || activeScene.path == "Assets/Scenes/City_Gameplay.unity"
                 || activeScene.path == "Assets/Scenes/FlowerHouse_Gameplay.unity"
-                || activeScene.path == "Assets/Scenes/Theatre_Gameplay.unity")
+                || activeScene.path == "Assets/Scenes/Theatre_Gameplay.unity"
+                || activeScene.path == "Assets/Scenes/TheatreDance_Gameplay.unity")
             {
                 return;
             }
@@ -170,7 +171,8 @@ namespace YunaLegend.Illustrated25D.Preview.Editor
                 || activePath == "Assets/Scenes/Brinquedao_Gameplay.unity"
                 || activePath == "Assets/Scenes/City_Gameplay.unity"
                 || activePath == "Assets/Scenes/FlowerHouse_Gameplay.unity"
-                || activePath == "Assets/Scenes/Theatre_Gameplay.unity")
+                || activePath == "Assets/Scenes/Theatre_Gameplay.unity"
+                || activePath == "Assets/Scenes/TheatreDance_Gameplay.unity")
             {
                 EditorSceneManager.playModeStartScene = null;
                 return;

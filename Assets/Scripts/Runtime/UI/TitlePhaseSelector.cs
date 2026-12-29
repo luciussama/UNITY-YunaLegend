@@ -46,9 +46,39 @@ namespace YunaLegend.UI
                 return null;
             }
 
-            return TitleScreenController.ShouldForceFirstStageOnStart()
-                ? itemScenes[0]
-                : itemScenes[itemScenes.Length - 1];
+            var labels = new string[itemScenes.Length];
+            for (int i = 0; i < labels.Length; i++)
+            {
+                labels[i] = itemLabels != null && i < itemLabels.Length ? PhaseLabel(i) : string.Empty;
+            }
+            int index = ResolveInitialPhaseIndex(TitleScreenController.ShouldForceFirstStageOnStart(),
+                Application.isEditor, labels);
+            return itemScenes[index];
+        }
+
+        /// <summary>Playtest suboptions stay explicit in players; only the Editor defaults to the newest entry.</summary>
+        public static int ResolveInitialPhaseIndex(bool forceFirstStage, bool editor, string[] labels)
+        {
+            if (labels == null || labels.Length == 0)
+            {
+                return -1;
+            }
+            if (forceFirstStage)
+            {
+                return 0;
+            }
+            if (editor)
+            {
+                return labels.Length - 1;
+            }
+            for (int i = labels.Length - 1; i >= 0; i--)
+            {
+                if (!IsSubOptionLabel(labels[i]))
+                {
+                    return i;
+                }
+            }
+            return 0;
         }
 
         private void Awake()

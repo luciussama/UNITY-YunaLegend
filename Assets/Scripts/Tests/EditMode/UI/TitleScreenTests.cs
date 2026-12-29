@@ -21,7 +21,7 @@ namespace YunaLegend.Tests
             {
                 var controller = UnityEngine.Object.FindFirstObjectByType<TitleScreenController>();
                 Assert.IsNotNull(controller, "TitleScreenController ausente");
-                Assert.AreEqual("Theatre_Gameplay", controller.GameplaySceneName);
+                Assert.AreEqual("TheatreDance_Gameplay", controller.GameplaySceneName);
 
                 Assert.IsNotNull(UnityEngine.Object.FindFirstObjectByType<Canvas>(), "Canvas ausente");
                 Assert.IsNotNull(UnityEngine.Object.FindFirstObjectByType<EventSystem>(), "EventSystem ausente");
@@ -48,7 +48,7 @@ namespace YunaLegend.Tests
                 var selector = UnityEngine.Object.FindFirstObjectByType<TitlePhaseSelector>();
                 Assert.IsNotNull(selector, "Bandeirinha de fases ausente");
                 Assert.GreaterOrEqual(selector.ItemCount, 1, "Dropdown precisa listar ao menos uma fase");
-                Assert.AreEqual("Theatre_Gameplay", selector.CurrentPhaseScene);
+                Assert.AreEqual("TheatreDance_Gameplay", selector.CurrentPhaseScene);
             }
             finally
             {
@@ -78,10 +78,10 @@ namespace YunaLegend.Tests
                 Assert.Greater(scroll.content.rect.height, scroll.viewport.rect.height);
                 var buttons = scroll.content.GetComponentsInChildren<Button>();
                 Assert.AreEqual(selector.ItemCount, buttons.Length);
-                var cityButton = buttons[buttons.Length - 3];
+                var cityButton = System.Array.Find(buttons, button => button.GetComponentInChildren<Text>().text.Contains("Cidade"));
                 StringAssert.Contains("Cidade", cityButton.GetComponentInChildren<Text>().text);
                 var last = buttons[buttons.Length - 1];
-                StringAssert.Contains("Grande Peça", last.GetComponentInChildren<Text>().text);
+                StringAssert.Contains("↳ A Peça — Dança", last.GetComponentInChildren<Text>().text);
                 EventSystem.current.SetSelectedGameObject(last.gameObject);
                 typeof(TitlePhaseSelector).GetMethod("LateUpdate",
                     System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(selector, null);
@@ -104,6 +104,50 @@ namespace YunaLegend.Tests
                 }
                 UnityEditor.SceneManagement.EditorSceneManager.NewScene(
                     UnityEditor.SceneManagement.NewSceneSetup.EmptyScene);
+            }
+        }
+
+        [TestCase(true, false, 0)]
+        [TestCase(true, true, 0)]
+        [TestCase(false, true, 2)]
+        [TestCase(false, false, 1)]
+        public void ShortcutDoesNotReplaceNormalPlayerDefault(bool forceFirst, bool editor, int expected)
+        {
+            string[] labels = { "Primeira fase", "A Grande Peça", "↳ A Peça — Dança" };
+            Assert.AreEqual(expected, TitlePhaseSelector.ResolveInitialPhaseIndex(forceFirst, editor, labels));
+        }
+
+        [Test]
+        public void DanceShortcutUsesTheSameSceneSubOptionMechanismAsFlowerHouse()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/Scenes/TitleScreen.unity");
+            try
+            {
+                var selector = UnityEngine.Object.FindFirstObjectByType<TitlePhaseSelector>();
+                var data = new UnityEditor.SerializedObject(selector);
+                var scenes = data.FindProperty("itemScenes");
+                var buttons = data.FindProperty("itemButtons");
+                var labels = data.FindProperty("itemLabels");
+                int theatre = -1;
+                int flowers = -1;
+                for (int i = 0; i < scenes.arraySize; i++)
+                {
+                    if (scenes.GetArrayElementAtIndex(i).stringValue == "Theatre_Gameplay") theatre = i;
+                    if (scenes.GetArrayElementAtIndex(i).stringValue == "FlowerHouse_Gameplay") flowers = i;
+                }
+                Assert.GreaterOrEqual(theatre, 0);
+                Assert.GreaterOrEqual(flowers, 0);
+                Assert.AreEqual("TheatreDance_Gameplay", scenes.GetArrayElementAtIndex(theatre + 1).stringValue);
+                var flowerButton = (Button)buttons.GetArrayElementAtIndex(flowers).objectReferenceValue;
+                var danceButton = (Button)buttons.GetArrayElementAtIndex(theatre + 1).objectReferenceValue;
+                Assert.AreEqual(flowerButton.GetType(), danceButton.GetType());
+                Assert.AreEqual(flowerButton.transform.parent, danceButton.transform.parent);
+                StringAssert.StartsWith("↳", ((Text)labels.GetArrayElementAtIndex(theatre + 1).objectReferenceValue).text);
+                Assert.AreEqual(11, selector.ItemCount);
+            }
+            finally
+            {
+                UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene);
             }
         }
 

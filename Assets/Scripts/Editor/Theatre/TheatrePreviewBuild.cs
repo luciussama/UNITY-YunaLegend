@@ -35,7 +35,8 @@ namespace YunaLegend.EditorScripts
                     {
                         "Assets/Scenes/TitleScreen.unity",
                         "Assets/Art/Illustrated25D/Environment/Stage2Runtime/Fase-Jogavel-Completa.unity",
-                        TheatreSceneBuilder.ScenePath
+                        TheatreSceneBuilder.ScenePath,
+                        TheatreDanceShortcutBuilder.ShortcutScenePath
                     },
                     locationPathName = "Build/TheatreWebPreview",
                     target = BuildTarget.WebGL,

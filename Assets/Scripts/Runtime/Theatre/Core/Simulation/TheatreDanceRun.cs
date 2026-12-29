@@ -12,14 +12,15 @@ namespace YunaLegend.Theatre.Core
         public TheatreDanceChart Chart { get; }
         public BeatClock Clock { get; }
         public double HitWindow { get; }
-        public float Warmth { get; private set; } = 0.45f;
+        public float Warmth { get; private set; }
         public int Hits { get; private set; }
         public int Mistakes { get; private set; }
         public TheatreDancePhase Phase { get; private set; }
         public event Action<int, TheatreDanceJudgement> Judged;
 
-        public TheatreDanceRun(TheatreDanceChart chart, bool hasTouch)
+        public TheatreDanceRun(TheatreDanceChart chart, bool hasTouch, float initialWarmth = TheatreDanceEntryPolicy.NormalInitialWarmth)
         {
+            Warmth = Math.Max(0f, Math.Min(1f, initialWarmth));
             Chart = chart;
             Clock = chart.CreateClock();
             HitWindow = TheatreRhythmRules.LandingWindowFor(hasTouch);

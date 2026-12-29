@@ -17,14 +17,23 @@ namespace YunaLegend.Theatre.Runtime
         }
         private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
-            if (scene.name != "Theatre_Gameplay")
+            if (!TheatreDanceEntryPolicy.IsTheatre(scene.name))
             {
                 return;
             }
-            new GameObject("TheatreDanceFlow").AddComponent<TheatreDanceFlow>();
+            var flow = new GameObject("TheatreDanceFlow").AddComponent<TheatreDanceFlow>();
+            if (TheatreDanceEntryPolicy.IsShortcut(scene.name))
+            {
+                // sceneLoaded precedes Start: no Act I audio, dialogue or traversal is run.
+                flow.Begin();
+            }
         }
         private void Start()
         {
+            if (started)
+            {
+                return;
+            }
             director = FindFirstObjectByType<TheatreStageDirector>();
             if (director == null)
             {
@@ -56,7 +65,9 @@ namespace YunaLegend.Theatre.Runtime
             }
             started = true;
             var chart = JsonUtility.FromJson<TheatreDanceChart>(Resources.Load<TextAsset>("TheatreDance/chart-inc1").text);
-            var run = new TheatreDanceRun(chart, YunaLegend.Presentation.TouchControlVisibility.HasTouch);
+            string sceneName = gameObject.scene.name;
+            var run = new TheatreDanceRun(chart, YunaLegend.Presentation.TouchControlVisibility.HasTouch,
+                TheatreDanceEntryPolicy.InitialWarmth(sceneName));
             var background = GameObject.Find("Backdrop").GetComponent<SpriteRenderer>();
             var floor = GameObject.Find("Floor_Visual").GetComponent<SpriteRenderer>();
             CopyVisual(background);
@@ -84,7 +95,9 @@ namespace YunaLegend.Theatre.Runtime
             var audio = gameObject.AddComponent<TheatreDanceAudio>();
             audio.Begin();
             gameObject.AddComponent<TheatreDanceController>().Bind(run, audio, dancers, hud);
-            WebQaRuntime.LogEvent("theatre_transition_to_dance", "scene=Theatre_Gameplay;state=Part2;direct=true");
+            WebQaRuntime.LogEvent("theatre_transition_to_dance", "scene=" + sceneName
+                + ";state=Part2;shortcut=" + TheatreDanceEntryPolicy.IsShortcut(sceneName)
+                + ";initial_warmth=" + run.Warmth + ";music_start=0");
         }
         private void CopyVisual(SpriteRenderer original)
         {
