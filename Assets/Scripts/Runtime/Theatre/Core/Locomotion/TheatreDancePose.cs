@@ -10,141 +10,149 @@ namespace YunaLegend.Theatre.Core
         Amarela = 2
     }
 
-    public enum TheatreDancePoseId
+    public enum TheatreDanceClipId
     {
-        Ready = 0,
-        Bounce = 1,
-        Side = 2,
-        Up = 3,
-        Open = 4,
-        Down = 5,
-        Jump = 6,
-        Spin = 7,
-        ImprovTongue = 8,
-        ImprovCat = 9,
-        Bow = 10,
-        ErrorSlip = 11,
-        ErrorDizzySit = 12,
-        ErrorSkirtHead = 13,
-        ErrorMarch = 14,
-        ErrorDizzySpin = 15,
-        ErrorTripLaugh = 16,
-        ErrorShoeFly = 17,
-        ErrorConfused = 18
+        IdleSway = 0,
+        PassoCima = 1,
+        PassoBaixo = 2,
+        PassoEsquerda = 3,
+        PassoDireita = 4,
+        Improviso = 5,
+        Reverencia = 6
     }
 
-    public readonly struct TheatreDancePoseSample
+    public readonly struct TheatreDanceAnimSample
     {
-        public TheatreDancePoseId Pose { get; }
-        public bool FlipX { get; }
+        public TheatreDanceClipId Clip { get; }
+        public string StateName { get; }
+        public int TriggerKey { get; }
         public bool IsError { get; }
         public bool IsImprov { get; }
         public bool IsBow { get; }
 
-        public TheatreDancePoseSample(TheatreDancePoseId pose, bool flipX, bool isError, bool isImprov, bool isBow)
+        public TheatreDanceAnimSample(
+            TheatreDanceClipId clip,
+            int triggerKey,
+            bool isError,
+            bool isImprov,
+            bool isBow)
         {
-            Pose = pose;
-            FlipX = flipX;
+            Clip = clip;
+            StateName = TheatreDanceChoreographyState.ClipStateName(clip);
+            TriggerKey = triggerKey;
             IsError = isError;
             IsImprov = isImprov;
             IsBow = isBow;
         }
     }
 
-    /// <summary>Pure painted-pose choreographer for the three dancers (no bone rig, no Unity engine dependency).</summary>
-    public sealed class TheatreDancePoseState
+    /// <summary>
+    /// Pure 3D Animator choreographer for the three dancers (no Unity engine dependency).
+    /// Friends always execute the chart choreography; Yuna executes the step on Hit and
+    /// switches to improviso on WrongDirection/Omission or scripted improv beats; all three
+    /// synchronize into reverencia at Bow/Complete.
+    /// </summary>
+    public sealed class TheatreDanceChoreographyState
     {
+        public const string ModelsResourceFolder = "TheatreDance/Models";
         public const string SpriteResourceFolder = "TheatreDance/Sprites";
         public const string BackdropResourceName = "palco-vazio";
 
-        public static readonly TheatreDancePoseId[] ErrorPoses =
+        public static readonly TheatreDanceClipId[] AllClips =
         {
-            TheatreDancePoseId.ErrorSlip,
-            TheatreDancePoseId.ErrorDizzySit,
-            TheatreDancePoseId.ErrorSkirtHead,
-            TheatreDancePoseId.ErrorMarch,
-            TheatreDancePoseId.ErrorDizzySpin,
-            TheatreDancePoseId.ErrorTripLaugh,
-            TheatreDancePoseId.ErrorShoeFly,
-            TheatreDancePoseId.ErrorConfused
+            TheatreDanceClipId.IdleSway,
+            TheatreDanceClipId.PassoCima,
+            TheatreDanceClipId.PassoBaixo,
+            TheatreDanceClipId.PassoEsquerda,
+            TheatreDanceClipId.PassoDireita,
+            TheatreDanceClipId.Improviso,
+            TheatreDanceClipId.Reverencia
         };
 
-        private static readonly TheatreDancePoseId[] ImprovPoses =
-        {
-            TheatreDancePoseId.ImprovTongue,
-            TheatreDancePoseId.ImprovCat
-        };
+        private const int BowTriggerKey = 100000;
+        private const int ErrorTriggerBase = 200000;
+        private const int HitTriggerBase = 300000;
+        private const int ScriptedImprovTriggerBase = 400000;
 
         private readonly TheatreDanceChart chart;
-        private readonly Func<int, int> randomInt;
         private readonly Dictionary<int, TheatreDanceDirection> noteByBeat = new Dictionary<int, TheatreDanceDirection>();
-        private readonly Dictionary<int, int> lateralOrdinalByBeat = new Dictionary<int, int>();
-        private readonly Dictionary<int, TheatreDancePoseId> scriptedImprovByBeat = new Dictionary<int, TheatreDancePoseId>();
+        private readonly Dictionary<int, int> chordOrdinalByBeat = new Dictionary<int, int>();
+        private readonly HashSet<int> scriptedImprovBeats = new HashSet<int>();
 
-        private TheatreDancePoseId? lastErrorPose;
-        private TheatreDancePoseId? activeErrorPose;
         private double errorStartTime = -1.0;
         private double errorEndTime = -1.0;
+        private int errorSequence;
 
-        public TheatreDancePoseId? ActiveErrorPose => activeErrorPose;
-        public TheatreDancePoseId? LastErrorPose => lastErrorPose;
+        private TheatreDanceClipId? activeHitClip;
+        private double hitStartTime = -1.0;
+        private double hitEndTime = -1.0;
+        private int hitSequence;
+
         public double ErrorEndTime => errorEndTime;
+        public bool HasActiveError(double musicTime) => errorEndTime > errorStartTime && musicTime >= errorStartTime && musicTime < errorEndTime;
 
-        public TheatreDancePoseState(TheatreDanceChart danceChart, Func<int, int> nextRandomInt = null)
+        public TheatreDanceChoreographyState(TheatreDanceChart danceChart)
         {
             chart = danceChart ?? throw new ArgumentNullException(nameof(danceChart));
-            if (nextRandomInt != null)
-            {
-                randomInt = nextRandomInt;
-            }
-            else
-            {
-                var rng = new Random();
-                randomInt = maxExclusive => rng.Next(maxExclusive);
-            }
 
-            int lateralCount = 0;
+            int chordCount = 0;
             if (chart.notes != null)
             {
                 foreach (TheatreDanceNote note in chart.notes)
                 {
                     noteByBeat[note.beat] = note.directions;
-                    if (note.directions == TheatreDanceDirection.Left || note.directions == TheatreDanceDirection.Right)
+                    if (CountDirectionBits(note.directions) >= 2)
                     {
-                        lateralOrdinalByBeat[note.beat] = lateralCount++;
+                        chordOrdinalByBeat[note.beat] = chordCount++;
                     }
                 }
             }
 
             if (chart.scriptedBeats != null)
             {
-                int improvTick = 0;
                 foreach (int startBeat in chart.scriptedBeats)
                 {
-                    scriptedImprovByBeat[startBeat] = ImprovPoses[improvTick % ImprovPoses.Length];
-                    improvTick++;
-                    scriptedImprovByBeat[startBeat + 1] = ImprovPoses[improvTick % ImprovPoses.Length];
-                    improvTick++;
+                    scriptedImprovBeats.Add(startBeat);
+                    scriptedImprovBeats.Add(startBeat + 1);
                 }
             }
         }
 
-        public void OnJudged(TheatreDanceJudgement judgement, double musicTime, BeatClock clock)
+        public void OnJudged(int noteIndex, TheatreDanceJudgement judgement, double musicTime, BeatClock clock)
         {
-            if (judgement != TheatreDanceJudgement.WrongDirection && judgement != TheatreDanceJudgement.Omission)
+            double beatDuration = ResolveBeatDuration(musicTime, clock);
+
+            if (judgement == TheatreDanceJudgement.WrongDirection || judgement == TheatreDanceJudgement.Omission)
             {
+                errorSequence++;
+                errorStartTime = musicTime;
+                // Hold improviso for ~2 beats (~1.0s) so the full clumsy 360 spin plays clearly.
+                errorEndTime = musicTime + beatDuration * 2.0;
+                activeHitClip = null;
                 return;
             }
 
-            TheatreDancePoseId chosen = PickNextErrorPose();
-            double beatDuration = ResolveBeatDuration(musicTime, clock);
-            errorStartTime = musicTime;
-            errorEndTime = musicTime + beatDuration;
-            activeErrorPose = chosen;
-            lastErrorPose = chosen;
+            if (judgement == TheatreDanceJudgement.Hit && chart.notes != null && noteIndex >= 0 && noteIndex < chart.notes.Length)
+            {
+                TheatreDanceNote note = chart.notes[noteIndex];
+                int chordOrd = chordOrdinalByBeat.TryGetValue(note.beat, out int ord) ? ord : note.beat;
+                activeHitClip = MapDirectionToClip(note.directions, chordOrd);
+                hitSequence++;
+                hitStartTime = musicTime;
+                double noteTime = chart.beatTimes != null && note.beat >= 0 && note.beat < chart.beatTimes.Length
+                    ? chart.beatTimes[note.beat]
+                    : musicTime;
+                double beatEnd = Math.Max(musicTime, noteTime) + beatDuration * 0.92;
+                hitEndTime = Math.Max(musicTime + beatDuration * 0.85, beatEnd);
+                // A clean hit overrides any lingering error once the player catches back up.
+                if (musicTime >= errorEndTime)
+                {
+                    errorEndTime = -1.0;
+                }
+            }
         }
 
-        public TheatreDancePoseSample Sample(TheatreDanceRun run, double musicTime, TheatreDanceDancerId dancer)
+        public TheatreDanceAnimSample Sample(TheatreDanceRun run, double musicTime, TheatreDanceDancerId dancer)
         {
             if (run == null)
             {
@@ -153,199 +161,145 @@ namespace YunaLegend.Theatre.Core
 
             if (run.Phase == TheatreDancePhase.Bow
                 || run.Phase == TheatreDancePhase.Complete
-                || musicTime >= run.Chart.beatTimes[400])
+                || (chart.beatTimes != null && chart.beatTimes.Length > 400 && musicTime >= chart.beatTimes[400]))
             {
-                return new TheatreDancePoseSample(TheatreDancePoseId.Bow, flipX: false, isError: false, isImprov: false, isBow: true);
+                return new TheatreDanceAnimSample(
+                    TheatreDanceClipId.Reverencia,
+                    BowTriggerKey,
+                    isError: false,
+                    isImprov: false,
+                    isBow: true);
             }
 
             int beat = run.Clock.BeatIndexAt(musicTime);
 
             if (dancer == TheatreDanceDancerId.Yuna)
             {
-                if (activeErrorPose.HasValue && musicTime >= errorStartTime && musicTime < errorEndTime)
+                if (HasActiveError(musicTime))
                 {
-                    return new TheatreDancePoseSample(activeErrorPose.Value, flipX: false, isError: true, isImprov: false, isBow: false);
+                    return new TheatreDanceAnimSample(
+                        TheatreDanceClipId.Improviso,
+                        ErrorTriggerBase + errorSequence,
+                        isError: true,
+                        isImprov: true,
+                        isBow: false);
                 }
 
-                if (scriptedImprovByBeat.TryGetValue(beat, out TheatreDancePoseId improvPose))
+                if (scriptedImprovBeats.Contains(beat))
                 {
-                    return new TheatreDancePoseSample(improvPose, flipX: false, isError: false, isImprov: true, isBow: false);
+                    int group = scriptedImprovBeats.Contains(beat - 1) ? beat - 1 : beat;
+                    return new TheatreDanceAnimSample(
+                        TheatreDanceClipId.Improviso,
+                        ScriptedImprovTriggerBase + group,
+                        isError: false,
+                        isImprov: true,
+                        isBow: false);
                 }
+
+                if (activeHitClip.HasValue && musicTime >= hitStartTime && musicTime < hitEndTime)
+                {
+                    return new TheatreDanceAnimSample(
+                        activeHitClip.Value,
+                        HitTriggerBase + hitSequence,
+                        isError: false,
+                        isImprov: false,
+                        isBow: false);
+                }
+
+                return new TheatreDanceAnimSample(
+                    TheatreDanceClipId.IdleSway,
+                    triggerKey: 0,
+                    isError: false,
+                    isImprov: false,
+                    isBow: false);
             }
 
+            // Azul and Amarela ALWAYS execute the exact chart choreography in unison.
             if (run.Phase == TheatreDancePhase.Dancing && noteByBeat.TryGetValue(beat, out TheatreDanceDirection step))
             {
-                int lateralOrdinal = lateralOrdinalByBeat.TryGetValue(beat, out int ord) ? ord : beat;
-                return SampleStepPose(step, lateralOrdinal, dancer);
+                int chordOrd = chordOrdinalByBeat.TryGetValue(beat, out int ord) ? ord : beat;
+                return new TheatreDanceAnimSample(
+                    MapDirectionToClip(step, chordOrd),
+                    triggerKey: beat + 1,
+                    isError: false,
+                    isImprov: false,
+                    isBow: false);
             }
 
-            TheatreDancePoseId idlePose = (beat & 1) == 0 ? TheatreDancePoseId.Ready : TheatreDancePoseId.Bounce;
-            return new TheatreDancePoseSample(idlePose, flipX: false, isError: false, isImprov: false, isBow: false);
+            return new TheatreDanceAnimSample(
+                TheatreDanceClipId.IdleSway,
+                triggerKey: 0,
+                isError: false,
+                isImprov: false,
+                isBow: false);
         }
 
-        public static TheatreDancePoseSample SampleStepPose(
-            TheatreDanceDirection step,
-            int lateralOrdinal,
-            TheatreDanceDancerId dancer)
+        public static TheatreDanceClipId MapDirectionToClip(TheatreDanceDirection step, int chordOrdinal)
         {
-            if (CountDirectionBits(step) >= 2)
-            {
-                return new TheatreDancePoseSample(TheatreDancePoseId.Jump, flipX: false, isError: false, isImprov: false, isBow: false);
-            }
-
             if (step == TheatreDanceDirection.Up)
             {
-                return new TheatreDancePoseSample(TheatreDancePoseId.Up, flipX: false, isError: false, isImprov: false, isBow: false);
+                return TheatreDanceClipId.PassoCima;
             }
 
             if (step == TheatreDanceDirection.Down)
             {
-                return new TheatreDancePoseSample(TheatreDancePoseId.Down, flipX: false, isError: false, isImprov: false, isBow: false);
+                return TheatreDanceClipId.PassoBaixo;
             }
 
-            if (step == TheatreDanceDirection.Left || step == TheatreDanceDirection.Right)
+            if (step == TheatreDanceDirection.Left)
             {
-                TheatreDancePoseId lateralPose = (lateralOrdinal & 1) == 0
-                    ? TheatreDancePoseId.Side
-                    : TheatreDancePoseId.Open;
-                bool flipX = ResolveLateralFlip(dancer, lateralPose, step);
-                return new TheatreDancePoseSample(lateralPose, flipX, isError: false, isImprov: false, isBow: false);
+                return TheatreDanceClipId.PassoEsquerda;
             }
 
-            return new TheatreDancePoseSample(TheatreDancePoseId.Ready, flipX: false, isError: false, isImprov: false, isBow: false);
-        }
-
-        public static bool ResolveLateralFlip(
-            TheatreDanceDancerId dancer,
-            TheatreDancePoseId pose,
-            TheatreDanceDirection direction)
-        {
-            if (direction != TheatreDanceDirection.Left && direction != TheatreDanceDirection.Right)
+            if (step == TheatreDanceDirection.Right)
             {
-                return false;
+                return TheatreDanceClipId.PassoDireita;
             }
 
-            // Natural painted kick/reach direction per sheet:
-            // Yuna Side/Open -> Right; Azul Side -> Left, Open -> Right; Amarela Side/Open -> Left.
-            bool naturallyRight = dancer == TheatreDanceDancerId.Yuna
-                || (dancer == TheatreDanceDancerId.Azul && pose == TheatreDancePoseId.Open);
-
-            return direction == TheatreDanceDirection.Left ? naturallyRight : !naturallyRight;
-        }
-
-        public static string SpriteResourceName(TheatreDanceDancerId dancer, TheatreDancePoseId pose)
-        {
-            if (dancer == TheatreDanceDancerId.Yuna)
+            if (CountDirectionBits(step) >= 2)
             {
-                switch (pose)
+                if ((step & TheatreDanceDirection.Up) != 0)
                 {
-                    case TheatreDancePoseId.Ready: return "dance_yuna_ready";
-                    case TheatreDancePoseId.Bounce: return "dance_yuna_bounce";
-                    case TheatreDancePoseId.Side: return "dance_yuna_side";
-                    case TheatreDancePoseId.Up: return "dance_yuna_up";
-                    case TheatreDancePoseId.Open: return "dance_yuna_open";
-                    case TheatreDancePoseId.Down: return "dance_yuna_down";
-                    case TheatreDancePoseId.Jump: return "dance_yuna_jump";
-                    case TheatreDancePoseId.Spin: return "dance_yuna_spin";
-                    case TheatreDancePoseId.ImprovTongue: return "dance_yuna_improv_tongue";
-                    case TheatreDancePoseId.ImprovCat: return "dance_yuna_improv_cat";
-                    case TheatreDancePoseId.Bow: return "dance_yuna_bow";
-                    case TheatreDancePoseId.ErrorSlip: return "dance_yuna_error_slip";
-                    case TheatreDancePoseId.ErrorDizzySit: return "dance_yuna_error_dizzy_sit";
-                    case TheatreDancePoseId.ErrorSkirtHead: return "dance_yuna_error_skirt_head";
-                    case TheatreDancePoseId.ErrorMarch: return "dance_yuna_error_march";
-                    case TheatreDancePoseId.ErrorDizzySpin: return "dance_yuna_error_dizzy_spin";
-                    case TheatreDancePoseId.ErrorTripLaugh: return "dance_yuna_error_trip_laugh";
-                    case TheatreDancePoseId.ErrorShoeFly: return "dance_yuna_error_shoe_fly";
-                    case TheatreDancePoseId.ErrorConfused: return "dance_yuna_error_confused";
-                    default: throw new ArgumentOutOfRangeException(nameof(pose), pose, "Unsupported Yuna dance pose.");
+                    return TheatreDanceClipId.PassoCima;
                 }
+
+                return (chordOrdinal & 1) == 0
+                    ? TheatreDanceClipId.PassoEsquerda
+                    : TheatreDanceClipId.PassoDireita;
             }
 
-            string prefix = dancer == TheatreDanceDancerId.Azul ? "dance_azul_" : "dance_amarela_";
-            switch (pose)
+            return TheatreDanceClipId.IdleSway;
+        }
+
+        public static string ClipStateName(TheatreDanceClipId clip)
+        {
+            switch (clip)
             {
-                case TheatreDancePoseId.Ready: return prefix + "ready";
-                case TheatreDancePoseId.Bounce: return prefix + "bounce";
-                case TheatreDancePoseId.Side: return prefix + "side";
-                case TheatreDancePoseId.Up: return prefix + "up";
-                case TheatreDancePoseId.Open: return prefix + "open";
-                case TheatreDancePoseId.Down: return prefix + "down";
-                case TheatreDancePoseId.Jump: return prefix + "jump";
-                case TheatreDancePoseId.Spin: return prefix + "spin";
-                case TheatreDancePoseId.Bow: return prefix + "bow";
-                default: throw new ArgumentOutOfRangeException(nameof(pose), pose, "Unsupported friend dance pose.");
+                case TheatreDanceClipId.IdleSway: return "idle-sway";
+                case TheatreDanceClipId.PassoCima: return "passo-cima";
+                case TheatreDanceClipId.PassoBaixo: return "passo-baixo";
+                case TheatreDanceClipId.PassoEsquerda: return "passo-esquerda";
+                case TheatreDanceClipId.PassoDireita: return "passo-direita";
+                case TheatreDanceClipId.Improviso: return "improviso";
+                case TheatreDanceClipId.Reverencia: return "reverencia";
+                default: throw new ArgumentOutOfRangeException(nameof(clip), clip, "Unsupported dance clip.");
             }
         }
 
-        public static string SpriteResourcePath(TheatreDanceDancerId dancer, TheatreDancePoseId pose)
+        public static string DancerPrefabResourcePath(TheatreDanceDancerId dancer)
         {
-            return SpriteResourceFolder + "/" + SpriteResourceName(dancer, pose);
+            switch (dancer)
+            {
+                case TheatreDanceDancerId.Azul: return ModelsResourceFolder + "/DancerAzul";
+                case TheatreDanceDancerId.Yuna: return ModelsResourceFolder + "/DancerYuna";
+                case TheatreDanceDancerId.Amarela: return ModelsResourceFolder + "/DancerAmarela";
+                default: throw new ArgumentOutOfRangeException(nameof(dancer), dancer, "Unsupported dancer id.");
+            }
         }
 
         public static string BackdropResourcePath()
         {
             return SpriteResourceFolder + "/" + BackdropResourceName;
-        }
-
-        public static TheatreDancePoseId[] RequiredPosesFor(TheatreDanceDancerId dancer)
-        {
-            if (dancer == TheatreDanceDancerId.Yuna)
-            {
-                return new[]
-                {
-                    TheatreDancePoseId.Ready,
-                    TheatreDancePoseId.Bounce,
-                    TheatreDancePoseId.Side,
-                    TheatreDancePoseId.Up,
-                    TheatreDancePoseId.Open,
-                    TheatreDancePoseId.Down,
-                    TheatreDancePoseId.Jump,
-                    TheatreDancePoseId.Spin,
-                    TheatreDancePoseId.ImprovTongue,
-                    TheatreDancePoseId.ImprovCat,
-                    TheatreDancePoseId.Bow,
-                    TheatreDancePoseId.ErrorSlip,
-                    TheatreDancePoseId.ErrorDizzySit,
-                    TheatreDancePoseId.ErrorSkirtHead,
-                    TheatreDancePoseId.ErrorMarch,
-                    TheatreDancePoseId.ErrorDizzySpin,
-                    TheatreDancePoseId.ErrorTripLaugh,
-                    TheatreDancePoseId.ErrorShoeFly,
-                    TheatreDancePoseId.ErrorConfused
-                };
-            }
-
-            return new[]
-            {
-                TheatreDancePoseId.Ready,
-                TheatreDancePoseId.Bounce,
-                TheatreDancePoseId.Side,
-                TheatreDancePoseId.Up,
-                TheatreDancePoseId.Open,
-                TheatreDancePoseId.Down,
-                TheatreDancePoseId.Jump,
-                TheatreDancePoseId.Spin,
-                TheatreDancePoseId.Bow
-            };
-        }
-
-        private TheatreDancePoseId PickNextErrorPose()
-        {
-            if (!lastErrorPose.HasValue)
-            {
-                int first = Math.Abs(randomInt(ErrorPoses.Length)) % ErrorPoses.Length;
-                return ErrorPoses[first];
-            }
-
-            int lastIndex = Array.IndexOf(ErrorPoses, lastErrorPose.Value);
-            int choice = Math.Abs(randomInt(ErrorPoses.Length - 1)) % (ErrorPoses.Length - 1);
-            if (lastIndex >= 0 && choice >= lastIndex)
-            {
-                choice++;
-            }
-
-            return ErrorPoses[choice];
         }
 
         private double ResolveBeatDuration(double musicTime, BeatClock clock)

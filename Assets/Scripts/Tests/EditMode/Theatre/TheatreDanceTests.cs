@@ -133,90 +133,97 @@ namespace YunaLegend.Theatre.Tests
         }
 
         [Test]
-        public void StepMappingAndBetweenStepBounceMatchPaintedChoreographySpec()
+        public void StepMappingAndBetweenStepIdleMatch3DChoreographySpec()
         {
             var run = new TheatreDanceRun(Chart(), false);
-            var poses = new TheatreDancePoseState(run.Chart);
+            var choreography = new TheatreDanceChoreographyState(run.Chart);
 
-            // Entrance beats (no notes): alternate Ready (1) <-> Bounce (2)
-            Assert.That(poses.Sample(run, run.Chart.beatTimes[0] + 0.05, TheatreDanceDancerId.Yuna).Pose, Is.EqualTo(TheatreDancePoseId.Ready));
-            Assert.That(poses.Sample(run, run.Chart.beatTimes[1] + 0.05, TheatreDanceDancerId.Yuna).Pose, Is.EqualTo(TheatreDancePoseId.Bounce));
-            Assert.That(poses.Sample(run, run.Chart.beatTimes[1] + 0.05, TheatreDanceDancerId.Azul).Pose, Is.EqualTo(TheatreDancePoseId.Bounce));
-            Assert.That(poses.Sample(run, run.Chart.beatTimes[1] + 0.05, TheatreDanceDancerId.Amarela).Pose, Is.EqualTo(TheatreDancePoseId.Bounce));
+            // Entrance beats (no notes): all three groove in idle-sway
+            Assert.That(choreography.Sample(run, run.Chart.beatTimes[0] + 0.05, TheatreDanceDancerId.Yuna).Clip, Is.EqualTo(TheatreDanceClipId.IdleSway));
+            Assert.That(choreography.Sample(run, run.Chart.beatTimes[1] + 0.05, TheatreDanceDancerId.Azul).Clip, Is.EqualTo(TheatreDanceClipId.IdleSway));
+            Assert.That(choreography.Sample(run, run.Chart.beatTimes[1] + 0.05, TheatreDanceDancerId.Amarela).Clip, Is.EqualTo(TheatreDanceClipId.IdleSway));
 
-            // Direct step-to-pose mapping
-            Assert.That(TheatreDancePoseState.SampleStepPose(TheatreDanceDirection.Up, 0, TheatreDanceDancerId.Yuna).Pose, Is.EqualTo(TheatreDancePoseId.Up));
-            Assert.That(TheatreDancePoseState.SampleStepPose(TheatreDanceDirection.Down, 0, TheatreDanceDancerId.Yuna).Pose, Is.EqualTo(TheatreDancePoseId.Down));
-            Assert.That(TheatreDancePoseState.SampleStepPose(TheatreDanceDirection.Left | TheatreDanceDirection.Right, 0, TheatreDanceDancerId.Yuna).Pose, Is.EqualTo(TheatreDancePoseId.Jump));
-            Assert.That(TheatreDancePoseState.SampleStepPose(TheatreDanceDirection.Down | TheatreDanceDirection.Up, 0, TheatreDanceDancerId.Azul).Pose, Is.EqualTo(TheatreDancePoseId.Jump));
+            // Direct step-to-clip mapping
+            Assert.That(TheatreDanceChoreographyState.MapDirectionToClip(TheatreDanceDirection.Up, 0), Is.EqualTo(TheatreDanceClipId.PassoCima));
+            Assert.That(TheatreDanceChoreographyState.MapDirectionToClip(TheatreDanceDirection.Down, 0), Is.EqualTo(TheatreDanceClipId.PassoBaixo));
+            Assert.That(TheatreDanceChoreographyState.MapDirectionToClip(TheatreDanceDirection.Left, 0), Is.EqualTo(TheatreDanceClipId.PassoEsquerda));
+            Assert.That(TheatreDanceChoreographyState.MapDirectionToClip(TheatreDanceDirection.Right, 0), Is.EqualTo(TheatreDanceClipId.PassoDireita));
+            Assert.That(TheatreDanceChoreographyState.MapDirectionToClip(TheatreDanceDirection.Down | TheatreDanceDirection.Up, 0), Is.EqualTo(TheatreDanceClipId.PassoCima));
+            Assert.That(TheatreDanceChoreographyState.MapDirectionToClip(TheatreDanceDirection.Left | TheatreDanceDirection.Right, 0), Is.EqualTo(TheatreDanceClipId.PassoEsquerda));
+            Assert.That(TheatreDanceChoreographyState.MapDirectionToClip(TheatreDanceDirection.Left | TheatreDanceDirection.Right, 1), Is.EqualTo(TheatreDanceClipId.PassoDireita));
 
-            // Laterals alternate Side (3) / Open (5) and mirror when needed
-            TheatreDancePoseSample left0 = TheatreDancePoseState.SampleStepPose(TheatreDanceDirection.Left, 0, TheatreDanceDancerId.Yuna);
-            TheatreDancePoseSample right0 = TheatreDancePoseState.SampleStepPose(TheatreDanceDirection.Right, 0, TheatreDanceDancerId.Yuna);
-            TheatreDancePoseSample left1 = TheatreDancePoseState.SampleStepPose(TheatreDanceDirection.Left, 1, TheatreDanceDancerId.Yuna);
-            Assert.That(left0.Pose, Is.EqualTo(TheatreDancePoseId.Side));
-            Assert.That(left1.Pose, Is.EqualTo(TheatreDancePoseId.Open));
-            Assert.That(left0.FlipX, Is.Not.EqualTo(right0.FlipX));
+            // On Hit judgement, Yuna executes the exact step of the judged note
+            double note0Time = run.NoteTime(0);
+            run.Advance(note0Time);
+            choreography.OnJudged(0, TheatreDanceJudgement.Hit, note0Time, run.Clock);
+            TheatreDanceAnimSample yunaHit = choreography.Sample(run, note0Time + 0.05, TheatreDanceDancerId.Yuna);
+            TheatreDanceAnimSample azulStep = choreography.Sample(run, note0Time + 0.05, TheatreDanceDancerId.Azul);
+            Assert.That(yunaHit.Clip, Is.EqualTo(azulStep.Clip));
+            Assert.That(yunaHit.IsError, Is.False);
 
-            // Empty beat inside Dancing (beat 3 has no note in first 16-beat even-only half) bounces Ready <-> Bounce
+            // Empty beat inside Dancing (beat 3 has no note) returns to idle-sway
             double emptyBeatTime = run.Chart.beatTimes[3] + 0.05;
             run.Advance(emptyBeatTime);
-            Assert.That(poses.Sample(run, emptyBeatTime, TheatreDanceDancerId.Yuna).Pose, Is.EqualTo(TheatreDancePoseId.Bounce));
+            Assert.That(choreography.Sample(run, emptyBeatTime, TheatreDanceDancerId.Azul).Clip, Is.EqualTo(TheatreDanceClipId.IdleSway));
         }
 
         [Test]
-        public void YunaErrorsPickNonRepeatingErrorPoseForOneBeatWhileFriendsStaySynced()
+        public void YunaErrorsPlayImprovisoOnlyForYunaWhileFriendsAlwaysExecuteCorrectStep()
         {
             var run = new TheatreDanceRun(Chart(), false);
-            // Constant RNG returning 0 must still never repeat the previous error pose
-            var poses = new TheatreDancePoseState(run.Chart, _ => 0);
+            var choreography = new TheatreDanceChoreographyState(run.Chart);
 
             double firstTime = run.NoteTime(0) + 0.02;
             run.Advance(firstTime);
-            poses.OnJudged(TheatreDanceJudgement.WrongDirection, firstTime, run.Clock);
-            TheatreDancePoseSample err1 = poses.Sample(run, firstTime + 0.05, TheatreDanceDancerId.Yuna);
-            TheatreDancePoseSample friend1 = poses.Sample(run, firstTime + 0.05, TheatreDanceDancerId.Azul);
+            choreography.OnJudged(0, TheatreDanceJudgement.WrongDirection, firstTime, run.Clock);
+            TheatreDanceAnimSample err1 = choreography.Sample(run, firstTime + 0.05, TheatreDanceDancerId.Yuna);
+            TheatreDanceAnimSample azul1 = choreography.Sample(run, firstTime + 0.05, TheatreDanceDancerId.Azul);
+            TheatreDanceAnimSample amarela1 = choreography.Sample(run, firstTime + 0.05, TheatreDanceDancerId.Amarela);
+
             Assert.That(err1.IsError, Is.True);
-            Assert.That(TheatreDancePoseState.ErrorPoses, Has.Member(err1.Pose));
-            Assert.That(friend1.IsError, Is.False);
-            Assert.That(TheatreDancePoseState.ErrorPoses, Has.No.Member(friend1.Pose));
+            Assert.That(err1.Clip, Is.EqualTo(TheatreDanceClipId.Improviso));
+            Assert.That(err1.StateName, Is.EqualTo("improviso"));
+            Assert.That(azul1.IsError, Is.False);
+            Assert.That(azul1.Clip, Is.Not.EqualTo(TheatreDanceClipId.Improviso));
+            Assert.That(amarela1.Clip, Is.EqualTo(azul1.Clip));
 
-            // After ~1 beat, Yuna returns seamlessly to the choreography
-            double afterOneBeat = poses.ErrorEndTime + 0.01;
-            run.Advance(afterOneBeat);
-            TheatreDancePoseSample recovered = poses.Sample(run, afterOneBeat, TheatreDanceDancerId.Yuna);
+            // After the improviso window, Yuna returns cleanly to choreography without interrupting the song
+            double recoveredTime = choreography.ErrorEndTime + 0.02;
+            run.Advance(recoveredTime);
+            TheatreDanceAnimSample recovered = choreography.Sample(run, recoveredTime, TheatreDanceDancerId.Yuna);
             Assert.That(recovered.IsError, Is.False);
-            Assert.That(TheatreDancePoseState.ErrorPoses, Has.No.Member(recovered.Pose));
+            Assert.That(recovered.Clip, Is.Not.EqualTo(TheatreDanceClipId.Improviso));
 
-            // Second mistake (Omission) must never repeat the previous error pose
+            // Omission also triggers Yuna improviso while friends stay on chart
             double secondTime = run.NoteTime(2) + 0.02;
             run.Advance(secondTime);
-            poses.OnJudged(TheatreDanceJudgement.Omission, secondTime, run.Clock);
-            TheatreDancePoseSample err2 = poses.Sample(run, secondTime + 0.05, TheatreDanceDancerId.Yuna);
+            choreography.OnJudged(2, TheatreDanceJudgement.Omission, secondTime, run.Clock);
+            TheatreDanceAnimSample err2 = choreography.Sample(run, secondTime + 0.05, TheatreDanceDancerId.Yuna);
             Assert.That(err2.IsError, Is.True);
-            Assert.That(err2.Pose, Is.Not.EqualTo(err1.Pose));
-            Assert.That(TheatreDancePoseState.ErrorPoses, Has.Member(err2.Pose));
+            Assert.That(err2.Clip, Is.EqualTo(TheatreDanceClipId.Improviso));
+            Assert.That(err2.TriggerKey, Is.Not.EqualTo(err1.TriggerKey));
         }
 
         [Test]
-        public void ScriptedImprovisationAlternatesBothImprovPosesForYunaOnly()
+        public void ScriptedImprovisationTriggersImprovisoForYunaOnly()
         {
             var run = new TheatreDanceRun(Chart(), false);
-            var poses = new TheatreDancePoseState(run.Chart);
+            var choreography = new TheatreDanceChoreographyState(run.Chart);
 
             double beat98 = run.Chart.beatTimes[98] + 0.05;
             double beat99 = run.Chart.beatTimes[99] + 0.05;
             run.Advance(beat98);
-            TheatreDancePoseSample y98 = poses.Sample(run, beat98, TheatreDanceDancerId.Yuna);
-            TheatreDancePoseSample f98 = poses.Sample(run, beat98, TheatreDanceDancerId.Amarela);
+            TheatreDanceAnimSample y98 = choreography.Sample(run, beat98, TheatreDanceDancerId.Yuna);
+            TheatreDanceAnimSample f98 = choreography.Sample(run, beat98, TheatreDanceDancerId.Amarela);
             run.Advance(beat99);
-            TheatreDancePoseSample y99 = poses.Sample(run, beat99, TheatreDanceDancerId.Yuna);
+            TheatreDanceAnimSample y99 = choreography.Sample(run, beat99, TheatreDanceDancerId.Yuna);
 
             Assert.That(y98.IsImprov, Is.True);
             Assert.That(y99.IsImprov, Is.True);
-            Assert.That(y98.Pose, Is.EqualTo(TheatreDancePoseId.ImprovTongue));
-            Assert.That(y99.Pose, Is.EqualTo(TheatreDancePoseId.ImprovCat));
+            Assert.That(y98.Clip, Is.EqualTo(TheatreDanceClipId.Improviso));
+            Assert.That(y99.Clip, Is.EqualTo(TheatreDanceClipId.Improviso));
             Assert.That(f98.IsImprov, Is.False);
+            Assert.That(f98.Clip, Is.Not.EqualTo(TheatreDanceClipId.Improviso));
         }
 
         [TestCase(390f / 844f)]
@@ -270,9 +277,9 @@ namespace YunaLegend.Theatre.Tests
         }
 
         [Test]
-        public void PaintedCastUsesPalcoVazioDistinctDancersNoBoneRigAndCloseBowPoses()
+        public void CastUses3DHumanoidModelsWithAllSevenClipsTexturesFacingCameraAndSyncBow()
         {
-            var root = new GameObject("PaintedCast", typeof(TheatreDanceCast));
+            var root = new GameObject("Cast3D", typeof(TheatreDanceCast));
             try
             {
                 var cast = root.GetComponent<TheatreDanceCast>();
@@ -283,37 +290,64 @@ namespace YunaLegend.Theatre.Tests
                 Assert.That(cast.BackdropSprite, Is.Not.Null);
                 Assert.That(cast.BackdropSprite.name, Is.EqualTo("palco-vazio"));
 
-                // Mid-dance: three distinct painted sprites, Azul left of Yuna left of Amarela
+                // Verify all 3 Humanoid 3D dancers have distinct textured SkinnedMeshRenderers and all 7 Animator clips
+                string[] expectedClips =
+                {
+                    "idle-sway", "passo-cima", "passo-baixo",
+                    "passo-esquerda", "passo-direita", "improviso", "reverencia"
+                };
+                foreach (TheatreDanceDancerId id in new[] { TheatreDanceDancerId.Azul, TheatreDanceDancerId.Yuna, TheatreDanceDancerId.Amarela })
+                {
+                    Animator anim = cast.DancerAnimator(id);
+                    SkinnedMeshRenderer smr = cast.DancerRenderer(id);
+                    Assert.That(anim, Is.Not.Null);
+                    Assert.That(anim.avatar, Is.Not.Null);
+                    Assert.That(anim.avatar.isValid && anim.avatar.isHuman, Is.True);
+                    Assert.That(anim.runtimeAnimatorController, Is.Not.Null);
+                    string[] clipNames = anim.runtimeAnimatorController.animationClips.Select(c => c.name).ToArray();
+                    foreach (string expected in expectedClips)
+                    {
+                        Assert.That(clipNames, Has.Member(expected));
+                    }
+
+                    Assert.That(smr, Is.Not.Null);
+                    Assert.That(smr.sharedMaterial, Is.Not.Null);
+                    Assert.That(smr.sharedMaterial.GetTexture("_BaseMap"), Is.Not.Null);
+
+                    // Verify toes point toward camera (-Z) when rotated on stage
+                    Transform foot = anim.GetBoneTransform(HumanBodyBones.LeftFoot);
+                    Transform toes = anim.GetBoneTransform(HumanBodyBones.LeftToes);
+                    Assert.That(foot, Is.Not.Null);
+                    Assert.That(toes, Is.Not.Null);
+                    Assert.That(toes.position.z, Is.LessThan(foot.position.z));
+                }
+
+                // Mid-dance: Azul left of Yuna (center X=0) left of Amarela, in front of palco-vazio backdrop
                 double danceTime = run.NoteTime(4) + 0.02;
                 run.Advance(danceTime);
                 cast.Present(run, danceTime);
-                SpriteRenderer azul = cast.DancerRenderer(TheatreDanceDancerId.Azul);
-                SpriteRenderer yuna = cast.DancerRenderer(TheatreDanceDancerId.Yuna);
-                SpriteRenderer amarela = cast.DancerRenderer(TheatreDanceDancerId.Amarela);
-                Assert.That(azul.sprite, Is.Not.Null);
-                Assert.That(yuna.sprite, Is.Not.Null);
-                Assert.That(amarela.sprite, Is.Not.Null);
-                Assert.That(azul.sprite, Is.Not.EqualTo(yuna.sprite));
-                Assert.That(amarela.sprite, Is.Not.EqualTo(yuna.sprite));
-                Assert.That(azul.sprite, Is.Not.EqualTo(amarela.sprite));
-                float danceSpacing = yuna.transform.position.x - azul.transform.position.x;
+                Transform azul = cast.DancerRoot(TheatreDanceDancerId.Azul).transform;
+                Transform yuna = cast.DancerRoot(TheatreDanceDancerId.Yuna).transform;
+                Transform amarela = cast.DancerRoot(TheatreDanceDancerId.Amarela).transform;
+                Assert.That(yuna.position.x, Is.EqualTo(0f).Within(0.001f));
+                Assert.That(azul.position.x, Is.LessThan(yuna.position.x));
+                Assert.That(amarela.position.x, Is.GreaterThan(yuna.position.x));
+                Assert.That(cast.BackdropTransform.position.z, Is.GreaterThan(yuna.position.z));
+                float danceSpacing = yuna.position.x - azul.position.x;
                 Assert.That(danceSpacing, Is.GreaterThan(2.0f));
 
-                // Bow and Complete: close side-by-side bow poses held to the end
+                // Bow and Complete: synchronized reverencia clip and closer stage formation
                 double bowStart = run.Chart.beatTimes[400];
                 foreach (double t in new[] { bowStart + 0.1, (bowStart + run.Chart.duration) * 0.5, run.Chart.duration + 0.1 })
                 {
                     run.Advance(t);
                     cast.Present(run, t);
-                    Assert.That(cast.CurrentSample(TheatreDanceDancerId.Azul).Pose, Is.EqualTo(TheatreDancePoseId.Bow));
-                    Assert.That(cast.CurrentSample(TheatreDanceDancerId.Yuna).Pose, Is.EqualTo(TheatreDancePoseId.Bow));
-                    Assert.That(cast.CurrentSample(TheatreDanceDancerId.Amarela).Pose, Is.EqualTo(TheatreDancePoseId.Bow));
-                    Assert.That(azul.sprite.name, Is.EqualTo("dance_azul_bow"));
-                    Assert.That(yuna.sprite.name, Is.EqualTo("dance_yuna_bow"));
-                    Assert.That(amarela.sprite.name, Is.EqualTo("dance_amarela_bow"));
-                    float bowSpacing = yuna.transform.position.x - azul.transform.position.x;
+                    Assert.That(cast.CurrentSample(TheatreDanceDancerId.Azul).Clip, Is.EqualTo(TheatreDanceClipId.Reverencia));
+                    Assert.That(cast.CurrentSample(TheatreDanceDancerId.Yuna).Clip, Is.EqualTo(TheatreDanceClipId.Reverencia));
+                    Assert.That(cast.CurrentSample(TheatreDanceDancerId.Amarela).Clip, Is.EqualTo(TheatreDanceClipId.Reverencia));
+                    float bowSpacing = yuna.position.x - azul.position.x;
                     Assert.That(bowSpacing, Is.LessThan(danceSpacing));
-                    Assert.That(amarela.transform.position.x - yuna.transform.position.x, Is.EqualTo(bowSpacing).Within(0.01f));
+                    Assert.That(amarela.position.x - yuna.position.x, Is.EqualTo(bowSpacing).Within(0.01f));
                 }
             }
             finally

@@ -30,6 +30,25 @@ namespace YunaLegend.Theatre.Core
             return Clamp(halfWidth / 7.2f, 0.52f, 0.78f);
         }
 
+        public static float DancerModelScale(float aspect)
+        {
+            float safeAspect = Math.Max(0.1f, aspect);
+            float halfWidth = OrthoSize(safeAspect) * safeAspect;
+            return Clamp(halfWidth * 0.495f, 2.75f, 4.25f);
+        }
+
+        public static float DancerModelSpacing(float aspect, bool bow)
+        {
+            float baseSpacing = DancerSpacing(aspect, bow);
+            if (!bow)
+            {
+                return baseSpacing;
+            }
+
+            float minBowSpacing = DancerModelScale(aspect) * 0.62f;
+            return Math.Max(baseSpacing, minBowSpacing);
+        }
+
         public static float BackdropCoverScale(float aspect, float spriteWidth, float spriteHeight)
         {
             float safeAspect = Math.Max(0.1f, aspect);

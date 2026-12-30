@@ -69,9 +69,12 @@ namespace YunaLegend.Theatre.Tests
                 var cast = host.GetComponentInChildren<TheatreDanceCast>();
                 Assert.That(cast, Is.Not.Null);
                 Assert.That(cast.BackdropSprite != null && cast.BackdropSprite.name == "palco-vazio", Is.True);
-                Assert.That(cast.DancerRenderer(TheatreDanceDancerId.Azul).sprite.name, Does.StartWith("dance_azul_"));
-                Assert.That(cast.DancerRenderer(TheatreDanceDancerId.Yuna).sprite.name, Does.StartWith("dance_yuna_"));
-                Assert.That(cast.DancerRenderer(TheatreDanceDancerId.Amarela).sprite.name, Does.StartWith("dance_amarela_"));
+                Assert.That(cast.DancerAnimator(TheatreDanceDancerId.Azul).avatar.isHuman, Is.True);
+                Assert.That(cast.DancerAnimator(TheatreDanceDancerId.Yuna).avatar.isHuman, Is.True);
+                Assert.That(cast.DancerAnimator(TheatreDanceDancerId.Amarela).avatar.isHuman, Is.True);
+                Assert.That(cast.DancerRenderer(TheatreDanceDancerId.Azul).sharedMaterial.GetTexture("_BaseMap"), Is.Not.Null);
+                Assert.That(cast.DancerRenderer(TheatreDanceDancerId.Yuna).sharedMaterial.GetTexture("_BaseMap"), Is.Not.Null);
+                Assert.That(cast.DancerRenderer(TheatreDanceDancerId.Amarela).sharedMaterial.GetTexture("_BaseMap"), Is.Not.Null);
                 Assert.That(host.GetComponent<AudioSource>().time, Is.EqualTo(0f));
                 Assert.That(PlayerPrefs.GetString(keys[0]), Is.EqualTo("preserve-primary"));
                 Assert.That(PlayerPrefs.GetString(keys[1]), Is.EqualTo("preserve-backup"));
