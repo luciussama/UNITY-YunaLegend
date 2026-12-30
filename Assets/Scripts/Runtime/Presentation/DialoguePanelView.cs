@@ -28,6 +28,10 @@ namespace YunaLegend.Presentation
             public string body;
             public string speaker;
             public float bodyLogicalPx;
+            public float speakerLogicalPx;
+            public float bodyPhysicalPx;
+            public float speakerPhysicalPx;
+            public float widthPhysicalPx;
             public float widthLogicalPx;
             public float heightLogicalPx;
             public bool scrollable;
@@ -84,6 +88,14 @@ namespace YunaLegend.Presentation
 
         private void NormalizeChrome()
         {
+            foreach (LayoutGroup layout in Panel.GetComponentsInChildren<LayoutGroup>(true))
+            {
+                layout.enabled = false;
+            }
+            foreach (ContentSizeFitter fitter in Panel.GetComponentsInChildren<ContentSizeFitter>(true))
+            {
+                fitter.enabled = false;
+            }
             // Decoration from legacy cards cannot compete with the shared paper card.
             decorations = Panel.GetComponentsInChildren<Graphic>(true);
             foreach (Graphic graphic in decorations)
@@ -252,12 +264,18 @@ namespace YunaLegend.Presentation
             }
             var report = new LayoutReport
             {
-                scene = gameObject.scene.name,
+                scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name,
                 panel = Panel.name,
                 role = Role.ToString(),
                 body = Body.text,
                 speaker = measuredSpeaker,
                 bodyLogicalPx = Body.fontSize * Body.rectTransform.localScale.x / unit,
+                speakerLogicalPx = string.IsNullOrEmpty(measuredSpeaker) ? 0f
+                    : Speaker.fontSize * Speaker.rectTransform.localScale.x / unit,
+                bodyPhysicalPx = ScreenLength(Body.rectTransform, Vector3.up * Body.fontSize),
+                speakerPhysicalPx = string.IsNullOrEmpty(measuredSpeaker) ? 0f
+                    : ScreenLength(Speaker.rectTransform, Vector3.up * Speaker.fontSize),
+                widthPhysicalPx = ScreenLength(Panel, Vector3.right * Panel.rect.width),
                 widthLogicalPx = width,
                 heightLogicalPx = height,
                 scrollable = overflowing
@@ -268,6 +286,15 @@ namespace YunaLegend.Presentation
                 lastReported = json;
                 YunaLegend.Qa.Runtime.WebQaRuntime.LogEvent("dialogue_layout", json);
             }
+        }
+
+        private static float ScreenLength(RectTransform target, Vector3 localVector)
+        {
+            Canvas canvas = target.GetComponentInParent<Canvas>().rootCanvas;
+            Camera camera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+            Vector2 origin = RectTransformUtility.WorldToScreenPoint(camera, target.position);
+            Vector2 end = RectTransformUtility.WorldToScreenPoint(camera, target.TransformPoint(localVector));
+            return Vector2.Distance(origin, end);
         }
 
         private static float Measure(Text text, float width)

@@ -101,7 +101,7 @@ namespace YunaLegend.EditorScripts
             }
         }
 
-        private static string[] ResolveBuildScenes()
+        internal static string[] ResolveBuildScenes()
         {
             var scenes = new List<string>();
             foreach (var scene in EditorBuildSettings.scenes)

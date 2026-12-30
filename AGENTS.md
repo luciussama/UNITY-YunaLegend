@@ -147,3 +147,8 @@ Aplicar este contrato em toda criação, evolução ou refatoração de HUD/cont
 - Avançar fala, pular cinemática, confirmar/repetir e pular/atacar no gameplay são ações distintas. Um gesto não pode executar mais de uma ou vazar para a fase seguinte. Clique é processado na liberação, arrastos não adiantam falas, e aliases UI/hardware são deduplicados.
 - Preservar ações obrigatórias e relógio visual independente; a leitura não congela asas/respiração. Grito, queda, caminhada e outras ações silenciosas não são pulados por um pedido de adiantar fala.
 - Toda continuação/retry narrativo deve aceitar os mesmos dispositivos, inclusive a derrota pela barata na DreamWorld. Não escrever dicas exclusivas de Espaço nos quadros. A apresentação e vozes continuam regidas pelas seções11,12e16.
+
+
+## 18. Controles na tela somente em dispositivo com toque (28/12/2026)
+
+Decisão explícita do usuário: em executável para dispositivo sem tela de toque (Mac/desktop), nenhum controle de toque/gamepad é exibido na tela; o controle é por teclado e mouse. Controles de gameplay na tela só existem onde há capacidade de toque (Android/iOS e afins), independentemente do nome da plataforma ou tamanho da janela. Inclui D-PAD decorativo, analógico, ações e setas da perseguição. A supressão compartilhada usa `TouchControlVisibility`, ligada por `MobileControlLayout`; sem toque, alpha zero e interação/raycast bloqueados; com toque, aparência, layout e multitouch existentes são preservados. No WebGL, consultar `navigator.maxTouchPoints` pelo adaptador `YunaTouchCapability.jslib`: um `Touchscreen` virtual da Unity ou suporte genérico à API de toque não comprova hardware touch. Menus e quadros narrativos continuam acessíveis por mouse/teclado.

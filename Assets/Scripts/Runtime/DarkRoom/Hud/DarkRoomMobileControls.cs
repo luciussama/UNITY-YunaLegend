@@ -67,7 +67,7 @@ namespace YunaLegend.DarkRoom
 
         private void Update()
         {
-            bool visible = gameplayVisible && (Application.isMobilePlatform || Touchscreen.current != null);
+            bool visible = gameplayVisible && TouchControlVisibility.HasTouch;
             if (canvas.gameObject.activeSelf != visible)
             {
                 canvas.gameObject.SetActive(visible);

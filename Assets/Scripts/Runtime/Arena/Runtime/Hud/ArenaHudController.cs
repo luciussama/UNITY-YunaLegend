@@ -61,7 +61,6 @@ namespace YunaLegend.Arena.Runtime
         private Vector2 lastCanvasSize = new Vector2(-1f, -1f);
         private float forcedLogicalWidth = -1f;
         private float forcedLogicalHeight = -1f;
-        private bool forceMobileControls;
 
         public bool IsPaused { get; private set; }
         public Vector2 TouchMove => virtualDPad != null ? virtualDPad.Direction : Vector2.zero;
@@ -99,7 +98,7 @@ namespace YunaLegend.Arena.Runtime
 
         public void ForceShowMobileControlsForCapture(bool force)
         {
-            forceMobileControls = force;
+            // Compatibility API: captures also obey the physical touch capability.
             UpdateMobileControlsVisibility();
         }
 
@@ -287,7 +286,7 @@ namespace YunaLegend.Arena.Runtime
                 return;
             }
 
-            bool isTouch = forceMobileControls || Application.isMobilePlatform || Touchscreen.current != null;
+            bool isTouch = TouchControlVisibility.HasTouch;
             mobileControlsRoot.SetActive(isTouch && !IsPaused);
         }
 

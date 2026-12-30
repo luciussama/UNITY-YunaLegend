@@ -6,7 +6,11 @@
         "YunaLegend.FlowerHouse.Core",
         "YunaLegend.FlowerHouse.Runtime",
         "UnityEngine.TestRunner",
-        "UnityEditor.TestRunner"
+        "UnityEditor.TestRunner",
+        "UnityEngine.UI",
+        "YunaLegend.Dialogue.Core",
+        "YunaLegend.Presentation",
+        "YunaLegend.City.Core"
     ],
     "includePlatforms": [
         "Editor"

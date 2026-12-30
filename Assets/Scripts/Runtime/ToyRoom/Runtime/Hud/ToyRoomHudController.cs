@@ -76,7 +76,6 @@ namespace YunaLegend.ToyRoom.Runtime
         private Vector2 lastCanvasSize = new Vector2(-1f, -1f);
         private float forcedLogicalWidth = -1f;
         private float forcedLogicalHeight = -1f;
-        private bool forceMobileControls;
         private bool initialized;
         private bool isPaused;
         private bool isMuted;
@@ -114,7 +113,7 @@ namespace YunaLegend.ToyRoom.Runtime
 
         public void ForceShowMobileControlsForCapture(bool force)
         {
-            forceMobileControls = force;
+            // Compatibility API: captures also obey the physical touch capability.
             SetMobileControlsVisible(force);
         }
 
@@ -180,7 +179,7 @@ namespace YunaLegend.ToyRoom.Runtime
         public void SetMobileControlsVisible(bool visible)
         {
             EnsureBuilt();
-            bool showJoystick = visible && (forceMobileControls || IsMobileOrTouchDevice());
+            bool showJoystick = visible && IsMobileOrTouchDevice();
             if (joystickRoot != null && joystickRoot.activeSelf != showJoystick)
             {
                 joystickRoot.SetActive(showJoystick);
@@ -189,7 +188,7 @@ namespace YunaLegend.ToyRoom.Runtime
 
         private static bool IsMobileOrTouchDevice()
         {
-            return Application.isMobilePlatform || Touchscreen.current != null;
+            return TouchControlVisibility.HasTouch;
         }
 
         public void ShowBeat(ToyRoomNarrativeBeat beat)

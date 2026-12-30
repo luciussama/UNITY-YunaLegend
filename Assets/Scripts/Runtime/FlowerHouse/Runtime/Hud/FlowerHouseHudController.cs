@@ -24,7 +24,6 @@ namespace YunaLegend.FlowerHouse.Runtime
         private readonly Canvas _canvas;
         private readonly RectTransform _canvasRect;
         private readonly GameObject _dialogueBox;
-        private readonly Text _subtitleText;
         private readonly Text _speakerText;
         private readonly Text _bodyText;
         private readonly Button _advanceButton;
@@ -104,13 +103,11 @@ namespace YunaLegend.FlowerHouse.Runtime
             _advanceButton.transition = Selectable.Transition.None;
             _advanceButton.onClick.AddListener(() => _advanceClicked = true);
 
-            _subtitleText = CreateText("ChapterSubtitle", _dialogueBox.transform, font, 16, FontStyle.Bold,
-                new Color(0.88f, 0.78f, 0.56f), TextAnchor.MiddleLeft);
             _speakerText = CreateText("SpeakerName", _dialogueBox.transform, font, 20, FontStyle.Bold,
                 new Color(1.0f, 0.88f, 0.58f), TextAnchor.MiddleLeft);
             _bodyText = CreateText("DialogueBody", _dialogueBox.transform, font, 21, FontStyle.Normal,
                 new Color(0.96f, 0.93f, 0.87f), TextAnchor.MiddleLeft);
-            _bodyText.lineSpacing = 1.18f;
+            DialoguePanelView.Bind(boxRect, _speakerText, _bodyText, DialoguePresentationRole.PoeticNarration);
 
             HudTheme.EnsureCornerTapCue(boxRect, 24f, 14f, 12f, new Color(0.65f, 0.90f, 1.0f, 0.85f));
 
@@ -148,7 +145,7 @@ namespace YunaLegend.FlowerHouse.Runtime
             _bubbleText = CreateText("NandaBubbleBody", bubbleGo.transform, font, 18, FontStyle.Normal,
                 new Color(0.95f, 0.97f, 1.0f), TextAnchor.MiddleLeft);
             _bubbleText.text = FairyCallLine;
-            _bubbleText.lineSpacing = 1.15f;
+            DialoguePanelView.Bind(_bubbleRect, bubbleName, _bubbleText);
 
             _bubbleGroup = bubbleGo.GetComponent<CanvasGroup>();
             _bubbleGroup.alpha = 0f;
@@ -192,7 +189,7 @@ namespace YunaLegend.FlowerHouse.Runtime
 
             _girlBubbleText = CreateText("YunaBubbleBody", girlBubbleGo.transform, font, 18, FontStyle.Normal,
                 new Color(0.98f, 0.95f, 0.90f), TextAnchor.MiddleLeft);
-            _girlBubbleText.lineSpacing = 1.15f;
+            DialoguePanelView.Bind(_girlBubbleRect, girlBubbleName, _girlBubbleText);
 
             _girlBubbleGroup = girlBubbleGo.GetComponent<CanvasGroup>();
             _girlBubbleGroup.alpha = 0f;
@@ -378,7 +375,7 @@ namespace YunaLegend.FlowerHouse.Runtime
 
         public static bool ShouldShowTouchControls()
         {
-            return Input.touchSupported || Screen.width < 900;
+            return TouchControlVisibility.HasTouch;
         }
 
         public void SetFadeAlpha(float alpha)
@@ -407,23 +404,11 @@ namespace YunaLegend.FlowerHouse.Runtime
                 _dialogueBox.SetActive(true);
             }
 
-            bool hasSubtitle = !string.IsNullOrEmpty(line.ChapterHeader);
-            _subtitleText.gameObject.SetActive(hasSubtitle);
-            if (hasSubtitle)
-            {
-                _subtitleText.text = line.ChapterHeader;
-            }
-
-            // Implicit Narrator contract (AGENTS.md §12): never display "Narrador", collapse header completely.
-            bool showSpeaker = line.Voice != DialogueVoice.Narrator;
-            _speakerText.gameObject.SetActive(showSpeaker);
-            if (showSpeaker)
-            {
-                _speakerText.text = DialogueVoicePolicy.GetDisplayName(line.Voice);
-                _speakerText.color = line.Voice == DialogueVoice.Nanda
-                    ? new Color(0.60f, 0.90f, 1.0f)
-                    : new Color(1.0f, 0.86f, 0.56f);
-            }
+            // Chapter headings are the only explicit narrator headers allowed by the shared contract.
+            bool named = line.Voice != DialogueVoice.Narrator;
+            string header = named ? DialogueVoicePolicy.GetDisplayName(line.Voice) : line.ChapterHeader;
+            _speakerText.text = header ?? string.Empty;
+            _speakerText.gameObject.SetActive(!string.IsNullOrEmpty(header));
 
             _bodyText.text = line.Text ?? string.Empty;
         }
@@ -496,20 +481,7 @@ namespace YunaLegend.FlowerHouse.Runtime
             float fadeOut = Mathf.Clamp01(_girlBubbleTimer / 0.45f);
             _girlBubbleGroup.alpha = Mathf.Min(fadeIn, fadeOut);
 
-            if (cam != null && _canvasRect != null)
-            {
-                Vector3 screenPos = cam.WorldToScreenPoint(girlWorldPos + new Vector3(0f, 1.95f, 0f));
-                if (RectTransformUtility.ScreenPointToLocalPointInRectangle(_canvasRect, screenPos, null, out Vector2 localPt))
-                {
-                    float halfW = _canvasRect.rect.width * 0.5f - 170f;
-                    float halfH = _canvasRect.rect.height * 0.5f - 115f;
-                    // Acima e levemente à esquerda da Yuna, longe da zona do
-                    // balão da Nanda (que desloca para a direita).
-                    localPt.x = Mathf.Clamp(localPt.x - 55f, -halfW, halfW);
-                    localPt.y = Mathf.Clamp(localPt.y + 105f, -halfH, halfH);
-                    _girlBubbleRect.anchoredPosition = localPt;
-                }
-            }
+
         }
 
         public void TickBubble(
@@ -557,19 +529,7 @@ namespace YunaLegend.FlowerHouse.Runtime
             float fadeOut = Mathf.Clamp01(_bubbleTimer / 0.45f);
             _bubbleGroup.alpha = Mathf.Min(fadeIn, fadeOut);
 
-            if (cam != null && _canvasRect != null)
-            {
-                Vector3 screenPos = cam.WorldToScreenPoint(fairyWorldPos + new Vector3(0f, 1.55f, 0f));
-                if (RectTransformUtility.ScreenPointToLocalPointInRectangle(_canvasRect, screenPos, null, out Vector2 localPt))
-                {
-                    float halfW = _canvasRect.rect.width * 0.5f - 185f;
-                    float halfH = _canvasRect.rect.height * 0.5f - 115f;
-                    // Nudge neatly toward the upper-right of Nanda so it never obscures Yuna's face or the exit door!
-                    localPt.x = Mathf.Clamp(localPt.x + 125f, -halfW, halfW);
-                    localPt.y = Mathf.Clamp(localPt.y + 115f, -halfH, halfH);
-                    _bubbleRect.anchoredPosition = localPt;
-                }
-            }
+
         }
 
         private static Text CreateText(string name, Transform parent, Font font, int fontSize, FontStyle style, Color color, TextAnchor align)

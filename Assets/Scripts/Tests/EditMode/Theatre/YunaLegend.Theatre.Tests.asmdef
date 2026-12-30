@@ -1,0 +1,30 @@
+{
+    "name": "YunaLegend.Theatre.Tests",
+    "rootNamespace": "YunaLegend.Theatre.Tests",
+    "references": [
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "UnityEngine.UI",
+        "YunaLegend.Theatre.Core",
+        "YunaLegend.Theatre.Runtime",
+        "YunaLegend.Picnic.Core",
+        "YunaLegend.Picnic.Runtime",
+        "YunaLegend.Presentation",
+        "YunaLegend.Shared.Core"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

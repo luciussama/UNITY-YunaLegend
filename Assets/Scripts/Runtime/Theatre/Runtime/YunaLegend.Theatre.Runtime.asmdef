@@ -1,0 +1,24 @@
+{
+    "name": "YunaLegend.Theatre.Runtime",
+    "rootNamespace": "YunaLegend.Theatre.Runtime",
+    "references": [
+        "YunaLegend.Theatre.Core",
+        "YunaLegend.Dialogue.Core",
+        "YunaLegend.Picnic.Core",
+        "YunaLegend.Picnic.Runtime",
+        "YunaLegend.Presentation",
+        "YunaLegend.Qa.Core",
+        "YunaLegend.Qa.Runtime",
+        "UnityEngine.UI",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

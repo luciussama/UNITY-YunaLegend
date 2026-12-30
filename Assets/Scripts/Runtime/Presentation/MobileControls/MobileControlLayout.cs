@@ -24,6 +24,7 @@ namespace YunaLegend.Presentation
             layout.rightSide = rightSide;
             layout.slot = index;
             layout.count = Mathf.Max(1, count);
+            TouchControlVisibility.Attach(rect.gameObject);
             layout.Apply();
             return layout;
         }

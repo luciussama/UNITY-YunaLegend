@@ -8,6 +8,7 @@ using UnityEngine.InputSystem.UI;
 using UnityEngine.SceneManagement;
 using YunaLegend.City.Core;
 using YunaLegend.Presentation;
+using YunaLegend.Progress;
 using YunaLegend.Qa.Runtime;
 
 namespace YunaLegend.City.Runtime
@@ -52,10 +53,13 @@ namespace YunaLegend.City.Runtime
         private float _qaWinWorstMs;
 
         public const string ReturnFromFlowerHouseKey = "YunaLegend.City.ReturnFromFlowerHouse";
+        public const string CityCompletedPrefKey = "YunaLegend.City.Completed";
+        public const string TheatreSceneName = "Theatre_Gameplay";
         private const string EasyModePrefKey = "YunaLegend.EasyMode";
         private const string FlowerHouseSceneName = "FlowerHouse_Gameplay";
 
         private bool _loadingFlowerHouseScene;
+        private bool _loadingTheatreScene;
 
         public CityRun Run => _run;
 
@@ -97,7 +101,7 @@ namespace YunaLegend.City.Runtime
 
         private void Update()
         {
-            if (_loadingFlowerHouseScene)
+            if (_loadingFlowerHouseScene || _loadingTheatreScene)
             {
                 return;
             }
@@ -118,6 +122,24 @@ namespace YunaLegend.City.Runtime
                 PlayerPrefs.Save();
                 SceneManager.LoadScene(FlowerHouseSceneName);
                 return;
+            }
+
+            // Frente C (v4.17): ao concluir a chegada ao teatro (fim da CityEndingCinematic),
+            // registrar a conclusao da Cidade nos saves e cortar direto para Theatre_Gameplay.
+            if (_run.Phase == CityPhase.Complete)
+            {
+                PlayerPrefs.SetInt(CityCompletedPrefKey, 1);
+                PlayerPrefs.Save();
+                EmitQaTelemetryIfEnabled();
+                WebQaRuntime.LogEvent("city_transition_to_theatre",
+                    "from=City_Gameplay;to=" + TheatreSceneName + ";city_completed=1");
+
+                if (Application.CanStreamedLevelBeLoaded(TheatreSceneName))
+                {
+                    _loadingTheatreScene = true;
+                    CheckpointSave.LoadFresh(TheatreSceneName);
+                    return;
+                }
             }
 
             SyncVisuals(dt);

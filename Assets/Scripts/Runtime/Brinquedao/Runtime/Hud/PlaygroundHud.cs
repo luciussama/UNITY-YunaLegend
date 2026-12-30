@@ -45,7 +45,12 @@ namespace YunaLegend.Brinquedao.Runtime
             retry.SetActive(false);
             nextStage.SetActive(false);
             menu.SetActive(false);
-            if (!mobile) return;
+            if (!TouchControlVisibility.HasTouch)
+            {
+                YunaLegend.Qa.Runtime.WebQaRuntime.LogEvent("touch_controls_not_created",
+                    $"scene={gameObject.scene.name};hasTouch=False");
+                return;
+            }
             MobileDirectionalPad.Create(canvas, direction =>
             {
                 left = direction.x < 0f;
