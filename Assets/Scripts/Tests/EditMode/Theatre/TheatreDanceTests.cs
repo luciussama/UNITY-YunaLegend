@@ -26,23 +26,45 @@ namespace YunaLegend.Theatre.Tests
             CollectionAssert.AreEqual(supplied.beat_times_s, chart.beatTimes);
             Assert.That(chart.notes.Length, Is.EqualTo(295));
             Assert.That(chart.notes.All(n => n.beat >= 2 && n.beat < 400));
-            Assert.That(chart.notes.Count(n => n.directions == (TheatreDanceDirection)9 || n.directions == (TheatreDanceDirection)6), Is.EqualTo(24));
+            var chords = chart.notes.Where(n => n.directions == (TheatreDanceDirection)9 || n.directions == (TheatreDanceDirection)6).ToArray();
+            Assert.That(chords.Length, Is.EqualTo(8));
+            // Max 1 simultaneous chord per 8-beat phrase and never on consecutive beats
+            var chordsPerPhrase = new System.Collections.Generic.Dictionary<int, int>();
+            for (int i = 0; i < chords.Length; i++)
+            {
+                int phrase = chords[i].beat / TheatreDancePhraseCatalog.BeatsPerPhrase;
+                chordsPerPhrase[phrase] = chordsPerPhrase.TryGetValue(phrase, out int count) ? count + 1 : 1;
+                Assert.That(chordsPerPhrase[phrase], Is.LessThanOrEqualTo(1));
+                if (i > 0)
+                {
+                    Assert.That(chords[i].beat - chords[i - 1].beat, Is.GreaterThanOrEqualTo(TheatreDancePhraseCatalog.BeatsPerPhrase));
+                }
+            }
             Assert.That(chart.scriptedBeats.Length, Is.InRange(2, 3));
             Assert.That(chart.CreateClock().TimeOfBeat(3), Is.EqualTo(1.472).Within(1e-9));
             Assert.That(Math.Abs(chart.beatTimes[3] - (0.192 + 3 * 60 / 119.98)), Is.GreaterThan(0.12));
         }
 
-        [TestCase(false, 0.120)]
-        [TestCase(true, 0.200)]
-        public void ExactWindowEdgesAreInclusiveAndLateInputBecomesOmission(bool touch, double window)
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ExactWindowEdgesAreInclusiveAndLateInputBecomesOmission(bool touch)
         {
+            double window = TheatreDanceFraming.ReceptorOverlapWindowSeconds();
+            Assert.That(window, Is.GreaterThan(0.250));
             foreach (double sign in new[] { -1.0, 1.0 })
             {
                 var run = new TheatreDanceRun(Chart(), touch);
-                Assert.That(run.HitWindow, Is.EqualTo(window));
+                Assert.That(run.HitWindow, Is.EqualTo(window).Within(1e-9));
+                Assert.That(TheatreDanceFraming.IsArrowOverlappingReceptor(run.NoteTime(0), run.NoteTime(0) + sign * window), Is.True);
                 Assert.That(run.Press(run.Chart.notes[0].directions, run.NoteTime(0) + sign * window), Is.EqualTo(TheatreDanceJudgement.Hit));
                 Assert.That(run.Hits, Is.EqualTo(1));
             }
+            var early = new TheatreDanceRun(Chart(), touch);
+            double beforeFrame = early.NoteTime(0) - window - 0.01;
+            Assert.That(TheatreDanceFraming.IsArrowOverlappingReceptor(early.NoteTime(0), beforeFrame), Is.False);
+            Assert.That(early.Press(early.Chart.notes[0].directions, beforeFrame), Is.EqualTo(TheatreDanceJudgement.Ignored));
+            Assert.That(early.Hits, Is.Zero);
+
             var late = new TheatreDanceRun(Chart(), touch);
             late.Press(late.Chart.notes[0].directions, late.NoteTime(0) + window + 0.001);
             Assert.That(late.Hits, Is.Zero);
@@ -66,7 +88,7 @@ namespace YunaLegend.Theatre.Tests
             Assert.That(run.Hits, Is.EqualTo(hits + 1));
             var partial = new TheatreDanceRun(Chart(), true);
             partial.Press(TheatreDanceDirection.Left, time);
-            partial.Advance(time + 0.201);
+            partial.Advance(time + partial.HitWindow + 0.002);
             Assert.That(partial.Resolved(index));
             Assert.That(partial.Hits, Is.Zero);
         }
@@ -140,10 +162,10 @@ namespace YunaLegend.Theatre.Tests
             var run = new TheatreDanceRun(Chart(), false);
             var choreography = new TheatreDanceChoreographyState(run.Chart);
 
-            // Entrance beats (no notes): all three groove in idle-sway
-            Assert.That(choreography.Sample(run, run.Chart.beatTimes[0] + 0.05, TheatreDanceDancerId.Yuna).Clip, Is.EqualTo(TheatreDancePhraseCatalog.StepAt(0)));
-            Assert.That(choreography.Sample(run, run.Chart.beatTimes[1] + 0.05, TheatreDanceDancerId.Azul).Clip, Is.EqualTo(TheatreDancePhraseCatalog.StepAt(1)));
-            Assert.That(choreography.Sample(run, run.Chart.beatTimes[1] + 0.05, TheatreDanceDancerId.Amarela).Clip, Is.EqualTo(TheatreDancePhraseCatalog.StepAt(1)));
+            // Entrance beats (no notes): all three execute the opening 8-beat phrase in unison
+            Assert.That(choreography.Sample(run, run.Chart.beatTimes[0] + 0.05, TheatreDanceDancerId.Yuna).Clip, Is.EqualTo(TheatreDancePhraseCatalog.PhraseClipAt(0, TheatreDanceDancerId.Yuna)));
+            Assert.That(choreography.Sample(run, run.Chart.beatTimes[1] + 0.05, TheatreDanceDancerId.Azul).Clip, Is.EqualTo(TheatreDancePhraseCatalog.PhraseClipAt(1, TheatreDanceDancerId.Azul)));
+            Assert.That(choreography.Sample(run, run.Chart.beatTimes[1] + 0.05, TheatreDanceDancerId.Amarela).Clip, Is.EqualTo(TheatreDancePhraseCatalog.PhraseClipAt(1, TheatreDanceDancerId.Amarela)));
 
             // Direct step-to-clip mapping
             Assert.That(TheatreDanceChoreographyState.MapDirectionToClip(TheatreDanceDirection.Up, 0), Is.EqualTo(TheatreDanceClipId.PassoCima));
@@ -163,10 +185,10 @@ namespace YunaLegend.Theatre.Tests
             Assert.That(yunaHit.Clip, Is.EqualTo(azulStep.Clip));
             Assert.That(yunaHit.IsError, Is.False);
 
-            // Empty beat inside Dancing (beat 3 has no note) returns to idle-sway
+            // Empty beat inside Dancing (beat 3 has no note) continues the current 8-beat phrase
             double emptyBeatTime = run.Chart.beatTimes[3] + 0.05;
             run.Advance(emptyBeatTime);
-            Assert.That(choreography.Sample(run, emptyBeatTime, TheatreDanceDancerId.Azul).Clip, Is.EqualTo(TheatreDancePhraseCatalog.StepAt(3)));
+            Assert.That(choreography.Sample(run, emptyBeatTime, TheatreDanceDancerId.Azul).Clip, Is.EqualTo(TheatreDancePhraseCatalog.PhraseClipAt(3, TheatreDanceDancerId.Azul)));
         }
 
         [Test]
@@ -332,7 +354,7 @@ namespace YunaLegend.Theatre.Tests
                 Transform azul = cast.DancerRoot(TheatreDanceDancerId.Azul).transform;
                 Transform yuna = cast.DancerRoot(TheatreDanceDancerId.Yuna).transform;
                 Transform amarela = cast.DancerRoot(TheatreDanceDancerId.Amarela).transform;
-                Assert.That(yuna.position.x, Is.EqualTo(0f).Within(0.001f));
+                Assert.That(Math.Abs(yuna.position.x), Is.LessThan(1.2f));
                 Assert.That(azul.position.x, Is.LessThan(yuna.position.x));
                 Assert.That(amarela.position.x, Is.GreaterThan(yuna.position.x));
                 Assert.That(cast.BackdropTransform.position.z, Is.GreaterThan(yuna.position.z));
@@ -380,8 +402,29 @@ namespace YunaLegend.Theatre.Tests
                 }
                 Assert.That(phrases.Add(signature.ToString()), Is.True);
             }
-            Assert.That(seen.Count, Is.EqualTo(8));
+            Assert.That(seen.Count, Is.EqualTo(TheatreDancePhraseCatalog.DanceVocabulary.Length));
+            Assert.That(seen.Count, Is.GreaterThanOrEqualTo(24));
             Assert.That(seen, Does.Contain(TheatreDanceClipId.FloorTouch));
+        }
+
+        [Test]
+        public void ChoreographyMixesUnisonCanonAndPerDancerRepertoireAcrossSong()
+        {
+            // IntroGroove & ChorusOne use crisp trio unison
+            Assert.That(TheatreDancePhraseCatalog.FormationAt(4), Is.EqualTo(TheatreDanceFormationMode.Unison));
+            Assert.That(TheatreDancePhraseCatalog.StepAt(4, TheatreDanceDancerId.Azul), Is.EqualTo(TheatreDancePhraseCatalog.StepAt(4, TheatreDanceDancerId.Yuna)));
+            Assert.That(TheatreDancePhraseCatalog.StepAt(4, TheatreDanceDancerId.Amarela), Is.EqualTo(TheatreDancePhraseCatalog.StepAt(4, TheatreDanceDancerId.Yuna)));
+
+            // PreChorusOne & Bridge use canon ripple across the trio
+            Assert.That(TheatreDancePhraseCatalog.FormationAt(120), Is.EqualTo(TheatreDanceFormationMode.CanonRipple));
+            Assert.That(TheatreDancePhraseCatalog.StepAt(120, TheatreDanceDancerId.Azul), Is.Not.EqualTo(TheatreDancePhraseCatalog.StepAt(120, TheatreDanceDancerId.Yuna)));
+            Assert.That(TheatreDancePhraseCatalog.StepAt(120, TheatreDanceDancerId.Amarela), Is.Not.EqualTo(TheatreDancePhraseCatalog.StepAt(120, TheatreDanceDancerId.Yuna)));
+
+            // VerseOne uses per-dancer complementary repertoire on slots 0..2 and reunites on slot 3
+            Assert.That(TheatreDancePhraseCatalog.FormationAt(48), Is.EqualTo(TheatreDanceFormationMode.TrioVariation));
+            Assert.That(TheatreDancePhraseCatalog.StepAt(48, TheatreDanceDancerId.Azul), Is.Not.EqualTo(TheatreDancePhraseCatalog.StepAt(48, TheatreDanceDancerId.Yuna)));
+            Assert.That(TheatreDancePhraseCatalog.StepAt(48, TheatreDanceDancerId.Amarela), Is.Not.EqualTo(TheatreDancePhraseCatalog.StepAt(48, TheatreDanceDancerId.Yuna)));
+            Assert.That(TheatreDancePhraseCatalog.StepAt(54, TheatreDanceDancerId.Azul), Is.EqualTo(TheatreDancePhraseCatalog.StepAt(54, TheatreDanceDancerId.Yuna)));
         }
 
         [Test]
@@ -408,7 +451,7 @@ namespace YunaLegend.Theatre.Tests
                     var yuna = state.Sample(run, recovered, TheatreDanceDancerId.Yuna);
                     var friend = state.Sample(run, recovered, TheatreDanceDancerId.Azul);
                     Assert.That(yuna.IsError, Is.False);
-                    Assert.That(yuna.Clip, Is.EqualTo(friend.Clip));
+                    Assert.That(yuna.Clip, Is.EqualTo(TheatreDancePhraseCatalog.PhraseClipAt(beat, TheatreDanceDancerId.Yuna)));
                     Assert.That(yuna.Progress, Is.EqualTo(friend.Progress));
                 }
             }
@@ -452,12 +495,246 @@ namespace YunaLegend.Theatre.Tests
                 run.Press(TheatreDanceController.ReadKeyboard(keyboard), time);
                 Assert.That(run.Resolved(note), Is.True);
                 Assert.That(run.Hits, Is.EqualTo(1));
-                Assert.That(run.HitWindow, Is.EqualTo(0.120));
+                Assert.That(run.HitWindow, Is.EqualTo(TheatreDanceFraming.ReceptorOverlapWindowSeconds()).Within(1e-9));
             }
             finally
             {
                 InputSystem.RemoveDevice(keyboard);
             }
+        }
+
+        [Test]
+        public void MusicalSectionsSpanAllSevenSectionsWithDistinctEnergyAndRepertoire()
+        {
+            var sections = new System.Collections.Generic.HashSet<TheatreDanceSection>();
+            for (int beat = 0; beat < 400; beat += 8)
+            {
+                sections.Add(TheatreDancePhraseCatalog.SectionAt(beat));
+            }
+
+            Assert.That(sections.Count, Is.EqualTo(7));
+            Assert.That(
+                TheatreDancePhraseCatalog.SectionEnergy(TheatreDanceSection.FinalChorus),
+                Is.GreaterThan(TheatreDancePhraseCatalog.SectionEnergy(TheatreDanceSection.IntroGroove)));
+            Assert.That(
+                TheatreDancePhraseCatalog.SectionEnergy(TheatreDanceSection.ChorusOne),
+                Is.GreaterThan(TheatreDancePhraseCatalog.SectionEnergy(TheatreDanceSection.VerseTwo)));
+        }
+
+        [Test]
+        public void DancerStyleProvidesDistinctIndividualityOffsetsAndLivelyBeatExpression()
+        {
+            float azulOff = TheatreDanceDancerStyle.ClipPhaseOffset(TheatreDanceDancerId.Azul);
+            float yunaOff = TheatreDanceDancerStyle.ClipPhaseOffset(TheatreDanceDancerId.Yuna);
+            float amarelaOff = TheatreDanceDancerStyle.ClipPhaseOffset(TheatreDanceDancerId.Amarela);
+
+            Assert.That(yunaOff, Is.EqualTo(0f));
+            Assert.That(azulOff, Is.LessThan(0f));
+            Assert.That(amarelaOff, Is.GreaterThan(0f));
+            Assert.That(Math.Abs(azulOff), Is.LessThan(0.05f));
+            Assert.That(Math.Abs(amarelaOff), Is.LessThan(0.05f));
+
+            // Phase clamping keeps progress safe within clip bounds
+            Assert.That(TheatreDanceDancerStyle.ApplyPhaseOffset(0.0, TheatreDanceDancerId.Azul, false, false), Is.InRange(0f, 0.995f));
+            Assert.That(TheatreDanceDancerStyle.ApplyPhaseOffset(0.99, TheatreDanceDancerId.Amarela, false, false), Is.InRange(0f, 0.995f));
+
+            // Each dancer produces distinct expressive head/neck/shoulder motion on the same beat (calm half-time phrasing)
+            var azulExp = TheatreDanceDancerStyle.Evaluate(TheatreDanceDancerId.Azul, 24, 0.60, TheatreDanceSection.ChorusOne, false, false);
+            var yunaExp = TheatreDanceDancerStyle.Evaluate(TheatreDanceDancerId.Yuna, 24, 0.60, TheatreDanceSection.ChorusOne, false, false);
+            var amarelaExp = TheatreDanceDancerStyle.Evaluate(TheatreDanceDancerId.Amarela, 24, 0.60, TheatreDanceSection.ChorusOne, false, false);
+
+            Assert.That(azulExp.HeadYawDeg, Is.Not.EqualTo(yunaExp.HeadYawDeg));
+            Assert.That(amarelaExp.HeadYawDeg, Is.Not.EqualTo(yunaExp.HeadYawDeg));
+            Assert.That(azulExp.HeadRollDeg, Is.Not.EqualTo(amarelaExp.HeadRollDeg));
+            Assert.That(Math.Abs(yunaExp.HeadPitchDeg), Is.InRange(1.0f, 8.0f));
+
+            // Bow dampens groove so the final bow remains serene and synchronized
+            var bowExp = TheatreDanceDancerStyle.Evaluate(TheatreDanceDancerId.Yuna, 402, 0.60, TheatreDanceSection.FinalChorus, true, false);
+            Assert.That(Math.Abs(bowExp.HeadPitchDeg), Is.LessThan(Math.Abs(yunaExp.HeadPitchDeg)));
+        }
+
+        [Test]
+        public void FullBodyPhrasesCoverSongWithRecognizableChorusAndStageLocomotionWithoutOverlap()
+        {
+            var seenPhrases = new System.Collections.Generic.HashSet<TheatreDanceClipId>();
+            int timberChorusCount = 0;
+            for (int phrase = 0; phrase < TheatreDancePhraseCatalog.PhraseCount; phrase++)
+            {
+                int beat = phrase * TheatreDancePhraseCatalog.BeatsPerPhrase;
+                TheatreDanceClipId yunaPhrase = TheatreDancePhraseCatalog.PhraseClipAt(beat, TheatreDanceDancerId.Yuna);
+                seenPhrases.Add(yunaPhrase);
+                if (yunaPhrase == TheatreDanceClipId.PhraseTimberLassoTravel)
+                {
+                    timberChorusCount++;
+                }
+            }
+
+            // At least 12 distinct full-body phrases and recognizable repeated Timber chorus signature
+            Assert.That(seenPhrases.Count, Is.GreaterThanOrEqualTo(12));
+            Assert.That(timberChorusCount, Is.GreaterThanOrEqualTo(4));
+
+            // Stage locomotion moves dancers across X, Z, and Yaw with zero overlap across all 400 beats
+            float spacing = TheatreDanceFraming.DancerModelSpacing(16f / 9f, false);
+            float maxXTravel = 0f;
+            float maxZTravel = 0f;
+            float maxYawTravel = 0f;
+            for (int beat = 0; beat < 400; beat += 2)
+            {
+                var azul = TheatreDanceStageLocomotion.Evaluate(TheatreDanceDancerId.Azul, beat, 0.5, spacing, false);
+                var yuna = TheatreDanceStageLocomotion.Evaluate(TheatreDanceDancerId.Yuna, beat, 0.5, spacing, false);
+                var amarela = TheatreDanceStageLocomotion.Evaluate(TheatreDanceDancerId.Amarela, beat, 0.5, spacing, false);
+
+                float xAzul = -spacing + azul.OffsetX;
+                float xYuna = yuna.OffsetX;
+                float xAmarela = spacing + amarela.OffsetX;
+
+                Assert.That(xYuna - xAzul, Is.GreaterThan(1.4f), "Azul and Yuna must never overlap at beat " + beat);
+                Assert.That(xAmarela - xYuna, Is.GreaterThan(1.4f), "Yuna and Amarela must never overlap at beat " + beat);
+
+                maxXTravel = Math.Max(maxXTravel, Math.Abs(yuna.OffsetX));
+                maxZTravel = Math.Max(maxZTravel, Math.Abs(yuna.OffsetZ));
+                maxYawTravel = Math.Max(maxYawTravel, Math.Abs(yuna.FacingYawDeg));
+            }
+
+            Assert.That(maxXTravel, Is.GreaterThan(0.5f));
+            Assert.That(maxZTravel, Is.GreaterThan(0.3f));
+            Assert.That(maxYawTravel, Is.GreaterThan(10f));
+
+            // Bow returns cleanly to centered formation
+            var bowPose = TheatreDanceStageLocomotion.Evaluate(TheatreDanceDancerId.Yuna, 402, 0.2, spacing, true);
+            Assert.That(bowPose.OffsetX, Is.EqualTo(0f));
+            Assert.That(bowPose.OffsetZ, Is.EqualTo(0f));
+        }
+
+        [Test]
+        public void MixamoManifestMappingAndAbSwitchPreserveProceduralErrorsAndBow()
+        {
+            var run = new TheatreDanceRun(Chart(), false);
+
+            // Empty manifest (awaiting user clips) safely falls back to Procedural
+            var emptyManifest = new TheatreDanceMixamoManifest();
+            var awaiting = new TheatreDanceChoreographyState(run.Chart, 123, emptyManifest);
+            Assert.That(awaiting.AnimationSource, Is.EqualTo(TheatreDanceAnimationSource.Procedural));
+            Assert.That(awaiting.Sample(run, run.Chart.beatTimes[160] + 0.1, TheatreDanceDancerId.Yuna).StateName, Does.StartWith("phrase-"));
+
+            // Populated manifest activates Mixamo by default, enforces unison on chorus & variation on verse
+            var manifest = new TheatreDanceMixamoManifest
+            {
+                defaultSource = "Mixamo",
+                status = "ready",
+                clips = new[]
+                {
+                    new TheatreDanceMixamoClipEntry { stateName = "mixamo-chorus-hook", section = "ChorusOne", clipLengthSeconds = 4.2f },
+                    new TheatreDanceMixamoClipEntry { stateName = "mixamo-verse-a", section = "VerseOne", clipLengthSeconds = 4.0f },
+                    new TheatreDanceMixamoClipEntry { stateName = "mixamo-verse-b", section = "VerseOne", clipLengthSeconds = 4.0f },
+                    new TheatreDanceMixamoClipEntry { stateName = "mixamo-verse-c", section = "VerseOne", clipLengthSeconds = 4.0f },
+                }
+            };
+
+            var state = new TheatreDanceChoreographyState(run.Chart, 123, manifest);
+            Assert.That(state.AnimationSource, Is.EqualTo(TheatreDanceAnimationSource.Mixamo));
+
+            // ChorusOne (beat 160): unison on signature Mixamo clip
+            double chorusTime = run.Chart.beatTimes[160] + 0.1;
+            var yChorus = state.Sample(run, chorusTime, TheatreDanceDancerId.Yuna);
+            var aChorus = state.Sample(run, chorusTime, TheatreDanceDancerId.Azul);
+            var mChorus = state.Sample(run, chorusTime, TheatreDanceDancerId.Amarela);
+            Assert.That(yChorus.StateName, Is.EqualTo("mixamo-chorus-hook"));
+            Assert.That(aChorus.StateName, Is.EqualTo("mixamo-chorus-hook"));
+            Assert.That(mChorus.StateName, Is.EqualTo("mixamo-chorus-hook"));
+            Assert.That(yChorus.ClipLengthSeconds, Is.EqualTo(4.2f).Within(1e-4f));
+
+            // VerseOne (beat 48): per-dancer variation across available Mixamo clips
+            double verseTime = run.Chart.beatTimes[48] + 0.1;
+            var yVerse = state.Sample(run, verseTime, TheatreDanceDancerId.Yuna);
+            var aVerse = state.Sample(run, verseTime, TheatreDanceDancerId.Azul);
+            Assert.That(yVerse.StateName, Does.StartWith("mixamo-verse-"));
+            Assert.That(aVerse.StateName, Is.Not.EqualTo(yVerse.StateName));
+
+            // A/B switch back to Procedural works cleanly without losing R6 phrases
+            state.AnimationSource = TheatreDanceAnimationSource.Procedural;
+            Assert.That(state.Sample(run, chorusTime, TheatreDanceDancerId.Yuna).StateName, Does.StartWith("phrase-"));
+
+            // Error reactions & Bow remain preserved in Mixamo mode
+            state.AnimationSource = TheatreDanceAnimationSource.Mixamo;
+            state.OnJudged(0, TheatreDanceJudgement.WrongDirection, chorusTime, run.Clock);
+            Assert.That(state.Sample(run, chorusTime + 0.05, TheatreDanceDancerId.Yuna).StateName, Does.StartWith("error-"));
+            Assert.That(state.Sample(run, run.Chart.beatTimes[402], TheatreDanceDancerId.Yuna).StateName, Is.EqualTo("reverencia"));
+        }
+
+        [TestCase(2.1f)]
+        [TestCase(2.4666667f)]
+        [TestCase(2.6333333f)]
+        public void ShortMixamoCyclesLoopAtNaturalSpeedWithoutClampingProgress(float length)
+        {
+            var run = new TheatreDanceRun(Chart(), false);
+            var manifest = new TheatreDanceMixamoManifest
+            {
+                clips = new[] { new TheatreDanceMixamoClipEntry
+                {
+                    stateName = "mixamo-short", section = "ChorusOne", clipLengthSeconds = length
+                } }
+            };
+            var state = new TheatreDanceChoreographyState(run.Chart, 123, manifest);
+            double time = run.Chart.beatTimes[160] + 3.1;
+            var sample = state.Sample(run, time, TheatreDanceDancerId.Yuna);
+            Assert.That(sample.ClipLengthSeconds / sample.Duration, Is.EqualTo(1.0).Within(0.00001));
+            Assert.That(sample.Progress, Is.EqualTo(3.1 / length).Within(0.00001));
+            Assert.That(sample.Progress, Is.GreaterThan(1.0));
+            foreach (TheatreDanceDancerId dancer in Enum.GetValues(typeof(TheatreDanceDancerId)))
+            {
+                Assert.That(state.Sample(run, time, dancer).Progress, Is.EqualTo(sample.Progress));
+            }
+        }
+
+        [TestCase("DancerYuna")]
+        [TestCase("DancerAzul")]
+        [TestCase("DancerAmarela")]
+        public void DancerShoeSupportDataIsReadableInPlayer(string name)
+        {
+            var prefab = Resources.Load<GameObject>("TheatreDance/Models/" + name);
+            Assert.That(prefab, Is.Not.Null);
+            var renderer = prefab.GetComponentInChildren<SkinnedMeshRenderer>(true);
+            Assert.That(renderer.sharedMesh.isReadable, Is.True,
+                "Foot support reads bone weights in standalone players, where Editor-only access is unavailable.");
+            Assert.That(TheatreDanceFootSupport.VertexIndices(renderer).Length, Is.GreaterThan(50));
+        }
+
+        [TestCase(0.5f, 0.9f)]
+        [TestCase(1.05f, 1.05f)]
+        [TestCase(2f, 1.1f)]
+        public void MixamoAccentRateAndPhaseStayInsideNaturalMotionLimits(float requested, float expected)
+        {
+            var run = new TheatreDanceRun(Chart(), false);
+            var manifest = new TheatreDanceMixamoManifest
+            {
+                clips = new[] { new TheatreDanceMixamoClipEntry
+                {
+                    stateName = "mixamo-accent", section = "ChorusOne",
+                    clipLengthSeconds = 2f, playbackRate = requested, phaseOffset = 0.125f
+                } }
+            };
+            var state = new TheatreDanceChoreographyState(run.Chart, 123, manifest);
+            var sample = state.Sample(run, run.Chart.beatTimes[160] + 0.7, TheatreDanceDancerId.Yuna);
+            Assert.That(sample.ClipLengthSeconds / sample.Duration, Is.EqualTo(expected).Within(0.00001));
+            Assert.That(sample.Progress, Is.EqualTo(0.7 * expected / 2.0 + 0.125).Within(0.00001));
+        }
+
+        [Test]
+        public void GroundSupportCurveWrapsContinuouslyAndSeparatesTheThreeRigs()
+        {
+            var entry = new TheatreDanceMixamoClipEntry
+            {
+                rootHeightOffset = 0.03f,
+                groundOffsetsYuna = new[] { 0.02f, 0.04f, 0.02f },
+                groundOffsetsAzul = new[] { -0.01f, 0.01f, -0.01f }
+            };
+            Assert.That(entry.GroundOffset(TheatreDanceDancerId.Yuna, 0.25), Is.EqualTo(0.03f).Within(0.00001));
+            Assert.That(entry.GroundOffset(TheatreDanceDancerId.Yuna, 1.25), Is.EqualTo(0.03f).Within(0.00001));
+            Assert.That(entry.GroundOffset(TheatreDanceDancerId.Yuna, 0.999999),
+                Is.EqualTo(entry.GroundOffset(TheatreDanceDancerId.Yuna, 1.000001)).Within(0.00001));
+            Assert.That(entry.GroundOffset(TheatreDanceDancerId.Azul, 0.25), Is.EqualTo(0f).Within(0.00001));
+            Assert.That(entry.GroundOffset(TheatreDanceDancerId.Amarela, 0.25), Is.EqualTo(0.03f).Within(0.00001));
         }
 
         [Serializable]

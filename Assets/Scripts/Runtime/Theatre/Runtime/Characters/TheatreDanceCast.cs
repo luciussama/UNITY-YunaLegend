@@ -35,6 +35,7 @@ namespace YunaLegend.Theatre.Runtime
         private readonly SkinnedMeshRenderer[] meshRenderers = new SkinnedMeshRenderer[3];
         private readonly TheatreDanceAnimSample[] currentSamples = new TheatreDanceAnimSample[3];
         private readonly int[] lastTriggerKeys = { int.MinValue, int.MinValue, int.MinValue };
+        private readonly string[] lastStateNames = { string.Empty, string.Empty, string.Empty };
         private readonly TheatreDanceClipId[] lastClips =
         {
             (TheatreDanceClipId)(-1),
@@ -42,12 +43,20 @@ namespace YunaLegend.Theatre.Runtime
             (TheatreDanceClipId)(-1)
         };
 
+        [SerializeField] private bool forceProceduralFallback;
+
         private readonly HashSet<string> verifiedStates = new HashSet<string>();
         private readonly float[] stateChangedAt = new float[3];
         private readonly bool[] mismatchReported = new bool[3];
+        private readonly TheatreDanceExpressionDelta[] expressionDeltas = new TheatreDanceExpressionDelta[3];
         private SpriteRenderer backdropRenderer;
         private TheatreDanceChoreographyState choreography;
         private Camera stageCamera;
+        private float stageFloorY;
+        private readonly Dictionary<int, TheatreDanceMixamoClipEntry> mixamoEntries = new Dictionary<int, TheatreDanceMixamoClipEntry>();
+        private readonly HashSet<int> clumsyStates = new HashSet<int>();
+        private readonly float[] stageRootY = new float[3];
+        private readonly TheatreDanceFootSupport[] footSupports = new TheatreDanceFootSupport[3];
 
         public Sprite BackdropSprite => backdropRenderer != null ? backdropRenderer.sprite : null;
         public Transform BackdropTransform => backdropRenderer != null ? backdropRenderer.transform : null;
@@ -69,7 +78,29 @@ namespace YunaLegend.Theatre.Runtime
             }
 
             stageCamera = camera;
-            choreography = new TheatreDanceChoreographyState(run.Chart, WebQaRuntime.Current.AutoPlay ? 123 : (int?)null);
+            TheatreDanceMixamoManifest manifest = LoadMixamoManifest();
+            if (manifest != null && manifest.HasClips)
+            {
+                foreach (var entry in manifest.clips)
+                {
+                    mixamoEntries[Animator.StringToHash(entry.stateName)] = entry;
+                }
+            }
+            TheatreDanceAnimationSource? sourceOverride = ResolveSourceOverride();
+            TheatreDanceClumsyCatalog clumsy = LoadClumsyCatalog();
+            if (clumsy != null && clumsy.HasClips)
+            {
+                foreach (var entry in clumsy.clips)
+                {
+                    clumsyStates.Add(Animator.StringToHash(entry.stateName));
+                }
+            }
+            choreography = new TheatreDanceChoreographyState(
+                run.Chart,
+                WebQaRuntime.Current.AutoPlay ? 123 : (int?)null,
+                manifest,
+                sourceOverride,
+                clumsy);
 
             BuildBackdrop();
             BuildStageLighting();
@@ -95,27 +126,51 @@ namespace YunaLegend.Theatre.Runtime
                 || time >= run.Chart.beatTimes[400];
 
             float floorY = LayoutBackdrop(aspect);
+            stageFloorY = floorY;
             float spacing = TheatreDanceFraming.DancerModelSpacing(aspect, bow);
             float scale = TheatreDanceFraming.DancerModelScale(aspect);
+
+            int beatIndex = Math.Max(0, run.Clock.BeatIndexAt(time));
+            double beatPhase = run.Clock.PhaseInBeatAt(time);
+            TheatreDanceSection section = TheatreDancePhraseCatalog.SectionAt(beatIndex);
 
             for (int i = 0; i < DancerOrder.Length; i++)
             {
                 TheatreDanceDancerId dancer = DancerOrder[i];
                 TheatreDanceAnimSample sample = choreography.Sample(run, time, dancer);
                 currentSamples[i] = sample;
+                expressionDeltas[i] = TheatreDanceDancerStyle.Evaluate(
+                    dancer,
+                    beatIndex,
+                    beatPhase,
+                    section,
+                    sample.IsBow,
+                    sample.IsError);
 
                 GameObject root = dancerRoots[i];
-                float x = (i - 1) * spacing;
-                float yOffset = dancer == TheatreDanceDancerId.Yuna ? -0.06f : 0f;
-                root.transform.position = new Vector3(x, floorY + yOffset, DancerDepthZ);
-                root.transform.rotation = Quaternion.Euler(0f, DancerFacingYaw, 0f);
+                bool mixamoDance = sample.StateName.StartsWith("mixamo-", StringComparison.Ordinal)
+                    || (TheatreDanceClumsyCatalog.IsClumsyState(sample.StateName)
+                        && choreography.AnimationSource == TheatreDanceAnimationSource.Mixamo);
+                TheatreDanceStagePose stagePose = mixamoDance
+                    ? new TheatreDanceStagePose(0f, 0f, 0f)
+                    : TheatreDanceStageLocomotion.Evaluate(
+                    dancer,
+                    beatIndex,
+                    beatPhase,
+                    spacing,
+                    bow);
+                float x = (i - 1) * spacing + stagePose.OffsetX;
+                float yOffset = !mixamoDance && dancer == TheatreDanceDancerId.Yuna ? -0.06f : 0f;
+                stageRootY[i] = floorY + yOffset;
+                root.transform.position = new Vector3(x, floorY + yOffset, DancerDepthZ + stagePose.OffsetZ);
+                root.transform.rotation = Quaternion.Euler(0f, DancerFacingYaw + stagePose.FacingYawDeg, 0f);
                 root.transform.localScale = Vector3.one * scale;
 
-                ApplyAnimatorSample(i, sample);
+                ApplyAnimatorSample(i, dancer, sample);
             }
         }
 
-        private void ApplyAnimatorSample(int index, TheatreDanceAnimSample sample)
+        private void ApplyAnimatorSample(int index, TheatreDanceDancerId dancer, TheatreDanceAnimSample sample)
         {
             Animator animator = animators[index];
             if (animator == null || !animator.isActiveAndEnabled || animator.runtimeAnimatorController == null || !Application.isPlaying)
@@ -125,31 +180,48 @@ namespace YunaLegend.Theatre.Runtime
 
             // Audio is the authoritative clock. Re-entry after a reaction resumes the current
             // motif at its actual phase, rather than restarting and drifting from the friends.
-            float clipLength = sample.IsError ? 0.5f : 1f;
+            // Mixamo cycles run at natural speed and share one clock in unison sections.
+            float clipLength = sample.ClipLengthSeconds > 0f ? sample.ClipLengthSeconds : (sample.IsError ? 0.5f : 1f);
+            bool mixamoDance = IsMocap(sample.StateName);
+            float targetProgress = mixamoDance ? (float)sample.Progress : TheatreDanceDancerStyle.ApplyPhaseOffset(
+                sample.Progress,
+                dancer,
+                sample.IsBow,
+                sample.IsError);
             animator.speed = sample.IsBow ? 1f : clipLength / (float)sample.Duration;
-            bool changed = lastClips[index] != sample.Clip || lastTriggerKeys[index] != sample.TriggerKey;
+            bool changed = lastClips[index] != sample.Clip
+                || lastTriggerKeys[index] != sample.TriggerKey
+                || !string.Equals(lastStateNames[index], sample.StateName, StringComparison.Ordinal);
+            bool clumsyBlend = TheatreDanceClumsyCatalog.IsClumsyState(sample.StateName)
+                || TheatreDanceClumsyCatalog.IsClumsyState(lastStateNames[index]);
             lastClips[index] = sample.Clip;
             lastTriggerKeys[index] = sample.TriggerKey;
+            lastStateNames[index] = sample.StateName;
             if (changed)
             {
                 stateChangedAt[index] = Time.unscaledTime;
                 mismatchReported[index] = false;
-                animator.SetInteger("Step", (int)sample.Clip);
+                bool isMixamoState = IsMocap(sample.StateName);
+                animator.SetInteger("Step", isMixamoState ? -1 : (int)sample.Clip);
                 animator.SetBool("Reacting", sample.IsError);
-                animator.CrossFade(sample.StateName, sample.IsError ? 0.025f : 0.06f, 0, (float)sample.Progress);
+                float fadeSeconds = clumsyBlend ? 0.5f : sample.IsError ? 0.04f : 0.14f;
+                animator.CrossFadeInFixedTime(sample.StateName, fadeSeconds, 0, targetProgress * clipLength);
             }
             else if (!sample.IsBow && !animator.IsInTransition(0))
             {
                 AnimatorStateInfo state = animator.GetCurrentAnimatorStateInfo(0);
-                if (state.IsName(sample.StateName) && Mathf.Abs(state.normalizedTime - (float)sample.Progress) > 0.04f)
+                if (state.IsName(sample.StateName) && Mathf.Abs(state.normalizedTime - targetProgress) > 0.06f)
                 {
-                    animator.Play(sample.StateName, 0, (float)sample.Progress);
+                    animator.Play(sample.StateName, 0, targetProgress);
                 }
             }
         }
 
         private void LateUpdate()
         {
+            ApplyExpressiveLayer();
+            ApplyGrounding();
+
             if (!WebQaRuntime.Current.AutoPlay)
             {
                 return;
@@ -181,6 +253,129 @@ namespace YunaLegend.Theatre.Runtime
                         + ";expected=" + expected.StateName + ";actual_hash=" + actual.shortNameHash);
                 }
             }
+        }
+
+        public void ApplyGrounding()
+        {
+            if (choreography == null)
+            {
+                return;
+            }
+            for (int i = 0; i < animators.Length; i++)
+            {
+                Animator animator = animators[i];
+                if (animator == null || !animator.isInitialized)
+                {
+                    continue;
+                }
+                AnimatorStateInfo state = animator.GetCurrentAnimatorStateInfo(0);
+                bool clumsyContact = clumsyStates.Contains(state.shortNameHash)
+                    || (animator.IsInTransition(0)
+                        && clumsyStates.Contains(animator.GetNextAnimatorStateInfo(0).shortNameHash));
+                if (clumsyContact && footSupports[i] != null)
+                {
+                    // A fallen body contacts the stage with its back/hands, not its raised shoes.
+                    // Measure the blended pose, including entry and recovery, before solving Y.
+                    Vector3 contactPosition = dancerRoots[i].transform.position;
+                    contactPosition.y = stageRootY[i];
+                    dancerRoots[i].transform.position = contactPosition;
+                    contactPosition.y += stageFloorY - footSupports[i].LowestSurfaceY();
+                    dancerRoots[i].transform.position = contactPosition;
+                    continue;
+                }
+                if (choreography.AnimationSource != TheatreDanceAnimationSource.Mixamo
+                    || !currentSamples[i].StateName.StartsWith("mixamo-", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+                float offset = GroundOffset(state, DancerOrder[i]);
+                float flight = FlightHeight(state);
+                if (animator.IsInTransition(0))
+                {
+                    AnimatorStateInfo next = animator.GetNextAnimatorStateInfo(0);
+                    float blend = Mathf.Clamp01(animator.GetAnimatorTransitionInfo(0).normalizedTime);
+                    offset = Mathf.Lerp(offset, GroundOffset(next, DancerOrder[i]), blend);
+                    flight = Mathf.Lerp(flight, FlightHeight(next), blend);
+                }
+                Vector3 position = dancerRoots[i].transform.position;
+                position.y = stageRootY[i] + offset * dancerRoots[i].transform.localScale.y;
+                dancerRoots[i].transform.position = position;
+                if (animator.IsInTransition(0) && footSupports[i] != null)
+                {
+                    float target = stageRootY[i] + flight * dancerRoots[i].transform.localScale.y;
+                    position.y += target - footSupports[i].LowestSoleY();
+                    dancerRoots[i].transform.position = position;
+                }
+            }
+        }
+
+        private void OnDestroy()
+        {
+            foreach (var support in footSupports)
+            {
+                support?.Dispose();
+            }
+        }
+
+        private float FlightHeight(AnimatorStateInfo state)
+        {
+            return mixamoEntries.TryGetValue(state.shortNameHash, out var entry)
+                ? TheatreDanceMixamoClipEntry.SampleCurve(entry.flightHeights, state.normalizedTime) : 0f;
+        }
+
+        private float GroundOffset(AnimatorStateInfo state, TheatreDanceDancerId dancer)
+        {
+            return mixamoEntries.TryGetValue(state.shortNameHash, out var entry)
+                ? entry.GroundOffset(dancer, state.normalizedTime) : 0f;
+        }
+
+        private void ApplyExpressiveLayer()
+        {
+            if (!Application.isPlaying)
+            {
+                return;
+            }
+
+            // Real Mixamo mocap clips already carry authentic full-body & head motion
+            if (choreography != null && choreography.AnimationSource == TheatreDanceAnimationSource.Mixamo)
+            {
+                return;
+            }
+
+            for (int i = 0; i < animators.Length; i++)
+            {
+                Animator animator = animators[i];
+                if (animator == null || !animator.isActiveAndEnabled || !animator.isInitialized)
+                {
+                    continue;
+                }
+
+                AnimatorStateInfo state = animator.GetCurrentAnimatorStateInfo(0);
+                if (clumsyStates.Contains(state.shortNameHash)
+                    || (animator.IsInTransition(0)
+                        && clumsyStates.Contains(animator.GetNextAnimatorStateInfo(0).shortNameHash)))
+                {
+                    continue;
+                }
+
+                TheatreDanceExpressionDelta delta = expressionDeltas[i];
+                ApplyAdditiveBoneRotation(animator, HumanBodyBones.UpperChest, delta.ChestPitchDeg, 0f, delta.ChestRollDeg);
+                ApplyAdditiveBoneRotation(animator, HumanBodyBones.Neck, delta.NeckPitchDeg, 0f, delta.NeckRollDeg);
+                ApplyAdditiveBoneRotation(animator, HumanBodyBones.Head, delta.HeadPitchDeg, delta.HeadYawDeg, delta.HeadRollDeg);
+                ApplyAdditiveBoneRotation(animator, HumanBodyBones.LeftShoulder, 0f, 0f, delta.LeftShoulderRollDeg);
+                ApplyAdditiveBoneRotation(animator, HumanBodyBones.RightShoulder, 0f, 0f, delta.RightShoulderRollDeg);
+            }
+        }
+
+        private static void ApplyAdditiveBoneRotation(Animator animator, HumanBodyBones boneId, float pitch, float yaw, float roll)
+        {
+            Transform bone = animator.GetBoneTransform(boneId);
+            if (bone == null)
+            {
+                return;
+            }
+
+            bone.localRotation *= Quaternion.Euler(pitch, yaw, roll);
         }
 
         private void BuildBackdrop()
@@ -259,6 +454,7 @@ namespace YunaLegend.Theatre.Runtime
                 dancerRoots[i] = actor;
                 animators[i] = animator;
                 meshRenderers[i] = smr;
+                footSupports[i] = new TheatreDanceFootSupport(smr);
             }
         }
 
@@ -274,6 +470,46 @@ namespace YunaLegend.Theatre.Runtime
             backdropRenderer.transform.position = new Vector3(0f, TheatreDanceFraming.CameraCenterY, BackdropDepthZ);
             backdropRenderer.transform.localScale = new Vector3(coverScale, coverScale, 1f);
             return TheatreDanceFraming.StageFloorY(aspect, size.x, size.y);
+        }
+
+        private static bool IsMocap(string stateName)
+        {
+            return stateName.StartsWith("mixamo-", StringComparison.Ordinal)
+                || TheatreDanceClumsyCatalog.IsClumsyState(stateName);
+        }
+
+        private static TheatreDanceClumsyCatalog LoadClumsyCatalog()
+        {
+            TextAsset asset = Resources.Load<TextAsset>("TheatreDance/clumsy-catalog");
+            return asset != null ? JsonUtility.FromJson<TheatreDanceClumsyCatalog>(asset.text) : null;
+        }
+
+        private TheatreDanceMixamoManifest LoadMixamoManifest()
+        {
+            TextAsset asset = Resources.Load<TextAsset>(TheatreDanceMixamoManifest.ResourcePath);
+            if (asset == null || string.IsNullOrWhiteSpace(asset.text))
+            {
+                return null;
+            }
+            return JsonUtility.FromJson<TheatreDanceMixamoManifest>(asset.text);
+        }
+
+        private TheatreDanceAnimationSource? ResolveSourceOverride()
+        {
+            if (forceProceduralFallback)
+            {
+                return TheatreDanceAnimationSource.Procedural;
+            }
+            string env = Environment.GetEnvironmentVariable("YUNA_DANCE_SOURCE");
+            if (string.Equals(env, "procedural", StringComparison.OrdinalIgnoreCase))
+            {
+                return TheatreDanceAnimationSource.Procedural;
+            }
+            if (string.Equals(env, "mixamo", StringComparison.OrdinalIgnoreCase))
+            {
+                return TheatreDanceAnimationSource.Mixamo;
+            }
+            return null;
         }
 
         private float ResolveAspect()

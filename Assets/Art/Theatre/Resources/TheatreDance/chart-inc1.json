@@ -485,7 +485,7 @@
     },
     {
       "beat": 25,
-      "directions": 9
+      "directions": 1
     },
     {
       "beat": 26,
@@ -581,7 +581,7 @@
     },
     {
       "beat": 57,
-      "directions": 6
+      "directions": 4
     },
     {
       "beat": 58,
@@ -677,7 +677,7 @@
     },
     {
       "beat": 89,
-      "directions": 9
+      "directions": 2
     },
     {
       "beat": 90,
@@ -709,7 +709,7 @@
     },
     {
       "beat": 97,
-      "directions": 9
+      "directions": 8
     },
     {
       "beat": 98,
@@ -773,7 +773,7 @@
     },
     {
       "beat": 121,
-      "directions": 6
+      "directions": 1
     },
     {
       "beat": 122,
@@ -805,7 +805,7 @@
     },
     {
       "beat": 129,
-      "directions": 6
+      "directions": 9
     },
     {
       "beat": 130,
@@ -869,7 +869,7 @@
     },
     {
       "beat": 153,
-      "directions": 9
+      "directions": 4
     },
     {
       "beat": 154,
@@ -901,7 +901,7 @@
     },
     {
       "beat": 161,
-      "directions": 9
+      "directions": 6
     },
     {
       "beat": 162,
@@ -965,7 +965,7 @@
     },
     {
       "beat": 185,
-      "directions": 6
+      "directions": 2
     },
     {
       "beat": 186,
@@ -997,7 +997,7 @@
     },
     {
       "beat": 193,
-      "directions": 6
+      "directions": 8
     },
     {
       "beat": 194,
@@ -1093,7 +1093,7 @@
     },
     {
       "beat": 225,
-      "directions": 9
+      "directions": 1
     },
     {
       "beat": 226,
@@ -1157,7 +1157,7 @@
     },
     {
       "beat": 249,
-      "directions": 6
+      "directions": 4
     },
     {
       "beat": 250,
@@ -1189,7 +1189,7 @@
     },
     {
       "beat": 257,
-      "directions": 6
+      "directions": 2
     },
     {
       "beat": 258,
@@ -1253,7 +1253,7 @@
     },
     {
       "beat": 281,
-      "directions": 9
+      "directions": 8
     },
     {
       "beat": 282,
@@ -1285,7 +1285,7 @@
     },
     {
       "beat": 289,
-      "directions": 9
+      "directions": 6
     },
     {
       "beat": 290,
@@ -1349,7 +1349,7 @@
     },
     {
       "beat": 313,
-      "directions": 6
+      "directions": 1
     },
     {
       "beat": 314,
@@ -1381,7 +1381,7 @@
     },
     {
       "beat": 321,
-      "directions": 6
+      "directions": 4
     },
     {
       "beat": 322,
@@ -1477,7 +1477,7 @@
     },
     {
       "beat": 353,
-      "directions": 9
+      "directions": 2
     },
     {
       "beat": 354,
@@ -1541,7 +1541,7 @@
     },
     {
       "beat": 377,
-      "directions": 6
+      "directions": 8
     },
     {
       "beat": 378,

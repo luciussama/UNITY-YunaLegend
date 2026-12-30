@@ -10,6 +10,7 @@ namespace YunaLegend.Theatre.Core
         public bool IsBow { get; }
         public double Progress { get; }
         public double Duration { get; }
+        public float ClipLengthSeconds { get; }
 
         public TheatreDanceAnimSample(
             TheatreDanceClipId clip,
@@ -18,17 +19,21 @@ namespace YunaLegend.Theatre.Core
             bool isImprov,
             bool isBow,
             double progress = 0.0,
-            double duration = 0.5)
+            double duration = 0.5,
+            float clipLengthSeconds = 1.0f,
+            string stateNameOverride = null)
         {
             Clip = clip;
-            StateName = TheatreDanceChoreographyState.ClipStateName(clip);
+            StateName = string.IsNullOrEmpty(stateNameOverride)
+                ? TheatreDanceChoreographyState.ClipStateName(clip)
+                : stateNameOverride;
             TriggerKey = triggerKey;
             IsError = isError;
             IsImprov = isImprov;
             IsBow = isBow;
             Progress = progress;
             Duration = duration;
+            ClipLengthSeconds = clipLengthSeconds;
         }
     }
-
 }
