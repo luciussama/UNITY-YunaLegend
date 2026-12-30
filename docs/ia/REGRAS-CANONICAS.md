@@ -204,6 +204,26 @@ encerrando o seguimento antes da quebra quando ela alcança a fada primeiro;
 sendo cabo de guerra (regra 32): chamado → ela segue um tempo → a flor a
 rouba → novo chamado.
 
+## Regra 38 — Assets 3D seguem o pipeline canônico
+
+**Pipeline canônico de assets 3D (decisão de Sérgio, 2026-12-29)** — *(Nota
+de numeração: a Regra 37 — Conector de Ferramentas Externas — vive na branch
+`docs/conector-ferramentas-externas`; a sequência 36 → 37 → 38 fecha quando
+as duas branches mergearem.)*
+
+- **(a) Movimento fluido é 3D com esqueleto:** cena de movimento fluido de
+  personagem (dança, gestos contínuos) usa personagem 3D com esqueleto
+  animado; 2D por troca de poses (pose-swap) está proibido para esse fim
+  (aspecto de papel/slideshow, reprovado pelo Sérgio).
+- **(b) Playbook obrigatório:** o pipeline completo, o mapa de ferramentas
+  e as receitas verificadas vivem em `docs/ia/ASSETS-3D.md` e são de
+  cumprimento obrigatório.
+- **(c) Registro prévio de ferramentas novas:** ferramenta externa de
+  geração nova só entra depois de registrada no Conector de Ferramentas
+  Externas (Regra 37) e documentada em `docs/ia/ASSETS-3D.md`.
+- **(d) QA visual obrigatório:** todo asset 3D exige renders de verificação
+  (frente, costas, perfil e poses) antes de integrar ao projeto.
+
 ## Regras aposentadas (revisão de 2026-12-22)
 
 Texto integral e histórico no arquivo
