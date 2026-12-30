@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using YunaLegend.Qa.Runtime;
 using UnityEngine;
 using YunaLegend.Theatre.Core;
 
@@ -40,6 +42,9 @@ namespace YunaLegend.Theatre.Runtime
             (TheatreDanceClipId)(-1)
         };
 
+        private readonly HashSet<string> verifiedStates = new HashSet<string>();
+        private readonly float[] stateChangedAt = new float[3];
+        private readonly bool[] mismatchReported = new bool[3];
         private SpriteRenderer backdropRenderer;
         private TheatreDanceChoreographyState choreography;
         private Camera stageCamera;
@@ -64,7 +69,7 @@ namespace YunaLegend.Theatre.Runtime
             }
 
             stageCamera = camera;
-            choreography = new TheatreDanceChoreographyState(run.Chart);
+            choreography = new TheatreDanceChoreographyState(run.Chart, WebQaRuntime.Current.AutoPlay ? 123 : (int?)null);
 
             BuildBackdrop();
             BuildStageLighting();
@@ -112,32 +117,69 @@ namespace YunaLegend.Theatre.Runtime
 
         private void ApplyAnimatorSample(int index, TheatreDanceAnimSample sample)
         {
-            if (lastClips[index] == sample.Clip && lastTriggerKeys[index] == sample.TriggerKey)
-            {
-                return;
-            }
-
-            lastClips[index] = sample.Clip;
-            lastTriggerKeys[index] = sample.TriggerKey;
-
             Animator animator = animators[index];
             if (animator == null || !animator.isActiveAndEnabled || animator.runtimeAnimatorController == null || !Application.isPlaying)
             {
                 return;
             }
 
-            float fadeDuration = ResolveCrossFadeDuration(sample.Clip);
-            animator.CrossFadeInFixedTime(sample.StateName, fadeDuration, 0, 0f);
+            // Audio is the authoritative clock. Re-entry after a reaction resumes the current
+            // motif at its actual phase, rather than restarting and drifting from the friends.
+            float clipLength = sample.IsError ? 0.5f : 1f;
+            animator.speed = sample.IsBow ? 1f : clipLength / (float)sample.Duration;
+            bool changed = lastClips[index] != sample.Clip || lastTriggerKeys[index] != sample.TriggerKey;
+            lastClips[index] = sample.Clip;
+            lastTriggerKeys[index] = sample.TriggerKey;
+            if (changed)
+            {
+                stateChangedAt[index] = Time.unscaledTime;
+                mismatchReported[index] = false;
+                animator.SetInteger("Step", (int)sample.Clip);
+                animator.SetBool("Reacting", sample.IsError);
+                animator.CrossFade(sample.StateName, sample.IsError ? 0.025f : 0.06f, 0, (float)sample.Progress);
+            }
+            else if (!sample.IsBow && !animator.IsInTransition(0))
+            {
+                AnimatorStateInfo state = animator.GetCurrentAnimatorStateInfo(0);
+                if (state.IsName(sample.StateName) && Mathf.Abs(state.normalizedTime - (float)sample.Progress) > 0.04f)
+                {
+                    animator.Play(sample.StateName, 0, (float)sample.Progress);
+                }
+            }
         }
 
-        private static float ResolveCrossFadeDuration(TheatreDanceClipId clip)
+        private void LateUpdate()
         {
-            switch (clip)
+            if (!WebQaRuntime.Current.AutoPlay)
             {
-                case TheatreDanceClipId.IdleSway: return 0.12f;
-                case TheatreDanceClipId.Improviso: return 0.05f;
-                case TheatreDanceClipId.Reverencia: return 0.20f;
-                default: return 0.06f;
+                return;
+            }
+            for (int i = 0; i < animators.Length; i++)
+            {
+                Animator animator = animators[i];
+                if (animator == null || !animator.isInitialized || Time.unscaledTime - stateChangedAt[i] < 0.06f)
+                {
+                    continue;
+                }
+                TheatreDanceAnimSample expected = currentSamples[i];
+                AnimatorStateInfo actual = animator.GetCurrentAnimatorStateInfo(0);
+                if (actual.IsName(expected.StateName))
+                {
+                    string key = DancerOrder[i] + ":" + expected.StateName;
+                    if (verifiedStates.Add(key))
+                    {
+                        AnimatorClipInfo[] clips = animator.GetCurrentAnimatorClipInfo(0);
+                        string clip = clips.Length > 0 ? clips[0].clip.name : "none";
+                        WebQaRuntime.LogEvent("theatre_dance_animator_verified", "dancer=" + DancerOrder[i]
+                            + ";state=" + expected.StateName + ";clip=" + clip + ";phase=" + actual.normalizedTime);
+                    }
+                }
+                else if (!animator.IsInTransition(0) && !mismatchReported[i] && Time.unscaledTime - stateChangedAt[i] > 0.20f)
+                {
+                    mismatchReported[i] = true;
+                    WebQaRuntime.LogEvent("theatre_dance_animator_mismatch", "dancer=" + DancerOrder[i]
+                        + ";expected=" + expected.StateName + ";actual_hash=" + actual.shortNameHash);
+                }
             }
         }
 

@@ -36,6 +36,24 @@ namespace YunaLegend.EditorScripts
             ("passo-direita", false),
             ("improviso", false),
             ("reverencia", false),
+            ("hip-sway", false),
+            ("hip-roll", false),
+            ("beat-jump", false),
+            ("finger-snap", false),
+            ("clap", false),
+            ("side-turn", false),
+            ("back-turn", false),
+            ("floor-touch", false),
+            ("error-spin", false),
+            ("error-sit", false),
+            ("error-back", false),
+            ("error-march", false),
+            ("error-idea", false),
+            ("error-dive", false),
+            ("error-shoe", false),
+            ("error-confused", false),
+            ("error-cat", false),
+
         };
 
         [MenuItem("YunaLegend/Fase 9 - Teatro/Importar dancarinas 3D Humanoid", false, 36)]
@@ -267,10 +285,23 @@ namespace YunaLegend.EditorScripts
         {
             if (AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerAssetPath) != null)
             {
-                AssetDatabase.DeleteAsset(ControllerAssetPath);
+                // Preserve the controller GUID and references held by the three prefabs.
+                AnimatorController existing = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerAssetPath);
+                foreach (AnimatorStateTransition transition in existing.layers[0].stateMachine.anyStateTransitions)
+                {
+                    existing.layers[0].stateMachine.RemoveAnyStateTransition(transition);
+                }
+                foreach (ChildAnimatorState state in existing.layers[0].stateMachine.states)
+                {
+                    existing.layers[0].stateMachine.RemoveState(state.state);
+                }
+                existing.parameters = Array.Empty<AnimatorControllerParameter>();
             }
 
-            AnimatorController controller = AnimatorController.CreateAnimatorControllerAtPath(ControllerAssetPath);
+            AnimatorController controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerAssetPath)
+                ?? AnimatorController.CreateAnimatorControllerAtPath(ControllerAssetPath);
+            controller.AddParameter("Step", AnimatorControllerParameterType.Int);
+            controller.AddParameter("Reacting", AnimatorControllerParameterType.Bool);
             AnimatorStateMachine sm = controller.layers[0].stateMachine;
 
             for (int i = 0; i < clips.Length; i++)
@@ -279,6 +310,11 @@ namespace YunaLegend.EditorScripts
                 AnimatorState state = sm.AddState(clip.name, new Vector3(260f, i * 65f, 0f));
                 state.motion = clip;
                 state.writeDefaultValues = true;
+                AnimatorStateTransition transition = sm.AddAnyStateTransition(state);
+                transition.hasExitTime = false;
+                transition.duration = 0.06f;
+                transition.canTransitionToSelf = false;
+                transition.AddCondition(AnimatorConditionMode.Equals, i, "Step");
                 if (i == 0)
                 {
                     sm.defaultState = state;

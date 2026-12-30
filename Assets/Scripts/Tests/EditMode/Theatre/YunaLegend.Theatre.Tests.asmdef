@@ -10,7 +10,9 @@
         "YunaLegend.Picnic.Core",
         "YunaLegend.Picnic.Runtime",
         "YunaLegend.Presentation",
-        "YunaLegend.Shared.Core"
+        "YunaLegend.Shared.Core",
+        "Unity.InputSystem",
+        "Unity.InputSystem.TestFramework"
     ],
     "includePlatforms": [
         "Editor"

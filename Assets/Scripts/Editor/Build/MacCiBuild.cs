@@ -28,9 +28,15 @@ namespace YunaLegend.EditorScripts
             Directory.CreateDirectory(Path.GetDirectoryName(output));
 
             string previousArchitecture = EditorUserBuildSettings.GetPlatformSettings("OSXUniversal", "Architecture");
+            string previousBuildNumber = PlayerSettings.macOS.buildNumber;
+            string buildNumber = Environment.GetEnvironmentVariable("YUNA_MAC_BUILD_NUMBER");
             var previousBackend = PlayerSettings.GetScriptingBackend(NamedBuildTarget.Standalone);
             try
             {
+                if (!string.IsNullOrWhiteSpace(buildNumber))
+                {
+                    PlayerSettings.macOS.buildNumber = buildNumber;
+                }
                 EditorUserBuildSettings.SetPlatformSettings("OSXUniversal", "Architecture", "ARM64");
                 PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
                 string[] scenes = AndroidCiBuild.ResolveBuildScenes();
@@ -53,6 +59,7 @@ namespace YunaLegend.EditorScripts
             }
             finally
             {
+                PlayerSettings.macOS.buildNumber = previousBuildNumber;
                 EditorUserBuildSettings.SetPlatformSettings("OSXUniversal", "Architecture", previousArchitecture);
                 PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, previousBackend);
             }

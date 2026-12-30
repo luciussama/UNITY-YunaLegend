@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
 using YunaLegend.Theatre.Core;
 
 namespace YunaLegend.Theatre.Runtime
@@ -10,8 +11,13 @@ namespace YunaLegend.Theatre.Runtime
     {
         public TheatreDanceDirection Direction { get; set; }
         public Action<TheatreDanceDirection> Pressed { get; set; }
+        public Action<TheatreDanceDirection, bool> InputPressed { get; set; }
         public void OnPointerDown(PointerEventData data)
         {
+            bool touch = data is ExtendedPointerEventData pointer
+                ? pointer.pointerType == UIPointerType.Touch
+                : data.pointerId >= 0;
+            InputPressed?.Invoke(Direction, touch);
             Pressed?.Invoke(Direction);
         }
     }

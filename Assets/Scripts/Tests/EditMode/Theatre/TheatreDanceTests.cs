@@ -1,6 +1,8 @@
 using System;
 using System.Linq;
 using NUnit.Framework;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using YunaLegend.Theatre.Runtime;
@@ -8,7 +10,7 @@ using YunaLegend.Theatre.Core;
 
 namespace YunaLegend.Theatre.Tests
 {
-    public sealed class TheatreDanceTests
+    public sealed class TheatreDanceTests : InputTestFixture
     {
         private static TheatreDanceChart Chart()
         {
@@ -133,15 +135,15 @@ namespace YunaLegend.Theatre.Tests
         }
 
         [Test]
-        public void StepMappingAndBetweenStepIdleMatch3DChoreographySpec()
+        public void LegacyDirectionalMappingRemainsCompatibleAndTrioContinuesBetweenNotes()
         {
             var run = new TheatreDanceRun(Chart(), false);
             var choreography = new TheatreDanceChoreographyState(run.Chart);
 
             // Entrance beats (no notes): all three groove in idle-sway
-            Assert.That(choreography.Sample(run, run.Chart.beatTimes[0] + 0.05, TheatreDanceDancerId.Yuna).Clip, Is.EqualTo(TheatreDanceClipId.IdleSway));
-            Assert.That(choreography.Sample(run, run.Chart.beatTimes[1] + 0.05, TheatreDanceDancerId.Azul).Clip, Is.EqualTo(TheatreDanceClipId.IdleSway));
-            Assert.That(choreography.Sample(run, run.Chart.beatTimes[1] + 0.05, TheatreDanceDancerId.Amarela).Clip, Is.EqualTo(TheatreDanceClipId.IdleSway));
+            Assert.That(choreography.Sample(run, run.Chart.beatTimes[0] + 0.05, TheatreDanceDancerId.Yuna).Clip, Is.EqualTo(TheatreDancePhraseCatalog.StepAt(0)));
+            Assert.That(choreography.Sample(run, run.Chart.beatTimes[1] + 0.05, TheatreDanceDancerId.Azul).Clip, Is.EqualTo(TheatreDancePhraseCatalog.StepAt(1)));
+            Assert.That(choreography.Sample(run, run.Chart.beatTimes[1] + 0.05, TheatreDanceDancerId.Amarela).Clip, Is.EqualTo(TheatreDancePhraseCatalog.StepAt(1)));
 
             // Direct step-to-clip mapping
             Assert.That(TheatreDanceChoreographyState.MapDirectionToClip(TheatreDanceDirection.Up, 0), Is.EqualTo(TheatreDanceClipId.PassoCima));
@@ -164,7 +166,7 @@ namespace YunaLegend.Theatre.Tests
             // Empty beat inside Dancing (beat 3 has no note) returns to idle-sway
             double emptyBeatTime = run.Chart.beatTimes[3] + 0.05;
             run.Advance(emptyBeatTime);
-            Assert.That(choreography.Sample(run, emptyBeatTime, TheatreDanceDancerId.Azul).Clip, Is.EqualTo(TheatreDanceClipId.IdleSway));
+            Assert.That(choreography.Sample(run, emptyBeatTime, TheatreDanceDancerId.Azul).Clip, Is.EqualTo(TheatreDancePhraseCatalog.StepAt(3)));
         }
 
         [Test]
@@ -181,13 +183,14 @@ namespace YunaLegend.Theatre.Tests
             TheatreDanceAnimSample amarela1 = choreography.Sample(run, firstTime + 0.05, TheatreDanceDancerId.Amarela);
 
             Assert.That(err1.IsError, Is.True);
-            Assert.That(err1.Clip, Is.EqualTo(TheatreDanceClipId.Improviso));
-            Assert.That(err1.StateName, Is.EqualTo("improviso"));
+            Assert.That((int)err1.Clip, Is.InRange((int)TheatreDanceClipId.ErrorSpin, (int)TheatreDanceClipId.ErrorCat));
+            Assert.That(err1.StateName, Does.StartWith("error-"));
             Assert.That(azul1.IsError, Is.False);
             Assert.That(azul1.Clip, Is.Not.EqualTo(TheatreDanceClipId.Improviso));
             Assert.That(amarela1.Clip, Is.EqualTo(azul1.Clip));
 
             // After the improviso window, Yuna returns cleanly to choreography without interrupting the song
+            Assert.That(choreography.ErrorEndTime, Is.EqualTo(run.Clock.NextBeatTime(firstTime)).Within(1e-9));
             double recoveredTime = choreography.ErrorEndTime + 0.02;
             run.Advance(recoveredTime);
             TheatreDanceAnimSample recovered = choreography.Sample(run, recoveredTime, TheatreDanceDancerId.Yuna);
@@ -200,7 +203,7 @@ namespace YunaLegend.Theatre.Tests
             choreography.OnJudged(2, TheatreDanceJudgement.Omission, secondTime, run.Clock);
             TheatreDanceAnimSample err2 = choreography.Sample(run, secondTime + 0.05, TheatreDanceDancerId.Yuna);
             Assert.That(err2.IsError, Is.True);
-            Assert.That(err2.Clip, Is.EqualTo(TheatreDanceClipId.Improviso));
+            Assert.That(err2.Clip, Is.Not.EqualTo(err1.Clip));
             Assert.That(err2.TriggerKey, Is.Not.EqualTo(err1.TriggerKey));
         }
 
@@ -305,7 +308,7 @@ namespace YunaLegend.Theatre.Tests
                     Assert.That(anim.avatar.isValid && anim.avatar.isHuman, Is.True);
                     Assert.That(anim.runtimeAnimatorController, Is.Not.Null);
                     string[] clipNames = anim.runtimeAnimatorController.animationClips.Select(c => c.name).ToArray();
-                    foreach (string expected in expectedClips)
+                    foreach (string expected in TheatreDanceChoreographyState.AllClips.Select(TheatreDanceChoreographyState.ClipStateName))
                     {
                         Assert.That(clipNames, Has.Member(expected));
                     }
@@ -353,6 +356,107 @@ namespace YunaLegend.Theatre.Tests
             finally
             {
                 UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        [Test]
+        public void FiftyPhrasesAreDistinctAndNeverRepeatAdjacentMotifs()
+        {
+            var phrases = new System.Collections.Generic.HashSet<string>();
+            TheatreDanceClipId previous = (TheatreDanceClipId)(-1);
+            var seen = new System.Collections.Generic.HashSet<TheatreDanceClipId>();
+            for (int phrase = 0; phrase < 50; phrase++)
+            {
+                var signature = new System.Text.StringBuilder();
+                for (int slot = 0; slot < 4; slot++)
+                {
+                    int beat = phrase * 8 + slot * 2;
+                    TheatreDanceClipId step = TheatreDancePhraseCatalog.StepAt(beat);
+                    Assert.That(step, Is.Not.EqualTo(previous));
+                    Assert.That(TheatreDancePhraseCatalog.StepAt(beat + 1), Is.EqualTo(step));
+                    seen.Add(step);
+                    signature.Append((int)step).Append(',');
+                    previous = step;
+                }
+                Assert.That(phrases.Add(signature.ToString()), Is.True);
+            }
+            Assert.That(seen.Count, Is.EqualTo(8));
+            Assert.That(seen, Does.Contain(TheatreDanceClipId.FloorTouch));
+        }
+
+        [Test]
+        public void ReactionPoolCoversNineWithoutRepeatsAndRejoinsFriendsAtTheirPhase()
+        {
+            var run = new TheatreDanceRun(Chart(), false);
+            var state = new TheatreDanceChoreographyState(run.Chart, 123);
+            var seen = new System.Collections.Generic.HashSet<TheatreDanceClipId>();
+            TheatreDanceClipId previous = (TheatreDanceClipId)(-1);
+            for (int index = 0; index < 90; index++)
+            {
+                double time = run.Chart.beatTimes[index * 4 + 2] + 0.05;
+                state.OnJudged(0, TheatreDanceJudgement.Omission, time, run.Clock);
+                var reaction = state.Sample(run, time + 0.01, TheatreDanceDancerId.Yuna);
+                Assert.That(reaction.IsError, Is.True);
+                Assert.That(reaction.Clip, Is.Not.EqualTo(previous));
+                Assert.That(state.ErrorEndTime, Is.EqualTo(run.Clock.NextBeatTime(time)).Within(1e-9));
+                seen.Add(reaction.Clip);
+                previous = reaction.Clip;
+                double recovered = state.ErrorEndTime;
+                int beat = run.Clock.BeatIndexAt(recovered);
+                if (!run.Chart.scriptedBeats.Any(b => beat >= b && beat < b + 2))
+                {
+                    var yuna = state.Sample(run, recovered, TheatreDanceDancerId.Yuna);
+                    var friend = state.Sample(run, recovered, TheatreDanceDancerId.Azul);
+                    Assert.That(yuna.IsError, Is.False);
+                    Assert.That(yuna.Clip, Is.EqualTo(friend.Clip));
+                    Assert.That(yuna.Progress, Is.EqualTo(friend.Progress));
+                }
+            }
+            Assert.That(seen.Count, Is.EqualTo(9));
+        }
+
+        [TestCase(Key.A, TheatreDanceDirection.Left)]
+        [TestCase(Key.D, TheatreDanceDirection.Right)]
+        [TestCase(Key.W, TheatreDanceDirection.Up)]
+        [TestCase(Key.S, TheatreDanceDirection.Down)]
+        public void ActualKeyboardDeviceMapsWasdEdges(Key key, TheatreDanceDirection direction)
+        {
+            Keyboard keyboard = InputSystem.AddDevice<Keyboard>();
+            try
+            {
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(key));
+                InputSystem.Update();
+                Assert.That(TheatreDanceController.ReadKeyboard(keyboard), Is.EqualTo(direction));
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                InputSystem.Update();
+                Assert.That(TheatreDanceController.ReadKeyboard(keyboard), Is.EqualTo(TheatreDanceDirection.None));
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(keyboard);
+            }
+        }
+
+        [TestCase(Key.A, Key.D, 9)]
+        [TestCase(Key.W, Key.S, 6)]
+        public void WasdSimultaneousKeysHitExistingChordWithoutChangingWindow(Key first, Key second, int mask)
+        {
+            Keyboard keyboard = InputSystem.AddDevice<Keyboard>();
+            try
+            {
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(first, second));
+                InputSystem.Update();
+                var run = new TheatreDanceRun(Chart(), false);
+                int note = Array.FindIndex(run.Chart.notes, n => (int)n.directions == mask);
+                double time = run.NoteTime(note);
+                run.Press(TheatreDanceController.ReadKeyboard(keyboard), time);
+                Assert.That(run.Resolved(note), Is.True);
+                Assert.That(run.Hits, Is.EqualTo(1));
+                Assert.That(run.HitWindow, Is.EqualTo(0.120));
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(keyboard);
             }
         }
 
