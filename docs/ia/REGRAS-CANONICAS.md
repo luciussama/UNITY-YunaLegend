@@ -224,6 +224,26 @@ as duas branches mergearem.)*
 - **(d) QA visual obrigatório:** todo asset 3D exige renders de verificação
   (frente, costas, perfil e poses) antes de integrar ao projeto.
 
+## Regra 39 — Validação antes de build: build é entrega, não checkpoint (economia de recursos sem perder segurança)
+
+1. ORDEM OBRIGATÓRIA: implementação → compilação + testes automatizados → validação proporcional (abaixo) → builds finais, uma única vez. É proibido gerar executável antes da validação da qual ele depende: build gerada antes da última correção de código está DESCARTADA e isso deve constar no relatório.
+
+2. VALIDAÇÃO PROPORCIONAL AO QUE MUDOU (usar os recursos com inteligência):
+   - Só código/lógica: testes dirigidos ao que mudou durante o desenvolvimento; suíte completa uma vez, antes da entrega.
+   - Visual, animação ou cena: prova visual barata PRIMEIRO (Editor/WebGL), com capturas apenas dos momentos-chave que mudaram — validação delta a cada ajuste, nunca a rodada visual completa repetida por ajuste pequeno.
+   - Só documentação/regra: nenhuma build, nenhum WebGL, nenhuma suíte. Só conferência do diff.
+   - Correção pontual depois de uma prova: revalidar somente o que foi afetado pela correção.
+
+3. BUILD FINAL: depois da validação aprovada, gerar todas as plataformas pedidas na mesma passagem, uma vez. Depois da build, só é permitida a conferência barata de integridade (pacote válido, tamanho, versionCode, instala/abre) — nunca uma rodada de validação completa nova por cima de executável já gerado. Se uma validação de verdade reprovar depois que um build existe, o build está descartado (ver item 1) e a correção volta ao passo proporcional, sem buildar de novo até aprovar.
+
+4. SEGURANÇA INTOCADA — nenhuma entrega sem, cumulativamente:
+   (a) suíte de testes verde;
+   (b) prova visual, quando a mudança for visual/de animação/de cena;
+   (c) versionCode estritamente maior que o do último executável entregue (numeração nunca anda para trás; divergência aqui é bloqueio, não detalhe);
+   (d) integridade do pacote final conferida.
+
+5. ECONOMIA DE TOKENS E TEMPO: relatórios curtos e com números; logs resumidos (só a cauda relevante, nunca dump inteiro); capturas de tela só do necessário para provar; dúvidas ao humano agrupadas numa pergunta só; nenhuma etapa é repetida sem que uma mudança real a justifique — e a justificativa é citada no relatório.
+
 ## Regras aposentadas (revisão de 2026-12-22)
 
 Texto integral e histórico no arquivo
