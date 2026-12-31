@@ -287,12 +287,16 @@ namespace YunaLegend.EditorScripts
                 }
             }
 
+            AnimatorControllerLayer[] layers = controller.layers;
+            layers[0].iKPass = true;
+            controller.layers = layers;
+
             for (int i = 0; i < mixamoClips.Length; i++)
             {
                 AnimationClip clip = mixamoClips[i];
                 AnimatorState state = sm.AddState(clip.name, new Vector3(560f, i * 65f, 0f));
                 state.motion = clip;
-                state.iKOnFeet = true;
+                state.iKOnFeet = false;
                 state.writeDefaultValues = true;
             }
 

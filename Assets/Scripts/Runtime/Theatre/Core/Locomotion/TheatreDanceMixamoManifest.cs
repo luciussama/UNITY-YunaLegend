@@ -75,16 +75,26 @@ namespace YunaLegend.Theatre.Core
         /// <summary>
         /// Resolves the Mixamo clip entry for a given beat and dancer, enforcing unison on
         /// choruses/intro and allowing per-dancer variation on verses/bridge when multiple clips exist.
+        /// Short clips (loopBeatCount &lt; 8) alternate 4+4 with the section's other candidate within
+        /// an eight-beat phrase instead of repeating the same short motif twice.
         /// </summary>
         public TheatreDanceMixamoClipEntry ResolveClip(int beat, TheatreDanceDancerId dancer)
         {
+            return ResolveClip(beat, dancer, out _);
+        }
+
+        public TheatreDanceMixamoClipEntry ResolveClip(int beat, TheatreDanceDancerId dancer, out int subPhraseStartBeat)
+        {
+            int clampedBeat = Math.Max(0, Math.Min(399, beat));
+            int phrase = clampedBeat / TheatreDancePhraseCatalog.BeatsPerPhrase;
+            int phraseStart = phrase * TheatreDancePhraseCatalog.BeatsPerPhrase;
+            subPhraseStartBeat = phraseStart;
+
             if (!HasClips)
             {
                 return null;
             }
 
-            int clampedBeat = Math.Max(0, Math.Min(399, beat));
-            int phrase = clampedBeat / TheatreDancePhraseCatalog.BeatsPerPhrase;
             TheatreDanceSection section = TheatreDancePhraseCatalog.SectionAt(clampedBeat);
             TheatreDanceFormationMode formation = TheatreDancePhraseCatalog.FormationAt(clampedBeat);
             string sectionName = section.ToString();
@@ -131,15 +141,29 @@ namespace YunaLegend.Theatre.Core
                 return null;
             }
 
+            int primaryIndex;
             // Unison on choruses & intro: all three dancers execute the exact same signature clip
             if (formation == TheatreDanceFormationMode.Unison || dancer == TheatreDanceDancerId.Yuna || candidates.Count == 1)
             {
-                return candidates[phrase % candidates.Count];
+                primaryIndex = phrase % candidates.Count;
+            }
+            else
+            {
+                // Canon / Variation on verses & bridge when multiple clips are available
+                int offset = dancer == TheatreDanceDancerId.Azul ? 1 : 2;
+                primaryIndex = (phrase + offset) % candidates.Count;
             }
 
-            // Canon / Variation on verses & bridge when multiple clips are available
-            int offset = dancer == TheatreDanceDancerId.Azul ? 1 : 2;
-            return candidates[(phrase + offset) % candidates.Count];
+            TheatreDanceMixamoClipEntry primary = candidates[primaryIndex];
+            int halfPhrase = TheatreDancePhraseCatalog.BeatsPerPhrase / 2;
+            bool isShortClip = primary.loopBeatCount > 0 && primary.loopBeatCount < TheatreDancePhraseCatalog.BeatsPerPhrase;
+            if (isShortClip && candidates.Count >= 2 && (clampedBeat - phraseStart) >= halfPhrase)
+            {
+                subPhraseStartBeat = phraseStart + halfPhrase;
+                return candidates[(primaryIndex + 1) % candidates.Count];
+            }
+
+            return primary;
         }
     }
 }

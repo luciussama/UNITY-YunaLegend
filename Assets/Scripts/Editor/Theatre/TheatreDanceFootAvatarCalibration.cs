@@ -13,16 +13,19 @@ namespace YunaLegend.EditorScripts
         public static void ConfigureFootIk()
         {
             var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(TheatreDance3DImporter.ControllerAssetPath);
+            AnimatorControllerLayer[] layers = controller.layers;
+            layers[0].iKPass = true;
+            controller.layers = layers;
             foreach (var child in controller.layers[0].stateMachine.states)
             {
                 if (child.state.name.StartsWith("mixamo-", StringComparison.Ordinal))
                 {
-                    child.state.iKOnFeet = true;
+                    child.state.iKOnFeet = false;
                     EditorUtility.SetDirty(child.state);
                 }
             }
+            EditorUtility.SetDirty(controller);
             AssetDatabase.SaveAssets();
-
         }
 
         public static void Diagnose()

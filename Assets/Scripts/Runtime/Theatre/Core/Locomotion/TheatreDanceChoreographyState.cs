@@ -134,18 +134,19 @@ namespace YunaLegend.Theatre.Core
 
             if (AnimationSource == TheatreDanceAnimationSource.Mixamo && mixamoManifest != null && mixamoManifest.HasClips)
             {
-                TheatreDanceMixamoClipEntry entry = mixamoManifest.ResolveClip(beat, dancer);
+                TheatreDanceMixamoClipEntry entry = mixamoManifest.ResolveClip(beat, dancer, out int subPhraseStart);
                 if (entry != null && !string.IsNullOrWhiteSpace(entry.stateName))
                 {
+                    double subStart = run.Clock.TimeOfBeat(subPhraseStart);
                     float clipLen = entry.clipLengthSeconds > 0.05f ? entry.clipLengthSeconds : 4.0f;
                     double cycleDuration = clipLen / Math.Max(0.9f, Math.Min(1.1f, entry.playbackRate));
                     return new TheatreDanceAnimSample(
                         TheatreDancePhraseCatalog.PhraseClipAt(beat, dancer),
-                        phraseStart + 1,
+                        subPhraseStart + 1,
                         false,
                         false,
                         false,
-                        Math.Max(0.0, musicTime - start) / cycleDuration + entry.phaseOffset,
+                        Math.Max(0.0, musicTime - subStart) / cycleDuration + entry.phaseOffset,
                         cycleDuration,
                         clipLen,
                         entry.stateName);
@@ -184,9 +185,9 @@ namespace YunaLegend.Theatre.Core
             int selected = NextCatalogReaction();
             int clumsyIndex = selected >= 9 ? selected - 9 : -1;
             int startBeat = clock.BeatIndexAt(start);
-            int beats = clumsyIndex < 0 ? 1 : TheatreDanceClumsyCatalog.WindowBeats(
-                clock, start, clumsyCatalog.clips[clumsyIndex].clipLengthSeconds);
-            double end = clock.TimeOfBeat(startBeat + beats);
+            double end = clumsyIndex < 0
+                ? clock.TimeOfBeat(startBeat + 1)
+                : start + clumsyCatalog.clips[clumsyIndex].clipLengthSeconds;
             if (end > bowTime)
             {
                 // Never start a fall that the final bow would cut off on the floor.

@@ -384,26 +384,71 @@ namespace YunaLegend.Theatre.PlayTests
             var bench = new Bench(false);
             yield return null;
             var mesh = new Mesh();
+            float stageScale = TheatreDanceFraming.DancerModelScale(bench.Camera.aspect);
+            Quaternion stageRot = Quaternion.Euler(0f, 180f, 0f);
             foreach (var entry in manifest.clips)
             {
                 int count = Mathf.CeilToInt(entry.clipLengthSeconds * 240f) + 1;
+
+                // Pass 1: measure pure Yuna sole elevation without IK to extract 1:1 natural flight.
+                bench.Cast.SetFootIkEnabled(false);
+                Animator yunaAnim = bench.Cast.DancerAnimator(TheatreDanceDancerId.Yuna);
+                SkinnedMeshRenderer yunaRenderer = bench.Cast.DancerRenderer(TheatreDanceDancerId.Yuna);
+                int[] yunaMask = TheatreDanceFootSupport.VertexIndices(yunaRenderer);
+                yunaAnim.transform.rotation = stageRot;
+                yunaAnim.transform.localScale = Vector3.one * stageScale;
+                yunaAnim.speed = 0f;
+                yunaAnim.SetInteger("Step", -1);
+                float[] rawYunaSoles = new float[count];
+                float contactFloor = float.MaxValue;
+                for (int frame = 0; frame < count; frame++)
+                {
+                    float phase = frame / (float)(count - 1);
+                    yunaAnim.transform.position = Vector3.zero;
+                    yunaAnim.Play(entry.stateName, 0, Mathf.Min(phase, 0.99999f));
+                    yunaAnim.Update(0f);
+                    yunaRenderer.BakeMesh(mesh, true);
+                    Vector3[] vertices = mesh.vertices;
+                    float min = float.MaxValue;
+                    foreach (int index in yunaMask)
+                    {
+                        min = Mathf.Min(min, yunaRenderer.transform.TransformPoint(vertices[index]).y);
+                    }
+                    float localMin = min / stageScale;
+                    rawYunaSoles[frame] = localMin;
+                    contactFloor = Mathf.Min(contactFloor, localMin);
+                }
+                var flight = new float[count];
+                for (int frame = 0; frame < count; frame++)
+                {
+                    // Reproduce natural vertical root elevation 1:1 without damping while keeping
+                    // grounded contact frames planted at zero flight.
+                    flight[frame] = Mathf.Max(0f, rawYunaSoles[frame] - contactFloor);
+                }
+                flight[count - 1] = flight[0];
+                bench.Cast.SetMixamoFlightCurve(entry.stateName, flight);
+
+                // Pass 2: sample all three dancers with contact-gated Foot IK active on the exact
+                // stage scale/rotation and final flight curve.
+                bench.Cast.SetFootIkEnabled(true);
                 float[][] soles = new float[3][];
                 foreach (TheatreDanceDancerId dancer in Enum.GetValues(typeof(TheatreDanceDancerId)))
                 {
                     Animator a = bench.Cast.DancerAnimator(dancer);
                     var renderer = bench.Cast.DancerRenderer(dancer);
                     int[] mask = TheatreDanceFootSupport.VertexIndices(renderer);
-                    a.transform.rotation = Quaternion.identity;
-                    a.transform.localScale = Vector3.one;
+                    a.transform.rotation = stageRot;
+                    a.transform.localScale = Vector3.one * stageScale;
                     a.speed = 0f;
                     a.SetInteger("Step", -1);
                     soles[(int)dancer] = new float[count];
                     for (int frame = 0; frame < count; frame++)
                     {
                         float phase = frame / (float)(count - 1);
+                        a.transform.position = Vector3.zero;
                         a.Play(entry.stateName, 0, Mathf.Min(phase, 0.99999f));
                         a.Update(0f);
-                        a.transform.position = Vector3.zero;
+                        a.Update(0f);
                         renderer.BakeMesh(mesh, true);
                         Vector3[] vertices = mesh.vertices;
                         float min = float.MaxValue;
@@ -411,15 +456,8 @@ namespace YunaLegend.Theatre.PlayTests
                         {
                             min = Mathf.Min(min, renderer.transform.TransformPoint(vertices[index]).y);
                         }
-                        soles[(int)dancer][frame] = min;
+                        soles[(int)dancer][frame] = min / stageScale;
                     }
-                }
-                var flight = new float[count];
-                for (int frame = 0; frame < count; frame++)
-                {
-                    // Retain the source's large two-foot aerial passage, while separating
-                    // retargeting's small standing-height error from the stage floor.
-                    flight[frame] = Mathf.Max(0f, soles[(int)TheatreDanceDancerId.Yuna][frame] - 0.07f);
                 }
                 float[][] offsets = new float[3][];
                 for (int dancer = 0; dancer < 3; dancer++)
@@ -584,7 +622,7 @@ namespace YunaLegend.Theatre.PlayTests
                                 }
                                 supportError = soleGap - expectedFlight * a.transform.localScale.y;
                                 Assert.That(Mathf.Abs(supportError), Is.LessThanOrEqualTo(0.0155f),
-                                    "Support regression: beat=" + beat + ";frame=" + frame + ";dancer=" + dancer);
+                                    FormattableString.Invariant($"Support regression: beat={beat};frame={frame};dancer={dancer};state={bench.Cast.CurrentSample(dancer).StateName};phase={state.normalizedTime:F4};inTrans={a.IsInTransition(0)};soleGap={soleGap:F5};expFlight={expectedFlight * a.transform.localScale.y:F5}"));
                             }
                             Vector3 l = a.GetBoneTransform(HumanBodyBones.LeftFoot).position;
                             Vector3 r = a.GetBoneTransform(HumanBodyBones.RightFoot).position;

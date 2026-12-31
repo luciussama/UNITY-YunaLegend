@@ -35,8 +35,8 @@ ModelImporter:
       name: mixamo-07-hip-hop-dancing
       takeName: mixamo.com
       internalID: -203655887218126122
-      firstFrame: 3.9999
-      lastFrame: 69.9999
+      firstFrame: 125.99999
+      lastFrame: 246
       wrapMode: 0
       orientationOffsetY: 0
       level: 0

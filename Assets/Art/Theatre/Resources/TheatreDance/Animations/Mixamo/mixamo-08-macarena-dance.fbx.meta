@@ -35,8 +35,8 @@ ModelImporter:
       name: mixamo-08-macarena-dance
       takeName: mixamo.com
       internalID: -203655887218126122
-      firstFrame: 182.00009
-      lastFrame: 237.9999
+      firstFrame: 120
+      lastFrame: 240
       wrapMode: 0
       orientationOffsetY: 0
       level: 0

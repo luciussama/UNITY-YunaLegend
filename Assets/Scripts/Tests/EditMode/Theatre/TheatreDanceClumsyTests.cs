@@ -52,16 +52,54 @@ namespace YunaLegend.Theatre.Tests
                 Assert.That(sample.StateName, Is.Not.EqualTo(previous));
                 Assert.That(state.Sample(run, time, TheatreDanceDancerId.Yuna).IsError, Is.False);
                 Assert.That(state.Sample(run, start + 0.01, TheatreDanceDancerId.Azul).IsError, Is.False);
-                Assert.That(Math.Abs(run.Clock.SignedOffsetFromNearestBeat(state.ErrorEndTime)), Is.LessThan(1e-7));
                 if (TheatreDanceClumsyCatalog.IsClumsyState(sample.StateName))
                 {
-                    Assert.That(sample.ClipLengthSeconds / sample.Duration, Is.InRange(0.9, 1.1));
+                    Assert.That(sample.Duration, Is.EqualTo(sample.ClipLengthSeconds).Within(1e-6),
+                        "Clumsy fall+rewind must run at exact natural 1.0x speed without beat compression.");
+                    Assert.That(sample.ClipLengthSeconds / sample.Duration, Is.EqualTo(1.0).Within(1e-6));
+                }
+                else
+                {
+                    Assert.That(Math.Abs(run.Clock.SignedOffsetFromNearestBeat(state.ErrorEndTime)), Is.LessThan(1e-7));
                 }
                 seen.Add(sample.StateName);
                 previous = sample.StateName;
                 time = state.ErrorEndTime + 0.01;
             }
             Assert.That(seen.Count, Is.EqualTo(12));
+        }
+
+        [Test]
+        public void ClumsyRecoveryReentersCurrentSectionPhaseWithoutDesyncingOtherDancers()
+        {
+            var chart = JsonUtility.FromJson<TheatreDanceChart>(Resources.Load<TextAsset>("TheatreDance/chart-inc1").text);
+            var run = new TheatreDanceRun(chart, false);
+            var manifest = JsonUtility.FromJson<TheatreDanceMixamoManifest>(Resources.Load<TextAsset>("TheatreDance/mixamo-manifest").text);
+            var state = new TheatreDanceChoreographyState(chart, 123, manifest: manifest, clumsy: Catalog());
+            double time = run.Clock.TimeOfBeat(2) + 0.01;
+            for (int i = 0; i < 12; i++)
+            {
+                state.OnJudged(i, TheatreDanceJudgement.Omission, time, run.Clock);
+                double start = run.Clock.NextBeatTime(time);
+                var sample = state.Sample(run, start + 0.01, TheatreDanceDancerId.Yuna);
+                if (TheatreDanceClumsyCatalog.IsClumsyState(sample.StateName))
+                {
+                    double end = state.ErrorEndTime;
+                    Assert.That(end - start, Is.EqualTo(sample.ClipLengthSeconds).Within(1e-6));
+                    // Other dancers stay on the section clock during the fall
+                    var azulDuring = state.Sample(run, start + 1.0, TheatreDanceDancerId.Azul);
+                    var amarelaDuring = state.Sample(run, start + 1.0, TheatreDanceDancerId.Amarela);
+                    Assert.That(azulDuring.IsError, Is.False);
+                    Assert.That(amarelaDuring.IsError, Is.False);
+                    // Right after standing back up, Yuna re-enters the current section phase smoothly
+                    var yunaAfter = state.Sample(run, end + 0.005, TheatreDanceDancerId.Yuna);
+                    Assert.That(yunaAfter.IsError, Is.False);
+                    Assert.That(yunaAfter.StateName, Does.StartWith("mixamo-"));
+                    return;
+                }
+                time = state.ErrorEndTime + 0.01;
+            }
+            Assert.Fail("Bag did not contain a fall.");
         }
 
         [Test]

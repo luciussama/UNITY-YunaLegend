@@ -183,17 +183,19 @@ namespace YunaLegend.Theatre.Runtime
             // Mixamo cycles run at natural speed and share one clock in unison sections.
             float clipLength = sample.ClipLengthSeconds > 0f ? sample.ClipLengthSeconds : (sample.IsError ? 0.5f : 1f);
             bool mixamoDance = IsMocap(sample.StateName);
+            bool isClumsyState = TheatreDanceClumsyCatalog.IsClumsyState(sample.StateName);
             float targetProgress = mixamoDance ? (float)sample.Progress : TheatreDanceDancerStyle.ApplyPhaseOffset(
                 sample.Progress,
                 dancer,
                 sample.IsBow,
                 sample.IsError);
-            animator.speed = sample.IsBow ? 1f : clipLength / (float)sample.Duration;
+            animator.speed = sample.IsBow || isClumsyState ? 1f : clipLength / (float)sample.Duration;
             bool changed = lastClips[index] != sample.Clip
                 || lastTriggerKeys[index] != sample.TriggerKey
                 || !string.Equals(lastStateNames[index], sample.StateName, StringComparison.Ordinal);
-            bool clumsyBlend = TheatreDanceClumsyCatalog.IsClumsyState(sample.StateName)
-                || TheatreDanceClumsyCatalog.IsClumsyState(lastStateNames[index]);
+            bool wasClumsyState = TheatreDanceClumsyCatalog.IsClumsyState(lastStateNames[index]);
+            bool clumsyBlend = isClumsyState || wasClumsyState;
+            string previousStateName = lastStateNames[index];
             lastClips[index] = sample.Clip;
             lastTriggerKeys[index] = sample.TriggerKey;
             lastStateNames[index] = sample.StateName;
@@ -206,6 +208,20 @@ namespace YunaLegend.Theatre.Runtime
                 animator.SetBool("Reacting", sample.IsError);
                 float fadeSeconds = clumsyBlend ? 0.5f : sample.IsError ? 0.04f : 0.14f;
                 animator.CrossFadeInFixedTime(sample.StateName, fadeSeconds, 0, targetProgress * clipLength);
+                if (WebQaRuntime.Current.AutoPlay && isClumsyState)
+                {
+                    WebQaRuntime.LogEvent("theatre_dance_clumsy_start", "dancer=" + dancer
+                        + ";state=" + sample.StateName + ";duration=" + sample.Duration.ToString("F4", System.Globalization.CultureInfo.InvariantCulture)
+                        + ";clip_len=" + clipLength.ToString("F4", System.Globalization.CultureInfo.InvariantCulture)
+                        + ";speed=" + animator.speed.ToString("F4", System.Globalization.CultureInfo.InvariantCulture));
+                }
+                else if (WebQaRuntime.Current.AutoPlay && wasClumsyState)
+                {
+                    WebQaRuntime.LogEvent("theatre_dance_clumsy_end", "dancer=" + dancer
+                        + ";prev_state=" + previousStateName + ";next_state=" + sample.StateName
+                        + ";reentry_phase=" + targetProgress.ToString("F4", System.Globalization.CultureInfo.InvariantCulture)
+                        + ";fade=" + fadeSeconds.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
+                }
             }
             else if (!sample.IsBow && !animator.IsInTransition(0))
             {
@@ -455,7 +471,68 @@ namespace YunaLegend.Theatre.Runtime
                 animators[i] = animator;
                 meshRenderers[i] = smr;
                 footSupports[i] = new TheatreDanceFootSupport(smr);
+                int dancerIndex = i;
+                TheatreDanceFootIkAdapter ikAdapter = actor.GetComponent<TheatreDanceFootIkAdapter>()
+                    ?? actor.AddComponent<TheatreDanceFootIkAdapter>();
+                ikAdapter.Bind(animator, () => QueryFootIkState(dancerIndex));
             }
+        }
+
+        public void SetFootIkEnabled(bool enabled)
+        {
+            for (int i = 0; i < dancerRoots.Length; i++)
+            {
+                TheatreDanceFootIkAdapter adapter = dancerRoots[i] != null
+                    ? dancerRoots[i].GetComponent<TheatreDanceFootIkAdapter>() : null;
+                if (adapter != null)
+                {
+                    adapter.Enabled = enabled;
+                }
+            }
+        }
+
+        public void SetMixamoFlightCurve(string stateName, float[] flight)
+        {
+            int hash = Animator.StringToHash(stateName);
+            if (mixamoEntries.TryGetValue(hash, out TheatreDanceMixamoClipEntry entry))
+            {
+                entry.flightHeights = flight;
+            }
+        }
+
+        private (float flightMeters, bool isClumsy, bool isMixamoDance) QueryFootIkState(int index)
+        {
+            Animator animator = animators[index];
+            if (choreography == null || animator == null || !animator.isInitialized)
+            {
+                return (0f, false, false);
+            }
+
+            AnimatorStateInfo state = animator.GetCurrentAnimatorStateInfo(0);
+            bool isClumsy = clumsyStates.Contains(state.shortNameHash)
+                || (animator.IsInTransition(0)
+                    && clumsyStates.Contains(animator.GetNextAnimatorStateInfo(0).shortNameHash));
+            if (isClumsy)
+            {
+                return (0f, true, false);
+            }
+
+            bool isMixamo = choreography.AnimationSource == TheatreDanceAnimationSource.Mixamo
+                && mixamoEntries.ContainsKey(state.shortNameHash);
+            if (!isMixamo)
+            {
+                return (0f, false, false);
+            }
+
+            float flight = FlightHeight(state);
+            if (animator.IsInTransition(0))
+            {
+                AnimatorStateInfo next = animator.GetNextAnimatorStateInfo(0);
+                float blend = Mathf.Clamp01(animator.GetAnimatorTransitionInfo(0).normalizedTime);
+                flight = Mathf.Lerp(flight, FlightHeight(next), blend);
+            }
+
+            return (flight, false, true);
         }
 
         private float LayoutBackdrop(float aspect)
