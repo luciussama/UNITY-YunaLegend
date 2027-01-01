@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "updated_at": "2026-12-30",
+  "rule": "Regra 37 — Conector de Ferramentas Externas",
+  "tools": [
+    {
+      "id": "mixamo-mocap",
+      "name": "Adobe Mixamo",
+      "category": "mocap-animation",
+      "url": "https://www.mixamo.com",
+      "auth_mode": "manual-user-download",
+      "export_format": "FBX for Unity (.fbx)",
+      "rig_type": "Humanoid",
+      "inbox_path": "/Users/sergio/Downloads/MixamoDanca/",
+      "project_asset_dir": "Assets/Art/Theatre/Resources/TheatreDance/Animations/Mixamo",
+      "manifest_path": "Assets/Art/Theatre/Resources/TheatreDance/mixamo-manifest.json",
+      "importer": "YunaLegend.EditorScripts.TheatreDanceMixamoImporter",
+      "usage": "Animacoes reais de danca (mocap) para retarget Humanoid nas 3 dancarinas da Fase 9 (Teatro - Parte 2).",
+      "notes": "Clipes escolhidos e baixados pelo usuario. Se o FBX vier With Skin, o importador extrai e usa somente o AnimationClip."
+    }
+  ]
+}

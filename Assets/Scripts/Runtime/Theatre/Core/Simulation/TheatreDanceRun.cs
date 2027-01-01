@@ -23,7 +23,7 @@ namespace YunaLegend.Theatre.Core
             Warmth = Math.Max(0f, Math.Min(1f, initialWarmth));
             Chart = chart;
             Clock = chart.CreateClock();
-            HitWindow = TheatreRhythmRules.LandingWindowFor(hasTouch);
+            HitWindow = TheatreDanceFraming.ReceptorOverlapWindowSeconds();
             received = new TheatreDanceDirection[chart.notes.Length];
             resolved = new bool[chart.notes.Length];
             improvisations.AddRange(chart.scriptedBeats);

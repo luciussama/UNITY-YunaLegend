@@ -36,6 +36,60 @@ namespace YunaLegend.EditorScripts
             ("passo-direita", false),
             ("improviso", false),
             ("reverencia", false),
+            ("hip-sway", false),
+            ("hip-roll", false),
+            ("beat-jump", false),
+            ("finger-snap", false),
+            ("clap", false),
+            ("side-turn", false),
+            ("back-turn", false),
+            ("floor-touch", false),
+            ("error-spin", false),
+            ("error-sit", false),
+            ("error-back", false),
+            ("error-march", false),
+            ("error-idea", false),
+            ("error-dive", false),
+            ("error-shoe", false),
+            ("error-confused", false),
+            ("error-cat", false),
+            // R4 Expanded Vocabulary (+20 motifs -> 28 dance motifs, 44 clips total)
+            ("arm-wave", false),
+            ("face-frame", false),
+            ("camera-point", false),
+            ("stop-hand", false),
+            ("hair-whip", false),
+            ("body-roll", false),
+            ("shoulder-shimmy", false),
+            ("hip-circle", false),
+            ("step-touch-left", false),
+            ("grapevine", false),
+            ("chasse-slide", false),
+            ("kick-ball-change", false),
+            ("stage-march", false),
+            ("sunshine-reach", false),
+            ("pivot-turn", false),
+            ("spin-pose", false),
+            ("knee-drop", false),
+            ("plie-releve", false),
+            ("star-freeze", false),
+            ("swimmer-arms", false),
+            // R6 Full-Body 8-Beat Phrases (+14 clips -> 58 clips total)
+            ("phrase-timber-intro", false),
+            ("phrase-timber-lasso-travel", false),
+            ("phrase-timber-chop-chorus", false),
+            ("phrase-verse-grapevine-wave", false),
+            ("phrase-verse-heel-swagger", false),
+            ("phrase-verse-chasse-frame", false),
+            ("phrase-prechorus-pivot-build", false),
+            ("phrase-prechorus-ripple-march", false),
+            ("phrase-chorus-party-bounce", false),
+            ("phrase-chorus-lasso-return", false),
+            ("phrase-verse2-smooth-circles", false),
+            ("phrase-bridge-level-drop", false),
+            ("phrase-bridge-kick-spin", false),
+            ("phrase-finale-showstopper", false),
+
         };
 
         [MenuItem("YunaLegend/Fase 9 - Teatro/Importar dancarinas 3D Humanoid", false, 36)]
@@ -267,10 +321,23 @@ namespace YunaLegend.EditorScripts
         {
             if (AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerAssetPath) != null)
             {
-                AssetDatabase.DeleteAsset(ControllerAssetPath);
+                // Preserve the controller GUID and references held by the three prefabs.
+                AnimatorController existing = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerAssetPath);
+                foreach (AnimatorStateTransition transition in existing.layers[0].stateMachine.anyStateTransitions)
+                {
+                    existing.layers[0].stateMachine.RemoveAnyStateTransition(transition);
+                }
+                foreach (ChildAnimatorState state in existing.layers[0].stateMachine.states)
+                {
+                    existing.layers[0].stateMachine.RemoveState(state.state);
+                }
+                existing.parameters = Array.Empty<AnimatorControllerParameter>();
             }
 
-            AnimatorController controller = AnimatorController.CreateAnimatorControllerAtPath(ControllerAssetPath);
+            AnimatorController controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerAssetPath)
+                ?? AnimatorController.CreateAnimatorControllerAtPath(ControllerAssetPath);
+            controller.AddParameter("Step", AnimatorControllerParameterType.Int);
+            controller.AddParameter("Reacting", AnimatorControllerParameterType.Bool);
             AnimatorStateMachine sm = controller.layers[0].stateMachine;
 
             for (int i = 0; i < clips.Length; i++)
@@ -279,6 +346,11 @@ namespace YunaLegend.EditorScripts
                 AnimatorState state = sm.AddState(clip.name, new Vector3(260f, i * 65f, 0f));
                 state.motion = clip;
                 state.writeDefaultValues = true;
+                AnimatorStateTransition transition = sm.AddAnyStateTransition(state);
+                transition.hasExitTime = false;
+                transition.duration = 0.06f;
+                transition.canTransitionToSelf = false;
+                transition.AddCondition(AnimatorConditionMode.Equals, i, "Step");
                 if (i == 0)
                 {
                     sm.defaultState = state;

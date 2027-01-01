@@ -5,15 +5,54 @@ using YunaLegend.Theatre.Core;
 namespace YunaLegend.Theatre.Runtime
 {
     /// <summary>Font-independent UI arrow. The light silhouette keeps the black down arrow readable.</summary>
+    [RequireComponent(typeof(CanvasRenderer))]
     public sealed class TheatreDanceArrow : MaskableGraphic
     {
         public TheatreDanceDirection Direction { get; set; }
+        private bool showArrow = true;
+        private float illumination;
+
+        public bool ShowArrow
+        {
+            get => showArrow;
+            set
+            {
+                if (showArrow == value)
+                {
+                    return;
+                }
+                showArrow = value;
+                SetVerticesDirty();
+            }
+        }
+
+        public float Illumination
+        {
+            get => illumination;
+            set
+            {
+                if (Mathf.Approximately(illumination, value))
+                {
+                    return;
+                }
+                illumination = value;
+                SetVerticesDirty();
+            }
+        }
 
         protected override void OnPopulateMesh(VertexHelper vertices)
         {
             vertices.Clear();
+            if (!showArrow)
+            {
+                return;
+            }
+            if (illumination > 0f)
+            {
+                Draw(vertices, 1.32f, new Color(1f, 0.96f, 0.83f, illumination * 0.45f));
+            }
             Draw(vertices, 1.13f, new Color(1f, 0.96f, 0.83f, 1f));
-            Draw(vertices, 1f, color);
+            Draw(vertices, 1f, Color.Lerp(color, Color.white, illumination * 0.8f));
         }
 
         private void Draw(VertexHelper vertices, float scale, Color tint)

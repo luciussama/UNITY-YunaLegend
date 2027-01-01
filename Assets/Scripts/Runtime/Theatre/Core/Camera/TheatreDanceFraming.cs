@@ -6,10 +6,37 @@ namespace YunaLegend.Theatre.Core
     {
         public const float CameraCenterY = 1.4f;
         public const float StageFloorNormalizedY = 0.145f;
+        public const double ApproachDurationSeconds = 2.0;
+        public const float ApproachTravelHeightFraction = 0.65f;
+        public const float ReceptorSideHeightFraction = 0.18f;
+        public const float ArrowToReceptorScale = 0.82f;
+        // Arrow is hittable as soon as it visibly enters the receptor frame (center within 0.55x frame side)
+        public const float ReceptorOverlapHalfExtentFactor = 0.55f;
 
         public static float OrthoSize(float aspect) => Math.Max(4.8f, 3.9f / Math.Max(0.1f, aspect));
         public static float LaneX(int lane) => lane < 2 ? 0.10f + lane * 0.20f : 0.70f + (lane - 2) * 0.20f;
-        public static float Approach(double noteTime, double musicTime) => (float)((noteTime - musicTime) / 2.0);
+        public static float Approach(double noteTime, double musicTime) => (float)((noteTime - musicTime) / ApproachDurationSeconds);
+
+        /// <summary>
+        /// Approach half-span corresponding to visual overlap between the falling arrow and the receptor frame.
+        /// </summary>
+        public static float ReceptorOverlapApproach()
+        {
+            return (ReceptorOverlapHalfExtentFactor * ReceptorSideHeightFraction) / ApproachTravelHeightFraction;
+        }
+
+        /// <summary>
+        /// Hit window (in seconds around noteTime) derived directly from visual arrow-in-receptor-frame overlap.
+        /// </summary>
+        public static double ReceptorOverlapWindowSeconds()
+        {
+            return ReceptorOverlapApproach() * ApproachDurationSeconds;
+        }
+
+        public static bool IsArrowOverlappingReceptor(double noteTime, double musicTime)
+        {
+            return Math.Abs(noteTime - musicTime) <= ReceptorOverlapWindowSeconds() + 1e-9;
+        }
 
         public static float DancerSpacing(float aspect, bool bow)
         {

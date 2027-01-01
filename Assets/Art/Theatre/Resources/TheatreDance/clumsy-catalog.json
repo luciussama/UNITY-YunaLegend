@@ -1,0 +1,20 @@
+{
+    "version": 1,
+    "clips": [
+        {
+            "stateName": "clumsy-stumble-backwards",
+            "sourceFile": "01-Stumble Backwards.fbx",
+            "clipLengthSeconds": 6.6666669845581059
+        },
+        {
+            "stateName": "clumsy-falling-down",
+            "sourceFile": "02-Falling Down.fbx",
+            "clipLengthSeconds": 4.533333778381348
+        },
+        {
+            "stateName": "clumsy-falling-flat-impact",
+            "sourceFile": "03-Falling Flat Impact.fbx",
+            "clipLengthSeconds": 3.133333444595337
+        }
+    ]
+}

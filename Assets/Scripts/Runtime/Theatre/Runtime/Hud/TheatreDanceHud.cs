@@ -14,6 +14,15 @@ namespace YunaLegend.Theatre.Runtime
         private static readonly Color[] Colors = { new Color(1f, 0.85f, 0.12f), new Color(0.04f, 0.04f, 0.07f), new Color(0.22f, 0.58f, 1f), new Color(1f, 0.25f, 0.29f) };
         private readonly Dictionary<int, TheatreDanceArrow[]> arrows = new Dictionary<int, TheatreDanceArrow[]>();
         private readonly RectTransform[] targets = new RectTransform[4];
+        private readonly TheatreDanceArrow[] fixedCues = new TheatreDanceArrow[4];
+        private readonly Text[] directionLabels = new Text[4];
+        private readonly Outline[] targetOutlines = new Outline[4];
+        private readonly bool[] laneInReceptorZone = new bool[4];
+        private static readonly Color TargetRest = new Color(0.20f, 0.16f, 0.25f, 0.92f);
+        private TheatreDanceInputFeedback feedback;
+        private float logicalPixelDensity = 1f;
+        public TheatreDanceInputFeedback Feedback => feedback;
+        public TheatreDanceArrow FixedCue(TheatreDanceDirection direction) => fixedCues[TheatreDanceInputFeedback.Lane(direction)];
         private Image warmth;
         private Text title;
         private Canvas canvas;
@@ -26,6 +35,7 @@ namespace YunaLegend.Theatre.Runtime
         public void Build(TheatreDanceRun model)
         {
             run = model;
+            feedback = new TheatreDanceInputFeedback(TouchControlVisibility.HasTouch);
             canvas = gameObject.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 20;
@@ -47,12 +57,77 @@ namespace YunaLegend.Theatre.Runtime
                 target.GetComponent<Image>().color = new Color(0.20f, 0.16f, 0.25f, 0.92f);
                 var input = target.GetComponent<TheatreDanceTapTarget>();
                 input.Direction = Directions[lane];
-                input.Pressed = direction => Pressed?.Invoke(direction);
+                input.InputPressed = (direction, touch) =>
+                {
+                    if (Time.timeScale <= 0)
+                    {
+                        return;
+                    }
+                    ReceiveInput(direction, touch, Time.unscaledTimeAsDouble);
+                    Pressed?.Invoke(direction);
+                };
                 targets[lane] = (RectTransform)target.transform;
-                MakeArrow("FixedArrow", lane, target.transform);
+                targetOutlines[lane] = target.AddComponent<Outline>();
+                targetOutlines[lane].effectColor = Color.clear;
+                targetOutlines[lane].useGraphicAlpha = false;
+                fixedCues[lane] = MakeArrow("FixedArrow", lane, target.transform);
+                directionLabels[lane] = Label("KeyName", TheatreDanceInputFeedback.KeyName(Directions[lane]), Color.white, target.transform);
             }
-            Layout();
+            Layout(Screen.safeArea, Density());
+            ApplyInputPresentation(Time.unscaledTimeAsDouble);
         }
+
+        public void ReceiveInput(TheatreDanceDirection directions, bool touch, double uiTime)
+        {
+            feedback.Receive(directions, touch, uiTime);
+            ApplyInputPresentation(uiTime);
+        }
+
+        public void PulseDirections(TheatreDanceDirection directions, double uiTime)
+        {
+            feedback.Pulse(directions, uiTime);
+            ApplyInputPresentation(uiTime);
+        }
+
+        private void LateUpdate()
+        {
+            if (feedback != null)
+            {
+                ApplyInputPresentation(Time.unscaledTimeAsDouble);
+            }
+        }
+
+        private void ApplyInputPresentation(double uiTime)
+        {
+            for (int lane = 0; lane < 4; lane++)
+            {
+                float pressIntensity = feedback.Intensity(Directions[lane], uiTime);
+                float zoneGlow = laneInReceptorZone[lane] ? 0.38f : 0f;
+                float visualIntensity = Mathf.Max(pressIntensity, zoneGlow);
+                ApplyCue(fixedCues[lane], visualIntensity);
+                directionLabels[lane].gameObject.SetActive(!feedback.UsesTouch);
+                Color lit = Color.Lerp(Colors[lane], Color.white, 0.55f);
+                targets[lane].GetComponent<Image>().color = Color.Lerp(TargetRest, lit, visualIntensity * 0.85f);
+                targetOutlines[lane].effectColor = new Color(1f, 0.96f, 0.83f, visualIntensity * 0.9f);
+            }
+            foreach (var pair in arrows)
+            {
+                foreach (TheatreDanceArrow cue in pair.Value)
+                {
+                    if (cue != null)
+                    {
+                        ApplyCue(cue, 0f);
+                    }
+                }
+            }
+        }
+
+        private void ApplyCue(TheatreDanceArrow cue, float intensity)
+        {
+            cue.ShowArrow = true;
+            cue.Illumination = intensity;
+        }
+
         private Text Label(string name, string content, Color color, Transform parent = null)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(Text));
@@ -68,7 +143,7 @@ namespace YunaLegend.Theatre.Runtime
         }
         private TheatreDanceArrow MakeArrow(string name, int lane, Transform parent = null)
         {
-            var go = new GameObject(name, typeof(RectTransform), typeof(TheatreDanceArrow));
+            var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(TheatreDanceArrow));
             go.transform.SetParent(parent != null ? parent : transform, false);
             var arrow = go.GetComponent<TheatreDanceArrow>();
             arrow.Direction = Directions[lane];
@@ -87,17 +162,21 @@ namespace YunaLegend.Theatre.Runtime
 #endif
             return Mathf.Max(1f, density);
         }
-        private void Layout()
+        private void Layout(Rect safe, float density)
         {
-            float density = Density();
-            Rect safe = Screen.safeArea;
-            float side = Mathf.Min(safe.width * 0.18f, safe.height * 0.18f);
+            logicalPixelDensity = density;
+            float side = Mathf.Min(safe.width * TheatreDanceFraming.ReceptorSideHeightFraction,
+                safe.height * TheatreDanceFraming.ReceptorSideHeightFraction);
             for (int lane = 0; lane < 4; lane++)
             {
                 Place(targets[lane], safe.x + safe.width * TheatreDanceFraming.LaneX(lane), safe.y + side * 0.6f,
                     side, side);
-                TheatreDanceArrow arrow = targets[lane].GetComponentInChildren<TheatreDanceArrow>();
-                Place(arrow.rectTransform, 0, 0, side * 0.70f, side * 0.70f, false);
+                float cueY = feedback.UsesTouch ? 0f : side * 0.10f;
+                Place(fixedCues[lane].rectTransform, 0, cueY, side * 0.70f, side * 0.70f, false);
+                Text direction = directionLabels[lane];
+                direction.fontSize = Mathf.CeilToInt(14f * density);
+                Place(direction.rectTransform, 0, -side * 0.30f, side * 0.94f, 20f * density, false);
+                targetOutlines[lane].effectDistance = Vector2.one * 3f * density;
             }
             title.fontSize = Mathf.CeilToInt(22f * density);
             Place(title.rectTransform, safe.center.x, safe.yMax - 24f * density, safe.width * 0.65f, 32f * density);
@@ -116,18 +195,39 @@ namespace YunaLegend.Theatre.Runtime
         }
         public void Present(double time)
         {
-            Layout();
+            Present(time, Screen.safeArea, Density());
+        }
+
+        public void Present(double time, Rect safeArea, float pixelDensity)
+        {
+            Layout(safeArea, pixelDensity);
             bool dancing = run.Phase == TheatreDancePhase.Entrance || run.Phase == TheatreDancePhase.Dancing;
             for (int lane = 0; lane < 4; lane++)
             {
                 targets[lane].gameObject.SetActive(dancing);
+                laneInReceptorZone[lane] = false;
             }
             title.text = run.Phase == TheatreDancePhase.Complete ? "A Peça — concluída"
                 : run.Phase == TheatreDancePhase.Bow ? "A Peça — reverência" : "A Peça  ·  Calor da plateia";
+            float minVisibleApproach = -TheatreDanceFraming.ReceptorOverlapApproach() - 0.02f;
             for (int i = 0; i < run.Chart.notes.Length; i++)
             {
-                float approach = TheatreDanceFraming.Approach(run.NoteTime(i), time);
-                bool visible = dancing && !run.Resolved(i) && approach >= -0.12f && approach <= 1f;
+                double noteTime = run.NoteTime(i);
+                float approach = TheatreDanceFraming.Approach(noteTime, time);
+                bool unresolved = !run.Resolved(i);
+                bool visible = dancing && unresolved && approach >= minVisibleApproach && approach <= 1f;
+                bool inZone = dancing && unresolved && TheatreDanceFraming.IsArrowOverlappingReceptor(noteTime, time);
+                if (inZone)
+                {
+                    TheatreDanceDirection remaining = run.Remaining(i);
+                    for (int lane = 0; lane < 4; lane++)
+                    {
+                        if ((remaining & Directions[lane]) != 0)
+                        {
+                            laneInReceptorZone[lane] = true;
+                        }
+                    }
+                }
                 if (!arrows.TryGetValue(i, out TheatreDanceArrow[] row))
                 {
                     if (!visible)
@@ -158,11 +258,12 @@ namespace YunaLegend.Theatre.Runtime
                         continue;
                     }
                     RectTransform target = targets[lane];
-                    float size = target.rect.width * 0.82f;
+                    float size = target.rect.width * TheatreDanceFraming.ArrowToReceptorScale;
                     Place(row[lane].rectTransform, target.anchoredPosition.x,
-                        target.anchoredPosition.y + approach * Screen.safeArea.height * 0.65f, size, size);
+                        target.anchoredPosition.y + approach * safeArea.height * TheatreDanceFraming.ApproachTravelHeightFraction, size, size);
                 }
             }
+            ApplyInputPresentation(Time.unscaledTimeAsDouble);
         }
     }
 }
